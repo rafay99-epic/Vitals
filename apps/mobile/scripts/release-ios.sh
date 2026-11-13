@@ -33,8 +33,9 @@ esac
 
 framework=../../packages/tailnet/ios/Tailnet.xcframework
 [ -d "$framework" ] || fail "build the Tailscale libs first: packages/tailnet/scripts/build-native.sh"
-[ -z "$(find ../../packages/tailnet/go -type f -newer "$framework" -print -quit)" ] \
-  || fail "the Go sources are newer than the Tailscale libs; rebuild them with packages/tailnet/scripts/build-native.sh"
+# build-native.sh stamps the hash of the Go sources it built from; file times can't be trusted.
+[ "$(cat "$framework/source-hash" 2>/dev/null)" = "$(../../packages/tailnet/scripts/source-hash.sh)" ] \
+  || fail "the Tailscale libs were not built from these Go sources; rebuild them with packages/tailnet/scripts/build-native.sh"
 if $upload; then
   [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || fail "run this from the $branch branch"
   # The whole repo, untracked files included: the build also reads the desktop icons and the root lockfile.
@@ -45,7 +46,8 @@ fi
 
 # The same source app.config.ts reads, so the archive check below compares like with like.
 build="${VITALS_COMMIT_COUNT-$(git rev-list --count HEAD)}"
-case "$build" in ''|0|*[!0-9]*) fail "VITALS_COMMIT_COUNT must be a whole number above 0, got '$build'" ;; esac
+# Plain digits with no leading zero, the form app.config.ts writes back after Number().
+case "$build" in ''|0*|*[!0-9]*) fail "VITALS_COMMIT_COUNT must be a whole number above 0 with no leading zero, got '$build'" ;; esac
 export APP_VARIANT="$variant"
 SENTRY_AUTH_TOKEN="$(../../scripts/with-sentry.sh sh -c 'printf %s "${SENTRY_AUTH_TOKEN:-}"')"
 if [ -n "$SENTRY_AUTH_TOKEN" ]; then export SENTRY_AUTH_TOKEN; else export SENTRY_DISABLE_AUTO_UPLOAD=true; fi

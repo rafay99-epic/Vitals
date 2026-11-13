@@ -17,4 +17,6 @@ unzip -o -q ../android/libs/tailnet.aar 'jni/*' -d ../android/libs/unpacked && c
 rm -rf ../android/libs/unpacked ../android/libs/tailnet.aar
 if [[ "$(uname)" == "Darwin" ]]; then
   gomobile bind -target=ios,iossimulator -ldflags="-s -w" -o ../ios/Tailnet.xcframework .
+  # Records which sources this framework came from, for release-ios.sh to check.
+  ../scripts/source-hash.sh > ../ios/Tailnet.xcframework/source-hash
 fi
