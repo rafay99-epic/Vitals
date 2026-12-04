@@ -2,9 +2,32 @@ import Foundation
 import VitalsContracts
 import VitalsMachine
 
-package struct PressureGuard {
+/// The one alert engine. Every rule (the Pressure Guard rules the phone edits,
+/// plus the Mac's own overheat rule) is evaluated here on each sample, with a
+/// hold time before it raises, a cooldown between raises, and a 60 s clear.
+/// `AlertCenter` runs it and fans its changes out to every surface.
+package struct RuleEngine {
     package enum Rule: String, CaseIterable, Sendable {
         case memoryPressure, swapGrowth, cpuSaturated, agentOverload, emulatorStack, thermal
+        /// Mac-only for now: the phone contract (`GuardRuleKind`) has no such kind,
+        /// so `isWireRule` keeps it off the bridge.
+        case overheat
+
+        /// Whether phones understand this rule (it appears in `GuardRuleKind`).
+        package var isWireRule: Bool { self != .overheat }
+    }
+
+    /// The overheat rule's settings live with the Mac's own preferences
+    /// (warning threshold, "notify when hot"), not in `GuardSettings`.
+    package struct Overheat: Equatable, Sendable {
+        package var enabled: Bool
+        package var celsius: Double
+        package static let holdSeconds = 120
+
+        package init(enabled: Bool, celsius: Double) {
+            self.enabled = enabled
+            self.celsius = celsius
+        }
     }
 
     package struct Inputs: Sendable {
@@ -16,8 +39,11 @@ package struct PressureGuard {
         package let memoryTotal: UInt64
         package let classified: ProcessGroups.Classified
         package let table: [ProcessSampler.Row]
+        /// Average CPU die temperature, nil without a reading.
+        package let averageCPUTemp: Double?
 
-        package init(now: Date, pressureLevel: Int, swapUsed: UInt64, cpuPercent: Double? = nil, thermalLevel: Int, memoryTotal: UInt64, classified: ProcessGroups.Classified, table: [ProcessSampler.Row]) {
+        package init(now: Date, pressureLevel: Int, swapUsed: UInt64, cpuPercent: Double? = nil, thermalLevel: Int, memoryTotal: UInt64, classified: ProcessGroups.Classified, table: [ProcessSampler.Row], averageCPUTemp: Double? = nil) {
+            self.averageCPUTemp = averageCPUTemp
             self.now = now
             self.pressureLevel = pressureLevel
             self.swapUsed = swapUsed
@@ -58,24 +84,32 @@ package struct PressureGuard {
     }
 
     package var settings: GuardSettings
+    package var overheat: Overheat
     private var states: [Rule: RuleState] = [:]
     private var swapSamples: [(Date, UInt64)] = []
 
-    package init(settings: GuardSettings) { self.settings = settings }
+    package init(settings: GuardSettings, overheat: Overheat = Overheat(enabled: false, celsius: 85)) {
+        self.settings = settings
+        self.overheat = overheat
+    }
+
+    private func config(for rule: Rule) -> GuardRule? {
+        guard rule != .overheat else {
+            return GuardRule(kind: rule.rawValue, enabled: overheat.enabled, threshold: overheat.celsius, holdSeconds: Overheat.holdSeconds)
+        }
+        return settings.rules.first(where: { $0.kind == rule.rawValue })
+    }
 
     package var active: [WireAlert] { Rule.allCases.compactMap { states[$0]?.active } }
 
     package mutating func evaluate(_ inputs: Inputs) -> [Change] {
         swapSamples.append((inputs.now, inputs.swapUsed))
         swapSamples.removeAll { inputs.now.timeIntervalSince($0.0) > Self.swapWindow }
-        guard settings.enabled else {
-            let cleared = active.map { Change.cleared(clear($0, at: inputs.now)) }
-            states.removeAll()
-            return cleared
-        }
         var changes: [Change] = []
         for rule in Rule.allCases {
-            guard let config = settings.rules.first(where: { $0.kind == rule.rawValue }), config.enabled else {
+            // The Guard's master switch covers its own rules; overheat has its own toggle.
+            let switchedOn = settings.enabled || rule == .overheat
+            guard switchedOn, let config = config(for: rule), config.enabled else {
                 if let alert = states[rule]?.active { changes.append(.cleared(clear(alert, at: inputs.now))) }
                 states[rule] = nil
                 continue
@@ -134,6 +168,8 @@ package struct PressureGuard {
             return Double(inputs.classified.totals(for: .emulators).count) >= threshold && inputs.pressureLevel >= 1
         case .thermal:
             return Double(inputs.thermalLevel) >= threshold
+        case .overheat:
+            return (inputs.averageCPUTemp ?? 0) >= threshold
         }
     }
 
@@ -157,6 +193,7 @@ package struct PressureGuard {
         case .agentOverload: summary = "\(agents.count) agent processes are using \(Self.gigabytes(agents.memory)) GB"
         case .emulatorStack: summary = "\(emulators.count) emulator processes running under memory pressure"
         case .thermal: summary = "Thermal pressure is up; macOS is throttling"
+        case .overheat: summary = "CPU has stayed above \(Int(overheat.celsius)) °C for over 2 minutes"
         }
         return WireAlert(
             id: UUID().uuidString.lowercased(),
@@ -207,4 +244,19 @@ package struct PressureGuard {
 
 private extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+extension GuardSettings {
+    package func rule(_ rule: RuleEngine.Rule) -> GuardRule? {
+        rules.first { $0.kind == rule.rawValue }
+    }
+
+    /// A copy with one rule switched on or off; other rules and fields untouched.
+    package func setting(_ rule: RuleEngine.Rule, enabled: Bool) -> GuardSettings {
+        GuardSettings(
+            enabled: self.enabled,
+            cooldownSeconds: cooldownSeconds,
+            rules: rules.map { $0.kind == rule.rawValue ? GuardRule(kind: $0.kind, enabled: enabled, threshold: $0.threshold, holdSeconds: $0.holdSeconds) : $0 }
+        )
+    }
 }

@@ -74,9 +74,11 @@ final class RemoteModel {
     @ObservationIgnored private var classifyGeneration = 0
     @ObservationIgnored private var sampleSeq = 0
     @ObservationIgnored private var adminWaiters: [String: CheckedContinuation<AdminResult, Error>] = [:]
-    @ObservationIgnored private var guardEngine: PressureGuard
-    @ObservationIgnored private var latestTable: [ProcessSampler.Row] = []
-    @ObservationIgnored private var latestClassified = ProcessGroups.classify([])
+    /// The one alert engine lives in Core and runs whether or not Remote is on;
+    /// this model relays it to the gateway and reads its process sweep.
+    private var alerts: AlertCenter { vitals.alerts }
+    private var latestTable: [ProcessSampler.Row] { alerts.latestTable }
+    private var latestClassified: ProcessGroups.Classified { alerts.latestClassified }
     @ObservationIgnored private var throttled: Set<ProcessRef> = []
     @ObservationIgnored private var paused: Set<ProcessRef> = []
     @ObservationIgnored private var calmActions: [ProcessAction] = []
@@ -91,12 +93,16 @@ final class RemoteModel {
         self.vitals = vitals
         self.settings = settings
         share = ShareModel(settings: settings)
-        guardEngine = PressureGuard(settings: settings.guardSettings)
         power.onKeepAwakeChange = { [weak self] state in self?.keepAwakeChanged(state) }
         restoreKeepAwake()
         audio.onChange = { [weak self] state in self?.send(.audio(WireAudio(volume: state.volume, muted: state.muted))) }
         audio.start()
         vitals.onSampled = { [weak self] table in self?.sampled(table) }
+        vitals.alerts.onChange { [weak self] change in self?.relay(change) }
+        vitals.alerts.onClassified { [weak self] in
+            guard let self, self.gateway != nil, let request = self.needs.processes else { return }
+            self.send(.processes(self.processesSnapshot(limit: request.limit, at: Date())))
+        }
         NotificationManager.shared.onRemoteAction = { [weak self] action in self?.handleNotificationAction(action) }
         configureRouter()
         updateVitalsNeeds()
@@ -279,7 +285,7 @@ final class RemoteModel {
             lastGuardSent = nil
             send(.hello(mac: macInfo(), keepAwake: wireKeepAwake(keepAwake)))
             send(.audio(WireAudio(volume: audio.state.volume, muted: audio.state.muted)))
-            for alert in guardEngine.active { send(.event(.alertRaised(at: alert.raisedAt, alert: alert))) }
+            for alert in alerts.activeForWire { send(.event(.alertRaised(at: alert.raisedAt, alert: alert))) }
             sendClipPolicy()
             sendFsPolicy()
             share.connected()
@@ -651,9 +657,8 @@ final class RemoteModel {
     }
 
     private var processTableDemand: VitalsModel.ProcessTableDemand {
-        guard gateway != nil else { return .off }
-        if needs.processes != nil { return .live }
-        return guardEngine.settings.enabled ? .guardOnly : .off
+        guard gateway != nil, needs.processes != nil else { return .off }
+        return .live
     }
 
     private func sampled(_ table: [ProcessSampler.Row]) {
@@ -667,24 +672,7 @@ final class RemoteModel {
             lastThermal = thermal
             send(.event(.thermalChanged(at: Self.now(), state: thermal.wireName)))
         }
-        guard gateway != nil else { return }
-        if !table.isEmpty { classify(table) }
-        if processTableDemand != .off, !latestTable.isEmpty { evaluateGuard(now: now) }
-    }
-
-    /// Grouping walks every process's parent chain, so it runs off the main actor.
-    /// A newer table supersedes a slower, older result; the table and its
-    /// classification are always swapped in together.
-    private func classify(_ table: [ProcessSampler.Row]) {
-        classifyGeneration += 1
-        let generation = classifyGeneration
-        Task { [weak self] in
-            let classified = await Task.detached(priority: .utility) { ProcessGroups.classify(table) }.value
-            guard let self, generation == self.classifyGeneration, self.gateway != nil else { return }
-            self.latestTable = table
-            self.latestClassified = classified
-            if let request = self.needs.processes { self.send(.processes(self.processesSnapshot(limit: request.limit, at: Date()))) }
-        }
+        updateGuardState()
     }
 
     private func processesSnapshot(limit: Int, at date: Date) -> WireProcesses {
@@ -706,43 +694,30 @@ final class RemoteModel {
                     paused: paused.contains(ref)
                 )
             }
-        return WireProcesses(at: Int64(date.timeIntervalSince1970 * 1000), rows: Array(rows), groups: PressureGuard.wireTotals(latestClassified))
+        return WireProcesses(at: Int64(date.timeIntervalSince1970 * 1000), rows: Array(rows), groups: RuleEngine.wireTotals(latestClassified))
     }
 
-    private func evaluateGuard(now: Date) {
-        guard let memory = vitals.memory else { return }
-        let changes = guardEngine.evaluate(.init(
-            now: now,
-            pressureLevel: memory.pressure.level,
-            swapUsed: memory.swapUsed,
-            cpuPercent: vitals.hasLoaded ? vitals.cpuUsage : nil,
-            thermalLevel: vitals.thermalState.level,
-            memoryTotal: memory.total,
-            classified: latestClassified,
-            table: latestTable
-        ))
-        for change in changes {
-            switch change {
-            case let .raised(alert):
-                send(.event(.alertRaised(at: Self.now(), alert: alert)))
-                NotificationManager.shared.send(
-                    title: alert.severity == "critical" ? "Mac under heavy pressure" : "Mac under pressure",
-                    body: "\(alert.summary). \(alert.plan.summary).",
-                    id: "vitals.remote.alert.\(alert.id)",
-                    categoryId: NotificationManager.Category.remotePressure
-                )
-            case let .cleared(alert):
-                send(.event(.alertCleared(at: Self.now(), alert: alert)))
-                NotificationManager.shared.remove(id: "vitals.remote.alert.\(alert.id)")
-            }
+    /// Forwards the alerts phones understand; the gateway keeps them for replay and push.
+    private func relay(_ change: RuleEngine.Change) {
+        switch change {
+        case let .raised(alert) where AlertCenter.isWireAlert(alert):
+            send(.event(.alertRaised(at: Self.now(), alert: alert)))
+        case let .cleared(alert) where AlertCenter.isWireAlert(alert):
+            send(.event(.alertCleared(at: Self.now(), alert: alert)))
+        default:
+            break
         }
+    }
+
+    private func updateGuardState() {
+        guard let memory = vitals.memory else { return }
         let next = WireGuardState(
-            settings: guardEngine.settings,
+            settings: alerts.settings,
             pressure: memory.pressure.wireName,
             thermal: vitals.thermalState.wireName,
             swapUsedBytes: Double(memory.swapUsed),
-            groups: PressureGuard.wireTotals(latestClassified),
-            active: guardEngine.active,
+            groups: RuleEngine.wireTotals(latestClassified),
+            active: alerts.activeForWire,
             calmApplied: !calmActions.isEmpty
         )
         if next != guardState { guardState = next }
@@ -778,8 +753,6 @@ final class RemoteModel {
 
     func applyGuardSettings(_ next: GuardSettings) {
         settings.guardSettings = next
-        guardEngine.settings = next
-        updateVitalsNeeds()
     }
 
     private func handleNotificationAction(_ action: NotificationManager.RemoteAction) {
@@ -844,7 +817,7 @@ final class RemoteModel {
 
     @discardableResult
     func calmDown() -> String? {
-        let plan = PressureGuard.calmPlan(latestTable, classified: latestClassified)
+        let plan = RuleEngine.calmPlan(latestTable, classified: latestClassified)
         guard !plan.actions.isEmpty else { return "Nothing to calm right now" }
         let error = apply(plan.actions)
         calmActions += plan.actions

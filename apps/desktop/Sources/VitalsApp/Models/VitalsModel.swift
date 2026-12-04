@@ -114,7 +114,8 @@ final class VitalsModel {
     }
 
     private func processTableDue(at now: Date) -> Bool {
-        switch processTableDemand {
+        let demand = processTableDemand == .off && alerts.needsProcessTable ? .guardOnly : processTableDemand
+        switch demand {
         case .off: return false
         case .live: return true
         case .guardOnly: return now.timeIntervalSince(processTableAt) >= Self.guardSweepInterval
@@ -182,14 +183,14 @@ final class VitalsModel {
     private static let logInterval: TimeInterval = 10
     @ObservationIgnored private var lastLoggedAt: Date = .distantPast
 
-    @ObservationIgnored private var hotSince: Date?
-    @ObservationIgnored private var lastHeatAlert: Date = .distantPast
-    @ObservationIgnored private var previousThermalState = ProcessInfo.processInfo.thermalState
-    private static let heatAlertAfter: TimeInterval = 120
-    private static let heatAlertCooldown: TimeInterval = 600
+    /// The one alert engine (Core). Runs on every sample, Remote or not.
+    @ObservationIgnored let alerts: AlertCenter
 
     init(settings: AppSettings) {
         self.settings = settings
+        alerts = AlertCenter(settings: settings.guardSettings, overheat: Self.overheat(settings))
+        observeChanges(of: { Self.overheat(settings) }) { [weak self] next in self?.alerts.overheat = next }
+        observeChanges(of: { settings.guardSettings }) { [weak self] next in self?.alerts.settings = next }
         observeChanges(of: { settings.effectiveRefreshInterval }) { [weak self] _ in self?.restartTimerIfAwake() }
         observeChanges(of: { settings.historyMinutes }) { [weak self] _ in self?.trimHistory() }
         // Ask for notification permission at launch when an alert is on, and
@@ -198,6 +199,8 @@ final class VitalsModel {
         observeChanges(of: { settings.notifyOverheat || settings.notifyThermal }) { [weak self] enabled in
             if enabled { self?.notifications.requestAuthorizationIfNeeded() }
         }
+
+        alerts.onChange { [weak self] change in self?.notify(change) }
 
         // Pause sampling across system sleep. Registered last: the closures
         // capture self, which must be fully initialized.
@@ -319,6 +322,7 @@ final class VitalsModel {
             guard !Task.isCancelled else { return }
             self.apply(snapshot, sampled: needs)
             self.assignIfChanged(&self.sensorsStalled, to: false)
+            self.alerts.ingest(table: snapshot.processTable)
             self.onSampled?(snapshot.processTable)
         }
     }
@@ -360,6 +364,16 @@ final class VitalsModel {
             assignIfChanged(&systemWatts, to: snapshot.systemWatts)
         }
         assignIfChanged(&hasLoaded, to: true)
+        if let memory {
+            alerts.evaluate(AlertCenter.Reading(
+                pressureLevel: memory.pressure.level,
+                swapUsed: memory.swapUsed,
+                memoryTotal: memory.total,
+                cpuPercent: snapshot.cpuUsage?.overall,
+                thermalLevel: thermalState.level,
+                averageCPUTemp: averageCPUTemp
+            ))
+        }
 
         let freshGPU = sampled.gpu ? snapshot.gpu : nil
         if let average = averageCPUTemp, let hottest = hottestCPUSensor {
@@ -382,8 +396,6 @@ final class VitalsModel {
                 diskWritePerSec: diskIO?.writePerSec
             ))
             trimHistory()
-
-            checkAlerts(averageTemp: average)
 
             let now = Date()
             if settings.loggingEnabled, now.timeIntervalSince(lastLoggedAt) >= Self.logInterval {
@@ -465,37 +477,45 @@ final class VitalsModel {
     /// Overheat: average CPU above the warning threshold for 2 minutes
     /// straight (10-minute cooldown between alerts). Thermal pressure:
     /// immediately, whenever macOS escalates to Serious or Critical.
-    private func checkAlerts(averageTemp: Double) {
-        if settings.notifyOverheat {
-            if averageTemp >= settings.warnThreshold {
-                if hotSince == nil { hotSince = Date() }
-                if let since = hotSince,
-                   Date().timeIntervalSince(since) >= Self.heatAlertAfter,
-                   Date().timeIntervalSince(lastHeatAlert) >= Self.heatAlertCooldown {
-                    alert(title: "Your Mac is running hot",
-                          body: "Average CPU temperature has stayed above \(settings.format(settings.warnThreshold, decimals: 0)) for over 2 minutes. Currently \(settings.formatWithUnit(averageTemp)).",
-                          id: "vitals.overheat")
-                    lastHeatAlert = Date()
-                }
-            } else {
-                hotSince = nil
-            }
-        }
-
-        if settings.notifyThermal,
-           thermalState == .serious || thermalState == .critical,
-           thermalState.rawValue > previousThermalState.rawValue {
-            alert(title: "Thermal pressure is \(thermalState.label)",
-                  body: "macOS is throttling performance to cool down. Consider quitting heavy apps; the Overview lists the top processes.",
-                  id: "vitals.thermal")
-        }
-        previousThermalState = thermalState
+    private static func overheat(_ settings: AppSettings) -> RuleEngine.Overheat {
+        RuleEngine.Overheat(enabled: settings.notifyOverheat, celsius: settings.warnThreshold)
     }
 
-    /// Notifies and records the alert in History's recent-alerts list.
-    private func alert(title: String, body: String, id: String) {
-        notifications.send(title: title, body: body, id: id)
-        AlertLog.record(message: "\(title). \(body)", at: Date())
+    /// Every raised alert becomes a Mac notification; a clear removes it.
+    private func notify(_ change: RuleEngine.Change) {
+        switch change {
+        case let .raised(alert):
+            notifications.send(
+                title: Self.notificationTitle(alert),
+                body: notificationBody(alert),
+                id: Self.notificationID(alert),
+                categoryId: alert.plan.actions.isEmpty ? nil : NotificationManager.Category.remotePressure
+            )
+        case let .cleared(alert):
+            notifications.remove(id: Self.notificationID(alert))
+        }
+    }
+
+    static func notificationID(_ alert: WireAlert) -> String { "vitals.alert.\(alert.id)" }
+
+    private static func notificationTitle(_ alert: WireAlert) -> String {
+        switch RuleEngine.Rule(rawValue: alert.rule) {
+        case .overheat: return "Your Mac is running hot"
+        case .thermal: return "Thermal pressure is high"
+        default: return alert.severity == "critical" ? "Mac under heavy pressure" : "Mac under pressure"
+        }
+    }
+
+    private func notificationBody(_ alert: WireAlert) -> String {
+        switch RuleEngine.Rule(rawValue: alert.rule) {
+        case .overheat:
+            let now = averageCPUTemp.map { " Currently \(settings.formatWithUnit($0))." } ?? ""
+            return "Average CPU temperature has stayed above \(settings.format(settings.warnThreshold, decimals: 0)) for over 2 minutes.\(now)"
+        case .thermal:
+            return "macOS is throttling performance to cool down. Consider quitting heavy apps; the Overview lists the top processes."
+        default:
+            return alert.plan.actions.isEmpty ? "\(alert.summary)." : "\(alert.summary). \(alert.plan.summary)."
+        }
     }
 
     private static func average(of sensors: [Sensor], kind: Sensor.Kind) -> Double? {

@@ -99,7 +99,12 @@ final class AppSettings {
     var menuBarUseIcons: Bool { didSet { defaults.set(menuBarUseIcons, forKey: "menuBarUseIcons") } }
     var warnThreshold: Double { didSet { defaults.set(warnThreshold, forKey: "warnThreshold") } }
     var notifyOverheat: Bool { didSet { defaults.set(notifyOverheat, forKey: "notifyOverheat") } }
-    var notifyThermal: Bool { didSet { defaults.set(notifyThermal, forKey: "notifyThermal") } }
+    /// The thermal rule's switch in the one rule list (`guardSettings`), so the
+    /// Mac toggle and the phone's Guard screen can't disagree.
+    var notifyThermal: Bool {
+        get { guardSettings.rule(.thermal)?.enabled ?? false }
+        set { guardSettings = guardSettings.setting(.thermal, enabled: newValue) }
+    }
     var remoteEnabled: Bool { didSet { defaults.set(remoteEnabled, forKey: "remoteEnabled") } }
     /// The keep-awake a phone or this Mac asked for, restored at launch so a
     /// relaunch or update doesn't quietly drop it. `until` 0 means until stopped.
@@ -199,7 +204,6 @@ final class AppSettings {
             "menuBarUseIcons": true,
             "warnThreshold": 85.0,
             "notifyOverheat": true,
-            "notifyThermal": true,
             "loggingEnabled": true,
             "diagnosticLogLevel": LogLevel.notice.rawValue,
             "autoUpdateCheck": true,
@@ -233,7 +237,6 @@ final class AppSettings {
         menuBarUseIcons = defaults.bool(forKey: "menuBarUseIcons")
         warnThreshold = defaults.double(forKey: "warnThreshold")
         notifyOverheat = defaults.bool(forKey: "notifyOverheat")
-        notifyThermal = defaults.bool(forKey: "notifyThermal")
         loggingEnabled = defaults.bool(forKey: "loggingEnabled")
         diagnosticLogLevel = LogLevel(rawValue: defaults.integer(forKey: "diagnosticLogLevel")) ?? .notice
         autoUpdateCheck = defaults.bool(forKey: "autoUpdateCheck")
@@ -256,8 +259,14 @@ final class AppSettings {
         shareLastPhone = defaults.string(forKey: "shareLastPhone") ?? ""
         let shortcutKey = defaults.integer(forKey: "clipShortcutKey")
         clipShortcut = shortcutKey < 0 ? nil : Shortcut(keyCode: shortcutKey, modifiers: defaults.integer(forKey: "clipShortcutModifiers"))
-        guardSettings = defaults.data(forKey: "guardSettings")
-            .flatMap { try? JSONDecoder().decode(GuardSettings.self, from: $0) } ?? PressureGuard.defaultSettings
+        var loadedGuard = defaults.data(forKey: "guardSettings")
+            .flatMap { try? JSONDecoder().decode(GuardSettings.self, from: $0) } ?? RuleEngine.defaultSettings
+        // The old standalone thermal toggle folds into the thermal rule once.
+        if defaults.object(forKey: "notifyThermal") != nil {
+            if !defaults.bool(forKey: "notifyThermal") { loadedGuard = loadedGuard.setting(.thermal, enabled: false) }
+            defaults.removeObject(forKey: "notifyThermal")
+        }
+        guardSettings = loadedGuard
 
         // SMAppService.status is an XPC round-trip; loaded async to keep it off the launch path.
         launchAtLogin = false

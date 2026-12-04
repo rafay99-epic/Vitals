@@ -227,11 +227,11 @@ struct CommandRouterTests {
     }
 }
 
-struct PressureGuardTests {
+struct RuleEngineTests {
     private static let start = Date(timeIntervalSince1970: 1_790_000_000)
 
-    private func inputs(at offset: TimeInterval, pressure: Int, rows: [ProcessSampler.Row] = []) -> PressureGuard.Inputs {
-        PressureGuard.Inputs(
+    private func inputs(at offset: TimeInterval, pressure: Int, rows: [ProcessSampler.Row] = []) -> RuleEngine.Inputs {
+        RuleEngine.Inputs(
             now: Self.start.addingTimeInterval(offset),
             pressureLevel: pressure,
             swapUsed: 0,
@@ -244,7 +244,7 @@ struct PressureGuardTests {
     }
 
     @Test func criticalPressureRaisesAfterHoldAndClearsAfterHysteresis() {
-        var engine = PressureGuard(settings: PressureGuard.defaultSettings)
+        var engine = RuleEngine(settings: RuleEngine.defaultSettings)
         #expect(engine.evaluate(inputs(at: 0, pressure: 2)).isEmpty)
         let raised = engine.evaluate(inputs(at: 10, pressure: 2))
         guard case let .raised(alert)? = raised.first else {
@@ -260,7 +260,7 @@ struct PressureGuardTests {
     }
 
     @Test func cooldownStopsAlertSpam() {
-        var engine = PressureGuard(settings: PressureGuard.defaultSettings)
+        var engine = RuleEngine(settings: RuleEngine.defaultSettings)
         _ = engine.evaluate(inputs(at: 0, pressure: 2))
         _ = engine.evaluate(inputs(at: 10, pressure: 2))
         _ = engine.evaluate(inputs(at: 11, pressure: 0))
@@ -278,7 +278,7 @@ struct PressureGuardTests {
             row(pid: 30, ppid: 1, name: "node", cpu: 5)
         ]
         let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
-        let plan = PressureGuard.calmPlan(rows, classified: classified)
+        let plan = RuleEngine.calmPlan(rows, classified: classified)
         let byPid = Dictionary(uniqueKeysWithValues: plan.actions.map { ($0.target.pid, $0.action) })
         #expect(byPid[10] == .throttle)
         #expect(byPid[11] == .throttle)
