@@ -11,11 +11,14 @@ import { GatewayConfig } from "../config.ts";
 import { DropStore } from "../drop/DropStore.ts";
 import { EventLog } from "../events/EventLog.ts";
 import { Store } from "../persistence/Store.ts";
-import { type ApnsRequest, type ApnsTransport, activityPush, activityStateOf, alertPush, http2Transport, isDeadToken, loadApnsKey, offerPush, providerToken, sentPush } from "./apns.ts";
+import { type ApnsKey, type ApnsRequest, type ApnsTransport, activityPush, activityStateOf, alertPush, http2Transport, isDeadToken, loadApnsKey, offerPush, providerToken, sentPush } from "./apns.ts";
 
 /** Live Activity updates go out at most this often while a drop moves; state changes go at once. */
 const ACTIVITY_EVERY_MS = 5_000;
 const TOKEN_EVERY_S = 40 * 60;
+const KEY_LOOK_EVERY_MS = 60_000;
+const END_TRIES = 3;
+const END_RETRY_MS = 30_000;
 /** Finished sends remembered so a repeated "done" never pushes twice. */
 const SENT_KEPT = 1_000;
 
@@ -28,7 +31,6 @@ const decodeTarget = Schema.decodeUnknownOption(PushTargetSchema);
 export class Push extends Context.Service<
   Push,
   {
-    readonly enabled: boolean;
     readonly register: (deviceId: string, target: PushTarget) => Effect.Effect<void>;
     readonly activity: (deviceId: string, dropId: string, target: PushTarget) => Effect.Effect<void>;
   }
@@ -50,11 +52,21 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
       const events = yield* EventLog;
       const drops = yield* DropStore;
       const activityLog = yield* ActivityLog;
-      const loaded = loadApnsKey(config.dataDir);
-      const apns = loaded._tag === "Ready" ? loaded.key : null;
-      if (loaded._tag === "Invalid") {
-        activityLog.record({ at: Date.now(), source: "gateway", level: "warn", kind: "push.key", commandId: null, deviceId: null, data: { reason: loaded.reason } });
-      }
+      // The key is looked for again (at most once a minute) until one loads, so installing it needs no restart.
+      let apns: ApnsKey | null = null;
+      let lookedAt = 0;
+      let lastProblem: string | null = null;
+      const keyNow = (): ApnsKey | null => {
+        if (apns !== null || Date.now() - lookedAt < KEY_LOOK_EVERY_MS) return apns;
+        lookedAt = Date.now();
+        const loaded = loadApnsKey(config.dataDir);
+        if (loaded._tag === "Ready") apns = loaded.key;
+        if (loaded._tag === "Invalid" && loaded.reason !== lastProblem) {
+          activityLog.record({ at: Date.now(), source: "gateway", level: "warn", kind: "push.key", commandId: null, deviceId: null, data: { reason: loaded.reason } });
+        }
+        lastProblem = loaded._tag === "Invalid" ? loaded.reason : null;
+        return apns;
+      };
 
       const upsert = db.prepare<TokenRow, [string, string, string, string, number]>("INSERT INTO push_tokens (device_id, token, environment, topic, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET token = excluded.token, environment = excluded.environment, topic = excluded.topic, updated_at = excluded.updated_at");
       const forget = db.prepare<TokenRow, [string]>("DELETE FROM push_tokens WHERE token = ?");
@@ -73,9 +85,10 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
 
       let bearer: { readonly value: string; readonly at: number } | null = null;
       const bearerNow = (): string | null => {
-        if (apns === null) return null;
+        const key = keyNow();
+        if (key === null) return null;
         const now = Math.floor(Date.now() / 1000);
-        if (bearer === null || now - bearer.at > TOKEN_EVERY_S) bearer = { value: providerToken(apns, now), at: now };
+        if (bearer === null || now - bearer.at > TOKEN_EVERY_S) bearer = { value: providerToken(key, now), at: now };
         return bearer.value;
       };
 
@@ -93,14 +106,23 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
 
       const targetFor = (deviceId: string): PushTarget | null => (live(deviceId) ? targetOf(one.get(deviceId)) : null);
 
-      /** Pushes a notification once per key: `seen` holds keys pushed or on their way, and a refused push frees its key to try again. */
+      const inFlight = new Set<string>();
+
+      /**
+       * Pushes a notification once per key: `seen` holds keys pushed or on their way, a refused push frees its key to
+       * try again, and only answered keys are forgotten when the set grows past SENT_KEPT.
+       */
       const notifyOnce = (seen: Set<string>, key: string, deviceId: string, payload: ApnsRequest["payload"], collapseId: string) => {
         const target = targetFor(deviceId);
         if (target === null || seen.has(key)) return;
         seen.add(key);
-        const oldest = seen.values().next();
-        if (seen.size > SENT_KEPT && oldest.done !== true) seen.delete(oldest.value);
+        inFlight.add(key);
+        for (const old of seen) {
+          if (seen.size <= SENT_KEPT) break;
+          if (!inFlight.has(old)) seen.delete(old);
+        }
         dispatch({ target, pushType: "alert", priority: 10, collapseId, payload }, deviceId, (accepted) => {
+          inFlight.delete(key);
           if (!accepted) seen.delete(key);
         });
       };
@@ -118,6 +140,19 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
       const activities = new Map<string, Watched>();
       const offered = new Set<string>();
       const sent = new Set<string>();
+
+      const retries = new Set<ReturnType<typeof setTimeout>>();
+
+      /** The last Live Activity update for a drop; a refused one is tried again a few times, or the Lock Screen stays stuck until it goes stale. */
+      const sendEnd = (request: ApnsRequest, deviceId: string, attempt = 1) =>
+        dispatch(request, deviceId, (accepted) => {
+          if (accepted || attempt >= END_TRIES || !live(deviceId)) return;
+          const timer = setTimeout(() => {
+            retries.delete(timer);
+            sendEnd(request, deviceId, attempt + 1);
+          }, END_RETRY_MS * attempt);
+          retries.add(timer);
+        });
 
       const unwatch = (dropId: string) => {
         const activity = activities.get(dropId);
@@ -147,8 +182,10 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
         activity.sentAt = now;
         activity.state = state;
         activity.latest = null;
-        if (final) unwatch(drop.id);
-        dispatch({ target: activity.target, pushType: "liveactivity", priority: changed || final ? 10 : 5, payload: activityPush(drop, Math.floor(now / 1000)) }, activity.deviceId);
+        const request: ApnsRequest = { target: activity.target, pushType: "liveactivity", priority: changed || final ? 10 : 5, payload: activityPush(drop, Math.floor(now / 1000)) };
+        if (!final) return dispatch(request, activity.deviceId);
+        unwatch(drop.id);
+        sendEnd(request, activity.deviceId);
       };
 
       const onDrop = (deviceId: string, drop: Drop) => {
@@ -162,10 +199,11 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           for (const id of activities.keys()) unwatch(id);
+          for (const timer of retries) clearTimeout(timer);
         }),
       );
 
-      if (apns !== null) {
+      {
         yield* drops.changes.pipe(
           Stream.runForEach(({ deviceId, drop }) => Effect.sync(() => onDrop(deviceId, drop))),
           Effect.forkScoped,
@@ -185,7 +223,6 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
       }
 
       return Push.of({
-        enabled: apns !== null,
         register: (deviceId, target) =>
           Effect.sync(() => {
             upsert.run(deviceId, target.token, target.environment, target.topic, Date.now());

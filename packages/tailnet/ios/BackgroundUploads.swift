@@ -48,6 +48,8 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
   static let identifier = "\(Bundle.main.bundleIdentifier ?? "vitals").drop-uploads"
 
   private static let part: Int64 = 16 * 1024 * 1024
+  /// Probes in a row where only the built-in tunnel could be left before the Go engine takes over.
+  private static let silentBeforeTunnel = 3
   private static let finals: Set<String> = ["done", "failed", "cancelled"]
   private static let store = "vitals.drop-summaries"
 
@@ -60,6 +62,7 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
     var moved = Date()
     var emitted = Date.distantPast
     var stalled = false
+    var silent = 0
   }
 
   private struct Tag: Codable {
@@ -281,6 +284,7 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
       if job.size > 0 ? first == nil : parts.contains(0) { return close(id, .done(job.size - upload.start)) }
       let start = Int64(first ?? 0) * Self.part
       jobs[id]?.endpoint = endpoint
+      jobs[id]?.silent = 0
       if wait == nil { progress(id, start, force: true) }
       makeTask(id, run, start, endpoint, after: wait ?? 0)
     case let .paused(endpoint):
@@ -298,8 +302,11 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
       if !tunnel, !direct.isEmpty, direct.allSatisfy({ mismatched.contains($0) }) {
         return close(id, .failed("The Mac's certificate did not match"))
       }
-      // The built-in Tailscale tunnel lives in this process, so only the Go engine can use it.
-      if tunnel, wait == nil || active || direct.isEmpty { return fallback(id) }
+      let silent = (jobs[id]?.silent ?? 0) + 1
+      jobs[id]?.silent = silent
+      // The built-in Tailscale tunnel lives in this process, so only the Go engine can use it. Hand over only when nothing
+      // else answers probe after probe with the app open; a blip, or a suspended app, keeps the job on the background session.
+      if tunnel, direct.isEmpty || (active && silent >= Self.silentBeforeTunnel) { return fallback(id) }
       stall(id, "Can't reach your Mac")
       guard let wait else { return retry(id, run, after: 10) }
       let usable = direct.filter { !mismatched.contains($0) }

@@ -551,10 +551,20 @@ export const layer = (database: Database) =>
         return null;
       };
 
-      // Offers run one at a time, so a retry that arrives while the first is still being set up finds its key.
-      const offerLock = yield* Semaphore.make(1);
+      // A device's offers run one at a time, so a retry that arrives while the first is still being set up finds its
+      // key. Each device has its own lock, so one slow offer never holds up another device's.
+      const offerLocks = new Map<string, Semaphore.Semaphore>();
+      const offerLock = (deviceId: string) =>
+        Effect.suspend(() => {
+          const known = offerLocks.get(deviceId);
+          if (known !== undefined) return Effect.succeed(known);
+          return Semaphore.make(1).pipe(Effect.tap((made) => Effect.sync(() => offerLocks.set(deviceId, made))));
+        });
 
       const offer = (caller: DropCaller, input: DropOfferInput) =>
+        Effect.flatMap(offerLock(caller.deviceId), (lock) => offerOnce(caller, input).pipe(Semaphore.withPermit(lock)));
+
+      const offerOnce = (caller: DropCaller, input: DropOfferInput) =>
         Effect.gen(function* () {
           const again = input.key === undefined ? null : offeredBefore(caller.deviceId, input.key);
           if (again !== null) return { drop: wire(again), ticket: issue(again) };
@@ -590,7 +600,7 @@ export const layer = (database: Database) =>
           add(drop);
           if (drop.offerKey !== null) offerKeys.set(`${caller.deviceId}/${drop.offerKey}`, drop.id);
           return { drop: wire(drop), ticket: issue(drop) };
-        }).pipe(Semaphore.withPermit(offerLock));
+        });
 
       const pull = (caller: DropCaller, list: ReadonlyArray<MacDropFile>) =>
         Effect.gen(function* () {
@@ -735,7 +745,7 @@ export const layer = (database: Database) =>
         const keepGoing = () => live(drop) && drop.state === "running";
         const landed = (offset: number, bytes: number) => {
           const index = offset / PART;
-          if (!keepGoing() || file.parts.has(index)) return;
+          if (!live(drop) || ended(drop) || file.parts.has(index)) return;
           file.parts.add(index);
           file.done += bytes;
           db.saveFile(drop.id, file);

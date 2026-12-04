@@ -503,4 +503,17 @@ describe("MacDrops", () => {
     expect(calls.filter((call) => call.method === "drop.offer")).toHaveLength(1);
     drops.dispose();
   });
+
+  test("a call cut off mid-way queues the send instead of losing it", async () => {
+    const { connection } = fake(() => ({}));
+    Object.assign(connection, { call: async () => ({ ok: false, error: { _tag: "RpcClientError", message: "The Mac took too long to answer" } }) });
+    const reports: Array<string> = [];
+    const drops = new MacDrops(connection, engine().value, shelf(), me, () => [], (message) => reports.push(message));
+    await drops.ready;
+    const result = await drops.send([{ uri: "file:///a.mov", name: "a.mov", path: null, size: 10, mime: null }]);
+    expect(result?._tag).toBe("Queued");
+    expect(drops.outbox.get()).toHaveLength(1);
+    expect(reports).toEqual([]);
+    drops.dispose();
+  });
 });

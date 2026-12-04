@@ -364,7 +364,9 @@ export class MacDrops {
   private async offer(files: ReadonlyArray<OutgoingFile>, target: DropTarget, key: string): Promise<Drop | "offline" | { readonly refused: string }> {
     const offers = files.map((file) => ({ name: file.name, path: file.path, size: file.size, mime: file.mime, sha256: null }));
     const result = await this.connection.call((client) => client["drop.offer"]({ files: offers, ...target, key }));
-    if (!result.ok) return result.error._tag === "NotConnected" ? "offline" : { refused: result.error.message };
+    // A dropped session (NotConnected) or a call cut off mid-way (RpcClientError) may or may not have reached the Mac; both
+    // queue, and the key makes the retry safe. Only an answer from the Mac counts as a refusal.
+    if (!result.ok) return result.error._tag === "NotConnected" || result.error._tag === "RpcClientError" ? "offline" : { refused: result.error.message };
     const { drop, ticket } = result.value;
     this.tickets.set(drop.id, ticket);
     this.uploads = { ...this.uploads, [drop.id]: drop.files.flatMap((file, index) => (files[index] === undefined ? [] : [{ fileId: file.id, uri: files[index].uri }])) };
