@@ -62,7 +62,7 @@ struct HistoryView: View {
             symbol: "chart.xyaxis.line",
             tint: .indigo,
             title: "History logging is off",
-            message: "Turn on logging to record temperatures, usage, fans, and more, one reading every 10 seconds, stored locally in \((DataHome.directory.path as NSString).abbreviatingWithTildeInPath). Then browse and export the timeline here."
+            message: "Turn on logging to record temperatures, usage, fans, and more, one reading every 10 seconds, stored locally in \((DataHome.directory.path as NSString).abbreviatingWithTildeInPath). Then browse the last 30 days here."
         ) {
             Button("Turn On Logging") { settings.loggingEnabled = true }
                 .buttonStyle(.borderedProminent)
