@@ -106,19 +106,19 @@ struct SettingsView: View {
         ]),
         SettingsSectionModel(title: "Alerts", cards: [
             .init(.overheating, title: "Overheating", keywords: "hot threshold cpu temperature flame"),
-            .init(.notifications, title: "Notifications", keywords: "notify overheat thermal pressure"),
+            .init(.notifications, title: "Notifications", keywords: "notify overheat thermal pressure alerts guard"),
         ]),
         SettingsSectionModel(title: "Updates", cards: [
             .init(.softwareUpdates, title: "Software updates", keywords: "version automatic check download install release"),
         ]),
         SettingsSectionModel(title: "Data", cards: [
-            .init(.logging, title: "Logging", keywords: "log readings disk history database clear retention"),
+            .init(.logging, title: "History", keywords: "log readings disk history database clear retention"),
             .init(.cleanup, title: "Cleanup", keywords: "scan automatically caches"),
         ]),
         SettingsSectionModel(title: "Developer", cards: [
             .init(.diagnosticLogging, title: "Diagnostic logging", keywords: "level errors normal verbose log file"),
             .init(.errorReports, title: "Crash reports", keywords: "sentry crash error report send privacy"),
-            .init(.reportProblem, title: "Report a problem", keywords: "bug report email developer crash"),
+            .init(.reportProblem, title: "Report a problem", keywords: "bug report github issue crash"),
         ]),
         SettingsSectionModel(title: "About", showsAboutHero: true, cards: [
             .init(.company, title: "Company", keywords: "made by developer source code github"),
