@@ -5,11 +5,11 @@ import UIKit
 /// Folder listings and file reads for other devices browsing this iPhone, off the JS thread.
 enum LocalFiles {
   /// Every visible entry of `path` in one call, as parallel arrays.
-  static func list(path: String) throws -> [String: Any] {
+  static func list(path: String) throws -> NativeListing {
     let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
     let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: path, isDirectory: true), includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
     var names: [String] = []
-    var dirs: [Bool] = []
+    var dirs: [Double] = []
     var sizes: [Double] = []
     var times: [Double] = []
     names.reserveCapacity(urls.count)
@@ -17,22 +17,22 @@ enum LocalFiles {
       let values = try? url.resourceValues(forKeys: Set(keys))
       let folder = values?.isDirectory ?? false
       names.append(url.lastPathComponent)
-      dirs.append(folder)
+      dirs.append(folder ? 1 : 0)
       sizes.append(folder ? 0 : Double(values?.fileSize ?? 0))
       times.append(((values?.contentModificationDate ?? Date(timeIntervalSince1970: 0)).timeIntervalSince1970 * 1000).rounded())
     }
-    return ["names": names, "dirs": dirs, "sizes": sizes, "times": times]
+    return NativeListing(names: names, dirs: dirs, sizes: sizes, times: times)
   }
 
   /// Up to `length` bytes of `path` from `offset`, as base64, with how many were read and the file's size.
-  static func readChunk(path: String, offset: Double, length: Int) throws -> [String: Any] {
+  static func readChunk(path: String, offset: Double, length: Int) throws -> NativeChunk {
     let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
     defer { try? handle.close() }
     let total = try handle.seekToEnd()
     let start = min(UInt64(max(0, offset)), total)
     try handle.seek(toOffset: start)
     let data = try handle.read(upToCount: length) ?? Data()
-    return ["data": data.base64EncodedString(), "read": data.count, "total": Double(total)]
+    return NativeChunk(data: data.base64EncodedString(), read: Double(data.count), total: Double(total))
   }
 }
 

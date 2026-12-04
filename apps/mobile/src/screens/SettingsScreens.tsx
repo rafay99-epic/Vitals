@@ -23,7 +23,7 @@ import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 
 import { LINK_COLOR, useMac } from "../lib/remote.ts";
 import { errorReports, setErrorReports } from "../lib/reporting.ts";
-import { holdsInBackground } from "../../modules/vitals-share/index.ts";
+import { holdsInBackground } from "vitals-share";
 import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSharedFolder, setSharePhotos, shareThisPhone, sharedFolders, shareFiles, sharePhotos } from "../lib/share.ts";
 import { openCheck } from "../ConnectionCheck.tsx";
 import type { SettingsStackParams } from "../navigation.ts";

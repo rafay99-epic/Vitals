@@ -7,7 +7,7 @@ import { type ResolvedSharePayload, type SharePayload, useIncomingShare } from "
 import { useEffect, useRef } from "react";
 import { AppState, Linking, Platform, ToastAndroid } from "react-native";
 
-import { androidShare } from "../modules/vitals-share/index.ts";
+import { androidShare } from "vitals-share";
 
 import { autoCopy } from "./lib/autoCopy.ts";
 import { batchOf, copyToPhone, isFile, nameFromUri, type Picked, textItem } from "./lib/clips.ts";

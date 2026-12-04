@@ -3,7 +3,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 
-import { linkHeld } from "../modules/vitals-share/index.ts";
+import { linkHeld } from "vitals-share";
 import { allFilesWanted, askedUnrestricted, askFullStorage, askUnrestricted, PhoneShare, phoneRoots, sharedFolders, shareFiles, sharePhotos, shouldAskUnrestricted, useLimitedStorage } from "./lib/share.ts";
 import { BigButton, sheet, SheetCancel, SheetHeader, toast } from "./ui/index.ts";
 

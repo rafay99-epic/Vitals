@@ -9,15 +9,15 @@
 
   <application>
     <service
-      android:name="expo.modules.vitalstailnet.DropJobService"
+      android:name="com.margelo.nitro.vitalstailnet.DropJobService"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
     <service
-      android:name="expo.modules.vitalstailnet.DropService"
+      android:name="com.margelo.nitro.vitalstailnet.DropService"
       android:exported="false"
       android:foregroundServiceType="dataSync" />
     <provider
-      android:name="expo.modules.vitalstailnet.DropFileProvider"
+      android:name="com.margelo.nitro.vitalstailnet.DropFileProvider"
       android:authorities="${applicationId}.vitalsdrop"
       android:exported="false"
       android:grantUriPermissions="true">

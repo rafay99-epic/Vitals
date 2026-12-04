@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { memo, useEffect, useState } from "react";
 import { PixelRatio, StyleSheet, useWindowDimensions, View } from "react-native";
 
-import { nativeFiles } from "../../modules/vitals-share/index.ts";
+import { nativeFiles } from "vitals-share";
 import { color, Empty, T } from "../ui/index.ts";
 
 const GAP = 8;
@@ -26,7 +26,7 @@ const PdfPage = memo(function PdfPage({ path, page, width, pixels }: { readonly 
   useEffect(() => {
     let gone = false;
     void nativeFiles
-      ?.pdfPage?.(path, page.index, pixels)
+      ?.pdfPage(path, page.index, pixels)
       .then((drawn) => !gone && setUri(drawn))
       .catch(() => !gone && setFailed(true));
     return () => {
@@ -50,21 +50,22 @@ const PdfPage = memo(function PdfPage({ path, page, width, pixels }: { readonly 
 export function PdfViewer({ path, bottom }: { readonly path: string; readonly bottom: number }) {
   const { width: screen, height } = useWindowDimensions();
   const [pages, setPages] = useState<Pages>(() =>
-    nativeFiles?.pdfPages === undefined ? { _tag: "failed", message: "Update Vitals on this phone to read PDFs here. Open with another app for now." } : { _tag: "loading" },
+    nativeFiles === null ? { _tag: "failed", message: "This phone can't draw PDFs. Open with another app." } : { _tag: "loading" },
   );
   const width = screen - 16;
   const pixels = Math.min(MAX_PIXELS, PixelRatio.getPixelSizeForLayoutSize(width));
 
   useEffect(() => {
-    const count = nativeFiles?.pdfPages;
-    if (count === undefined) return;
+    const files = nativeFiles;
+    if (files === null) return;
     let gone = false;
-    count(path)
+    files
+      .pdfPages(path)
       .then((aspects) => !gone && setPages({ _tag: "loaded", pages: aspects.map((aspect, index) => ({ index, aspect: aspect > 0 ? aspect : Math.SQRT2 })) }))
       .catch((cause: unknown) => !gone && setPages({ _tag: "failed", message: cause instanceof Error ? cause.message : "This PDF didn't open" }));
     return () => {
       gone = true;
-      void nativeFiles?.pdfClose?.();
+      void files.pdfClose();
     };
   }, [path]);
 

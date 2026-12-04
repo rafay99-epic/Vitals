@@ -1,28 +1,13 @@
-import { requireNativeView } from "expo";
-import type { ComponentType, Ref } from "react";
-import { Platform, type NativeSyntheticEvent, type ViewProps } from "react-native";
+import { Platform } from "react-native";
+import { getHostComponent } from "react-native-nitro-modules";
 
-export interface TerminalTheme {
-  readonly background: string;
-  readonly foreground: string;
-  readonly cursor: string;
-  readonly palette: ReadonlyArray<string>;
-}
+import config from "./nitrogen/generated/shared/json/VitalsTerminalConfig.json";
+import type { TerminalMethods, TerminalProps, TerminalTheme, VitalsTerminal } from "./specs/VitalsTerminal.nitro.ts";
 
-export interface TerminalSurfaceHandle {
-  readonly feed: (data: string) => Promise<void>;
-  readonly reset: () => Promise<void>;
-  readonly scrollToBottom: () => Promise<void>;
-  readonly focus: () => Promise<void>;
-  readonly blur: () => Promise<void>;
-}
+export type { TerminalTheme };
 
-export interface TerminalSurfaceProps extends ViewProps {
-  readonly ref?: Ref<TerminalSurfaceHandle>;
-  readonly fontSize: number;
-  readonly theme: TerminalTheme;
-  readonly onInput: (event: NativeSyntheticEvent<{ readonly data: string }>) => void;
-  readonly onResize: (event: NativeSyntheticEvent<{ readonly cols: number; readonly rows: number }>) => void;
-}
+/** The rendered view's methods, from its `hybridRef`. */
+export type TerminalSurfaceHandle = VitalsTerminal;
 
-export const TerminalSurface: ComponentType<TerminalSurfaceProps> | null = Platform.OS === "android" ? requireNativeView<TerminalSurfaceProps>("VitalsTerminal") : null;
+/** The native terminal (Android). Wrap callback props with `callback` from react-native-nitro-modules. Null elsewhere. */
+export const TerminalSurface = Platform.OS === "android" ? getHostComponent<TerminalProps, TerminalMethods>("VitalsTerminal", () => config) : null;
