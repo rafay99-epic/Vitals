@@ -88,6 +88,10 @@ export const sendToPhone = async (remote: Remote, batch: Batch, phone: FsDevice)
         relayQueued.delete(queuedId);
         relayed.set(drop.id, name);
       });
+      remote.drops.outbox.subscribe(() => {
+        const waiting = new Set(remote.drops.outbox.get().map((queued) => queued.id));
+        for (const id of relayQueued.keys()) if (!waiting.has(id)) relayQueued.delete(id);
+      });
     }
   }
   return sent;

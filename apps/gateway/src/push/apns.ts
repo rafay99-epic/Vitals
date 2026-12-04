@@ -33,11 +33,14 @@ export const loadApnsKey = (dataDir: string): ApnsKeyLoad => {
   if (typeof keyId !== "string" || !/^[A-Z0-9]{10}$/.test(keyId)) return { _tag: "Invalid", reason: "keyId must be the 10-character Key ID" };
   if (typeof teamId !== "string" || !/^[A-Z0-9]{10}$/.test(teamId)) return { _tag: "Invalid", reason: "teamId must be the 10-character Team ID" };
   if (typeof keyFile !== "string") return { _tag: "Invalid", reason: "keyFile must name the .p8 file" };
+  let key: KeyObject;
   try {
-    return { _tag: "Ready", key: { keyId, teamId, key: createPrivateKey(readFileSync(isAbsolute(keyFile) ? keyFile : join(dataDir, keyFile), "utf8")) } };
+    key = createPrivateKey(readFileSync(isAbsolute(keyFile) ? keyFile : join(dataDir, keyFile), "utf8"));
   } catch {
     return { _tag: "Invalid", reason: "the .p8 named by keyFile can't be read as a private key" };
   }
+  if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") return { _tag: "Invalid", reason: "the .p8 must be an Apple APNs key (EC P-256)" };
+  return { _tag: "Ready", key: { keyId, teamId, key } };
 };
 
 const base64url = (input: string | Buffer): string => Buffer.from(input).toString("base64url");

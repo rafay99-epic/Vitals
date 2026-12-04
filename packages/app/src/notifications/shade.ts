@@ -9,7 +9,7 @@ const presented = async (match: ShadeMatch): Promise<ReadonlyArray<Notifications
 /** Whether the shade already shows it, say because the Mac pushed it while Vitals was closed. If the shade can't be read, it posts. */
 export const inShade = async (match: ShadeMatch): Promise<boolean> => (await presented(match).catch(() => [])).length > 0;
 
-/** Takes it out of the shade, whether Vitals posted it or the Mac pushed it. Rejects when the shade can't be read, so callers retry. */
+/** Takes it out of the shade, whether Vitals posted it or the Mac pushed it. Rejects when the shade can't be read. */
 export const clearFromShade = async (match: ShadeMatch): Promise<void> => {
   await Promise.all((await presented(match)).map((item) => Notifications.dismissNotificationAsync(item.request.identifier)));
 };

@@ -31,6 +31,7 @@ import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import { ActivityLog } from "../activity/ActivityLog.ts";
@@ -550,6 +551,9 @@ export const layer = (database: Database) =>
         return null;
       };
 
+      // Offers run one at a time, so a retry that arrives while the first is still being set up finds its key.
+      const offerLock = yield* Semaphore.make(1);
+
       const offer = (caller: DropCaller, input: DropOfferInput) =>
         Effect.gen(function* () {
           const again = input.key === undefined ? null : offeredBefore(caller.deviceId, input.key);
@@ -586,7 +590,7 @@ export const layer = (database: Database) =>
           add(drop);
           if (drop.offerKey !== null) offerKeys.set(`${caller.deviceId}/${drop.offerKey}`, drop.id);
           return { drop: wire(drop), ticket: issue(drop) };
-        });
+        }).pipe(Semaphore.withPermit(offerLock));
 
       const pull = (caller: DropCaller, list: ReadonlyArray<MacDropFile>) =>
         Effect.gen(function* () {

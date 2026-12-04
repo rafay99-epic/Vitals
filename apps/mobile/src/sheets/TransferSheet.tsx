@@ -166,7 +166,7 @@ export const dropSheet = (id: DropId): ComponentType =>
 const endedLine = (drop: Drop, incoming: boolean): string => {
   switch (drop.state) {
     case "done":
-      return `All ${String(drop.files.length)} ${whereLanded(incoming)}`;
+      return drop.files.length === 1 ? `${whereLanded(incoming).replace(/^o/, "O")}` : `All ${String(drop.files.length)} ${whereLanded(incoming)}`;
     case "declined":
       return "Declined";
     case "cancelled":

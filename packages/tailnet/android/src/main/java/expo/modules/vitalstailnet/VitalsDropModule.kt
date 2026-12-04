@@ -3,6 +3,7 @@ package expo.modules.vitalstailnet
 import android.content.Context
 import android.content.Intent
 import dev.vitals.tailnet.Tailnet
+import expo.modules.kotlin.Queues
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -28,7 +29,8 @@ class VitalsDropModule : Module() {
 
     AsyncFunction("download") { json: String -> DropCenter.download(context, json) }
 
-    AsyncFunction("summarize") { json: String -> DropCenter.summarize(context, json) }
+    // The main queue runs summaries one at a time in order (paused then moving never swap), off the JS thread.
+    AsyncFunction("summarize") { json: String -> DropCenter.summarize(context, json) }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("cancel") { job: String -> Tailnet.dropCancel(job) }
 
