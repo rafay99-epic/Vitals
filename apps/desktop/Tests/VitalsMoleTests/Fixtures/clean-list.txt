@@ -1,0 +1,43 @@
+# Mole Cleanup Preview - 2026-12-04 23:27:33
+#
+# How to protect files:
+# 1. Run mo clean --whitelist and press Enter to save your selections
+# 2. Append paths below to ~/.config/mole/whitelist, one per line
+# A saved file replaces optional defaults; built-in safety protections still apply.
+#
+# Example:
+#   /Users/*/Library/Caches/com.example.app
+#
+
+
+=== User essentials ===
+/Users/test/Library/Caches/GeoServices  # 8KB
+/Users/test/Library/Caches/bun  # 102KB
+/Users/test/Library/Caches/flutter_engine  # 0B
+/Users/test/Library/Caches/org.swift.swiftpm  # 854.4MB
+/Users/test/Library/Caches/swift-build  # 82KB
+/Users/test/Library/Logs/Baseband  # 0B
+/Users/test/Library/Logs/SiriTTSService  # 0B
+
+=== App caches ===
+/Users/test/Library/Suggestions/Harvesting  # 512KB
+/Users/test/Library/Suggestions/Metrics  # 0B
+/Users/test/Library/Containers/com.apple.geod/Data/tmp/TemporaryItems  # 0B
+
+=== Developer tools ===
+/Users/test/.npm/_cacache/content-v2  # 25.6MB
+/Users/test/.npm/_cacache/tmp  # 0B
+/Users/test/Library/Caches/org.swift.swiftpm/artifacts  # 854.2MB, counted under /Users/test/Library/Caches/org.swift.swiftpm
+/Users/test/Library/Caches/org.swift.swiftpm/repositories  # 0B, counted under /Users/test/Library/Caches/org.swift.swiftpm
+/Users/test/.dartServer/.analysis-driver/00  # 3.0MB
+
+=== Apps & utilities ===
+/Users/test/Library/Application Support/Figma/DesktopProfile/v44/GPUCache/index  # 266KB
+/Users/test/.zcompdump  # 53KB
+
+# ============================================
+# Summary
+# ============================================
+# Potential cleanup: 3.03GB
+# Items: 528
+# Categories: 4
