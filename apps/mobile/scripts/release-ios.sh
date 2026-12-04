@@ -95,6 +95,8 @@ got_share=$(plutil -extract CFBundleDisplayName raw "$appex/Info.plist")
 group="group.com.syntaxlabtechnology.vitals.remote$suffix"
 for bundle in "$app" "$appex"; do
   entitlements=$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null) || fail "can't read the signature of $(basename "$bundle")"
+  [ "$(plutil -convert json -o - - <<<"$entitlements" 2>/dev/null | head -c1)" = "{" ] || fail "$(basename "$bundle") has no readable entitlements"
+  # Valid entitlements without the key mean the bundle isn't in any App Group.
   groups=$(plutil -extract 'com\.apple\.security\.application-groups' json -o - - <<<"$entitlements" 2>/dev/null) || groups="[]"
   grep -qF "\"$group\"" <<<"$groups" || fail "$(basename "$bundle") is not signed into $group"
 done
