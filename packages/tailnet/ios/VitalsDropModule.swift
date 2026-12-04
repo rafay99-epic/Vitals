@@ -10,7 +10,7 @@ public class VitalsDropModule: Module {
   public func definition() -> ModuleDefinition {
     Name("VitalsDrop")
 
-    Events("transfer")
+    Events("transfer", "activityToken")
 
     Constant("canInstallApps") { false }
 
@@ -20,11 +20,13 @@ public class VitalsDropModule: Module {
       let emit: ([String: Any?]) -> Void = { body in self.sendEvent("transfer", body) }
       DropCenter.shared.emit = emit
       BackgroundUploads.shared.attach(emit)
+      TransferActivity.onToken { dropId, token in self.sendEvent("activityToken", ["dropId": dropId, "token": token]) }
     }
 
     OnDestroy {
       DropCenter.shared.emit = nil
       BackgroundUploads.shared.attach(nil)
+      TransferActivity.onToken(nil)
     }
 
     AsyncFunction("upload") { (json: String) throws in

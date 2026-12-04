@@ -120,4 +120,5 @@ export const dropEngine: DropEngine = {
   },
   uploadSlots: 6,
   summarize: () => {},
+  onActivityToken: () => () => {},
 };

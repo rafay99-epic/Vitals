@@ -69,6 +69,7 @@ const engine = () => {
     },
     uploadSlots: 6,
     summarize: (summary) => void summaries.push(summary),
+    onActivityToken: () => () => {},
   };
   return { value, started, summaries, emit: (event: TransferEvent) => listeners.forEach((listener) => listener(event)) };
 };
@@ -466,6 +467,20 @@ describe("MacDrops", () => {
     await drops.send(names.map((name) => ({ uri: `file:///${name}.mov`, name: `${name}.mov`, path: null, size: 10, mime: null })));
     await settle();
     expect(transfers.started).toHaveLength(10);
+    drops.dispose();
+  });
+
+  test("a Live Activity's push token goes to the Mac with this app's push target", async () => {
+    const { connection, calls } = fake(() => ({}));
+    const transfers = engine();
+    let hear: (dropId: string, token: string) => void = () => {};
+    const target = { topic: "com.syntaxlabtechnology.vitals.remote.dev", environment: "sandbox" } as const;
+    const drops = new MacDrops(connection, { ...transfers.value, onActivityToken: (listener) => ((hear = listener), () => {}) }, shelf(), me, () => [], () => {}, target);
+    await drops.ready;
+    hear("drop-0001", "ab".repeat(32));
+    hear("../not-a-drop", "ab".repeat(32));
+    await settle();
+    expect(calls).toEqual([{ method: "drop.activity", payload: { id: "drop-0001", token: "ab".repeat(32), ...target } }]);
     drops.dispose();
   });
 });

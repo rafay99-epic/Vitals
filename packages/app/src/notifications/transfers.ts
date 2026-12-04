@@ -4,6 +4,7 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 import { dropLabel, senderOf } from "../state/drops.ts";
+import { clearFromShade, inShade, type ShadeMatch } from "./shade.ts";
 
 export const TRANSFER_CATEGORY = "transfer";
 export const TRANSFER_CHANNEL = "transfers";
@@ -25,7 +26,13 @@ const idOf = (dropId: string): string => `transfer:${dropId}`;
 const ARRIVED = "arrived";
 
 /** Puts a transfer that is waiting for an answer in the notification shade. `quiet` while the app is on screen, where it asks too. */
+const isOffer =
+  (dropId: string): ShadeMatch =>
+  (identifier, data) =>
+    identifier === idOf(dropId) || (data["dropId"] === dropId && data["kind"] === undefined);
+
 export const notifyTransfer = async (drop: Drop, quiet: boolean): Promise<void> => {
+  if (await inShade(isOffer(drop.id))) return;
   const names = drop.files
     .slice(0, 2)
     .map((file) => file.name)
@@ -43,7 +50,7 @@ export const notifyTransfer = async (drop: Drop, quiet: boolean): Promise<void> 
   });
 };
 
-export const dismissTransfer = (dropId: string): Promise<void> => Notifications.dismissNotificationAsync(idOf(dropId));
+export const dismissTransfer = (dropId: string): Promise<void> => clearFromShade(isOffer(dropId));
 
 /** Says a drop finished arriving and where it went. Tapping it opens what came. `quiet` while the app is on screen. */
 export const notifyArrival = async (drop: Drop, where: string, quiet: boolean): Promise<void> => {

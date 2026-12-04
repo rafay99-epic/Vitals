@@ -55,6 +55,7 @@ interface NativeDrop {
   installApk(uri: string): Promise<void>;
   openFile(uri: string, mime: string | null): Promise<void>;
   addListener(event: "transfer", listener: (event: TransferEvent) => void): { remove(): void };
+  addListener(event: "activityToken", listener: (event: { readonly dropId: string; readonly token: string }) => void): { remove(): void };
 }
 
 const native = requireOptionalNativeModule<NativeDrop>("VitalsDrop");
@@ -86,5 +87,11 @@ export const openFile = async (uri: string, mime: string | null): Promise<void> 
 
 export const addTransferListener = (listener: (event: TransferEvent) => void): (() => void) => {
   const subscription = native?.addListener("transfer", listener);
+  return () => subscription?.remove();
+};
+
+/** Each Live Activity's push token, which goes to the Mac so it can move the activity while the app sleeps. iPhone only. */
+export const addActivityTokenListener = (listener: (dropId: string, token: string) => void): (() => void) => {
+  const subscription = native?.addListener("activityToken", (event) => listener(event.dropId, event.token));
   return () => subscription?.remove();
 };

@@ -24,6 +24,11 @@ struct TransferSnapshot: Sendable {
 /// The Lock Screen and Dynamic Island progress for each drop, one activity per dropId.
 /// Callable from any thread: commands run one at a time, in the order they were sent.
 enum TransferActivity {
+  /// Hears each activity's push token (dropId, hex token), which the app hands to the Mac so it can push updates.
+  static func onToken(_ listener: (@Sendable (String, String) -> Void)?) {
+    tokens.set(listener)
+  }
+
   static func update(_ snapshot: TransferSnapshot) {
     commands.yield(.update(snapshot))
   }
@@ -46,6 +51,35 @@ enum TransferActivity {
     return continuation
   }()
 
+  private final class Listener: @unchecked Sendable {
+    private let lock = NSLock()
+    private var listener: (@Sendable (String, String) -> Void)?
+
+    func set(_ next: (@Sendable (String, String) -> Void)?) {
+      lock.lock()
+      listener = next
+      lock.unlock()
+    }
+
+    func send(_ dropId: String, _ token: String) {
+      lock.lock()
+      let current = listener
+      lock.unlock()
+      current?(dropId, token)
+    }
+  }
+
+  private static let tokens = Listener()
+
+  private static func watchTokens(_ activity: Activity<TransferAttributes>) {
+    let dropId = activity.attributes.dropId
+    Task.detached(priority: .utility) {
+      for await data in activity.pushTokenUpdates {
+        tokens.send(dropId, data.map { String(format: "%02x", $0) }.joined())
+      }
+    }
+  }
+
   private static func live(_ dropId: String) -> Activity<TransferAttributes>? {
     Activity<TransferAttributes>.activities.first {
       $0.attributes.dropId == dropId && ($0.activityState == .active || $0.activityState == .stale)
@@ -58,7 +92,13 @@ enum TransferActivity {
       if let activity = live(snapshot.dropId) {
         await activity.update(snapshot.content)
       } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-        _ = try? Activity.request(attributes: TransferAttributes(dropId: snapshot.dropId), content: snapshot.content, pushType: nil)
+        let attributes = TransferAttributes(dropId: snapshot.dropId)
+        // A build without the push entitlement can't take a token; the activity still runs on local updates.
+        if let activity = try? Activity.request(attributes: attributes, content: snapshot.content, pushType: .token) {
+          watchTokens(activity)
+        } else {
+          _ = try? Activity.request(attributes: attributes, content: snapshot.content, pushType: nil)
+        }
       }
     case .end(let snapshot):
       await live(snapshot.dropId)?.end(snapshot.content, dismissalPolicy: .after(.now.addingTimeInterval(5 * 60)))

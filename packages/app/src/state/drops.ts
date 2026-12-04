@@ -1,5 +1,5 @@
 import { type Connection, Store } from "@vitals/client-runtime";
-import { DeviceId, type Drop, type DropEvent, type DropFile, type DropId, type DropTicket, type LanTls, dropLabel } from "@vitals/contracts";
+import { DeviceId, type Drop, type DropEvent, type DropFile, DropId, type DropTicket, type LanTls, type PushTarget, dropLabel } from "@vitals/contracts";
 import { newId } from "@vitals/shared";
 import type { DownloadJob, DropEndpoint, DropSummary, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 import type * as Option from "effect/Option";
@@ -15,6 +15,8 @@ export interface DropEngine {
   readonly uploadSlots: number;
   /** Shows a drop on the system's live surfaces (Live Activity, Android's live notification). */
   readonly summarize: (summary: DropSummary) => void;
+  /** Hears each Live Activity's push token (dropId, token). */
+  readonly onActivityToken: (listener: (dropId: string, token: string) => void) => () => void;
 }
 
 export interface Shelf {
@@ -63,6 +65,7 @@ const decodeSent = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array
 const decodeUploads = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Upload))));
 const decodeFlag = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Boolean));
 const decodeOutbox = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(QueuedSend)));
+const decodeDropId = Schema.decodeUnknownOption(DropId);
 
 interface Shelved {
   readonly received: ReadonlyArray<SavedFile>;
@@ -218,9 +221,18 @@ export class MacDrops {
     private readonly me: DeviceId,
     private readonly endpoints: () => ReadonlyArray<DropEndpoint>,
     private readonly report: (message: string) => void,
+    pushTarget: Omit<PushTarget, "token"> | null = null,
   ) {
     this.ready = this.load();
     this.stops.push(engine.listen((event) => this.onTransfer(event)));
+    if (pushTarget !== null) {
+      this.stops.push(
+        engine.onActivityToken((dropId, token) => {
+          const id = decodeDropId(dropId);
+          if (id._tag === "Some") void this.connection.call((client) => client["drop.activity"]({ id: id.value, token, ...pushTarget }));
+        }),
+      );
+    }
     let watching = false;
     this.stops.push(
       connection.state.subscribe(() => {
