@@ -60,9 +60,13 @@ archive="ios/build/$scheme.xcarchive"
 
 # The name is set here rather than in app.config.ts because the Expo config feeds the Android
 # fingerprint too: changing it there would cut installed Android apps off quick updates. The iOS
-# fingerprint ignores the generated ios/ folder.
+# fingerprint ignores the generated ios/ folder. The share sheet lists the share extension under its
+# own name, which prebuild leaves as the target name "expo-sharing-extension", so it gets the app's.
+share=ios/expo-sharing-extension
+[ -f "$share/Info.plist" ] || fail "prebuild made no share extension"
 for key in CFBundleDisplayName CFBundleName; do
   plutil -replace "$key" -string "$name" "ios/$scheme/Info.plist"
+  plutil -replace "$key" -string "$name" "$share/Info.plist"
 done
 
 # The team goes on the command line, not in app.config.ts: a config change would move the runtime
@@ -81,6 +85,21 @@ got_channel=$(plutil -extract updates.requestHeaders.expo-channel-name raw "$app
 [ "$got_name" = "$name" ] || fail "archive is named $got_name, expected $name"
 [ "$got_build" = "$build" ] || fail "archive has build $got_build, expected $build"
 [ "$got_channel" = "$channel" ] || fail "archive reads updates from channel $got_channel, expected $channel"
+appex="$app/PlugIns/expo-sharing-extension.appex"
+[ -f "$appex/Info.plist" ] || fail "the archive has no share extension"
+got_share=$(plutil -extract CFBundleDisplayName raw "$appex/Info.plist")
+[ "$got_share" = "$name" ] || fail "the share extension is named $got_share, expected $name"
+# The extension hands shared items to the app through this App Group, so both must be signed into it,
+# or the share sheet shows Vitals and nothing arrives. Entitlements are read whole before matching, so
+# grep can't cut codesign off mid-write and fail the pipeline.
+group="group.com.syntaxlabtechnology.vitals.remote$suffix"
+for bundle in "$app" "$appex"; do
+  entitlements=$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null) || fail "can't read the signature of $(basename "$bundle")"
+  [ "$(plutil -convert json -o - - <<<"$entitlements" 2>/dev/null | head -c1)" = "{" ] || fail "$(basename "$bundle") has no readable entitlements"
+  # Valid entitlements without the key mean the bundle isn't in any App Group.
+  groups=$(plutil -extract 'com\.apple\.security\.application-groups' json -o - - <<<"$entitlements" 2>/dev/null) || groups="[]"
+  grep -qF "\"$group\"" <<<"$groups" || fail "$(basename "$bundle") is not signed into $group"
+done
 echo "release-ios: archived $got_name ($got_id) build $build (channel $channel)"
 
 $upload || { echo "release-ios: --archive-only, nothing uploaded ($archive)"; exit 0; }
