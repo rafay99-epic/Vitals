@@ -264,11 +264,22 @@ pnpm dmg                  # desktop app + DMG (macOS only)
 
 ## Design language (all surfaces follow it: Dashboard, Applications, Cleanup, Storage, Settings, Help, menu-bar panel, and the desktop widgets)
 
-Desktop widgets live in `Sources/Vitals/Widgets/` — a `WidgetManager` of floating `NSPanel`s
-hosting SwiftUI bound to the **shared** `VitalsModel`/`AppSettings` (no separate polling).
-They're app-owned floating panels, *not* WidgetKit (a SwiftPM widget extension won't load on
-macOS 26, and App Groups need a provisioned App Group, which this SwiftPM build doesn't set up). Toggle them in
-Settings → Desktop Widgets.
+Desktop widgets are **WidgetKit** widgets (desktop + Notification Center), added from the macOS
+widget gallery. The extension (`Sources/VitalsWidgets`, an executable target) is sandboxed and
+reads only `widget.json` in the channel's App Group container: no sensors, no network. That file
+is a `WidgetSnapshot` (`Sources/VitalsSnapshot`, Foundation only, nil = no reading), written by
+`VitalsCore/Widgets/WidgetSnapshotWriter` from `VitalsModel.apply`: at most every 10 s, only while
+a Vitals widget is placed (`WidgetCenter` configurations, re-checked every minute), with
+`reloadTimelines` at most once a minute (WidgetKit budgets reloads). The GPU is sampled while a
+placed widget shows it. Every card shows its reading time ("as of 14:32"); past 30 minutes it says
+"Vitals isn't running" instead of old numbers. The extension must link with
+`-e _NSExtensionMain` (Package.swift): with Swift's own `main`, ExtensionFoundation traps and the
+gallery lists nothing, which is why the earlier SwiftPM attempt "didn't load". `build.sh` wraps it
+into `Contents/PlugIns/VitalsWidgets.appex` (`Resources/Widgets/Info.plist`, bundle id
+`<app id>.widgets`) and signs it before the app, each with entitlements carrying the channel's App
+Group `MGH5K382YN.<app bundle id>` (team-prefixed macOS groups need no provisioning profile; the
+app and extension both get `VitalsAppGroup` in Info.plist). The widget's formatting helpers
+mirror the app's (`WidgetFormat.swift`); change both together.
 
 - **Tabs/segments**: capsule container `.quaternary.opacity(0.45)`, selected segment
   `.quaternary` capsule with `matchedGeometryEffect` sliding indicator, spring
