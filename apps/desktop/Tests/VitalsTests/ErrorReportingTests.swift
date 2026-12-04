@@ -1,5 +1,9 @@
 import Testing
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 struct ErrorReportingTests {
     private func project(_ channel: Channel) -> String {

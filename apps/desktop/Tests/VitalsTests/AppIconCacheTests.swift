@@ -1,6 +1,10 @@
 import Testing
 import AppKit
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// Locks the icon-cache fix: `flatten` must collapse a big multi-rep icon into
 /// one small baked bitmap. Regressing this is what let the cache grow to

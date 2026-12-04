@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// The launch-argument deep links must only ever act on an exact, valid
 /// `--flag value` pair — anything absent, trailing, or unknown falls through

@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// The `Channel` enum drives every channel-specific path: app name, bundle id,
 /// data dir, update feed, and DMG asset. A wrong mapping here misroutes data or

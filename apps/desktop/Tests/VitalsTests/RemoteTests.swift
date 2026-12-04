@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 struct BridgeFixtureTests {
     private static let fixtures = URL(fileURLWithPath: #filePath)

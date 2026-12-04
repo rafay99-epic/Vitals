@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// The P/E split is only honest if the per-core deltas are bucketed correctly
 /// and the cluster ranges are trusted. Lock the pure aggregator: overall is

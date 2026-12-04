@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// SSD health is read-only but accuracy-critical — a wrong wear/endurance figure
 /// would needlessly scare someone about a soldered drive. Lock the pure decoders;

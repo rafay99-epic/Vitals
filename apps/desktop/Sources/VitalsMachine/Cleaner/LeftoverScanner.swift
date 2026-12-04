@@ -1,0 +1,615 @@
+import Foundation
+
+/// A file or folder an app left behind outside its bundle.
+package struct Leftover: Identifiable, Hashable {
+    /// Where the leftover lives. Decides how it's removed.
+    package enum Domain { case user, system }
+
+    package enum Category: String, CaseIterable {
+        case appSupport = "Application Support"
+        case caches = "Caches"
+        case preferences = "Preferences"
+        case logs = "Logs"
+        case crashReports = "Crash Reports"
+        case savedState = "Saved State"
+        case containers = "Containers"
+        case webData = "Web & Cookies"
+        case launchAgents = "Launch Agents"
+        case scripts = "Application Scripts"
+        case plugins = "Plug-ins & Extensions"
+        case helperTools = "Helper Tools"
+        case receipts = "Receipts"
+        case shared = "Shared Data"
+    }
+
+    package let id: URL
+    package let category: Category
+    package let domain: Domain
+    package var sizeBytes: UInt64
+
+    /// System-domain leftovers are root-owned: removal needs admin and is a
+    /// permanent delete, not the Trash.
+    package var requiresAdmin: Bool { domain == .system }
+
+    package init(id: URL, category: Category, domain: Domain, sizeBytes: UInt64) {
+        self.id = id
+        self.category = category
+        self.domain = domain
+        self.sizeBytes = sizeBytes
+    }
+}
+
+/// Locates everything an app leaves behind: per-user files under `~/Library`
+/// (removed to the Trash) and system-level files under `/Library` and friends
+/// (removed as admin). Also detects a Homebrew cask install and orphaned
+/// system extensions.
+///
+/// The catalog of locations and the safety-first, age-/identity-gated design
+/// are informed by the Mole project (https://github.com/tw93/mole, GPL-3.0),
+/// full credit to its authors. Vitals is likewise GPL-3.0; see LICENSE.
+///
+/// Identity gating is strict: bundle ids must validate as reverse-DNS before
+/// they build any path, system-level name matches require a distinctive
+/// (≥5 char, non-generic) name, and `/System` and `com.apple.*` are never
+/// returned.
+package enum LeftoverScanner {
+    // MARK: Identity helpers
+
+    /// Apps name folders inconsistently ("My App", "MyApp", "my-app") and ship
+    /// channel suffixes ("Zed Nightly"), so probe every common variant plus the
+    /// base name with the suffix stripped. Names under 2 characters are
+    /// rejected: they'd match far too broadly.
+    package static func nameVariants(_ name: String) -> [String] {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard trimmed.count >= 2 else { return [] }
+
+        var bases = [trimmed]
+        let suffixes = ["Nightly", "Beta", "Alpha", "Dev", "Canary", "Preview",
+                        "Insider", "Stable", "Release", "RC", "LTS",
+                        "Developer Edition", "Technology Preview"]
+        for suffix in suffixes where trimmed.hasSuffix(" \(suffix)") {
+            let base = String(trimmed.dropLast(suffix.count + 1)).trimmingCharacters(in: .whitespaces)
+            if base.count >= 2 { bases.append(base) }
+        }
+
+        var variants: [String] = []
+        for base in bases {
+            variants += [
+                base,
+                base.replacingOccurrences(of: " ", with: ""),
+                base.replacingOccurrences(of: " ", with: "-"),
+                base.replacingOccurrences(of: " ", with: "_"),
+            ]
+        }
+        variants += variants.map { $0.lowercased() }
+
+        var unique: [String] = []
+        for variant in variants where !unique.contains(variant) && variant.count >= 2 {
+            unique.append(variant)
+        }
+        return unique
+    }
+
+    /// Only reverse-DNS-looking identifiers may build paths, so a malformed
+    /// Info.plist can't inject globs or traversal.
+    package static func isValidBundleID(_ bundleID: String) -> Bool {
+        let parts = bundleID.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 2 else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
+        return parts.allSatisfy { part in
+            !part.isEmpty && part.unicodeScalars.allSatisfy { allowed.contains($0) }
+        }
+    }
+
+    /// Words too generic to match system agents/helpers by name safely.
+    private static let genericNameWords: Set<String> = [
+        "app", "helper", "agent", "daemon", "update", "updater", "service",
+        "installer", "uninstall", "launcher", "menu", "bar", "tool", "cli",
+        "core", "main", "data", "cache", "support", "manager", "server", "client",
+    ]
+
+    /// A name distinctive enough to match system files by (≥5 chars, not generic).
+    package static func isSafeSystemName(_ name: String) -> Bool {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        return n.count >= 5 && !genericNameWords.contains(n.lowercased())
+    }
+
+    /// Matches a filename to a bundle id only at a dot boundary, so "com.foo"
+    /// matches "com.foo", "com.foo.plist", "com.foo.helper", never "com.foobar".
+    private static func startsWithBundleBoundary(_ filename: String, _ bundleID: String) -> Bool {
+        filename == bundleID || filename.hasPrefix(bundleID + ".") || filename.hasPrefix(bundleID + " ")
+    }
+
+    /// Whether a Group Container directory belongs to `bundleID`. Containers are
+    /// named `<TEAMID>.<ownerID>` or `group.<ownerID>`; the owner (everything
+    /// after the first component) must match **exactly**, so a sibling app whose
+    /// id extends this one's (`com.foo.app.beta`) never has its data trashed.
+    package static func groupContainerBelongsToBundle(_ filename: String, _ bundleID: String) -> Bool {
+        guard isValidBundleID(bundleID) else { return false }
+        if filename == bundleID { return true }
+        guard let firstDot = filename.firstIndex(of: ".") else { return false }
+        return String(filename[filename.index(after: firstDot)...]) == bundleID
+    }
+
+    /// Whether a filename is one of an app's "recent items" stores
+    /// (`<bundleID>.sfl`, `.sfl2`, `.sfl3`, `.sfl4`). The part after the id must be
+    /// *only* the sfl extension, so a longer id (`com.foo.bar.sfl4`) can't be
+    /// mistaken for a shorter app's file (`com.foo`).
+    package static func isSharedFileList(_ filename: String, _ bundleID: String) -> Bool {
+        guard isValidBundleID(bundleID), filename.hasPrefix(bundleID + ".") else { return false }
+        let suffix = filename.dropFirst(bundleID.count + 1)
+        return !suffix.contains(".") && suffix.hasPrefix("sfl")
+    }
+
+    private static func isAppleName(_ filename: String) -> Bool {
+        filename.hasPrefix("com.apple.")
+    }
+
+    // MARK: Candidate catalogs
+
+    /// Exact per-user paths worth probing (Trash-removable). Always confined to
+    /// the home folder.
+    package static func userCandidates(bundleID: String?, appName: String, home: URL) -> [(URL, Leftover.Category)] {
+        let library = home.appendingPathComponent("Library", isDirectory: true)
+        var candidates: [(URL, Leftover.Category)] = []
+        func add(_ relative: String, _ category: Leftover.Category, under base: URL) {
+            guard !relative.isEmpty else { return }
+            candidates.append((base.appendingPathComponent(relative), category))
+        }
+
+        for variant in nameVariants(appName) {
+            add("Application Support/\(variant)", .appSupport, under: library)
+            add("Application Support/CrashReporter/\(variant)", .crashReports, under: library)
+            add("Caches/\(variant)", .caches, under: library)
+            add("Logs/\(variant)", .logs, under: library)
+            add("Preferences/\(variant)", .preferences, under: library)
+            add("Preferences/\(variant).plist", .preferences, under: library)
+            add("Saved Application State/\(variant).savedState", .savedState, under: library)
+            // Plug-ins and extensions an app may install into the user Library.
+            add("Services/\(variant).workflow", .plugins, under: library)
+            add("QuickLook/\(variant).qlgenerator", .plugins, under: library)
+            add("Spotlight/\(variant).mdimporter", .plugins, under: library)
+            add("Internet Plug-Ins/\(variant).plugin", .plugins, under: library)
+            add("PreferencePanes/\(variant).prefPane", .plugins, under: library)
+            add("Screen Savers/\(variant).saver", .plugins, under: library)
+            add("Input Methods/\(variant).app", .plugins, under: library)
+            add("Frameworks/\(variant).framework", .plugins, under: library)
+            add("ColorPickers/\(variant).colorPicker", .plugins, under: library)
+            add("Contextual Menu Items/\(variant).plugin", .plugins, under: library)
+            add("Address Book Plug-Ins/\(variant).bundle", .plugins, under: library)
+            add("Mail/Bundles/\(variant).mailbundle", .plugins, under: library)
+            add("Audio/Plug-Ins/Components/\(variant).component", .plugins, under: library)
+            add("Audio/Plug-Ins/VST/\(variant).vst", .plugins, under: library)
+            add("Audio/Plug-Ins/VST3/\(variant).vst3", .plugins, under: library)
+            // Dotfile conventions.
+            add(".config/\(variant)", .appSupport, under: home)
+            add(".cache/\(variant)", .caches, under: home)
+            add(".local/share/\(variant)", .appSupport, under: home)
+            add(".\(variant)", .appSupport, under: home)
+            add(".\(variant)rc", .preferences, under: home)
+        }
+
+        if let bundleID, isValidBundleID(bundleID) {
+            add("Application Support/\(bundleID)", .appSupport, under: library)
+            add("Caches/\(bundleID)", .caches, under: library)
+            // Squirrel/ShipIt auto-updater's staging cache, keyed off the id.
+            add("Caches/\(bundleID).ShipIt", .caches, under: library)
+            add("Logs/\(bundleID)", .logs, under: library)
+            add("Preferences/\(bundleID).plist", .preferences, under: library)
+            add("Saved Application State/\(bundleID).savedState", .savedState, under: library)
+            add("Containers/\(bundleID)", .containers, under: library)
+            add("WebKit/\(bundleID)", .webData, under: library)
+            // Sandboxed apps store their WebKit data one level down, keyed by id.
+            add("WebKit/com.apple.WebKit.WebContent/\(bundleID)", .webData, under: library)
+            add("HTTPStorages/\(bundleID)", .webData, under: library)
+            add("HTTPStorages/\(bundleID).binarycookies", .webData, under: library)
+            add("Cookies/\(bundleID).binarycookies", .webData, under: library)
+            add("Application Scripts/\(bundleID)", .scripts, under: library)
+            add("Autosave Information/\(bundleID)", .savedState, under: library)
+            add("SyncedPreferences/\(bundleID).plist", .preferences, under: library)
+            add("SyncedPreferences/ByHost/\(bundleID).plist", .preferences, under: library)
+            // Input methods install a helper .app keyed by id.
+            add("Input Methods/\(bundleID).app", .plugins, under: library)
+            // Resumable downloads the app queued through NSURLSession.
+            add("Caches/com.apple.nsurlsessiond/Downloads/\(bundleID)", .caches, under: library)
+            // The app's "recent items" list (sandbox-shared file list).
+            add("Application Support/com.apple.sharedfilelist/\(bundleID).sfl4", .preferences, under: library)
+        }
+        return candidates
+    }
+
+    /// Exact system-level paths worth probing (admin, permanent). Always
+    /// confined to allowlisted `/Library` roots — never `/System`.
+    package static func systemCandidates(bundleID: String?, appName: String) -> [(URL, Leftover.Category)] {
+        let lib = URL(fileURLWithPath: "/Library", isDirectory: true)
+        var candidates: [(URL, Leftover.Category)] = []
+        func add(_ relative: String, _ category: Leftover.Category) {
+            candidates.append((lib.appendingPathComponent(relative), category))
+        }
+
+        if isSafeSystemName(appName) {
+            for variant in nameVariants(appName) {
+                add("Application Support/\(variant)", .appSupport)
+                add("Caches/\(variant)", .caches)
+                add("Logs/\(variant)", .logs)
+                add("Preferences/\(variant)", .preferences)
+                add("Preferences/\(variant).plist", .preferences)
+                add("Frameworks/\(variant).framework", .plugins)
+                add("Internet Plug-Ins/\(variant).plugin", .plugins)
+                add("QuickLook/\(variant).qlgenerator", .plugins)
+                add("PreferencePanes/\(variant).prefPane", .plugins)
+                add("Screen Savers/\(variant).saver", .plugins)
+                add("Input Methods/\(variant).app", .plugins)
+                add("Audio/Plug-Ins/Components/\(variant).component", .plugins)
+                add("Audio/Plug-Ins/VST/\(variant).vst", .plugins)
+                add("Audio/Plug-Ins/VST3/\(variant).vst3", .plugins)
+                add("Extensions/\(variant).kext", .plugins)
+                add("StartupItems/\(variant)", .plugins)
+            }
+        }
+        if let bundleID, isValidBundleID(bundleID) {
+            add("Application Support/\(bundleID)", .appSupport)
+            add("Caches/\(bundleID)", .caches)
+            add("Logs/\(bundleID)", .logs)
+            add("Preferences/\(bundleID).plist", .preferences)
+            add("LaunchAgents/\(bundleID).plist", .launchAgents)
+            add("LaunchDaemons/\(bundleID).plist", .launchAgents)
+            add("Receipts/\(bundleID).bom", .receipts)
+            add("Receipts/\(bundleID).plist", .receipts)
+        }
+        return candidates
+    }
+
+    /// Vendor-nested locations like `~/Library/Application Support/Google/Chrome`.
+    /// The vendor comes from the bundle id's middle component ("com.google.Chrome")
+    /// and only the *product* subfolder is probed, never the shared vendor root,
+    /// which other apps use too.
+    package static func vendorNestedCandidates(bundleID: String?, appName: String, home: URL) -> [(URL, Leftover.Category)] {
+        guard let bundleID, isValidBundleID(bundleID) else { return [] }
+        let parts = bundleID.split(separator: ".").map(String.init)
+        guard parts.count >= 3 else { return [] }
+        let vendorRaw = parts[1]
+        guard vendorRaw.count >= 3 else { return [] }  // "io", "co" are too broad
+        let vendors = Set([vendorRaw, vendorRaw.capitalized])
+        // Product names: the id's last component, the display name's last word,
+        // and the usual name variants.
+        var productSet = Set(nameVariants(appName))
+        if let last = parts.last, last.count >= 2 { productSet.insert(last) }
+        if let lastWord = appName.split(separator: " ").last, lastWord.count >= 2 {
+            productSet.insert(String(lastWord))
+        }
+        let products = productSet.filter { $0.count >= 2 }
+        guard !products.isEmpty else { return [] }
+
+        let library = home.appendingPathComponent("Library", isDirectory: true)
+        var candidates: [(URL, Leftover.Category)] = []
+        for vendor in vendors {
+            for product in products {
+                let pairs: [(String, Leftover.Category)] = [
+                    ("Application Support/\(vendor)/\(product)", .appSupport),
+                    ("Caches/\(vendor)/\(product)", .caches),
+                    ("Logs/\(vendor)/\(product)", .logs),
+                ]
+                for (relative, category) in pairs {
+                    candidates.append((library.appendingPathComponent(relative), category))
+                }
+            }
+        }
+        return candidates
+    }
+
+    // MARK: Embedded helpers
+
+    /// Two ids belong to the same vendor when their first two reverse-DNS
+    /// components match ("com.foo.app" and "com.foo.app.helper" → yes;
+    /// "com.foo.app" and "org.sparkle-project.Sparkle" → no).
+    private static func sharesVendor(_ a: String, _ b: String) -> Bool {
+        let pa = a.split(separator: ".").prefix(2)
+        let pb = b.split(separator: ".").prefix(2)
+        return pa.count == 2 && pa == pb
+    }
+
+    /// Bundle ids of helpers shipped *inside* the app (login items, XPC services,
+    /// extensions), since leftovers often live under a helper's id. Each id must
+    /// validate as reverse-DNS and share `mainBundleID`'s vendor namespace, which
+    /// excludes embedded third-party frameworks (Sparkle, Sentry) whose caches
+    /// other apps also use. `Contents/Frameworks` is skipped for the same reason.
+    package static func helperBundleIDs(appURL: URL, mainBundleID: String) -> [String] {
+        guard isValidBundleID(mainBundleID) else { return [] }
+        let contents = appURL.appendingPathComponent("Contents", isDirectory: true)
+        // Where macOS apps embed their *own* helper bundles (not shared libs).
+        let searchDirs = [
+            "Library/LoginItems", "XPCServices", "PlugIns",
+            "Library/LaunchServices", "Library/SystemExtensions",
+        ]
+        var ids: [String] = []
+        var seen = Set<String>()
+        for dir in searchDirs {
+            for entry in entries(of: contents.appendingPathComponent(dir)) {
+                // Nested bundle layouts vary: .app/.appex/.xpc use Contents/Info.plist,
+                // some plug-ins use a flat Info.plist.
+                for plist in ["Contents/Info.plist", "Info.plist", "Resources/Info.plist"] {
+                    let url = entry.appendingPathComponent(plist)
+                    guard let dict = NSDictionary(contentsOf: url),
+                          let id = dict["CFBundleIdentifier"] as? String,
+                          isValidBundleID(id), !isAppleName(id),
+                          id != mainBundleID, sharesVendor(id, mainBundleID),
+                          seen.insert(id).inserted
+                    else { continue }
+                    ids.append(id)
+                    break
+                }
+            }
+        }
+        return ids
+    }
+
+    // MARK: Scan
+
+    private static func entries(of url: URL) -> [URL] {
+        (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [])) ?? []
+    }
+
+    /// Every leftover that actually exists, with sizes, user-domain (Trash) and
+    /// system-domain (admin). `home` is injectable for tests.
+    package static func scan(bundleID: String?, appName: String, appURL: URL? = nil,
+                     home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [Leftover] {
+        let fm = FileManager.default
+        var found: [Leftover] = []
+        var seen = Set<String>()
+
+        func consider(_ url: URL, _ category: Leftover.Category, _ domain: Leftover.Domain) {
+            let standardized = url.standardizedFileURL
+            // Universal guard: never touch the sealed system volume or Vitals.
+            guard !standardized.path.hasPrefix("/System") else { return }
+            guard fm.fileExists(atPath: standardized.path) else { return }
+            // Dedup by canonical path: case-only name variants are the same file
+            // on a case-insensitive volume and would double-count the size.
+            let key = (try? standardized.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath) ?? standardized.path
+            guard seen.insert(key).inserted else { return }
+            found.append(Leftover(id: standardized, category: category, domain: domain,
+                                  sizeBytes: AppInventory.directorySize(standardized)))
+        }
+
+        for (url, category) in userCandidates(bundleID: bundleID, appName: appName, home: home) {
+            consider(url, category, .user)
+        }
+        for (url, category) in systemCandidates(bundleID: bundleID, appName: appName) {
+            consider(url, category, .system)
+        }
+        for (url, category) in vendorNestedCandidates(bundleID: bundleID, appName: appName, home: home) {
+            consider(url, category, .user)
+        }
+
+        let validBundle = bundleID.flatMap { isValidBundleID($0) ? $0 : nil }
+
+        // Helper ids are probed by id only: helper names are too generic.
+        let helperIDs: [String]
+        if let appURL, let validBundle {
+            helperIDs = helperBundleIDs(appURL: appURL, mainBundleID: validBundle)
+        } else {
+            helperIDs = []
+        }
+        for helper in helperIDs where helper != validBundle {
+            for (url, category) in userCandidates(bundleID: helper, appName: "", home: home) {
+                consider(url, category, .user)
+            }
+            for (url, category) in systemCandidates(bundleID: helper, appName: "") {
+                consider(url, category, .system)
+            }
+        }
+
+        // Every reverse-DNS id this app owns — main bundle and embedded helpers.
+        let allBundleIDs = ([validBundle].compactMap { $0 } + helperIDs).reduce(into: [String]()) {
+            if !$0.contains($1) { $0.append($1) }
+        }
+
+        // Dynamic user-domain finds that need directory enumeration.
+        for bundleID in allBundleIDs {
+            for url in entries(of: home.appendingPathComponent("Library/LaunchAgents"))
+            where startsWithBundleBoundary(url.lastPathComponent, bundleID) {
+                consider(url, .launchAgents, .user)
+            }
+            for url in entries(of: home.appendingPathComponent("Library/Group Containers"))
+            where groupContainerBelongsToBundle(url.lastPathComponent, bundleID) {
+                consider(url, .containers, .user)
+            }
+            for url in entries(of: home.appendingPathComponent("Library/Preferences/ByHost"))
+            where url.lastPathComponent.hasPrefix(bundleID + ".") && url.pathExtension == "plist" {
+                consider(url, .preferences, .user)
+            }
+        }
+
+        let ownedIDs = Set(allBundleIDs)
+        // These match by *exact* owned id, not prefix: uninstalling `com.foo.app`
+        // must not trash `com.foo.app.beta`'s data. The app's own suffixed
+        // artifacts are caught by exact probes and harvested helper ids.
+        if !ownedIDs.isEmpty {
+            func ownsSharedFileList(_ name: String) -> Bool { ownedIDs.contains { isSharedFileList(name, $0) } }
+
+            // Recent-items lists live one level down (…/sharedfilelist/<sub>/<id>.sfl*),
+            // occasionally at the root, so exact probes miss them.
+            let sharedList = home.appendingPathComponent("Library/Application Support/com.apple.sharedfilelist")
+            for entry in entries(of: sharedList) {
+                if ownsSharedFileList(entry.lastPathComponent) { consider(entry, .preferences, .user) }
+                for url in entries(of: entry) where ownsSharedFileList(url.lastPathComponent) {
+                    consider(url, .preferences, .user)
+                }
+            }
+            // Daemon containers are UUID-named: match by the id in their metadata plist.
+            for container in entries(of: home.appendingPathComponent("Library/Daemon Containers")) {
+                let meta = container.appendingPathComponent(".com.apple.containermanagerd.metadata.plist")
+                guard let dict = NSDictionary(contentsOf: meta),
+                      let id = dict["MCMMetadataIdentifier"] as? String,
+                      ownedIDs.contains(id) else { continue }
+                consider(container, .containers, .user)
+            }
+        }
+        // Launch agents that point at the app bundle by path, even if named differently.
+        if let appURL {
+            for url in entries(of: home.appendingPathComponent("Library/LaunchAgents")) where url.pathExtension == "plist" {
+                if let text = try? String(contentsOf: url, encoding: .utf8), text.contains(appURL.path) {
+                    consider(url, .launchAgents, .user)
+                }
+            }
+        }
+        // The app's own crash logs (user + system).
+        if isSafeSystemName(appName) {
+            let appNameLower = appName.lowercased()
+            for base in ["Library/Logs/DiagnosticReports"] {
+                for url in entries(of: home.appendingPathComponent(base))
+                where url.lastPathComponent.lowercased().hasPrefix(appNameLower) {
+                    consider(url, .crashReports, .user)
+                }
+            }
+            for url in entries(of: URL(fileURLWithPath: "/Library/Logs/DiagnosticReports"))
+            where url.lastPathComponent.lowercased().hasPrefix(appNameLower) {
+                consider(url, .crashReports, .system)
+            }
+        }
+
+        // Dynamic system-domain finds, for the main id and every helper id.
+        for bundleID in allBundleIDs {
+            for base in ["/Library/LaunchAgents", "/Library/LaunchDaemons"] {
+                for url in entries(of: URL(fileURLWithPath: base))
+                where url.pathExtension == "plist"
+                    && startsWithBundleBoundary(url.lastPathComponent, bundleID)
+                    && !isAppleName(url.lastPathComponent) {
+                    consider(url, .launchAgents, .system)
+                }
+            }
+            for url in entries(of: URL(fileURLWithPath: "/Library/PrivilegedHelperTools"))
+            where startsWithBundleBoundary(url.lastPathComponent, bundleID) && !isAppleName(url.lastPathComponent) {
+                consider(url, .helperTools, .system)
+            }
+            for base in ["/private/var/db/receipts", "/Library/Receipts"] {
+                for url in entries(of: URL(fileURLWithPath: base))
+                where startsWithBundleBoundary(url.lastPathComponent, bundleID) && !isAppleName(url.lastPathComponent) {
+                    consider(url, .receipts, .system)
+                }
+            }
+        }
+        // System launch agents/daemons by distinctive name (skip Apple's own).
+        if isSafeSystemName(appName) {
+            for base in ["/Library/LaunchAgents", "/Library/LaunchDaemons"] {
+                for url in entries(of: URL(fileURLWithPath: base))
+                where url.pathExtension == "plist"
+                    && url.lastPathComponent.localizedCaseInsensitiveContains(appName)
+                    && !isAppleName(url.lastPathComponent) {
+                    consider(url, .launchAgents, .system)
+                }
+            }
+        }
+
+        return found.sorted {
+            if $0.domain != $1.domain { return $0.domain == .user }  // user first
+            return $0.sizeBytes > $1.sizeBytes
+        }
+    }
+
+    // MARK: Homebrew
+
+    /// Homebrew's binary (Apple Silicon or Intel prefix), or nil when absent.
+    package static func brewExecutable() -> String? {
+        ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first(where: FileManager.default.isExecutableFile)
+    }
+
+    /// Tokens of every installed Homebrew cask, run as the user. Empty if brew
+    /// isn't present.
+    package static func installedCaskTokens() -> [String] {
+        guard let brew = brewExecutable() else { return [] }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: brew)
+        process.arguments = ["list", "--cask", "-1"]
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            Log.notice(.uninstall, "couldn't launch brew to list casks — cask leftovers may be under-reported", error: error)
+            return []
+        }
+        // Drain before waiting: a full pipe blocks the child forever.
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return [] }
+        return (String(data: data, encoding: .utf8) ?? "")
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// The Homebrew cask token for this app, if it looks installed via brew.
+    /// Best-effort: matches the normalized app name against installed tokens.
+    package static func homebrewCask(appName: String, installedCasks: [String]) -> String? {
+        guard !installedCasks.isEmpty else { return nil }
+        let tokens = Set(installedCasks)
+        let lower = appName.lowercased()
+        for candidate in [lower.replacingOccurrences(of: " ", with: "-"),
+                          lower.replacingOccurrences(of: " ", with: "")]
+        where tokens.contains(candidate) {
+            return candidate
+        }
+        return nil
+    }
+
+    /// Confirms Homebrew's cask inventory contains this exact app bundle. A
+    /// name/token match is only a candidate: without this path proof, `--zap`
+    /// could remove data for a manually downloaded app sharing a cask's name.
+    package static func caskOwns(appURL: URL, token: String, listOutput: String? = nil) -> Bool {
+        guard token.range(of: "^[a-z0-9][a-z0-9-]*$", options: .regularExpression) != nil else {
+            return false
+        }
+
+        let output: String
+        if let listOutput {
+            output = listOutput
+        } else {
+            guard let brew = brewExecutable() else { return false }
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: brew)
+            process.arguments = ["list", "--cask", token]
+            let out = Pipe()
+            process.standardOutput = out
+            process.standardError = FileHandle.nullDevice
+            do {
+                try process.run()
+            } catch {
+                return false
+            }
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return false }
+            output = String(data: data, encoding: .utf8) ?? ""
+        }
+
+        let target = appURL.standardizedFileURL.resolvingSymlinksInPath()
+        return output.split(whereSeparator: { $0.isNewline }).contains { line in
+            let path = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !path.isEmpty else { return false }
+            return URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath() == target
+        }
+    }
+
+    // MARK: System extensions (detect + warn only)
+
+    /// Orphaned system extensions that look like they belong to this app. They're
+    /// OS-managed, so they're only surfaced for manual removal, never
+    /// force-deleted (as in Mole).
+    package static func systemExtensions(bundleID: String?) -> [URL] {
+        guard let bundleID, isValidBundleID(bundleID) else { return [] }
+        let base = URL(fileURLWithPath: "/Library/SystemExtensions")
+        guard FileManager.default.fileExists(atPath: base.path),
+              let enumerator = FileManager.default.enumerator(
+                at: base, includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles], errorHandler: { _, _ in true }) else { return [] }
+
+        var found: [URL] = []
+        for case let url as URL in enumerator where url.pathExtension == "systemextension" {
+            let name = url.deletingPathExtension().lastPathComponent
+            if startsWithBundleBoundary(name, bundleID) { found.append(url) }
+        }
+        return found
+    }
+}

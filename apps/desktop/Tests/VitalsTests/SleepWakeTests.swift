@@ -2,6 +2,10 @@ import Testing
 import Foundation
 import AppKit
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// Locks the power-driven sampling lifecycle: the timer must tear down on
 /// system sleep and rebuild on wake (no sensor reads while suspended), and the

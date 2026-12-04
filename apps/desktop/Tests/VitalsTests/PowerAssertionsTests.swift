@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// Locks the sleep-assertion parser: it classifies system- vs display-sleep
 /// assertions, ignores unrelated types, and drops malformed / invalid entries —

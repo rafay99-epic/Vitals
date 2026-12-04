@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// Locks the structured-logging contract: severity ordering, the error-detail
 /// extraction that makes a log line diagnosable (domain/code/underlying), and
