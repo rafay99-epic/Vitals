@@ -1,20 +1,40 @@
-plugins {
-  id 'com.android.library'
-  id 'expo-module-gradle-plugin'
-}
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+apply from: "../nitrogen/generated/android/VitalsUpdate+autolinking.gradle"
+apply plugin: "com.facebook.react"
 
-group = 'expo.modules.vitalsupdate'
-version = '1.0.0'
+def ext(name, fallback) { rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
+def architectures() { (rootProject.findProperty("reactNativeArchitectures") ?: "armeabi-v7a,x86,x86_64,arm64-v8a").split(",") }
 
 android {
-  namespace "expo.modules.vitalsupdate"
+  namespace "com.margelo.nitro.vitalsupdate"
+  compileSdk ext("compileSdkVersion", 36)
+  ndkVersion ext("ndkVersion", null)
+
   defaultConfig {
-    versionCode 1
-    versionName '1.0.0'
+    minSdk ext("minSdkVersion", 24)
+    externalNativeBuild {
+      cmake {
+        cppFlags "-frtti -fexceptions -Wall -Wextra"
+        arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+        abiFilters(*architectures())
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake { path "CMakeLists.txt" }
+  }
+
+  buildFeatures { prefab true }
+
+  packagingOptions {
+    excludes = ["META-INF", "META-INF/**", "**/libc++_shared.so", "**/libNitroModules.so", "**/libfbjni.so", "**/libjsi.so", "**/libreactnative.so"]
   }
 }
 
 dependencies {
-  implementation 'com.facebook.react:react-android'
-  implementation 'com.google.android.play:app-update:2.1.0'
+  implementation "com.facebook.react:react-android"
+  implementation project(":react-native-nitro-modules")
+  implementation "com.google.android.play:app-update:2.1.0"
 }

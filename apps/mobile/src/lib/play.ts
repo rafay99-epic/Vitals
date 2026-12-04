@@ -4,7 +4,7 @@ import { KEYCHAIN_OPTIONS } from "@vitals/app/persistence/credentials.ts";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-import { checkPlayStore, completePlayStore, onPlayStore, playModule, startPlayStore } from "../../modules/vitals-update/index.ts";
+import { checkPlayStore, completePlayStore, onPlayStore, playModule, startPlayStore } from "vitals-update";
 import type { PlayState } from "./updateModel.ts";
 
 /** Only Stable is installed from Google Play; Nightly updates from GitHub, Dev is installed by hand. */

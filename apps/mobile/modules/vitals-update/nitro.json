@@ -1,0 +1,10 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["vitalsupdate"],
+  "ios": { "iosModuleName": "VitalsUpdate" },
+  "android": { "androidNamespace": ["vitalsupdate"], "androidCxxLibName": "VitalsUpdate" },
+  "autolinking": {
+    "VitalsUpdate": { "android": { "language": "kotlin", "implementationClassName": "HybridVitalsUpdate" } }
+  },
+  "ignorePaths": ["**/node_modules", "android", "ios"]
+}
