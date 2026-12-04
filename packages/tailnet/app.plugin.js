@@ -6,7 +6,7 @@ import plugins from "expo/config-plugins";
 const { AndroidConfig, IOSConfig, withAndroidManifest, withDangerousMod, withInfoPlist, withXcodeProject } = plugins;
 
 const INSTALL = "android.permission.REQUEST_INSTALL_PACKAGES";
-const TILE = "expo.modules.vitalstailnet.DropTileService";
+const TILE = "com.margelo.nitro.vitalstailnet.DropTileService";
 const INTENT_FILE = "VitalsClipboardIntent.swift";
 
 const variant = () => {

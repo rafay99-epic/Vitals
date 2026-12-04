@@ -16,7 +16,7 @@
     "update:dev": "APP_VARIANT=dev VITALS_UPDATE_NOTES=\"${NOTES:-$(git log -1 --pretty=%s)}\" npx -y eas-cli@latest update --channel dev --environment development --platform all --message \"${NOTES:-$(git log -1 --pretty=%s)}\" && APP_VARIANT=dev ../../scripts/with-sentry.sh sh -c 'test -z \"$SENTRY_AUTH_TOKEN\" || sentry-expo-upload-sourcemaps dist'",
     "update:nightly": "APP_VARIANT=nightly VITALS_UPDATE_NOTES=\"${NOTES:-$(git log -1 --pretty=%s)}\" npx -y eas-cli@latest update --channel nightly --environment preview --platform all --message \"${NOTES:-$(git log -1 --pretty=%s)}\" && APP_VARIANT=nightly ../../scripts/with-sentry.sh sh -c 'test -z \"$SENTRY_AUTH_TOKEN\" || sentry-expo-upload-sourcemaps dist'",
     "update:stable": "APP_VARIANT=stable VITALS_UPDATE_NOTES=\"${NOTES:-$(git log -1 --pretty=%s)}\" npx -y eas-cli@latest update --channel production --environment production --platform all --message \"${NOTES:-$(git log -1 --pretty=%s)}\" && APP_VARIANT=stable ../../scripts/with-sentry.sh sh -c 'test -z \"$SENTRY_AUTH_TOKEN\" || sentry-expo-upload-sourcemaps dist'",
-    "specs": "for module in modules/*/; do (cd \"$module\" && nitrogen) || exit 1; done"
+    "specs": "for spec in modules/*/nitro.json; do (cd \"$(dirname \"$spec\")\" && nitrogen) || exit 1; done"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.0",
@@ -73,6 +73,8 @@
     "react-native-safe-area-context": "~5.10.1",
     "react-native-screens": "~4.30.0",
     "react-native-worklets": "catalog:",
+    "vitals-share": "link:./modules/vitals-share",
+    "vitals-terminal": "link:./modules/vitals-terminal",
     "vitals-update": "link:./modules/vitals-update"
   },
   "devDependencies": {

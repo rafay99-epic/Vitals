@@ -10,7 +10,8 @@ import { Keyboard, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Te
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { type TerminalSurfaceHandle, TerminalSurface, type TerminalTheme } from "../../modules/vitals-terminal/index.ts";
+import { callback } from "react-native-nitro-modules";
+import { type TerminalSurfaceHandle, TerminalSurface, type TerminalTheme } from "vitals-terminal";
 import { useAccess } from "../lib/remote.ts";
 import { BackBar, BigButton, color, Empty, font, Icon, Note, T, Tap, toast } from "../ui/index.ts";
 
@@ -21,7 +22,7 @@ const RESIZE_MS = 150;
 const UNLOCK_MS = 5 * 60 * 1000;
 const GATE_KEY = "vitals.remote.terminalGate";
 const GATE = { requireAuthentication: true, authenticationPrompt: "Unlock Terminal" } as const;
-const THEME: TerminalTheme = { background: color.bg, foreground: color.ink2, cursor: color.yellow, palette: PALETTE };
+const THEME: TerminalTheme = { background: color.bg, foreground: color.ink2, cursor: color.yellow, palette: [...PALETTE] };
 
 const authenticate = async (): Promise<boolean> => {
   if (!SecureStore.canUseBiometricAuthentication()) return true;
@@ -125,35 +126,33 @@ function useSessionFor(info: TerminalInfo, size: TerminalSize | null): { readonl
 const toggleKeyboard = (show: () => void, hide: () => void) => (Keyboard.isVisible() ? hide() : show());
 
 function NativeSession({ info }: { readonly info: TerminalInfo }) {
-  const surface = useRef<TerminalSurfaceHandle>(null);
+  // The native view, once mounted. The session attaches only then, so no output goes to a missing view.
+  const [surface, setSurface] = useState<TerminalSurfaceHandle | null>(null);
   const [size, setSize] = useState<TerminalSize | null>(null);
   const { session } = useSessionFor(info, size);
-  const typing = useTyping(session, () => void surface.current?.scrollToBottom());
+  const typing = useTyping(session, () => surface?.scrollToBottom());
 
   useEffect(() => {
-    if (session === null) return;
-    const sink: TerminalSink = { reset: () => void surface.current?.reset(), write: (data) => void surface.current?.feed(data) };
+    if (session === null || surface === null) return;
+    const sink: TerminalSink = { reset: () => surface.reset(), write: (data) => surface.feed(data) };
     session.attach(sink);
-    void surface.current?.focus();
+    surface.focus();
     return () => session.detach();
-  }, [session]);
+  }, [session, surface]);
 
   if (TerminalSurface === null) return null;
   return (
     <AboveKeyboard>
       <TerminalSurface
-        ref={surface}
+        hybridRef={callback(setSurface)}
         style={styles.surface}
         fontSize={FONT_SIZE}
         theme={THEME}
-        onInput={(event) => typing.send(event.nativeEvent.data)}
-        onResize={(event) => {
-          const { cols, rows } = event.nativeEvent;
-          setSize((current) => (current?.cols === cols && current.rows === rows ? current : { cols, rows }));
-        }}
+        onInput={callback((data: string) => typing.send(data))}
+        onResize={callback((cols: number, rows: number) => setSize((current) => (current?.cols === cols && current.rows === rows ? current : { cols, rows })))}
       />
       <Ended session={session} />
-      <Keys onKey={typing.send} ctrl={typing.ctrl} onCtrl={typing.toggleCtrl} onKeyboard={() => toggleKeyboard(() => void surface.current?.focus(), () => void surface.current?.blur())} />
+      <Keys onKey={typing.send} ctrl={typing.ctrl} onCtrl={typing.toggleCtrl} onKeyboard={() => toggleKeyboard(() => surface?.focus(), () => surface?.blur())} />
     </AboveKeyboard>
   );
 }

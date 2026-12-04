@@ -352,6 +352,12 @@ importers:
       react-native-worklets:
         specifier: 'catalog:'
         version: 0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.0(@babel/core@7.29.7))(react-native@0.88.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.3.0))(react@19.3.0)
+      vitals-share:
+        specifier: link:./modules/vitals-share
+        version: link:modules/vitals-share
+      vitals-terminal:
+        specifier: link:./modules/vitals-terminal
+        version: link:modules/vitals-terminal
       vitals-update:
         specifier: link:./modules/vitals-update
         version: link:modules/vitals-update

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["vitalsterminal"],
+  "ios": { "iosModuleName": "VitalsTerminal" },
+  "android": { "androidNamespace": ["vitalsterminal"], "androidCxxLibName": "VitalsTerminalNitro" },
+  "autolinking": {
+    "VitalsTerminal": { "android": { "language": "kotlin", "implementationClassName": "HybridVitalsTerminal" } }
+  },
+  "ignorePaths": ["**/node_modules", "android", "ios"]
+}

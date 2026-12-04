@@ -1,5 +1,5 @@
 import CryptoKit
-import ExpoModulesCore
+import NitroModules
 import Foundation
 import Security
 import UIKit
@@ -178,11 +178,11 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
 
   func upload(_ json: String) throws {
     guard let job = try? JSONDecoder().decode(DropUploadJob.self, from: Data(json.utf8)), !job.endpoints.isEmpty, !job.ticket.isEmpty, job.size >= 0 else {
-      throw Exception(name: "BadJob", description: "Bad transfer job")
+      throw RuntimeError.error(withMessage: "Bad transfer job")
     }
-    guard let file = job.file else { throw Exception(name: "BadUri", description: "Not a file") }
-    guard FileManager.default.isReadableFile(atPath: file.path) else { throw Exception(name: "Unreadable", description: "Can't open the file") }
-    if DropCenter.shared.running(job.job) { throw Exception(name: "Busy", description: "already running") }
+    guard let file = job.file else { throw RuntimeError.error(withMessage: "Not a file") }
+    guard FileManager.default.isReadableFile(atPath: file.path) else { throw RuntimeError.error(withMessage: "Can't open the file") }
+    if DropCenter.shared.running(job.job) { throw RuntimeError.error(withMessage: "already running") }
     queue.async { self.start(job) }
   }
 
@@ -194,9 +194,17 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
     }
   }
 
-  func summarize(_ json: String) {
-    guard let summary = try? JSONDecoder().decode(Summary.self, from: Data(json.utf8)) else { return }
-    queue.async { self.take(summary) }
+  func summarize(_ summary: DropSummary) {
+    let taken = Summary(
+      dropId: summary.dropId,
+      title: summary.title,
+      files: Int(summary.files),
+      filesDone: Int(summary.filesDone),
+      bytes: Int64(summary.bytes),
+      bytesDone: Int64(summary.bytesDone),
+      state: summary.state.stringValue
+    )
+    queue.async { self.take(taken) }
   }
 
   // MARK: Jobs
@@ -750,9 +758,13 @@ private final class PinCheck: NSObject, URLSessionDelegate, @unchecked Sendable 
 }
 
 /// iOS relaunches the app in the background when the upload session has news; hand the session back its completion handler.
-public class DropUploadsAppDelegate: ExpoAppDelegateSubscriber {
-  public func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-    guard identifier == BackgroundUploads.identifier else { return completionHandler() }
-    BackgroundUploads.shared.handleEvents(completionHandler)
+/// iOS hands background-session events to the app delegate. The app's `vitals-uploads-delegate` module
+/// (an Expo app-delegate subscriber) forwards them here through the Objective-C runtime, because the
+/// app target can't import this pod (it builds Swift with C++ interop for Nitro).
+@objc(VitalsBackgroundUploads)
+final class BackgroundUploadsEntry: NSObject {
+  @objc static func handleEvents(_ identifier: String, completion: @escaping @convention(block) () -> Void) {
+    guard identifier == BackgroundUploads.identifier else { return completion() }
+    BackgroundUploads.shared.handleEvents(completion)
   }
 }
