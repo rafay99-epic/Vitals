@@ -118,4 +118,6 @@ export const dropEngine: DropEngine = {
       listeners.delete(listener);
     };
   },
+  uploadSlots: 6,
+  summarize: () => {},
 };

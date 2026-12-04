@@ -31,8 +31,24 @@ export type TransferEvent =
   | { readonly type: "done"; readonly job: string; readonly sha256: string; readonly uri: string | null }
   | { readonly type: "error"; readonly job: string; readonly message: string; readonly retryable: boolean };
 
+/**
+ * A drop as the system shows it: the iPhone's Live Activity and Dynamic Island, Android's live notification.
+ * `filesDone` and `bytesDone` count only what the receiving side confirmed.
+ */
+export interface DropSummary {
+  readonly dropId: string;
+  readonly title: string;
+  readonly files: number;
+  readonly filesDone: number;
+  readonly bytes: number;
+  readonly bytesDone: number;
+  readonly state: "moving" | "paused" | "offline" | "done" | "failed" | "cancelled";
+}
+
 interface NativeDrop {
   readonly canInstallApps: boolean;
+  readonly uploadSlots?: number;
+  summarize?(json: string): void;
   upload(job: string): Promise<void>;
   download(job: string): Promise<void>;
   cancel(job: string): Promise<void>;
@@ -46,6 +62,11 @@ const native = requireOptionalNativeModule<NativeDrop>("VitalsDrop");
 export const dropSupported = native !== null;
 
 export const canInstallApps = native?.canInstallApps ?? false;
+
+/** Uploads the native engine takes at once. The iPhone hands them all to iOS's background uploader, so it takes many. */
+export const uploadSlots = native?.uploadSlots ?? 6;
+
+export const summarizeDrop = (summary: DropSummary): void => native?.summarize?.(JSON.stringify(summary));
 
 const missing = (): never => {
   throw new Error("File transfer is not in this build");

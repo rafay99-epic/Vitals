@@ -1,4 +1,4 @@
-import { addTransferListener, cancelTransfer, downloadFile, dropSupported, uploadFile } from "@vitals/tailnet/drop";
+import { addTransferListener, cancelTransfer, downloadFile, dropSupported, summarizeDrop, uploadFile, uploadSlots } from "@vitals/tailnet/drop";
 
 import type { DropEngine } from "./drops.ts";
 
@@ -8,4 +8,6 @@ export const dropEngine: DropEngine = {
   download: downloadFile,
   cancel: cancelTransfer,
   listen: addTransferListener,
+  uploadSlots,
+  summarize: summarizeDrop,
 };

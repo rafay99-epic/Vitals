@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type Connection, type ConnectionState, NotConnected, Store, type VitalsClient } from "@vitals/client-runtime";
 import { DeviceId, Drop, type DropFile, Hello, PROTOCOL_VERSION } from "@vitals/contracts";
-import type { DownloadJob, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
+import type { DownloadJob, DropSummary, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 import * as Schema from "effect/Schema";
 
 import { type DropEngine, dropEndpoints, dropLabel, folderOf, MacDrops, nextJobs, REFRESH_EARLY_MS, refreshDelay, type Shelf, shouldAccept, ticketUsable } from "../src/state/drops.ts";
@@ -56,6 +56,7 @@ const fake = (respond: (call: Call) => unknown) => {
 
 const engine = () => {
   const started: Array<DownloadJob | UploadJob> = [];
+  const summaries: Array<DropSummary> = [];
   const listeners = new Set<(event: TransferEvent) => void>();
   const value: DropEngine = {
     supported: true,
@@ -66,8 +67,10 @@ const engine = () => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    uploadSlots: 6,
+    summarize: (summary) => void summaries.push(summary),
   };
-  return { value, started, emit: (event: TransferEvent) => listeners.forEach((listener) => listener(event)) };
+  return { value, started, summaries, emit: (event: TransferEvent) => listeners.forEach((listener) => listener(event)) };
 };
 
 const shelf = (): Shelf => {
@@ -433,6 +436,36 @@ describe("MacDrops", () => {
       ["c", "moving", 0],
       ["d", "failed", 0],
     ]);
+    drops.dispose();
+  });
+
+  test("the system's live surfaces get confirmed counts, and a last word when the drop ends", async () => {
+    const running = drop("running", [file("a", 10, { done: 10 }), file("b", 10, { done: 4 }), file("c", 10)], "out");
+    const { connection } = fake((call) => (call.method === "drop.offer" ? { drop: running, ticket } : ticket));
+    const transfers = engine();
+    const drops = new MacDrops(connection, transfers.value, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send(["a", "b", "c"].map((name) => ({ uri: `file:///${name}.mov`, name: `${name}.mov`, path: null, size: 10, mime: null })));
+    await settle();
+    transfers.emit({ type: "progress", job: transfers.started.find((job) => job.fileId === "c")?.job ?? "", done: 9, total: 10, route: "lan" });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(transfers.summaries.at(0)).toEqual({ dropId: running.id, title: "Sending 3 files to your Mac", files: 3, filesDone: 1, bytes: 30, bytesDone: 14, state: "moving" });
+    expect(transfers.summaries.length).toBe(1);
+    drops.apply({ _tag: "Changed", drop: { ...running, state: "done" } });
+    expect(transfers.summaries.at(-1)).toMatchObject({ dropId: running.id, files: 3, filesDone: 3, bytesDone: 30, state: "done" });
+    drops.dispose();
+  });
+
+  test("uploads use the engine's own slots, downloads keep six", async () => {
+    const names = Array.from({ length: 10 }, (_, index) => `f${String(index)}`);
+    const offered = drop("running", names.map((name) => file(name, 10)), "out");
+    const { connection } = fake((call) => (call.method === "drop.offer" ? { drop: offered, ticket } : ticket));
+    const transfers = engine();
+    const drops = new MacDrops(connection, { ...transfers.value, uploadSlots: 32 }, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send(names.map((name) => ({ uri: `file:///${name}.mov`, name: `${name}.mov`, path: null, size: 10, mime: null })));
+    await settle();
+    expect(transfers.started).toHaveLength(10);
     drops.dispose();
   });
 });

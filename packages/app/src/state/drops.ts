@@ -1,7 +1,7 @@
 import { type Connection, Store } from "@vitals/client-runtime";
 import { DeviceId, type Drop, type DropEvent, type DropFile, type DropId, type DropTicket, type LanTls } from "@vitals/contracts";
 import { newId } from "@vitals/shared";
-import type { DownloadJob, DropEndpoint, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
+import type { DownloadJob, DropEndpoint, DropSummary, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -11,6 +11,10 @@ export interface DropEngine {
   readonly download: (job: DownloadJob) => Promise<void>;
   readonly cancel: (job: string) => Promise<void>;
   readonly listen: (listener: (event: TransferEvent) => void) => () => void;
+  /** Uploads it takes at once: the iPhone hands them to iOS's background uploader, so it takes many. */
+  readonly uploadSlots: number;
+  /** Shows a drop on the system's live surfaces (Live Activity, Android's live notification). */
+  readonly summarize: (summary: DropSummary) => void;
 }
 
 export interface Shelf {
@@ -114,6 +118,7 @@ interface Job {
 
 export const PARALLEL_FILES = 6;
 export const PUBLISH_MS = 250;
+export const SUMMARY_MS = 1_000;
 export const REFRESH_EARLY_MS = 5 * 60_000;
 const KEEP = 200;
 /** How long after asking a device for files (Transfer › This phone) its drop here starts without asking. */
@@ -210,6 +215,7 @@ export class MacDrops {
   private readonly expected = new Map<DeviceId, number>();
   private disposed = false;
   private flushing = false;
+  private readonly summarized = new Map<DropId, { readonly at: number; readonly state: DropSummary["state"] }>();
 
   constructor(
     private readonly connection: Connection,
@@ -536,6 +542,7 @@ export class MacDrops {
   }
 
   private end(drop: Drop, incoming: boolean): void {
+    this.closeSummary(drop);
     const ran = [...this.jobs.values()].some((job) => job.dropId === drop.id);
     this.stopJobs(drop.id);
     this.forget(drop.id);
@@ -573,7 +580,9 @@ export class MacDrops {
 
   private pump(): void {
     if (this.disposed) return;
-    for (const job of nextJobs(this.jobs.values())) void this.start(job);
+    const all = [...this.jobs.values()];
+    const next = [...nextJobs(all.filter((job) => job.direction === "out"), this.engine.uploadSlots), ...nextJobs(all.filter((job) => job.direction === "in"))];
+    for (const job of next) void this.start(job);
   }
 
   private async start(job: Job): Promise<void> {
@@ -719,7 +728,9 @@ export class MacDrops {
     if (this.publishTimer !== null) clearTimeout(this.publishTimer);
     this.publishTimer = null;
     this.lastPublish = Date.now();
-    this.live.set(this.measure());
+    const live = this.measure();
+    this.live.set(live);
+    this.summarize(live);
   }
 
   private measure(): ReadonlyMap<DropId, DropLive> {
@@ -750,4 +761,46 @@ export class MacDrops {
     }
     return live;
   }
+
+  private summarize(live: ReadonlyMap<DropId, DropLive>): void {
+    const now = Date.now();
+    const online = this.connection.state.get()._tag === "Ready";
+    for (const drop of this.drops.get()) {
+      const entry = live.get(drop.id);
+      if (entry === undefined || (drop.state !== "running" && drop.state !== "paused")) continue;
+      const state: DropSummary["state"] = drop.state === "paused" ? "paused" : !online && entry.stalled ? "offline" : "moving";
+      const last = this.summarized.get(drop.id);
+      if (last !== undefined && last.state === state && now - last.at < SUMMARY_MS) continue;
+      this.summarized.set(drop.id, { at: now, state });
+      this.engine.summarize(summaryOf(drop, entry, state, isIncoming(drop, this.me)));
+    }
+  }
+
+  private closeSummary(drop: Drop): void {
+    if (!this.summarized.delete(drop.id)) return;
+    const live = this.live.get().get(drop.id);
+    const state: DropSummary["state"] = drop.state === "done" ? "done" : drop.state === "failed" ? "failed" : "cancelled";
+    const incoming = isIncoming(drop, this.me);
+    const counted = live === undefined ? null : summaryOf(drop, live, state, incoming);
+    const files = drop.files.length;
+    this.engine.summarize({
+      ...(counted ?? { dropId: drop.id, title: summaryTitle(drop, incoming), files, filesDone: 0, bytes: drop.bytes, bytesDone: 0 }),
+      ...(state === "done" ? { filesDone: files, bytesDone: drop.bytes } : {}),
+      state,
+    });
+  }
 }
+
+const summaryTitle = (drop: Drop, incoming: boolean): string =>
+  incoming ? `Getting ${dropLabel(drop)} from ${drop.from._tag === "Mac" ? "your Mac" : drop.from.name}` : `Sending ${dropLabel(drop)} to your Mac`;
+
+/** Counts only what the receiving side confirmed: the Mac's byte count for uploads, the bytes saved here for downloads. */
+const summaryOf = (drop: Drop, live: DropLive, state: DropSummary["state"], incoming: boolean): DropSummary => ({
+  dropId: drop.id,
+  title: summaryTitle(drop, incoming),
+  files: live.files.length,
+  filesDone: live.files.filter((item) => item.status === "landed").length,
+  bytes: live.total,
+  bytesDone: live.files.reduce((sum, item) => sum + (item.status === "landed" ? item.file.size : incoming ? item.done : Math.min(item.file.done, item.file.size)), 0),
+  state,
+});
