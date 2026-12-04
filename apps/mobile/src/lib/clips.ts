@@ -227,7 +227,10 @@ export const sendBatch = async (remote: Remote, batch: Batch, to: ClipDestinatio
   if (remote.clips.supported.get() === false) return sendToOldMac(remote, batch);
   let items: ReadonlyArray<Outgoing>;
   try {
-    items = await Promise.all(batch.items.map(outgoingOf));
+    // One at a time: the picker has no cap, so hashing every file at once could open hundreds of files.
+    const ready: Array<Outgoing> = [];
+    for (const item of batch.items) ready.push(await outgoingOf(item));
+    items = ready;
   } catch {
     toast.show("Vitals could not open that file", { tone: "bad" });
     return false;
