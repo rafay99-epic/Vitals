@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FRESH_MS, folderKey, folderSeen, seeFolder } from "../lib/browseCache.ts";
 import { EntryRow, Ghost, isFolder, isPicture, PhotoTile, SeenLine, SelectBar, SelectButton, type Since, useSeenFade, useSelection } from "../FsRows.tsx";
 import { pickFiles } from "../lib/clips.ts";
-import { sendDrop } from "../lib/drops.ts";
+import { sendDrop, sendNote } from "../lib/drops.ts";
 import { useAccess } from "../lib/remote.ts";
 import type { ControlStackParams } from "../navigation.ts";
 import { fileSheet, transferSheet } from "../sheets/FsSheets.tsx";
@@ -168,7 +168,8 @@ export function FolderScreen({ navigation, route }: Props) {
   const putHere = async () => {
     const batch = await pickFiles();
     if (batch === null) return;
-    if (await sendDrop(remote, batch, { dest: path })) toast.show(`Sending ${batch.label} to ${title} on your Mac`);
+    const sent = await sendDrop(remote, batch, { dest: path });
+    if (sent !== null) toast.show(sendNote(sent, batch.label, `${title} on your Mac`));
   };
 
   const onViewable = useCallback(

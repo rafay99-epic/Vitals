@@ -147,6 +147,25 @@ export const REMOTE_MIGRATIONS: ReadonlyArray<Migration> = [
       ALTER TABLE drops ADD COLUMN source TEXT;
     `,
   },
+  {
+    id: 9,
+    sql: `
+      -- Not "push_tokens": an unmerged experiment created a table by that name in some development databases.
+      CREATE TABLE apns_tokens (
+        device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+        token TEXT NOT NULL,
+        environment TEXT NOT NULL,
+        topic TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    id: 10,
+    sql: `
+      ALTER TABLE drops ADD COLUMN offer_key TEXT;
+    `,
+  },
 ];
 
 export const ACTIVITY_MIGRATIONS: ReadonlyArray<Migration> = [

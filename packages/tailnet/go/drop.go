@@ -30,7 +30,8 @@ type DropListener interface {
 const (
 	dropPart     = 16 << 20
 	dropInFlight = 4
-	dropFiles    = 2
+	dropFiles    = 6
+	dropParts    = 6
 	dropBuffer   = 256 << 10
 	dropIdle     = 30 * time.Second
 	dropEmit     = 250 * time.Millisecond
@@ -61,7 +62,10 @@ var (
 	dropMu    sync.Mutex
 	dropJobs  = map[string]context.CancelFunc{}
 	dropSlots = make(chan struct{}, dropFiles)
-	errPin    = errors.New("the Mac's certificate did not match")
+	// A part only counts once all of it has arrived, so everything in flight is lost if the phone
+	// suspends. Capping parts across all files keeps that to 96 MiB while small files still go six at once.
+	dropPartSlots = make(chan struct{}, dropParts)
+	errPin        = errors.New("the Mac's certificate did not match")
 )
 
 type fileError struct{ message string }
@@ -298,7 +302,7 @@ func (t *transfer) retry(step func() error) error {
 		}
 		failures++
 		limit := dropMaxWait
-		if stalledAt != 0 {
+		if stalledAt != 0 && !locked {
 			limit = dropIdleMax
 		}
 		select {
@@ -392,7 +396,15 @@ func (t *transfer) uploadRound() error {
 	for range min(dropInFlight, len(missing)) {
 		wg.Go(func() {
 			for i := range queue {
-				if err := t.putPart(ctx, i); err != nil {
+				select {
+				case dropPartSlots <- struct{}{}:
+				case <-ctx.Done():
+					once.Do(func() { first = ctx.Err() })
+					return
+				}
+				err := t.putPart(ctx, i)
+				<-dropPartSlots
+				if err != nil {
 					once.Do(func() { first = err; cancel() })
 					return
 				}

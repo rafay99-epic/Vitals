@@ -9,7 +9,7 @@ import { Image, StyleSheet, View } from "react-native";
 
 import { useThumb, whatOf, whereOf } from "../FsRows.tsx";
 import { type Batch, pickFiles, pickPhotos } from "../lib/clips.ts";
-import { BLOCK_NOTE, keepsGoing, macFolder, pickFolder, savedTo, sendDrop, sendToPhone, transferFiles, useFilesBlock } from "../lib/drops.ts";
+import { BLOCK_NOTE, keepsGoing, macFolder, pickFolder, savedTo, sendDrop, sendNote, sendToPhone, transferFiles, useFilesBlock } from "../lib/drops.ts";
 import { useAccess } from "../lib/remote.ts";
 import { openPreview } from "../navigation.ts";
 import { ActionRow, BigButton, color, Icon, type IconName, sheet, SheetCancel, SheetHeader, SheetNote, T, Tap, toast } from "../ui/index.ts";
@@ -133,7 +133,7 @@ export const sendToSheet = (batch: Batch, onDone?: () => void): ComponentType =>
       done.current = true;
       sheet.close();
       void (to._tag === "Phone" ? sendToPhone(remote, batch, to.device) : sendDrop(remote, batch))
-        .then((sent) => sent && toast.show(`Sending ${batch.label} to ${to._tag === "Phone" ? to.device.name : "your Mac"}`))
+        .then((sent) => sent !== null && toast.show(sendNote(sent, batch.label, to._tag === "Phone" ? to.device.name : "your Mac")))
         .finally(() => onDone?.());
     };
     const blocked = block !== null || !access.operate;

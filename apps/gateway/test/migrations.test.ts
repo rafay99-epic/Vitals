@@ -7,6 +7,23 @@ import { REMOTE_MIGRATIONS } from "../src/persistence/migrations.ts";
 import { openDatabase } from "../src/persistence/sqlite.ts";
 
 describe("remote migrations", () => {
+  test("a database with another branch's push_tokens table still migrates", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vitals-migrate-"));
+    const path = join(dir, "remote.db");
+    const before = openDatabase(path, REMOTE_MIGRATIONS.filter((migration) => migration.id <= 8));
+    before.run("CREATE TABLE push_tokens (device_id TEXT PRIMARY KEY, provider TEXT NOT NULL, token TEXT NOT NULL, updated_at INTEGER NOT NULL)");
+    before.close();
+
+    const after = openDatabase(path, REMOTE_MIGRATIONS);
+    const tables = after.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name);
+    const columns = after.query<{ name: string }, []>("PRAGMA table_info(drops)").all().map((row) => row.name);
+    after.close();
+    rmSync(dir, { recursive: true, force: true });
+
+    expect(tables).toContain("apns_tokens");
+    expect(columns).toContain("offer_key");
+  });
+
   test("devices that could operate the Mac gain files, and phones with files gain fsRead, once", () => {
     const dir = mkdtempSync(join(tmpdir(), "vitals-migrate-"));
     const path = join(dir, "remote.db");

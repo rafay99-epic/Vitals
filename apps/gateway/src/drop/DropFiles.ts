@@ -15,12 +15,25 @@ export const dropFiles = (dataDir: string) => {
   const staged = (dropId: string, fileId: string) => join(dir, dropId, fileId);
   const part = (dropId: string, fileId: string) => join(dir, dropId, `${fileId}.part`);
 
-  const writePart = async (body: ReadableStream<Uint8Array> | null, path: string, start: number, length: number, keepGoing: () => boolean): Promise<PartWrite> => {
+  /**
+   * Writes `length` bytes of the body at `start`, which sits on a part boundary. `onPart` hears each part
+   * (counted from `start`) as soon as all of it is on disk, so a body cut short keeps every whole part before the cut.
+   */
+  const writePart = async (
+    body: ReadableStream<Uint8Array> | null,
+    path: string,
+    start: number,
+    length: number,
+    keepGoing: () => boolean,
+    partBytes: number,
+    onPart: (offset: number, bytes: number) => void,
+  ): Promise<PartWrite> => {
     const handle = await open(path, constants.O_WRONLY | constants.O_CREAT, 0o600).catch((error: unknown): PartWrite => (isNoSpace(error) ? "full" : "broken"));
     if (typeof handle === "string") return handle;
     const buffer = Buffer.allocUnsafe(Math.min(WRITE_BUFFER, Math.max(1, length)));
     let filled = 0;
     let written = 0;
+    let announced = 0;
     const flush = async () => {
       let offset = 0;
       while (offset < filled) {
@@ -29,6 +42,12 @@ export const dropFiles = (dataDir: string) => {
       }
       written += filled;
       filled = 0;
+      const whole = written === length ? length : written - (written % partBytes);
+      while (announced < whole) {
+        const bytes = Math.min(partBytes, length - announced);
+        onPart(start + announced, bytes);
+        announced += bytes;
+      }
     };
     const reader = body?.getReader() ?? null;
     try {
@@ -98,7 +117,8 @@ export type DropFiles = ReturnType<typeof dropFiles>;
 
 export const partCount = (size: number, partBytes: number): number => Math.max(1, Math.ceil(size / partBytes));
 
-export type PartRange = { readonly _tag: "Empty" } | { readonly _tag: "Part"; readonly index: number; readonly start: number; readonly length: number };
+/** One or more whole parts in a row: `start` is on a part boundary and the range ends on one or at the end of the file. */
+export type PartRange = { readonly _tag: "Empty" } | { readonly _tag: "Parts"; readonly start: number; readonly length: number };
 
 export const parseContentRange = (header: string | null, size: number, partBytes: number): PartRange | null => {
   const value = header?.trim() ?? "";
@@ -106,9 +126,9 @@ export const parseContentRange = (header: string | null, size: number, partBytes
   const match = /^bytes (\d{1,16})-(\d{1,16})\/(\d{1,16})$/.exec(value);
   if (match === null) return null;
   const [start, end, total] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  if (total !== size || start >= size || start % partBytes !== 0) return null;
-  if (end - start + 1 !== Math.min(partBytes, size - start)) return null;
-  return { _tag: "Part", index: start / partBytes, start, length: end - start + 1 };
+  if (total !== size || start >= size || end >= size || end < start || start % partBytes !== 0) return null;
+  if ((end + 1) % partBytes !== 0 && end !== size - 1) return null;
+  return { _tag: "Parts", start, length: end - start + 1 };
 };
 
 export type ByteRange = { readonly _tag: "Whole" } | { readonly _tag: "Slice"; readonly start: number; readonly end: number };

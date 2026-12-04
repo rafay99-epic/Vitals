@@ -31,14 +31,31 @@ export type TransferEvent =
   | { readonly type: "done"; readonly job: string; readonly sha256: string; readonly uri: string | null }
   | { readonly type: "error"; readonly job: string; readonly message: string; readonly retryable: boolean };
 
+/**
+ * A drop as the system shows it: the iPhone's Live Activity and Dynamic Island, Android's live notification.
+ * `filesDone` and `bytesDone` count only what the receiving side confirmed.
+ */
+export interface DropSummary {
+  readonly dropId: string;
+  readonly title: string;
+  readonly files: number;
+  readonly filesDone: number;
+  readonly bytes: number;
+  readonly bytesDone: number;
+  readonly state: "moving" | "paused" | "offline" | "done" | "failed" | "cancelled";
+}
+
 interface NativeDrop {
   readonly canInstallApps: boolean;
+  readonly uploadSlots?: number;
+  summarize?(json: string): void;
   upload(job: string): Promise<void>;
   download(job: string): Promise<void>;
   cancel(job: string): Promise<void>;
   installApk(uri: string): Promise<void>;
   openFile(uri: string, mime: string | null): Promise<void>;
   addListener(event: "transfer", listener: (event: TransferEvent) => void): { remove(): void };
+  addListener(event: "activityToken", listener: (event: { readonly dropId: string; readonly token: string }) => void): { remove(): void };
 }
 
 const native = requireOptionalNativeModule<NativeDrop>("VitalsDrop");
@@ -46,6 +63,11 @@ const native = requireOptionalNativeModule<NativeDrop>("VitalsDrop");
 export const dropSupported = native !== null;
 
 export const canInstallApps = native?.canInstallApps ?? false;
+
+/** Uploads the native engine takes at once. The iPhone hands them all to iOS's background uploader, so it takes many. */
+export const uploadSlots = native?.uploadSlots ?? 6;
+
+export const summarizeDrop = (summary: DropSummary): void => native?.summarize?.(JSON.stringify(summary));
 
 const missing = (): never => {
   throw new Error("File transfer is not in this build");
@@ -65,5 +87,11 @@ export const openFile = async (uri: string, mime: string | null): Promise<void> 
 
 export const addTransferListener = (listener: (event: TransferEvent) => void): (() => void) => {
   const subscription = native?.addListener("transfer", listener);
+  return () => subscription?.remove();
+};
+
+/** Each Live Activity's push token, which goes to the Mac so it can move the activity while the app sleeps. iPhone only. */
+export const addActivityTokenListener = (listener: (dropId: string, token: string) => void): (() => void) => {
+  const subscription = native?.addListener("activityToken", (event) => listener(event.dropId, event.token));
   return () => subscription?.remove();
 };

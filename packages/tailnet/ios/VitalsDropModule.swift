@@ -10,20 +10,27 @@ public class VitalsDropModule: Module {
   public func definition() -> ModuleDefinition {
     Name("VitalsDrop")
 
-    Events("transfer")
+    Events("transfer", "activityToken")
 
     Constant("canInstallApps") { false }
 
+    Constant("uploadSlots") { 32 }
+
     OnCreate {
-      DropCenter.shared.emit = { body in self.sendEvent("transfer", body) }
+      let emit: ([String: Any?]) -> Void = { body in self.sendEvent("transfer", body) }
+      DropCenter.shared.emit = emit
+      BackgroundUploads.shared.attach(emit)
+      TransferActivity.onToken { dropId, token in self.sendEvent("activityToken", ["dropId": dropId, "token": token]) }
     }
 
     OnDestroy {
       DropCenter.shared.emit = nil
+      BackgroundUploads.shared.attach(nil)
+      TransferActivity.onToken(nil)
     }
 
     AsyncFunction("upload") { (json: String) throws in
-      try DropCenter.shared.upload(json)
+      try BackgroundUploads.shared.upload(json)
     }
 
     AsyncFunction("download") { (json: String) throws in
@@ -31,7 +38,12 @@ public class VitalsDropModule: Module {
     }
 
     AsyncFunction("cancel") { (job: String) in
+      BackgroundUploads.shared.cancel(job)
       TailnetDropCancel(job)
+    }
+
+    Function("summarize") { (json: String) in
+      BackgroundUploads.shared.summarize(json)
     }
 
     AsyncFunction("installApk") { (_: String) throws in
@@ -149,6 +161,12 @@ final class DropCenter: NSObject, TailnetDropListenerProtocol, @unchecked Sendab
       settle()
       throw error
     }
+  }
+
+  func running(_ job: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return jobs[job] != nil
   }
 
   private func remove(_ job: String) -> Active? {

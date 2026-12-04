@@ -227,7 +227,10 @@ export const sendBatch = async (remote: Remote, batch: Batch, to: ClipDestinatio
   if (remote.clips.supported.get() === false) return sendToOldMac(remote, batch);
   let items: ReadonlyArray<Outgoing>;
   try {
-    items = await Promise.all(batch.items.map(outgoingOf));
+    // One at a time: the picker has no cap, so hashing every file at once could open hundreds of files.
+    const ready: Array<Outgoing> = [];
+    for (const item of batch.items) ready.push(await outgoingOf(item));
+    items = ready;
   } catch {
     toast.show("Vitals could not open that file", { tone: "bad" });
     return false;
@@ -268,9 +271,18 @@ export const nameFromUri = (uri: string, kind: PickedFile["kind"], mime: string 
   return ext === "" ? base : `${base}.${ext}`;
 };
 
-/** The system photo picker. No permission prompt: the picker runs outside the app on both platforms. */
+/**
+ * The system photo picker. No permission prompt: the picker runs outside the app on both platforms.
+ * `Current` hands over each photo and video as it is stored (HEIC, HEVC, ProRes), so nothing is converted or recompressed.
+ */
 export const pickPhotos = async (): Promise<Batch | null> => {
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: 20, quality: 1 });
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images", "videos"],
+    allowsMultipleSelection: true,
+    selectionLimit: 0,
+    quality: 1,
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+  });
   if (result.canceled || result.assets.length === 0) return null;
   const items = result.assets.map(
     (asset): PickedFile => ({

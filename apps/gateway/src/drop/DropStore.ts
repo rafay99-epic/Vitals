@@ -5,6 +5,7 @@ import {
   type Drop,
   type DropEvent,
   type DropIdInput,
+  type DropPauseInput,
   type DropOfferInput,
   type DropPeer,
   type DropOffered,
@@ -30,6 +31,7 @@ import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import { ActivityLog } from "../activity/ActivityLog.ts";
@@ -55,6 +57,10 @@ export class DropStore extends Context.Service<
   DropStore,
   {
     readonly watch: (caller: DropCaller) => Stream.Stream<DropEvent>;
+    /** Every change to any drop, with the device it belongs to. The push sender follows it. */
+    readonly changes: Stream.Stream<{ readonly deviceId: string; readonly drop: Drop }>;
+    /** Whether `deviceId` is the device on drop `id`. */
+    readonly isParty: (deviceId: string, id: string) => boolean;
     readonly offer: (caller: DropCaller, input: DropOfferInput) => Effect.Effect<DropOffered, DropError>;
     readonly accept: (caller: DropCaller, input: DropIdInput) => Effect.Effect<DropOffered, DropError>;
     readonly pull: (caller: DropCaller, files: ReadonlyArray<MacDropFile>) => Effect.Effect<DropOffered, DropError>;
@@ -62,6 +68,8 @@ export class DropStore extends Context.Service<
     readonly send: (to: DeviceId, files: ReadonlyArray<MacDropFile>) => Effect.Effect<void>;
     readonly decline: (caller: DropCaller, input: DropIdInput) => Effect.Effect<Drop, DropError>;
     readonly cancel: (caller: DropCaller, input: DropIdInput) => Effect.Effect<Drop, DropError>;
+    /** Pauses or resumes a drop the caller is part of. Paused drops refuse bytes with 423 until resumed. */
+    readonly pause: (caller: DropCaller, input: DropPauseInput) => Effect.Effect<Drop, DropError>;
     readonly ticket: (caller: DropCaller, input: DropIdInput) => Effect.Effect<DropTicket, DropError>;
     readonly received: (caller: DropCaller, input: DropReceivedInput) => Effect.Effect<Drop, DropError>;
     readonly handle: (request: Request, route: DropRoute) => Promise<Response>;
@@ -205,6 +213,8 @@ export const layer = (database: Database) =>
       const drops = new Map<string, DropRecord>(db.loadAll().map((drop) => [drop.id, drop]));
       const dirty = new Set<DropRecord>();
       const hashing = new Map<DropFileRecord, Promise<string | null>>();
+      /** `${deviceId}/${key}` of a still-going drop's offer, so a retried offer gets that drop back. */
+      const offerKeys = new Map<string, string>();
       let policy = DEFAULT_POLICY;
       let macName = "Mac";
       let macReady = false;
@@ -283,6 +293,7 @@ export const layer = (database: Database) =>
 
       const finish = (drop: DropRecord, state: Ending, error: string | null = null) => {
         if (ended(drop)) return;
+        for (const [key, id] of offerKeys) if (id === drop.id) offerKeys.delete(key);
         drop.state = state;
         drop.error = error;
         save(drop);
@@ -373,6 +384,7 @@ export const layer = (database: Database) =>
         db.saveDrop(drop);
         for (const file of drop.files) if (file.sha256 === null) Queue.offerUnsafe(hashJobs, { drop, file });
       }
+      for (const drop of drops.values()) if (drop.offerKey !== null && !ended(drop)) offerKeys.set(`${drop.deviceId}/${drop.offerKey}`, drop.id);
       sweep();
       if (going().length > 0) Queue.offerUnsafe(sweepSignal, undefined);
 
@@ -423,6 +435,7 @@ export const layer = (database: Database) =>
               dest: null,
               relay: null,
               source,
+              offerKey: null,
             });
             add(drop);
             if (refusal !== null) continue;
@@ -530,8 +543,31 @@ export const layer = (database: Database) =>
           return drop === undefined || drop.deviceId !== caller.deviceId ? Effect.fail(unavailable(GONE)) : Effect.succeed(drop);
         });
 
+      const offeredBefore = (deviceId: string, key: string): DropRecord | null => {
+        const id = offerKeys.get(`${deviceId}/${key}`);
+        const drop = id === undefined ? undefined : drops.get(id);
+        if (drop !== undefined && !ended(drop)) return drop;
+        offerKeys.delete(`${deviceId}/${key}`);
+        return null;
+      };
+
+      // A device's offers run one at a time, so a retry that arrives while the first is still being set up finds its
+      // key. Each device has its own lock, so one slow offer never holds up another device's.
+      const offerLocks = new Map<string, Semaphore.Semaphore>();
+      const offerLock = (deviceId: string) =>
+        Effect.suspend(() => {
+          const known = offerLocks.get(deviceId);
+          if (known !== undefined) return Effect.succeed(known);
+          return Semaphore.make(1).pipe(Effect.tap((made) => Effect.sync(() => offerLocks.set(deviceId, made))));
+        });
+
       const offer = (caller: DropCaller, input: DropOfferInput) =>
+        Effect.flatMap(offerLock(caller.deviceId), (lock) => offerOnce(caller, input).pipe(Semaphore.withPermit(lock)));
+
+      const offerOnce = (caller: DropCaller, input: DropOfferInput) =>
         Effect.gen(function* () {
+          const again = input.key === undefined ? null : offeredBefore(caller.deviceId, input.key);
+          if (again !== null) return { drop: wire(again), ticket: issue(again) };
           const refusal = busy(caller.deviceId);
           if (refusal !== null) return yield* Effect.fail(rejected(refusal));
           const bytes = input.files.reduce((sum, file) => sum + file.size, 0);
@@ -558,9 +594,11 @@ export const layer = (database: Database) =>
             dest: input.dest ?? null,
             relay: input.relay ?? null,
             source: null,
+            offerKey: input.key ?? null,
           });
           yield* Effect.tryPromise({ try: () => files.ensure(drop.id), catch: () => rejected("The Mac could not get ready for this drop") });
           add(drop);
+          if (drop.offerKey !== null) offerKeys.set(`${caller.deviceId}/${drop.offerKey}`, drop.id);
           return { drop: wire(drop), ticket: issue(drop) };
         });
 
@@ -585,6 +623,7 @@ export const layer = (database: Database) =>
             dest: null,
             relay: null,
             source: null,
+            offerKey: null,
           });
           add(drop);
           for (const file of drop.files) Queue.offerUnsafe(hashJobs, { drop, file });
@@ -611,6 +650,14 @@ export const layer = (database: Database) =>
         Effect.map(mine(caller, id), (drop) => {
           finish(drop, "cancelled");
           return wire(drop);
+        });
+
+      const pauseFor = (caller: DropCaller, input: DropPauseInput) =>
+        Effect.flatMap(mine(caller, input.id), (drop): Effect.Effect<Drop, DropError> => {
+          if (ended(drop)) return Effect.fail(rejected(ENDED));
+          if (drop.state !== "running" && drop.state !== "paused") return Effect.fail(rejected("Only a drop that has started can pause"));
+          pause(drop.id, input.paused);
+          return Effect.succeed(wire(drop));
         });
 
       const ticket = (caller: DropCaller, { id }: DropIdInput) =>
@@ -685,7 +732,7 @@ export const layer = (database: Database) =>
         const refused = blocked(drop);
         if (refused !== null) return refused;
         const range = parseContentRange(request.headers.get("content-range"), file.size, PART);
-        if (range === null) return problem(416, "range", "Content-Range must cover exactly one part of this file");
+        if (range === null) return problem(416, "range", "Content-Range must cover whole parts of this file");
         drop.route = route;
         if (range._tag === "Empty") {
           if (file.sha256 !== null && file.sha256 !== EMPTY_SHA256) return damaged(file);
@@ -696,7 +743,15 @@ export const layer = (database: Database) =>
           return done(file);
         }
         const keepGoing = () => live(drop) && drop.state === "running";
-        const result = await files.writePart(request.body, files.part(drop.id, file.id), range.start, range.length, keepGoing);
+        const landed = (offset: number, bytes: number) => {
+          const index = offset / PART;
+          if (!live(drop) || ended(drop) || file.parts.has(index)) return;
+          file.parts.add(index);
+          file.done += bytes;
+          db.saveFile(drop.id, file);
+          progressed(drop);
+        };
+        const result = await files.writePart(request.body, files.part(drop.id, file.id), range.start, range.length, keepGoing, PART, landed);
         if (!keepGoing()) return blocked(drop) ?? problem(410, "ended", ENDED);
         switch (result) {
           case "long":
@@ -710,11 +765,6 @@ export const layer = (database: Database) =>
           case "ok":
             break;
         }
-        if (!file.parts.has(range.index)) {
-          file.parts.add(range.index);
-          file.done += range.length;
-        }
-        db.saveFile(drop.id, file);
         if (file.complete || file.verifying || file.parts.size < partCount(file.size, PART)) {
           progressed(drop);
           return done(file);
@@ -725,7 +775,12 @@ export const layer = (database: Database) =>
         return done(file);
       };
 
-      const head = (drop: DropRecord, file: DropFileRecord): Response => {
+      const head = async (drop: DropRecord, file: DropFileRecord): Promise<Response> => {
+        if (drop.incoming && drop.state === "paused") return blocked(drop) ?? problem(410, "ended", ENDED);
+        // A pause that landed during a file's last write leaves every part on disk but the file unfinished; the client's
+        // HEAD after resuming finishes it, since the client sees nothing left to send. It answers after the check, so a
+        // damaged file reports its parts gone and is sent again.
+        if (drop.incoming && drop.state === "running" && !file.complete && !file.verifying && file.parts.size >= partCount(file.size, PART)) await settleFile(drop, file);
         const headers: Record<string, string> = { "content-length": String(file.size), "cache-control": "no-store" };
         if (drop.incoming) headers["x-vitals-parts"] = [...file.parts].sort((left, right) => left - right).join(",");
         else headers["accept-ranges"] = "bytes";
@@ -834,6 +889,14 @@ export const layer = (database: Database) =>
           }),
         );
 
-      return DropStore.of({ watch, offer, accept, pull, send: (to, list) => sendFromMac([to], list), decline, cancel, ticket, received, handle });
+      type Change = { readonly deviceId: string; readonly drop: Drop };
+      const changes = Stream.fromPubSub(hub).pipe(
+        Stream.map((entry): Change | null => (entry.event._tag === "Changed" ? { deviceId: entry.deviceId, drop: entry.event.drop } : null)),
+        Stream.filter((entry): entry is Change => entry !== null),
+      );
+
+      const isParty = (deviceId: string, id: string) => drops.get(id)?.deviceId === deviceId;
+
+      return DropStore.of({ watch, changes, isParty, offer, accept, pull, send: (to, list) => sendFromMac([to], list), decline, cancel, pause: pauseFor, ticket, received, handle });
     }),
   );

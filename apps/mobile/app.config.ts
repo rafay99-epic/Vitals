@@ -52,6 +52,9 @@ const bundleId = `com.syntaxlabtechnology.vitals.remote${current.suffix}`;
 /** Everything people share into Vitals from other apps, sent on to the Mac. */
 const SHARE_TYPES = ["text/*", "image/*", "video/*", "audio/*", "application/*"];
 
+/** How many photos, videos or files one iPhone share can carry. Android has no cap. */
+const SHARE_MAX = 500;
+
 const FONT_ROOT = "../../packages/ui/node_modules/@expo-google-fonts";
 
 const FONTS: Record<string, string> = {
@@ -182,7 +185,7 @@ const app = ({ config }: ConfigContext): ExpoConfig => ({
         ios: {
           enabled: true,
           appGroupId: `group.${bundleId}`,
-          activationRule: { supportsText: true, supportsWebUrlWithMaxCount: 1, supportsImageWithMaxCount: 20, supportsMovieWithMaxCount: 20, supportsFileWithMaxCount: 20 },
+          activationRule: { supportsText: true, supportsWebUrlWithMaxCount: 1, supportsImageWithMaxCount: SHARE_MAX, supportsMovieWithMaxCount: SHARE_MAX, supportsFileWithMaxCount: SHARE_MAX },
         },
         android: { enabled: true, singleShareMimeTypes: SHARE_TYPES, multipleShareMimeTypes: SHARE_TYPES },
       },
@@ -191,6 +194,7 @@ const app = ({ config }: ConfigContext): ExpoConfig => ({
     "expo-sqlite",
     "expo-updates",
     "@vitals/tailnet/app.plugin.js",
+    "../../packages/tailnet/live-activity/plugin.js",
     ["@sentry/react-native/expo", { organization: "syntax-lab-tecnology", project: variant === "stable" ? "vitals-remote-prod" : "vitals-remote-nightly", url: "https://sentry.io/" }],
   ],
   owner: "prometheus99",

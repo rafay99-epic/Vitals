@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type Connection, type ConnectionState, NotConnected, Store, type VitalsClient } from "@vitals/client-runtime";
-import { DeviceId, Drop, type DropFile, Hello, PROTOCOL_VERSION } from "@vitals/contracts";
-import type { DownloadJob, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
+import { CommandRejected, DeviceId, Drop, type DropFile, Hello, PROTOCOL_VERSION } from "@vitals/contracts";
+import type { DownloadJob, DropSummary, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 import * as Schema from "effect/Schema";
 
 import { type DropEngine, dropEndpoints, dropLabel, folderOf, MacDrops, nextJobs, REFRESH_EARLY_MS, refreshDelay, type Shelf, shouldAccept, ticketUsable } from "../src/state/drops.ts";
@@ -56,6 +56,7 @@ const fake = (respond: (call: Call) => unknown) => {
 
 const engine = () => {
   const started: Array<DownloadJob | UploadJob> = [];
+  const summaries: Array<DropSummary> = [];
   const listeners = new Set<(event: TransferEvent) => void>();
   const value: DropEngine = {
     supported: true,
@@ -66,8 +67,11 @@ const engine = () => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    uploadSlots: 6,
+    summarize: (summary) => void summaries.push(summary),
+    onActivityToken: () => () => {},
   };
-  return { value, started, emit: (event: TransferEvent) => listeners.forEach((listener) => listener(event)) };
+  return { value, started, summaries, emit: (event: TransferEvent) => listeners.forEach((listener) => listener(event)) };
 };
 
 const shelf = (): Shelf => {
@@ -107,11 +111,11 @@ describe("drop endpoints", () => {
 });
 
 describe("drop queue rules", () => {
-  test("two files at a time", () => {
-    const jobs = [{ state: "running" as const }, { state: "queued" as const }, { state: "queued" as const }];
-    expect(nextJobs(jobs)).toHaveLength(1);
-    expect(nextJobs([{ state: "done" as const }, { state: "queued" as const }, { state: "queued" as const }, { state: "queued" as const }])).toHaveLength(2);
-    expect(nextJobs([{ state: "starting" as const }, { state: "running" as const }, { state: "queued" as const }])).toHaveLength(0);
+  test("six files at a time", () => {
+    const queued = (count: number) => Array.from({ length: count }, () => ({ state: "queued" as const }));
+    expect(nextJobs([{ state: "running" as const }, ...queued(8)])).toHaveLength(5);
+    expect(nextJobs([{ state: "done" as const }, ...queued(8)])).toHaveLength(6);
+    expect(nextJobs([...Array.from({ length: 6 }, () => ({ state: "starting" as const })), ...queued(2)])).toHaveLength(0);
   });
 
   test("tickets refresh five minutes before they expire", () => {
@@ -142,8 +146,8 @@ describe("drop queue rules", () => {
 });
 
 describe("MacDrops", () => {
-  test("with Start without asking on, accepts on its own, downloads two at a time, and confirms each file with its hash", async () => {
-    const asking = drop("asking", [file("a", 10), file("b", 20), file("c", 30)]);
+  test("with Start without asking on, accepts on its own, downloads six at a time, and confirms each file with its hash", async () => {
+    const asking = drop("asking", ["a", "b", "c", "d", "e", "f", "g"].map((id) => file(id, 10)));
     const running = { ...asking, state: "running" as const };
     const { connection, calls } = fake((call) => (call.method === "drop.accept" ? { drop: running, ticket } : running));
     const transfers = engine();
@@ -156,11 +160,11 @@ describe("MacDrops", () => {
     await settle();
     expect(calls.map((call) => call.method)).toEqual(["drop.accept"]);
     await settle();
-    expect(transfers.started.map((job) => job.fileId)).toEqual(["a", "b"]);
+    expect(transfers.started.map((job) => job.fileId)).toEqual(["a", "b", "c", "d", "e", "f"]);
     expect(transfers.started[0]?.title).toBe("Getting a.mov from your Mac");
     transfers.emit({ type: "done", job: transfers.started[0]?.job ?? "", sha256: "f".repeat(64), uri: "file:///a.mov" });
     await settle();
-    expect(transfers.started.map((job) => job.fileId)).toEqual(["a", "b", "c"]);
+    expect(transfers.started.map((job) => job.fileId)).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
     expect(calls.at(-1)).toEqual({ method: "drop.received", payload: { id: asking.id, fileId: "a", sha256: "f".repeat(64) } });
     expect(drops.received.get().map((saved) => saved.name)).toEqual(["a.mov"]);
     drops.apply({ _tag: "Changed", drop: { ...running, state: "done" } });
@@ -282,7 +286,7 @@ describe("MacDrops", () => {
     for (let done = 1; done <= 50; done++) transfers.emit({ type: "progress", job, done, total: 100, route: "lan" });
     expect(published).toBeLessThanOrEqual(1);
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(drops.live.get().get(running.id)).toEqual({ done: 50, total: 100, route: "lan", stalled: false, failed: false });
+    expect(drops.live.get().get(running.id)).toMatchObject({ done: 50, total: 100, route: "lan", stalled: false, failed: false });
     drops.dispose();
   });
 
@@ -334,6 +338,182 @@ describe("MacDrops", () => {
     await settle();
     expect(calls.find((call) => call.method === "drop.received")).toEqual({ method: "drop.received", payload: { id: running.id, fileId: "a", sha256: null } });
     expect(transfers.started.map((job) => job.fileId)).toEqual(["b"]);
+    drops.dispose();
+  });
+
+  test("a send made while the Mac is out of reach waits in the outbox, survives a restart, and goes when the Mac is back", async () => {
+    const offered = drop("running", [file("a", 10)], "out");
+    const saved = shelf();
+    const offline = fake(() => ({ drop: offered, ticket }));
+    Object.assign(offline.connection, { call: async () => ({ ok: false, error: new NotConnected({ message: "offline" }) }) });
+    const reports: Array<string> = [];
+    const before = new MacDrops(offline.connection, engine().value, saved, me, () => [], (message) => reports.push(message));
+    await before.ready;
+    const result = await before.send([{ uri: "file:///a.mov", name: "a.mov", path: null, size: 10, mime: null }]);
+    expect(result?._tag).toBe("Queued");
+    expect(before.outbox.get()).toHaveLength(1);
+    expect(reports).toEqual([]);
+    before.dispose();
+
+    const online = fake((call) => (call.method === "drop.offer" ? { drop: offered, ticket } : ticket));
+    const transfers = engine();
+    const after = new MacDrops(online.connection, transfers.value, saved, me, () => [], () => {});
+    await after.ready;
+    expect(after.outbox.get()).toHaveLength(1);
+    online.connection.state.set({ _tag: "Ready", hello: readyHello, since: Date.now(), route: "lan", latencyMs: 5 });
+    await settle();
+    await settle();
+    const offers = online.calls.filter((call) => call.method === "drop.offer");
+    expect(offers).toHaveLength(1);
+    expect(offers[0]?.payload).toMatchObject({ key: result?._tag === "Queued" ? result.queued.id : "missing" });
+    expect(after.outbox.get()).toEqual([]);
+    expect(transfers.started.map((job) => ("uri" in job ? job.uri : null))).toEqual(["file:///a.mov"]);
+    after.dispose();
+  });
+
+  test("every waiting send goes once the Mac is back, oldest first", async () => {
+    const offered = drop("running", [file("a", 10)], "out");
+    const { connection, calls } = fake((call) => (call.method === "drop.offer" ? { drop: offered, ticket } : ticket));
+    const online = connection.call;
+    Object.assign(connection, { call: async () => ({ ok: false, error: new NotConnected({ message: "offline" }) }) });
+    const drops = new MacDrops(connection, engine().value, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send([{ uri: "file:///a.mov", name: "a.mov", path: null, size: 10, mime: null }]);
+    await drops.send([{ uri: "file:///b.mov", name: "b.mov", path: null, size: 10, mime: null }]);
+    expect(drops.outbox.get()).toHaveLength(2);
+    Object.assign(connection, { call: online });
+    connection.state.set({ _tag: "Ready", hello: readyHello, since: Date.now(), route: "lan", latencyMs: 5 });
+    for (let tick = 0; tick < 4; tick += 1) await settle();
+    const names = calls.filter((call) => call.method === "drop.offer").map((call) => JSON.stringify(call.payload).match(/"name":"(\w)\.mov"/)?.[1]);
+    expect(names).toEqual(["a", "b"]);
+    expect(drops.outbox.get()).toEqual([]);
+    drops.dispose();
+  });
+
+  test("pausing asks the Mac and keeps each file's job and progress, so resuming carries on", async () => {
+    const running = drop("running", [file("a", 10), file("b", 10)], "out");
+    let answer: Drop = { ...running, state: "paused" };
+    const { connection, calls } = fake((call) => (call.method === "drop.offer" ? { drop: running, ticket } : call.method === "drop.pause" ? answer : ticket));
+    const transfers = engine();
+    const cancelled: Array<string> = [];
+    const drops = new MacDrops(connection, { ...transfers.value, cancel: async (job) => void cancelled.push(job) }, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send([
+      { uri: "file:///a.mov", name: "a.mov", path: null, size: 10, mime: null },
+      { uri: "file:///b.mov", name: "b.mov", path: null, size: 10, mime: null },
+    ]);
+    await settle();
+    transfers.emit({ type: "progress", job: transfers.started[0]?.job ?? "", done: 6, total: 10, route: "lan" });
+
+    expect(await drops.pause(running.id, true)).toBe(true);
+    expect(calls.at(-1)).toEqual({ method: "drop.pause", payload: { id: running.id, paused: true } });
+    expect(cancelled).toEqual([]);
+    expect(drops.live.get().get(running.id)?.files.map((item) => item.done)).toEqual([6, 0]);
+
+    answer = running;
+    await drops.pause(running.id, false);
+    await settle();
+    expect(transfers.started).toHaveLength(2);
+    drops.dispose();
+  });
+
+  test("each file says whether the Mac has it, it's moving, waiting or failed", async () => {
+    const running = drop("running", [file("a", 10, { done: 10 }), file("b", 10, { done: 4 }), file("c", 10), file("d", 10)], "out");
+    const { connection } = fake((call) => (call.method === "drop.offer" ? { drop: running, ticket } : ticket));
+    const transfers = engine();
+    const drops = new MacDrops(connection, transfers.value, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send(["a", "b", "c", "d"].map((name) => ({ uri: `file:///${name}.mov`, name: `${name}.mov`, path: null, size: 10, mime: null })));
+    await settle();
+    const failing = transfers.started.find((job) => job.fileId === "d")?.job ?? "";
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      transfers.emit({ type: "error", job: failing, message: "The Mac refused part of the file", retryable: false });
+      await settle();
+    }
+    const files = drops.live.get().get(running.id)?.files ?? [];
+    expect(files.map((item) => [item.file.id, item.status, item.done])).toEqual([
+      ["a", "landed", 10],
+      ["b", "moving", 4],
+      ["c", "moving", 0],
+      ["d", "failed", 0],
+    ]);
+    drops.dispose();
+  });
+
+  test("the system's live surfaces get confirmed counts, and a last word when the drop ends", async () => {
+    const running = drop("running", [file("a", 10, { done: 10 }), file("b", 10, { done: 4 }), file("c", 10)], "out");
+    const { connection } = fake((call) => (call.method === "drop.offer" ? { drop: running, ticket } : ticket));
+    const transfers = engine();
+    const drops = new MacDrops(connection, transfers.value, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send(["a", "b", "c"].map((name) => ({ uri: `file:///${name}.mov`, name: `${name}.mov`, path: null, size: 10, mime: null })));
+    await settle();
+    transfers.emit({ type: "progress", job: transfers.started.find((job) => job.fileId === "c")?.job ?? "", done: 9, total: 10, route: "lan" });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(transfers.summaries.at(0)).toEqual({ dropId: running.id, title: "Sending 3 files to your Mac", files: 3, filesDone: 1, bytes: 30, bytesDone: 14, state: "moving" });
+    expect(transfers.summaries.length).toBe(1);
+    drops.apply({ _tag: "Changed", drop: { ...running, state: "done" } });
+    expect(transfers.summaries.at(-1)).toMatchObject({ dropId: running.id, files: 3, filesDone: 3, bytesDone: 30, state: "done" });
+    drops.dispose();
+  });
+
+  test("uploads use the engine's own slots, downloads keep six", async () => {
+    const names = Array.from({ length: 10 }, (_, index) => `f${String(index)}`);
+    const offered = drop("running", names.map((name) => file(name, 10)), "out");
+    const { connection } = fake((call) => (call.method === "drop.offer" ? { drop: offered, ticket } : ticket));
+    const transfers = engine();
+    const drops = new MacDrops(connection, { ...transfers.value, uploadSlots: 32 }, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send(names.map((name) => ({ uri: `file:///${name}.mov`, name: `${name}.mov`, path: null, size: 10, mime: null })));
+    await settle();
+    expect(transfers.started).toHaveLength(10);
+    drops.dispose();
+  });
+
+  test("a Live Activity's push token goes to the Mac with this app's push target", async () => {
+    const { connection, calls } = fake(() => ({}));
+    const transfers = engine();
+    let hear: (dropId: string, token: string) => void = () => {};
+    const target = { topic: "com.syntaxlabtechnology.vitals.remote.dev", environment: "sandbox" } as const;
+    const drops = new MacDrops(connection, { ...transfers.value, onActivityToken: (listener) => ((hear = listener), () => {}) }, shelf(), me, () => [], () => {}, target);
+    await drops.ready;
+    hear("drop-0001", "ab".repeat(32));
+    hear("../not-a-drop", "ab".repeat(32));
+    await settle();
+    expect(calls).toEqual([{ method: "drop.activity", payload: { id: "drop-0001", token: "ab".repeat(32), ...target } }]);
+    drops.dispose();
+  });
+
+  test("a send the Mac turns down stays queued with its reason and goes on a later try", async () => {
+    const offered = drop("running", [file("a", 10)], "out");
+    const { connection, calls } = fake((call) => (call.method === "drop.offer" ? { drop: offered, ticket } : ticket));
+    const online = connection.call;
+    Object.assign(connection, { call: async () => ({ ok: false, error: new NotConnected({ message: "offline" }) }) });
+    const drops = new MacDrops(connection, engine().value, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send([{ uri: "file:///a.mov", name: "a.mov", path: null, size: 10, mime: null }]);
+    Object.assign(connection, { call: async () => ({ ok: false, error: new CommandRejected({ message: "Your Mac needs 2 GB free for this" }) }) });
+    connection.state.set({ _tag: "Ready", hello: readyHello, since: Date.now(), route: "lan", latencyMs: 5 });
+    for (let tick = 0; tick < 4; tick += 1) await settle();
+    expect(drops.outbox.get().map((item) => item.refused)).toEqual(["Your Mac needs 2 GB free for this"]);
+    Object.assign(connection, { call: online });
+    connection.state.set({ _tag: "Ready", hello: { ...readyHello }, since: Date.now(), route: "lan", latencyMs: 5 });
+    for (let tick = 0; tick < 4; tick += 1) await settle();
+    expect(drops.outbox.get()).toEqual([]);
+    expect(calls.filter((call) => call.method === "drop.offer")).toHaveLength(1);
+    drops.dispose();
+  });
+
+  test("a call cut off mid-way queues the send instead of losing it", async () => {
+    const { connection } = fake(() => ({}));
+    Object.assign(connection, { call: async () => ({ ok: false, error: { _tag: "RpcClientError", message: "The Mac took too long to answer" } }) });
+    const reports: Array<string> = [];
+    const drops = new MacDrops(connection, engine().value, shelf(), me, () => [], (message) => reports.push(message));
+    await drops.ready;
+    const result = await drops.send([{ uri: "file:///a.mov", name: "a.mov", path: null, size: 10, mime: null }]);
+    expect(result?._tag).toBe("Queued");
+    expect(drops.outbox.get()).toHaveLength(1);
+    expect(reports).toEqual([]);
     drops.dispose();
   });
 });
