@@ -736,6 +736,7 @@ export const layer = (database: Database) =>
       };
 
       const head = (drop: DropRecord, file: DropFileRecord): Response => {
+        if (drop.incoming && drop.state === "paused") return blocked(drop) ?? problem(410, "ended", ENDED);
         const headers: Record<string, string> = { "content-length": String(file.size), "cache-control": "no-store" };
         if (drop.incoming) headers["x-vitals-parts"] = [...file.parts].sort((left, right) => left - right).join(",");
         else headers["accept-ranges"] = "bytes";

@@ -291,7 +291,10 @@ export class MacDrops {
     this.setOutbox(this.outbox.get().filter((queued) => queued.id !== id));
   }
 
-  /** Pauses or resumes a drop. Paused, its files stop moving here and the Mac refuses bytes until it resumes. */
+  /**
+   * Pauses or resumes a drop. Paused, the Mac refuses bytes and each file's job waits and retries every
+   * few seconds, keeping its progress (and a download's partial file), so Resume picks up within seconds.
+   */
   async pause(id: DropId, paused: boolean): Promise<boolean> {
     const result = await this.connection.call((client) => client["drop.pause"]({ id, paused }));
     if (!result.ok) {
@@ -502,7 +505,6 @@ export class MacDrops {
       void this.accept(drop.id);
       return;
     }
-    if (drop.state === "paused") return this.stopJobs(drop.id);
     if (drop.state !== "running") return;
     const uploads = new Map((this.uploads[drop.id] ?? []).map((upload) => [upload.fileId, upload.uri]));
     const kept = new Set(incoming ? this.received.get().map((file) => file.id) : []);

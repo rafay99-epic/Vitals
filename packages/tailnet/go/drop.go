@@ -298,7 +298,7 @@ func (t *transfer) retry(step func() error) error {
 		}
 		failures++
 		limit := dropMaxWait
-		if stalledAt != 0 {
+		if stalledAt != 0 && !locked {
 			limit = dropIdleMax
 		}
 		select {

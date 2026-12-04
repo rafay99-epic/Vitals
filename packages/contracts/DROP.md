@@ -25,7 +25,7 @@ All paths are `/api/drop/{dropId}/{fileId}`.
   - `204` with `X-Vitals-Done: <bytes of this file received>`.
   - `409`: the drop is waiting for the Mac to accept, or the file is already done.
   - `416`: bad range. `423`: the drop is paused. `507`: not enough space.
-- **`HEAD`** returns `200` with `X-Vitals-Parts: <comma-separated received part indexes>` (empty when none) and `Content-Length: <size>`. A resumed upload sends only the missing parts.
+- **`HEAD`** returns `423` while an upload's drop is paused, so a sender stops before moving bytes. Otherwise it returns `200` with `X-Vitals-Parts: <comma-separated received part indexes>` (empty when none) and `Content-Length: <size>`. A resumed upload sends only the missing parts.
 - **`GET`** downloads a file the Mac sent to this device. It supports a single `Range: bytes=a-` or `bytes=a-b` and returns `200` or `206`. `Content-Type` is the file's mime.
 
 When every part of a file has arrived, the server checks `sha256` (if the offer had one) and marks the file done. When every file is done, the drop is `done`.
@@ -38,4 +38,4 @@ For Mac-to-device drops, the device downloads each file, hashes it locally, and 
 
 ## Clients
 
-Up to 4 parts in flight per file and 6 files at once. Stop moving bytes while a drop is `paused`. Back off on connection errors, then resume using `HEAD` (uploads) or `Range` (downloads). Try Wi-Fi first and fall back to Tailscale.
+Up to 4 parts in flight per file and 6 files at once. A paused drop answers `423`; keep the job and retry every few seconds, so Resume picks up where it stopped. Back off on connection errors, then resume using `HEAD` (uploads) or `Range` (downloads). Try Wi-Fi first and fall back to Tailscale.

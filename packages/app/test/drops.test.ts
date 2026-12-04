@@ -365,10 +365,9 @@ describe("MacDrops", () => {
     after.dispose();
   });
 
-  test("pausing stops the files here, and resuming starts them again", async () => {
+  test("pausing asks the Mac and keeps each file's job and progress, so resuming carries on", async () => {
     const running = drop("running", [file("a", 10), file("b", 10)], "out");
-    const paused = { ...running, state: "paused" as const };
-    let answer: Drop = paused;
+    let answer: Drop = { ...running, state: "paused" };
     const { connection, calls } = fake((call) => (call.method === "drop.offer" ? { drop: running, ticket } : call.method === "drop.pause" ? answer : ticket));
     const transfers = engine();
     const cancelled: Array<string> = [];
@@ -379,17 +378,17 @@ describe("MacDrops", () => {
       { uri: "file:///b.mov", name: "b.mov", path: null, size: 10, mime: null },
     ]);
     await settle();
-    expect(transfers.started).toHaveLength(2);
+    transfers.emit({ type: "progress", job: transfers.started[0]?.job ?? "", done: 6, total: 10, route: "lan" });
 
     expect(await drops.pause(running.id, true)).toBe(true);
     expect(calls.at(-1)).toEqual({ method: "drop.pause", payload: { id: running.id, paused: true } });
-    expect(cancelled.sort()).toEqual([`${running.id}/a`, `${running.id}/b`]);
-    expect(drops.live.get().get(running.id)?.files.map((item) => item.status)).toEqual(["waiting", "waiting"]);
+    expect(cancelled).toEqual([]);
+    expect(drops.live.get().get(running.id)?.files.map((item) => item.done)).toEqual([6, 0]);
 
     answer = running;
     await drops.pause(running.id, false);
     await settle();
-    expect(transfers.started).toHaveLength(4);
+    expect(transfers.started).toHaveLength(2);
     drops.dispose();
   });
 

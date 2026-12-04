@@ -169,6 +169,7 @@ describe("drop: phone to Mac", () => {
     expect(paused.state).toBe("paused");
     await macDrop(target.app, drop.id, "paused");
     expect((await put(url, ticket.ticket, bytes.subarray(0, PART), 0, bytes.length)).status).toBe(423);
+    expect((await fetch(url, { method: "HEAD", headers: { authorization: `Drop ${ticket.ticket}` } })).status).toBe(423);
 
     const resumed = await withClient(target, owner.token, (client) => client["drop.pause"]({ id: drop.id, paused: false }));
     expect(resumed.state).toBe("running");
