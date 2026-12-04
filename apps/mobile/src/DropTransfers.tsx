@@ -45,6 +45,17 @@ const useCancel = (drop: Drop) => {
   return () => void remote.drops.cancel(drop.id).then((ok) => ok && toast.show("Stopped"));
 };
 
+/** Opens the sheet with every file. A separate button, so Cancel stays reachable for screen readers. */
+function FilesAction({ onPress }: { readonly onPress: () => void }) {
+  return (
+    <Tap onPress={onPress} accessibilityRole="button" accessibilityLabel="Show every file" hitSlop={10}>
+      <T v="strong" color={color.yellow}>
+        Files
+      </T>
+    </Tap>
+  );
+}
+
 function Progress({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
   const live = useLive(drop.id);
   const online = useOnline();
@@ -85,7 +96,7 @@ function DropCard({ drop }: { readonly drop: Drop }) {
   const failed = useLive(drop.id)?.failed === true;
   if (asking(drop, me)) return <AskCard drop={drop} />;
   return (
-    <Tap onPress={openFiles(drop)} accessibilityRole="button" accessibilityLabel={`${titleOf(drop, me)}. Show every file`} scale={0.99} style={styles.card}>
+    <View style={styles.card}>
       <View style={styles.top}>
         <T v="strong" numberOfLines={1} style={styles.grow}>
           {titleOf(drop, me)}
@@ -97,6 +108,7 @@ function DropCard({ drop }: { readonly drop: Drop }) {
             </T>
           </Tap>
         ) : null}
+        <FilesAction onPress={openFiles(drop)} />
         <Tap onPress={cancel} accessibilityRole="button" hitSlop={10}>
           <T v="strong" color={color.dim}>
             Cancel
@@ -104,7 +116,7 @@ function DropCard({ drop }: { readonly drop: Drop }) {
         </Tap>
       </View>
       <Progress drop={drop} me={me} />
-    </Tap>
+    </View>
   );
 }
 
@@ -113,11 +125,12 @@ function QueuedCard({ queued }: { readonly queued: QueuedSend }) {
   const remote = useRemote();
   const label = queued.files.length === 1 ? (queued.files[0]?.name ?? "1 file") : `${String(queued.files.length)} files`;
   return (
-    <Tap onPress={() => sheet.open(queuedSheet(queued))} accessibilityRole="button" accessibilityLabel={`Sending ${label}. Waiting for your Mac`} scale={0.99} style={styles.card}>
+    <View style={styles.card}>
       <View style={styles.top}>
         <T v="strong" numberOfLines={1} style={styles.grow}>
           {`Sending ${label}`}
         </T>
+        <FilesAction onPress={() => sheet.open(queuedSheet(queued))} />
         <Tap onPress={() => remote.drops.unqueue(queued.id)} accessibilityRole="button" hitSlop={10}>
           <T v="strong" color={color.dim}>
             Cancel
@@ -127,7 +140,7 @@ function QueuedCard({ queued }: { readonly queued: QueuedSend }) {
       <T v="mono" color={color.orange}>
         Waiting for your Mac · goes when it's back
       </T>
-    </Tap>
+    </View>
   );
 }
 
