@@ -136,7 +136,8 @@ struct UninstallConfirmationSheet: View {
             }
             if let kept = staged.kept[app.id], !kept.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Kept on disk (personal data)")
+                    // Homebrew's --zap removes a cask's own data on top of Mole's plan.
+                    Text(staged.casks[app.id] == nil ? "Kept on disk (personal data)" : "Personal data (Homebrew's zap may remove some of it)")
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                     ForEach(kept, id: \.self) { url in

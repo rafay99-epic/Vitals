@@ -89,7 +89,16 @@ struct MoleCleanupTests {
             unmatchedNames: [], warnings: []
         )
         let bundle = URL(fileURLWithPath: "/Applications/Foo.app")
-        #expect(MoleUninstall.kept(from: plan, excluding: bundle).map(\.path) == ["/Users/test/Library/Preferences/com.foo.plist"])
+        #expect(MoleUninstall.kept(from: plan, excluding: bundle, bundleID: nil).map(\.path) == ["/Users/test/Library/Preferences/com.foo.plist"])
+        // Vitals deletes the app's own preferences itself, so they're never shown as kept.
+        #expect(MoleUninstall.kept(from: plan, excluding: bundle, bundleID: "com.foo").isEmpty)
         #expect(MoleUninstall.leftovers(from: plan, excluding: bundle).isEmpty)
+    }
+
+    @Test func aSessionWindowIsWidenedBySecond() throws {
+        let json = #"{"sessions": [{"command": "clean", "run_id": "", "started_at": "2026-12-04 12:00:10", "ended_at": "2026-12-04 12:02:00", "items": 1, "size": "1MB", "actions": {"removed": 1, "trashed": 0, "skipped": 0, "failed": 0, "rebuilt": 0, "other": 0}}], "deletions": [], "logs": {"operations": "", "deletions": ""}, "limit": 200}"#
+        let session = try #require(try MoleParser.history(json).sessions.first)
+        let window = try #require(MoleCleanup.window(of: session))
+        #expect(window.1.timeIntervalSince(window.0) == 112)
     }
 }

@@ -65,24 +65,39 @@ package struct MoleCleanup: Sendable {
         let started = now.addingTimeInterval(-1)
         _ = try await mole.clean()
         let history = try await mole.history(limit: Self.historyLimit)
-        let removed = history.deletions.filter { deletion in
-            deletion.removed && (deletion.date.map { $0 >= started } ?? false)
-        }
         let session = Self.cleanSession(in: history, since: started)
+        // Scope the comparison to this run's session when Mole logged one, so a
+        // concurrent clean (terminal Mole, another Vitals channel) can't leak in.
+        let window = session.flatMap { Self.window(of: $0) } ?? (started, Date.distantFuture)
+        let removed = history.deletions.filter { deletion in
+            deletion.removed && (deletion.date.map { $0 >= window.0 && $0 <= window.1 } ?? false)
+        }
         return Outcome(
             potential: current.plan.summary?.potential,
             removed: session.map { $0.actions.removed + $0.actions.trashed } ?? removed.count,
             checked: removed.count,
-            removedIsLowerBound: session == nil && removed.count >= Self.historyLimit,
+            // A full page means older rows of this run may be cut off.
+            removedIsLowerBound: session == nil && history.deletions.count >= Self.historyLimit,
             unexpected: Self.unexpected(removed.map(\.path), plan: current.plan)
         )
     }
 
-    /// The real (not dry-run) clean session that started at or after `since`.
-    package static func cleanSession(in history: MoleHistory, since: Date) -> MoleHistory.Session? {
+    private static let stampFormat: DateFormatter = {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return format
+    }()
+
+    /// A session's start and end, widened by a second each way (Mole logs whole seconds).
+    package static func window(of session: MoleHistory.Session) -> (Date, Date)? {
+        guard let start = stampFormat.date(from: session.startedAt), let end = stampFormat.date(from: session.endedAt) else { return nil }
+        return (start.addingTimeInterval(-1), end.addingTimeInterval(1))
+    }
+
+    /// The real (not dry-run) clean session that started at or after `since`.
+    package static func cleanSession(in history: MoleHistory, since: Date) -> MoleHistory.Session? {
+        let format = stampFormat
         // Mole logs whole seconds; allow the second the run started in.
         let floor = since.addingTimeInterval(-1)
         // Newest by start time; the stamp format sorts as text.

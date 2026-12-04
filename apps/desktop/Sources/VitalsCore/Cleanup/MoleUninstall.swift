@@ -42,7 +42,7 @@ package struct MoleUninstall: Sendable {
                 let plan = try await mole.uninstallPlan(for: [name])
                 out[target.bundleURL] = .success(Plan(
                     leftovers: Self.leftovers(from: plan, excluding: target.bundleURL),
-                    kept: Self.kept(from: plan, excluding: target.bundleURL)
+                    kept: Self.kept(from: plan, excluding: target.bundleURL, bundleID: target.bundleID)
                 ))
             } catch {
                 out[target.bundleURL] = .failure(error)
@@ -83,11 +83,16 @@ package struct MoleUninstall: Sendable {
     }
 
     /// Personal data Mole leaves on disk, with the same exclusions as `leftovers`.
-    package static func kept(from plan: UninstallPlan, excluding bundle: URL) -> [URL] {
+    /// The app's own preferences file is left out: Vitals clears it itself with
+    /// `defaults delete <bundle id>` (`AppUninstaller.clearDefaults`).
+    package static func kept(from plan: UninstallPlan, excluding bundle: URL, bundleID: String?) -> [URL] {
         let bundlePath = bundle.standardizedFileURL.path
+        let prefs = bundleID.map { ["/Library/Preferences/\($0).plist", "/Library/Preferences/\($0).plist.lockfile"] } ?? []
         return plan.personalDataKept
             .map { URL(fileURLWithPath: $0.path).standardizedFileURL }
-            .filter { !$0.path.hasPrefix(bundlePath + "/") && !isVitals($0.path) }
+            .filter { url in
+                !url.path.hasPrefix(bundlePath + "/") && !isVitals(url.path) && !prefs.contains { url.path.hasSuffix($0) }
+            }
     }
 
     /// A Vitals data folder (`.vitals*`) or app bundle (`Vitals*.app`), or Vitals' own caches.
