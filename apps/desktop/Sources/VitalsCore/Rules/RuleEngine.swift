@@ -170,8 +170,10 @@ package struct RuleEngine {
             return cpu >= threshold
         case .agentOverload:
             let agents = inputs.classified.totals(for: .agents)
-            let heavy = inputs.memoryTotal.map { Double(agents.memory) > Double($0) * 0.4 } ?? false
-            return Double(agents.count) >= threshold || heavy
+            if Double(agents.count) >= threshold { return true }
+            // The memory half needs the total; without it, hold rather than clear.
+            guard let total = inputs.memoryTotal else { return nil }
+            return Double(agents.memory) > Double(total) * 0.4
         case .emulatorStack:
             guard let pressure = inputs.pressureLevel else { return nil }
             return Double(inputs.classified.totals(for: .emulators).count) >= threshold && pressure >= 1

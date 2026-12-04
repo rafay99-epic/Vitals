@@ -31,6 +31,9 @@ package struct MoleCleanup: Sendable {
         /// How many of those Vitals compared with the preview. Less than
         /// `removed` when the run was bigger than `historyLimit`.
         package let checked: Int
+        /// True when Mole logged no session for the run, so `removed` comes from
+        /// its capped deletion list and may be short.
+        package let removedIsLowerBound: Bool
         /// Removed paths that weren't in the preview (Mole rescans when it runs).
         package let unexpected: [String]
     }
@@ -70,6 +73,7 @@ package struct MoleCleanup: Sendable {
             potential: current.plan.summary?.potential,
             removed: session.map { $0.actions.removed + $0.actions.trashed } ?? removed.count,
             checked: removed.count,
+            removedIsLowerBound: session == nil && removed.count >= Self.historyLimit,
             unexpected: Self.unexpected(removed.map(\.path), plan: current.plan)
         )
     }

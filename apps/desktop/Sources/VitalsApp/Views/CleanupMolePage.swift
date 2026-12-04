@@ -232,7 +232,7 @@ struct CleanupMolePage: View {
     }
 
     private func outcomeMessage(_ outcome: MoleCleanup.Outcome) -> String {
-        var text = "Mole removed \(outcome.removed) item\(outcome.removed == 1 ? "" : "s")"
+        var text = "Mole removed \(outcome.removedIsLowerBound ? "at least " : "")\(outcome.removed) item\(outcome.removed == 1 ? "" : "s")"
         if let potential = outcome.potential { text += " (it estimated \(potential.text))" }
         text += "."
         if outcome.checked < outcome.removed {

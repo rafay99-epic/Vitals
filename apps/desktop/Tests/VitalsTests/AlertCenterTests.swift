@@ -88,4 +88,21 @@ struct OverheatRuleTests {
         #expect(engine.evaluate(memory(100, nil)).isEmpty)
         #expect(engine.active.map(\.rule) == ["memoryPressure"])
     }
+
+    @Test func agentRuleHoldsWhenTotalMemoryIsUnknown() {
+        let settings = GuardSettings(enabled: true, cooldownSeconds: 600, rules: [GuardRule(kind: "agentOverload", enabled: true, threshold: 6, holdSeconds: 0)])
+        var engine = RuleEngine(settings: settings)
+        // One agent process holding 10 GB of a 16 GB Mac: over the 40% memory line.
+        let rows = [ProcessSampler.Row(pid: 10, ppid: 1, uid: 501, startTimeMs: 10, name: "claude", path: "/usr/local/bin/claude", cpuPercent: 5, memory: 10 << 30)]
+        let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
+        func tick(_ offset: TimeInterval, total: UInt64?) -> [RuleEngine.Change] {
+            engine.evaluate(RuleEngine.Inputs(now: Self.start.addingTimeInterval(offset), pressureLevel: 0, swapUsed: 0, cpuPercent: 10,
+                                              thermalLevel: 0, memoryTotal: total, classified: classified, table: rows))
+        }
+        #expect(tick(0, total: 16 << 30).count == 1)
+        // Without the total, the memory half can't be judged: the alert stays open.
+        #expect(tick(10, total: nil).isEmpty)
+        #expect(tick(200, total: nil).isEmpty)
+        #expect(engine.active.map(\.rule) == ["agentOverload"])
+    }
 }
