@@ -500,6 +500,8 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
       stall(id, "Paused", now: true)
       return again(id, after: 5)
     }
+    // A Mac from before multi-part uploads takes one part per PUT; the Go engine still sends them that way.
+    if status == 416, upload.job.size - upload.start > Self.part { return fallback(id) }
     if Self.isFinal(status) { return close(id, .failed(Self.message(status, body))) }
     stall(id, status != 0 && error == nil ? Self.message(status, body) : "Can't reach your Mac")
     again(id, after: 10)

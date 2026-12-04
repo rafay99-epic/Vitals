@@ -16,6 +16,8 @@ import { type ApnsRequest, type ApnsTransport, activityPush, activityStateOf, al
 /** Live Activity updates go out at most this often while a drop moves; state changes go at once. */
 const ACTIVITY_EVERY_MS = 5_000;
 const TOKEN_EVERY_S = 40 * 60;
+/** Finished sends remembered so a repeated "done" never pushes twice. */
+const SENT_KEPT = 1_000;
 
 const decodeTarget = Schema.decodeUnknownOption(PushTargetSchema);
 
@@ -62,7 +64,7 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
       };
       const live = (deviceId: string) => {
         const device = store.device(deviceId);
-        return device !== null && device.revokedAt === null;
+        return device !== null && device.revokedAt === null && device.scopes.includes("read");
       };
 
       let bearer: { readonly value: string; readonly at: number } | null = null;
@@ -83,26 +85,33 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
           activityLog.record({ at: Date.now(), source: "gateway", level: "warn", kind: "push.failed", commandId: null, deviceId, data: { status: result.status, reason: result.reason, type: request.pushType } });
         });
 
+      const targetFor = (deviceId: string): PushTarget | null => (live(deviceId) ? targetOf(one.get(deviceId)) : null);
+
       const notify = (deviceId: string, payload: ApnsRequest["payload"], collapseId: string) => {
-        const target = live(deviceId) ? targetOf(one.get(deviceId)) : null;
+        const target = targetFor(deviceId);
         return target === null ? Effect.void : send({ target, pushType: "alert", priority: 10, collapseId, payload }, deviceId);
       };
 
-      const activities = new Map<string, { readonly deviceId: string; readonly target: PushTarget; sentAt: number; state: string }>();
+      const ACTIVITY_LIFE_MS = 8 * 60 * 60 * 1000;
+      const activities = new Map<string, { readonly deviceId: string; readonly target: PushTarget; readonly since: number; sentAt: number; state: string }>();
       const offered = new Set<string>();
       const sent = new Set<string>();
 
       const onDrop = (deviceId: string, drop: Drop): Effect.Effect<void> =>
         Effect.gen(function* () {
           const toPhone = drop.to._tag === "Device";
-          if (toPhone && (drop.state === "asking" || drop.state === "waiting") && !offered.has(drop.id)) {
+          const final = drop.state === "done" || drop.state === "failed" || drop.state === "cancelled" || drop.state === "declined";
+          if (toPhone && (drop.state === "asking" || drop.state === "waiting") && !offered.has(drop.id) && targetFor(deviceId) !== null) {
             offered.add(drop.id);
             yield* notify(deviceId, offerPush(drop), `transfer:${drop.id}`);
           }
-          if (!toPhone && drop.state === "done" && !sent.has(drop.id)) {
+          if (!toPhone && drop.state === "done" && !sent.has(drop.id) && targetFor(deviceId) !== null) {
             sent.add(drop.id);
+            const oldest = sent.values().next();
+            if (sent.size > SENT_KEPT && oldest.done !== true) sent.delete(oldest.value);
             yield* notify(deviceId, sentPush(drop), `sent:${drop.id}`);
           }
+          if (final) offered.delete(drop.id);
           const activity = activities.get(drop.id);
           if (activity === undefined || toPhone) return;
           const state = activityStateOf(drop);
@@ -111,7 +120,6 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
           if (!changed && now - activity.sentAt < ACTIVITY_EVERY_MS) return;
           activity.sentAt = now;
           activity.state = state;
-          const final = state === "done" || state === "failed" || state === "cancelled";
           if (final) activities.delete(drop.id);
           yield* send({ target: activity.target, pushType: "liveactivity", priority: changed || final ? 10 : 5, payload: activityPush(drop, Math.floor(now / 1000)) }, activity.deviceId);
         });
@@ -140,7 +148,9 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
         activity: (deviceId, dropId, target) =>
           Effect.sync(() => {
             if (!drops.isParty(deviceId, dropId)) return;
-            activities.set(dropId, { deviceId, target, sentAt: 0, state: "" });
+            const now = Date.now();
+            for (const [id, entry] of activities) if (now - entry.since > ACTIVITY_LIFE_MS) activities.delete(id);
+            activities.set(dropId, { deviceId, target, since: now, sentAt: 0, state: "" });
           }),
       });
     }),

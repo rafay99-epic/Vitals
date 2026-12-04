@@ -46,7 +46,7 @@ const attempt = async (run: () => Promise<Response>, signal: AbortSignal, tries 
   const wait = response?.status === 423 ? PAUSED_RETRY_MS : BACKOFF_MS[tries];
   if (wait === undefined) throw response === null ? new Error("Could not reach your Mac") : refusal(response.status);
   await sleep(wait, signal);
-  return attempt(run, signal, tries + 1);
+  return attempt(run, signal, response?.status === 423 ? tries : tries + 1);
 };
 
 const send = async (job: UploadJob, base: string, signal: AbortSignal): Promise<void> => {
