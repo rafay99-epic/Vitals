@@ -85,12 +85,19 @@ got_channel=$(plutil -extract updates.requestHeaders.expo-channel-name raw "$app
 [ "$got_name" = "$name" ] || fail "archive is named $got_name, expected $name"
 [ "$got_build" = "$build" ] || fail "archive has build $got_build, expected $build"
 [ "$got_channel" = "$channel" ] || fail "archive reads updates from channel $got_channel, expected $channel"
-# Without the App Group the extension still shows in the share sheet but can't hand anything to the app.
 appex="$app/PlugIns/expo-sharing-extension.appex"
+[ -f "$appex/Info.plist" ] || fail "the archive has no share extension"
 got_share=$(plutil -extract CFBundleDisplayName raw "$appex/Info.plist")
 [ "$got_share" = "$name" ] || fail "the share extension is named $got_share, expected $name"
-codesign -d --entitlements - --xml "$appex" 2>/dev/null | grep -q "<string>group.com.syntaxlabtechnology.vitals.remote$suffix</string>" \
-  || fail "the share extension is not signed into the app's App Group"
+# The extension hands shared items to the app through this App Group, so both must be signed into it,
+# or the share sheet shows Vitals and nothing arrives. Entitlements are read whole before matching, so
+# grep can't cut codesign off mid-write and fail the pipeline.
+group="group.com.syntaxlabtechnology.vitals.remote$suffix"
+for bundle in "$app" "$appex"; do
+  entitlements=$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null) || fail "can't read the signature of $(basename "$bundle")"
+  groups=$(plutil -extract 'com\.apple\.security\.application-groups' json -o - - <<<"$entitlements" 2>/dev/null) || groups="[]"
+  grep -qF "\"$group\"" <<<"$groups" || fail "$(basename "$bundle") is not signed into $group"
+done
 echo "release-ios: archived $got_name ($got_id) build $build (channel $channel)"
 
 $upload || { echo "release-ios: --archive-only, nothing uploaded ($archive)"; exit 0; }
