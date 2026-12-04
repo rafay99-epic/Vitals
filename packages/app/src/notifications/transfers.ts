@@ -25,12 +25,12 @@ export const transferActions: ReadonlyArray<Notifications.NotificationAction> = 
 const idOf = (dropId: string): string => `transfer:${dropId}`;
 const ARRIVED = "arrived";
 
-/** Puts a transfer that is waiting for an answer in the notification shade. `quiet` while the app is on screen, where it asks too. */
 const isOffer =
   (dropId: string): ShadeMatch =>
   (identifier, data) =>
     identifier === idOf(dropId) || (data["dropId"] === dropId && data["kind"] === undefined);
 
+/** Puts a transfer that is waiting for an answer in the notification shade. `quiet` while the app is on screen, where it asks too. */
 export const notifyTransfer = async (drop: Drop, quiet: boolean): Promise<void> => {
   if (await inShade(isOffer(drop.id))) return;
   const names = drop.files

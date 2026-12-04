@@ -1,7 +1,7 @@
 import { DROP_LIMITS } from "@vitals/contracts";
 import type { TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 
-import type { DropEngine } from "./drops.ts";
+import { type DropEngine, PARALLEL_FILES } from "./drops.ts";
 import { heldBlob } from "./heldBlobs.ts";
 
 const IN_FLIGHT = 4;
@@ -118,7 +118,7 @@ export const dropEngine: DropEngine = {
       listeners.delete(listener);
     };
   },
-  uploadSlots: 6,
+  uploadSlots: PARALLEL_FILES,
   summarize: () => {},
   onActivityToken: () => () => {},
 };

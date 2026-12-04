@@ -1,12 +1,12 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { type FileStatus, type QueuedSend, dropLabel, isIncoming } from "@vitals/app/state/drops.ts";
+import { type FileStatus, type QueuedSend, dropLabel, isEnded, isIncoming } from "@vitals/app/state/drops.ts";
 import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
 import type { Drop, DropId } from "@vitals/contracts";
 import { formatBytes, formatClock } from "@vitals/shared";
 import { type ComponentType, useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { holdLine, isStopped, liveLine, QUEUED_LINE, queuedLabel, useDropLive, useOnline } from "../lib/drops.ts";
+import { holdLine, isStopped, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../lib/drops.ts";
 import { color, sheet, SheetHeader, T, Tap } from "../ui/index.ts";
 
 interface Row {
@@ -127,6 +127,7 @@ export const dropSheet = (id: DropId): ComponentType =>
     const checkedAt = useStore(remote.drops.checkedAt);
     if (drop === null) return <SheetHeader title="This transfer has ended" />;
     const incoming = isIncoming(drop, remote.credentials.deviceId);
+    if (isEnded(drop)) return <SheetHeader title={`${incoming ? "Getting" : "Sending"} ${dropLabel(drop)}`} detail={endedLine(drop, incoming)} />;
     const rows = (live?.files ?? []).map(({ file, status, done }): Row => ({ key: file.id, name: file.path ?? file.name, size: file.size, status, done }));
     const sections = sectionsOf(rows);
     const stopped = isStopped(drop, live, online);
@@ -162,16 +163,33 @@ export const dropSheet = (id: DropId): ComponentType =>
     );
   };
 
-export const queuedSheet = (queued: QueuedSend): ComponentType =>
+const endedLine = (drop: Drop, incoming: boolean): string => {
+  switch (drop.state) {
+    case "done":
+      return `All ${String(drop.files.length)} ${whereLanded(incoming)}`;
+    case "declined":
+      return "Declined";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return drop.error ?? "Stopped";
+  }
+};
+
+export const queuedSheet = (sent: QueuedSend): ComponentType =>
   function QueuedSheet() {
     const remote = useRemote();
+    const pick = useCallback((outbox: ReadonlyArray<QueuedSend>) => outbox.find((item) => item.id === sent.id) ?? null, []);
+    const current = useSelect(remote.drops.outbox, pick);
+    if (current === null) return <SheetHeader title={`Sending ${queuedLabel(sent)}`} detail="It started. Follow it on the Transfers screen." />;
+    const queued = current;
     const rows = queued.files.map((file, index): Row => ({ key: String(index), name: file.path ?? file.name, size: file.size, status: "waiting", done: 0 }));
     return (
       <>
         <SheetHeader title={`Sending ${queuedLabel(queued)}`} detail={`${formatBytes(queued.files.reduce((sum, file) => sum + file.size, 0))} · saved ${formatClock(queued.at)}`} />
         <View style={styles.head}>
           <T v="mono" color={color.orange}>
-            {QUEUED_LINE}
+            {queuedLine(queued)}
           </T>
           <View style={styles.actions}>
             <Action

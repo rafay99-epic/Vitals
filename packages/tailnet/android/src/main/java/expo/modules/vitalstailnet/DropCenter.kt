@@ -130,7 +130,9 @@ object DropCenter : DropListener {
     val drop = summary.getString("dropId")
     when (val state = summary.getString("state")) {
       "done", "failed", "cancelled" -> {
-        ended[drop] = SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        ended.entries.removeIf { now - it.value > 60_000 }
+        ended[drop] = now
         if (summaries.remove(drop) == null) return
       }
       else -> {
@@ -279,11 +281,9 @@ object DropCenter : DropListener {
     val icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_sys_download_done
     val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
     if (Build.VERSION.SDK_INT >= 36) {
-      val segments = status.files.coerceIn(1, 20)
-      val length = 1000 / segments
       val style = Notification.ProgressStyle()
-        .setProgressSegments(List(segments) { Notification.ProgressStyle.Segment(length) })
-        .setProgress(status.part(segments * length))
+        .setProgressSegments(listOf(Notification.ProgressStyle.Segment(1000)))
+        .setProgress(status.part(1000))
         .setProgressIndeterminate(status.total <= 0)
       return Notification.Builder(context, CHANNEL)
         .setSmallIcon(icon)

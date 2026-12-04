@@ -52,7 +52,14 @@ const Target = Schema.Struct({ dest: Schema.optionalKey(Schema.String), relay: S
 /** Where an upload goes: a folder on the Mac (`dest`, else Downloads › Vitals), or on through the Mac to another phone (`relay`). */
 export type DropTarget = typeof Target.Type;
 
-const QueuedSend = Schema.Struct({ id: Schema.String, files: Schema.Array(Outgoing), target: Target, at: Schema.Number });
+const QueuedSend = Schema.Struct({
+  id: Schema.String,
+  files: Schema.Array(Outgoing),
+  target: Target,
+  at: Schema.Number,
+  /** Why the Mac turned it down last time (busy, out of space); it stays queued and is offered again. */
+  refused: Schema.optionalKey(Schema.String),
+});
 /** A send made while the Mac was out of reach. It waits on this device and is offered once the Mac is back. */
 export type QueuedSend = typeof QueuedSend.Type;
 
@@ -94,6 +101,7 @@ export interface DropLive {
   readonly done: number;
   readonly total: number;
   readonly route: "lan" | "tailnet" | null;
+  /** Every file still moving is stuck (a retry is pending); one file still moving keeps it false. */
   readonly stalled: boolean;
   readonly failed: boolean;
   readonly files: ReadonlyArray<FileLive>;
@@ -213,6 +221,8 @@ export class MacDrops {
   private disposed = false;
   private flushing = false;
   private readonly summarized = new Map<DropId, { readonly at: number; readonly state: DropSummary["state"] }>();
+  private readonly flushed = new Set<(queuedId: string, drop: Drop) => void>();
+  private readonly activityTokens = new Map<DropId, string>();
 
   constructor(
     private readonly connection: Connection,
@@ -225,11 +235,21 @@ export class MacDrops {
   ) {
     this.ready = this.load();
     this.stops.push(engine.listen((event) => this.onTransfer(event)));
+    const sendTokens = () => {
+      if (pushTarget === null) return;
+      for (const [id, token] of this.activityTokens) {
+        void this.connection.call((client) => client["drop.activity"]({ id, token, ...pushTarget })).then((result) => {
+          if (result.ok && this.activityTokens.get(id) === token) this.activityTokens.delete(id);
+        });
+      }
+    };
     if (pushTarget !== null) {
       this.stops.push(
         engine.onActivityToken((dropId, token) => {
           const id = decodeDropId(dropId);
-          if (id._tag === "Some") void this.connection.call((client) => client["drop.activity"]({ id: id.value, token, ...pushTarget }));
+          if (id._tag !== "Some") return;
+          this.activityTokens.set(id.value, token);
+          sendTokens();
         }),
       );
     }
@@ -241,6 +261,7 @@ export class MacDrops {
         const supported = state.hello.drop === true && state.hello.scopes.includes("files");
         this.supported.set(supported);
         this.flushAcks();
+        sendTokens();
         void this.ready.then(() => this.flushOutbox());
         this.pump();
         if (watching || !supported || !engine.supported) return;
@@ -248,6 +269,14 @@ export class MacDrops {
         this.stops.push(connection.watch((client) => client["drop.watch"]({}), (event) => void this.ready.then(() => this.apply(event))));
       }),
     );
+  }
+
+  /** Hears which drop a queued send became once the Mac took it. */
+  onFlushed(listener: (queuedId: string, drop: Drop) => void): () => void {
+    this.flushed.add(listener);
+    return () => {
+      this.flushed.delete(listener);
+    };
   }
 
   get canSend(): boolean {
@@ -294,7 +323,13 @@ export class MacDrops {
     if (!this.engine.supported || files.length === 0) return null;
     const key = newId();
     const offered = await this.offer(files, target, key);
-    if (offered !== "offline") return offered === null ? null : { _tag: "Started", drop: offered };
+    if (offered !== "offline") {
+      if ("refused" in offered) {
+        this.report(offered.refused);
+        return null;
+      }
+      return { _tag: "Started", drop: offered };
+    }
     const queued: QueuedSend = { id: key, files, target, at: Date.now() };
     this.setOutbox([...this.outbox.get(), queued]);
     if (this.connection.state.get()._tag === "Ready") void this.flushOutbox();
@@ -326,14 +361,10 @@ export class MacDrops {
    * "offline" covers a Mac that never got the offer and one whose answer was lost; the key makes
    * offering again safe either way, since the Mac hands back the drop it already made.
    */
-  private async offer(files: ReadonlyArray<OutgoingFile>, target: DropTarget, key: string): Promise<Drop | "offline" | null> {
+  private async offer(files: ReadonlyArray<OutgoingFile>, target: DropTarget, key: string): Promise<Drop | "offline" | { readonly refused: string }> {
     const offers = files.map((file) => ({ name: file.name, path: file.path, size: file.size, mime: file.mime, sha256: null }));
     const result = await this.connection.call((client) => client["drop.offer"]({ files: offers, ...target, key }));
-    if (!result.ok) {
-      if (result.error._tag === "NotConnected") return "offline";
-      this.report(result.error.message);
-      return null;
-    }
+    if (!result.ok) return result.error._tag === "NotConnected" ? "offline" : { refused: result.error.message };
     const { drop, ticket } = result.value;
     this.tickets.set(drop.id, ticket);
     this.uploads = { ...this.uploads, [drop.id]: drop.files.flatMap((file, index) => (files[index] === undefined ? [] : [{ fileId: file.id, uri: files[index].uri }])) };
@@ -346,7 +377,8 @@ export class MacDrops {
 
   /**
    * Offers waiting sends one at a time, oldest first, until the outbox is empty (sends queued meanwhile
-   * included), and stops at the first one the Mac can't be reached for.
+   * included). It stops at the first one the Mac can't be reached for or turns down; a turned-down send keeps
+   * its reason and is offered again on the next connection or when another drop finishes.
    */
   private async flushOutbox(): Promise<void> {
     if (this.flushing || this.disposed) return;
@@ -356,6 +388,12 @@ export class MacDrops {
         if (this.disposed || this.connection.state.get()._tag !== "Ready") return;
         const offered = await this.offer(queued.files, queued.target, queued.id);
         if (offered === "offline") return;
+        if ("refused" in offered) {
+          const id = queued.id;
+          this.setOutbox(this.outbox.get().map((item) => (item.id === id ? { ...item, refused: offered.refused } : item)));
+          return;
+        }
+        for (const listener of this.flushed) listener(queued.id, offered);
         this.unqueue(queued.id);
       }
     } finally {
@@ -549,6 +587,8 @@ export class MacDrops {
 
   private end(drop: Drop, incoming: boolean): void {
     this.closeSummary(drop);
+    this.activityTokens.delete(drop.id);
+    if (this.outbox.get().some((queued) => queued.refused !== undefined)) void this.flushOutbox();
     const ran = [...this.jobs.values()].some((job) => job.dropId === drop.id);
     this.stopJobs(drop.id);
     this.forget(drop.id);
@@ -747,7 +787,8 @@ export class MacDrops {
       if (isEnded(drop) || !(incoming || isOutgoing(drop, this.me))) continue;
       let done = 0;
       let route: DropLive["route"] = null;
-      let stalled = false;
+      let watched = 0;
+      let stuck = 0;
       let failed = false;
       const files: Array<FileLive> = [];
       for (const file of drop.files) {
@@ -758,12 +799,15 @@ export class MacDrops {
         const moved = landed ? file.size : Math.max(job?.done ?? 0, server);
         done += moved;
         route = job?.route ?? route;
-        stalled ||= job?.stalled === true;
+        if (job !== undefined && (job.state === "running" || job.state === "starting" || (job.state === "queued" && job.stalled))) {
+          watched += 1;
+          if (job.stalled) stuck += 1;
+        }
         failed ||= job?.state === "failed";
         const status: FileStatus = landed ? "landed" : job?.state === "failed" ? "failed" : job?.state === "running" || job?.state === "starting" ? "moving" : "waiting";
         files.push({ file, status, done: moved });
       }
-      live.set(drop.id, { done: Math.min(done, drop.bytes), total: drop.bytes, route: route ?? drop.route, stalled, failed, files });
+      live.set(drop.id, { done: Math.min(done, drop.bytes), total: drop.bytes, route: route ?? drop.route, stalled: watched > 0 && stuck === watched, failed, files });
     }
     return live;
   }

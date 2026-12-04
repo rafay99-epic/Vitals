@@ -6,7 +6,7 @@ import { formatBytes } from "@vitals/shared";
 import { useCallback } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { holdLine, liveLine, percent, QUEUED_LINE, queuedLabel, useDropLive, useOnline } from "./lib/drops.ts";
+import { holdLine, liveLine, percent, queuedLabel, queuedLine, useDropLive, useOnline } from "./lib/drops.ts";
 import { askSheet } from "./sheets/FileSheets.tsx";
 import { dropSheet, queuedSheet } from "./sheets/TransferSheet.tsx";
 import { Bar, color, Icon, sheet, Strip, T, Tap, toast } from "./ui/index.ts";
@@ -120,7 +120,7 @@ function QueuedCard({ queued }: { readonly queued: QueuedSend }) {
         </Tap>
       </View>
       <T v="mono" color={color.orange}>
-        {QUEUED_LINE}
+        {queuedLine(queued)}
       </T>
     </View>
   );

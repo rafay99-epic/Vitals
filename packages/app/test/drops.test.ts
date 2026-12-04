@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Connection, type ConnectionState, NotConnected, Store, type VitalsClient } from "@vitals/client-runtime";
-import { DeviceId, Drop, type DropFile, Hello, PROTOCOL_VERSION } from "@vitals/contracts";
+import { CommandRejected, DeviceId, Drop, type DropFile, Hello, PROTOCOL_VERSION } from "@vitals/contracts";
 import type { DownloadJob, DropSummary, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 import * as Schema from "effect/Schema";
 
@@ -481,6 +481,26 @@ describe("MacDrops", () => {
     hear("../not-a-drop", "ab".repeat(32));
     await settle();
     expect(calls).toEqual([{ method: "drop.activity", payload: { id: "drop-0001", token: "ab".repeat(32), ...target } }]);
+    drops.dispose();
+  });
+
+  test("a send the Mac turns down stays queued with its reason and goes on a later try", async () => {
+    const offered = drop("running", [file("a", 10)], "out");
+    const { connection, calls } = fake((call) => (call.method === "drop.offer" ? { drop: offered, ticket } : ticket));
+    const online = connection.call;
+    Object.assign(connection, { call: async () => ({ ok: false, error: new NotConnected({ message: "offline" }) }) });
+    const drops = new MacDrops(connection, engine().value, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send([{ uri: "file:///a.mov", name: "a.mov", path: null, size: 10, mime: null }]);
+    Object.assign(connection, { call: async () => ({ ok: false, error: new CommandRejected({ message: "Your Mac needs 2 GB free for this" }) }) });
+    connection.state.set({ _tag: "Ready", hello: readyHello, since: Date.now(), route: "lan", latencyMs: 5 });
+    for (let tick = 0; tick < 4; tick += 1) await settle();
+    expect(drops.outbox.get().map((item) => item.refused)).toEqual(["Your Mac needs 2 GB free for this"]);
+    Object.assign(connection, { call: online });
+    connection.state.set({ _tag: "Ready", hello: { ...readyHello }, since: Date.now(), route: "lan", latencyMs: 5 });
+    for (let tick = 0; tick < 4; tick += 1) await settle();
+    expect(drops.outbox.get()).toEqual([]);
+    expect(calls.filter((call) => call.method === "drop.offer")).toHaveLength(1);
     drops.dispose();
   });
 });

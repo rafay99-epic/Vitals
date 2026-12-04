@@ -176,8 +176,13 @@ export class Remote {
       const state = this.connection.state.get();
       const target = pushTarget;
       if (target === null || state._tag !== "Ready" || state.hello === pushedFor) return;
-      pushedFor = state.hello;
-      void devicePushToken().then((token) => (token === null ? undefined : this.connection.call((client) => client["push.register"]({ token, ...target }))));
+      const hello = state.hello;
+      // Heartbeats re-emit Ready with the same hello, so a token that wasn't there yet (notifications allowed later) is asked for again.
+      void devicePushToken().then(async (token) => {
+        if (token === null || pushedFor === hello) return;
+        const result = await this.connection.call((client) => client["push.register"]({ token, ...target }));
+        if (result.ok) pushedFor = hello;
+      });
     });
   }
 

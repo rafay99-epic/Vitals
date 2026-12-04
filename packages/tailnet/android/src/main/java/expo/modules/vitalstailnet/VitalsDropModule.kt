@@ -28,7 +28,7 @@ class VitalsDropModule : Module() {
 
     AsyncFunction("download") { json: String -> DropCenter.download(context, json) }
 
-    Function("summarize") { json: String -> DropCenter.summarize(context, json) }
+    AsyncFunction("summarize") { json: String -> DropCenter.summarize(context, json) }
 
     AsyncFunction("cancel") { job: String -> Tailnet.dropCancel(job) }
 

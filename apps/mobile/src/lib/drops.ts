@@ -71,11 +71,25 @@ export const BLOCK_NOTE: Readonly<Record<Exclude<FilesBlock, null>, string>> = {
 export const sendDrop = (remote: Remote, batch: Batch, target: DropTarget = {}): Promise<SendResult | null> => remote.drops.send(batch.items.filter(isFile).map(outgoingOf), target);
 
 const relayed = new Map<DropId, string>();
+const relayQueued = new Map<string, string>();
+const followed = new WeakSet<Remote>();
 
-/** Sends picked files through the Mac on to another phone. */
+/** Sends picked files through the Mac on to another phone. A send queued offline keeps the phone's name for when it starts. */
 export const sendToPhone = async (remote: Remote, batch: Batch, phone: FsDevice): Promise<SendResult | null> => {
   const sent = await remote.drops.send(batch.items.filter(isFile).map(outgoingOf), { relay: phone.deviceId });
   if (sent?._tag === "Started") relayed.set(sent.drop.id, phone.name);
+  if (sent?._tag === "Queued") {
+    relayQueued.set(sent.queued.id, phone.name);
+    if (!followed.has(remote)) {
+      followed.add(remote);
+      remote.drops.onFlushed((queuedId, drop) => {
+        const name = relayQueued.get(queuedId);
+        if (name === undefined) return;
+        relayQueued.delete(queuedId);
+        relayed.set(drop.id, name);
+      });
+    }
+  }
   return sent;
 };
 
@@ -141,7 +155,10 @@ export const holdLine = (drop: Drop, live: DropLive | null, outgoing: boolean, o
   return null;
 };
 
-export const QUEUED_LINE = "Waiting for your Mac · goes when it's back";
+const QUEUED_LINE = "Waiting for your Mac · goes when it's back";
+
+/** The queued line, or the Mac's reason when it turned the send down; it's offered again either way. */
+export const queuedLine = (queued: QueuedSend): string => (queued.refused === undefined ? QUEUED_LINE : `Your Mac said: ${queued.refused.replace(/\.$/, "")}. Trying again later.`);
 
 export const queuedLabel = (queued: QueuedSend): string => (queued.files.length === 1 ? (queued.files[0]?.name ?? "1 file") : `${String(queued.files.length)} files`);
 

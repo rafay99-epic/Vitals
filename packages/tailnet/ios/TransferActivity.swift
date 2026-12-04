@@ -27,6 +27,11 @@ enum TransferActivity {
   /// Hears each activity's push token (dropId, hex token), which the app hands to the Mac so it can push updates.
   static func onToken(_ listener: (@Sendable (String, String) -> Void)?) {
     tokens.set(listener)
+    guard listener != nil else { return }
+    // Activities from before a relaunch keep running; their token can still rotate.
+    for activity in Activity<TransferAttributes>.activities where activity.activityState == .active || activity.activityState == .stale {
+      watchTokens(activity)
+    }
   }
 
   static func update(_ snapshot: TransferSnapshot) {

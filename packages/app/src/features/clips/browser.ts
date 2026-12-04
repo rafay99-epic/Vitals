@@ -1,4 +1,4 @@
-import type { Clip, ClipDestination } from "@vitals/contracts";
+import type { Clip, ClipDestination, DropId } from "@vitals/contracts";
 
 import { fromBase64, toBase64 } from "../../lib/base64.ts";
 import { isEnded } from "../../state/drops.ts";
@@ -97,16 +97,33 @@ export const sendFiles = async (remote: Remote, files: ReadonlyArray<File>): Pro
     releaseBlobs(keys);
     return false;
   }
-  // A queued send needs its blobs when the Mac is back, so they stay held until this tab closes.
-  if (sent._tag === "Queued") return true;
-  const { drop } = sent;
+  if (sent._tag === "Started") {
+    releaseWhenEnded(remote, sent.drop.id, keys);
+    return true;
+  }
+  // A queued send keeps its blobs until it becomes a drop that ends, or it's cancelled while still waiting.
+  const queuedId = sent.queued.id;
+  let became: DropId | null = null;
+  const stopFlushed = remote.drops.onFlushed((id, drop) => {
+    if (id === queuedId) became = drop.id;
+  });
+  const stopOutbox = remote.drops.outbox.subscribe(() => {
+    if (remote.drops.outbox.get().some((item) => item.id === queuedId)) return;
+    stopFlushed();
+    stopOutbox();
+    if (became === null) releaseBlobs(keys);
+    else releaseWhenEnded(remote, became, keys);
+  });
+  return true;
+};
+
+const releaseWhenEnded = (remote: Remote, dropId: DropId, keys: ReadonlyArray<string>): void => {
   const stop = remote.drops.drops.subscribe(() => {
-    const now = remote.drops.drops.get().find((item) => item.id === drop.id);
+    const now = remote.drops.drops.get().find((item) => item.id === dropId);
     if (now !== undefined && !isEnded(now)) return;
     stop();
     releaseBlobs(keys);
   });
-  return true;
 };
 
 /** Opens the browser's file picker. */
