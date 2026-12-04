@@ -370,16 +370,15 @@ final class VitalsModel {
             assignIfChanged(&systemWatts, to: snapshot.systemWatts)
         }
         assignIfChanged(&hasLoaded, to: true)
-        if let memory {
-            alerts.evaluate(AlertCenter.Reading(
-                pressureLevel: memory.pressure.level,
-                swapUsed: memory.swapUsed,
-                memoryTotal: memory.total,
-                cpuPercent: snapshot.cpuUsage?.overall,
-                thermalLevel: thermalState.level,
-                averageCPUTemp: averageCPUTemp
-            ))
-        }
+        // Every tick, so a missing memory read only pauses the memory rules.
+        alerts.evaluate(AlertCenter.Reading(
+            pressureLevel: snapshot.memory?.pressure.level,
+            swapUsed: snapshot.memory?.swapUsed,
+            memoryTotal: snapshot.memory?.total,
+            cpuPercent: snapshot.cpuUsage?.overall,
+            thermalLevel: thermalState.level,
+            averageCPUTemp: averageCPUTemp
+        ))
 
         let freshGPU = sampled.gpu ? snapshot.gpu : nil
         if let average = averageCPUTemp, let hottest = hottestCPUSensor {

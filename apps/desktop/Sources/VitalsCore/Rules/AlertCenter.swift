@@ -12,14 +12,15 @@ import VitalsMachine
 package final class AlertCenter {
     /// One sample's worth of rule inputs, minus the process table (held here).
     package struct Reading: Sendable {
-        package let pressureLevel: Int
-        package let swapUsed: UInt64
-        package let memoryTotal: UInt64
+        /// nil when this tick had no memory reading.
+        package let pressureLevel: Int?
+        package let swapUsed: UInt64?
+        package let memoryTotal: UInt64?
         package let cpuPercent: Double?
         package let thermalLevel: Int
         package let averageCPUTemp: Double?
 
-        package init(pressureLevel: Int, swapUsed: UInt64, memoryTotal: UInt64, cpuPercent: Double?, thermalLevel: Int, averageCPUTemp: Double?) {
+        package init(pressureLevel: Int?, swapUsed: UInt64?, memoryTotal: UInt64?, cpuPercent: Double?, thermalLevel: Int, averageCPUTemp: Double?) {
             self.pressureLevel = pressureLevel
             self.swapUsed = swapUsed
             self.memoryTotal = memoryTotal

@@ -73,4 +73,19 @@ struct OverheatRuleTests {
         #expect(next.rule(.memoryPressure) == RuleEngine.defaultSettings.rule(.memoryPressure))
         #expect(next.enabled == RuleEngine.defaultSettings.enabled)
     }
+
+    @Test func aMissingMemoryReadHoldsAnOpenAlert() {
+        var engine = RuleEngine(settings: RuleEngine.defaultSettings)
+        func memory(_ offset: TimeInterval, _ pressure: Int?) -> RuleEngine.Inputs {
+            RuleEngine.Inputs(now: Self.start.addingTimeInterval(offset), pressureLevel: pressure, swapUsed: pressure == nil ? nil : 0,
+                              cpuPercent: 10, thermalLevel: 0, memoryTotal: pressure == nil ? nil : 16 << 30,
+                              classified: ProcessGroups.classify([], ownUid: 501, ownPid: 9999), table: [])
+        }
+        _ = engine.evaluate(memory(0, 2))
+        _ = engine.evaluate(memory(10, 2))
+        #expect(engine.active.map(\.rule) == ["memoryPressure"])
+        // 90 s with no memory reading neither clears nor re-raises it.
+        #expect(engine.evaluate(memory(100, nil)).isEmpty)
+        #expect(engine.active.map(\.rule) == ["memoryPressure"])
+    }
 }

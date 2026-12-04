@@ -32,17 +32,19 @@ package struct RuleEngine {
 
     package struct Inputs: Sendable {
         package let now: Date
-        package let pressureLevel: Int
-        package let swapUsed: UInt64
+        /// Memory readings are nil when the read failed; rules that need them
+        /// hold their state that tick instead of raising or clearing.
+        package let pressureLevel: Int?
+        package let swapUsed: UInt64?
         package let cpuPercent: Double?
         package let thermalLevel: Int
-        package let memoryTotal: UInt64
+        package let memoryTotal: UInt64?
         package let classified: ProcessGroups.Classified
         package let table: [ProcessSampler.Row]
         /// Average CPU die temperature, nil without a reading.
         package let averageCPUTemp: Double?
 
-        package init(now: Date, pressureLevel: Int, swapUsed: UInt64, cpuPercent: Double? = nil, thermalLevel: Int, memoryTotal: UInt64, classified: ProcessGroups.Classified, table: [ProcessSampler.Row], averageCPUTemp: Double? = nil) {
+        package init(now: Date, pressureLevel: Int?, swapUsed: UInt64?, cpuPercent: Double? = nil, thermalLevel: Int, memoryTotal: UInt64?, classified: ProcessGroups.Classified, table: [ProcessSampler.Row], averageCPUTemp: Double? = nil) {
             self.averageCPUTemp = averageCPUTemp
             self.now = now
             self.pressureLevel = pressureLevel
@@ -103,7 +105,7 @@ package struct RuleEngine {
     package var active: [WireAlert] { Rule.allCases.compactMap { states[$0]?.active } }
 
     package mutating func evaluate(_ inputs: Inputs) -> [Change] {
-        swapSamples.append((inputs.now, inputs.swapUsed))
+        if let swap = inputs.swapUsed { swapSamples.append((inputs.now, swap)) }
         swapSamples.removeAll { inputs.now.timeIntervalSince($0.0) > Self.swapWindow }
         var changes: [Change] = []
         for rule in Rule.allCases {
@@ -115,7 +117,8 @@ package struct RuleEngine {
                 continue
             }
             var state = states[rule] ?? RuleState()
-            let firing = condition(rule, threshold: config.threshold, inputs: inputs)
+            // No reading for this rule's input: hold its state rather than guess.
+            guard let firing = condition(rule, threshold: config.threshold, inputs: inputs) else { continue }
             if firing {
                 state.falseSince = nil
                 if state.since == nil { state.since = inputs.now }
@@ -151,31 +154,38 @@ package struct RuleEngine {
         )
     }
 
-    private func condition(_ rule: Rule, threshold: Double, inputs: Inputs) -> Bool {
+    /// nil when the input this rule needs wasn't read this tick.
+    private func condition(_ rule: Rule, threshold: Double, inputs: Inputs) -> Bool? {
         switch rule {
         case .memoryPressure:
-            return Double(inputs.pressureLevel) >= threshold
+            guard let pressure = inputs.pressureLevel else { return nil }
+            return Double(pressure) >= threshold
         case .swapGrowth:
+            guard let swap = inputs.swapUsed else { return nil }
             guard let oldest = swapSamples.first else { return false }
-            let growth = Double(inputs.swapUsed) - Double(oldest.1)
-            return Double(inputs.swapUsed) > threshold * 1_073_741_824 && growth >= 512 * 1_048_576
+            let growth = Double(swap) - Double(oldest.1)
+            return Double(swap) > threshold * 1_073_741_824 && growth >= 512 * 1_048_576
         case .cpuSaturated:
-            return (inputs.cpuPercent ?? 0) >= threshold
+            guard let cpu = inputs.cpuPercent else { return nil }
+            return cpu >= threshold
         case .agentOverload:
             let agents = inputs.classified.totals(for: .agents)
-            return Double(agents.count) >= threshold || Double(agents.memory) > Double(inputs.memoryTotal) * 0.4
+            let heavy = inputs.memoryTotal.map { Double(agents.memory) > Double($0) * 0.4 } ?? false
+            return Double(agents.count) >= threshold || heavy
         case .emulatorStack:
-            return Double(inputs.classified.totals(for: .emulators).count) >= threshold && inputs.pressureLevel >= 1
+            guard let pressure = inputs.pressureLevel else { return nil }
+            return Double(inputs.classified.totals(for: .emulators).count) >= threshold && pressure >= 1
         case .thermal:
             return Double(inputs.thermalLevel) >= threshold
         case .overheat:
-            return (inputs.averageCPUTemp ?? 0) >= threshold
+            guard let temp = inputs.averageCPUTemp else { return nil }
+            return temp >= threshold
         }
     }
 
     private func severity(_ rule: Rule, inputs: Inputs) -> String {
         switch rule {
-        case .memoryPressure: return inputs.pressureLevel >= 2 ? "critical" : "warning"
+        case .memoryPressure: return (inputs.pressureLevel ?? 0) >= 2 ? "critical" : "warning"
         case .emulatorStack: return "critical"
         case .thermal: return inputs.thermalLevel >= 3 ? "critical" : "warning"
         default: return "warning"
@@ -188,7 +198,7 @@ package struct RuleEngine {
         let summary: String
         switch rule {
         case .memoryPressure: summary = "Memory pressure is high: \(agents.count) agent processes, \(emulators.count) emulator processes"
-        case .swapGrowth: summary = "Swap is growing fast (\(Self.gigabytes(inputs.swapUsed)) GB used)"
+        case .swapGrowth: summary = "Swap is growing fast (\(Self.gigabytes(inputs.swapUsed ?? 0)) GB used)"
         case .cpuSaturated: summary = "CPU has been saturated for a minute"
         case .agentOverload: summary = "\(agents.count) agent processes are using \(Self.gigabytes(agents.memory)) GB"
         case .emulatorStack: summary = "\(emulators.count) emulator processes running under memory pressure"
