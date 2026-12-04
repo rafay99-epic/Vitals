@@ -194,26 +194,45 @@ pnpm dmg                  # desktop app + DMG (macOS only)
 
 ## Desktop architecture
 
-- `Sources/Vitals/Services/` — hardware + system access, UI-free:
-  `HIDSensors` (temps via private IOKit HID), `SMC` (fans; key-info cached),
-  `SensorSampler` (actor; **all sampling runs off the main thread**), `AppInventory`,
-  `LeftoverScanner`, `AppUninstaller`, `DiskCleaner`, `Battery`, `SystemStats`
-  (`machHost` cached — `mach_host_self()` leaks a port right per call), `FanDaemon`
-  (root helper via launchd; separate process **by design**), `HistoryDatabase`, `Updater`.
-- **History store** (`HistoryDatabase`): logged readings + fired alerts live in one
+- **Layers are SwiftPM targets** (`apps/desktop/Package.swift`); each may import only the
+  ones below it, and cross-target API uses the **`package`** access level, never `public`:
+  `PrivateSensors` (C shim) → `VitalsContracts` (Swift mirror of the wire types, decoded by
+  the same fixtures as `packages/contracts`) → `VitalsMachine` (hardware + OS access) →
+  `VitalsCore` (store, alert rules, commands, cleanup plans) → `VitalsBridge` (gateway
+  process, Bonjour) → `Vitals` (the SwiftUI app, at `Sources/VitalsApp`). Hardware code never
+  reaches up into the app; if a lower layer needs a type, move the type down.
+- `Sources/VitalsMachine/` — hardware + system access, UI-free. `Sensors/`: `HIDSensors`
+  (temps via private IOKit HID), `SMC` (fans; key-info cached), `SensorSampler` (actor; **all
+  sampling runs off the main thread**), `Battery`, `SystemStats` (`machHost` cached —
+  `mach_host_self()` leaks a port right per call). `System/`: `AppInventory`, power, processes,
+  pasteboard, emulators. `Cleaner/`: `AppUninstaller`, `DiskCleaner` (Deep's system script),
+  `DevJunkScanner`, and `Mole/` (the bundled Mole runner + parsers). `Infra/`: `Log`, `Channel`,
+  `AppInfo`, `DataHome`, `ErrorReporting`. `Privileged/`: `PrivilegedShell`.
+- `Sources/VitalsCore/` — `Store/` (`HistoryDatabase`, `AlertLog`, `ActivityStore`),
+  `Rules/` (`RuleEngine` + `AlertCenter`: the one alert engine), `Commands/` (`CommandRouter`),
+  `Cleanup/` (`MoleCleanup`, `MoleUninstall`).
+- **One alert engine.** `AlertCenter` (Core) runs `RuleEngine` on every sample whether or not
+  Remote is on: the Pressure Guard rules (`guardSettings`, edited from the phone too) plus a
+  Mac-only `overheat` rule (Settings' warning threshold + "notify when hot"). The Mac's
+  notifications, History's alert list and the gateway relay all subscribe. `overheat` stays off
+  the wire (`RuleEngine.Rule.isWireRule`) until `GuardRuleKind` in the contracts has it; the
+  Mac's thermal toggle *is* the thermal rule's switch.
+- **History store** (`HistoryDatabase`, Core): logged readings + fired alerts live in one
   channel-aware **SQLite** DB (`~/.vitals*/history/history.sqlite3`, WAL mode, linked via
   system `libsqlite3` — `import SQLite3`, **no SPM dep**), replacing the old append-only
   CSV. Logging is **on by default** (SQLite makes it cheap); a one-time, persisted
   `loggingDefaultedOnV2` flip in `AppSettings` enables it for users who predate the change,
   then respects a later explicit opt-out. One connection on a serial queue: writes
   (`append`, `recordAlert`) are fire-and-forget so the main-thread tick never blocks on disk;
-  reads (`samples`, `recentAlerts`, exports) run off-main. On first launch it imports the
+  reads (`samples`, `recentAlerts`) run off-main. **Everything keeps 30 days**
+  (`HistoryDatabase.retentionDays`, the same `RETENTION_DAYS` the gateway uses, pinned by a
+  fixture test): a sweep runs a minute after launch and every 6 hours, deletes in pages, and runs
+  `PRAGMA incremental_vacuum`. Settings → History has Clear History. There is no export. On first launch it imports the
   legacy `history.csv` (+ rotated previous) and `alerts.log` — idempotent (`INSERT OR IGNORE`
   on `ts UNIQUE` / `alerts UNIQUE(ts,message)`) — retiring each to `*.imported` **only once
   data is safely in the table** (never deletes the only copy after a failed read/import), then
-  auto-deletes those backups after a **2-day grace**. `HistoryReader` / `HistoryExport` /
-  `AlertLog` are the view-facing API and delegate here (one storage seam); CSV export **streams**
-  from the DB in the legacy column format so it round-trips through `HistoryReader.parse`.
+  auto-deletes those backups after a **2-day grace**. `HistoryReader` / `AlertLog` are the
+  view-facing API and delegate here (one storage seam).
 - **Crash and error reports** (`ErrorReporting`, Sentry `vitals-macos-prod` for Stable, `vitals-macos-nightly` for Nightly and Dev, the app's one SPM
   package): crashes, hangs, uncaught NSExceptions, and every `Log` line at notice or above (notice
   as a Sentry log, error/fault also as an event, once per source line per launch). It ignores the
@@ -226,7 +245,7 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   upload it with the `SENTRY_AUTH_TOKEN` secret (skipped with a warning when absent).
 - `Sources/PrivateSensors/` — C shim for private APIs. CF-returning functions must be
   annotated `CF_RETURNS_RETAINED` so ARC manages them.
-- `Models/` — `VitalsModel` (tick → snapshot → publish; `chartHistory` downsampled to
+- `Sources/VitalsApp/Models/` — `VitalsModel` (tick → snapshot → publish; `chartHistory` downsampled to
   300 points), `AppsModel`, `CleanupModel`. Tab models are owned by `ContentView` as
   `@StateObject` so scans survive tab switches.
 - `Views/` — display only. Main shell is a **fixed left sidebar** (`ContentView`):
@@ -295,22 +314,30 @@ Settings → Desktop Widgets.
   surfaced for manual removal**, never force-deleted. The privileged removal
   runs `AppUninstaller.systemRemovalScript`, which re-validates every path
   (allowlisted root, no `..`, never `/System`, basename not `com.apple.*`) — the
-  test locks this. Leftover identity is gated: bundle ids validate as
-  reverse-DNS, and system name-matches require a distinctive (≥5-char,
-  non-generic) name (`LeftoverScanner`).
+  test locks this. **Leftovers come from Mole** (`MoleUninstall`, one
+  `mole uninstall --dry-run` per app): Mole refuses a real uninstall without a terminal and only
+  lists system files, so Vitals carries the plan out. A plan never returns the bundle itself,
+  a Vitals bundle or data folder, or anything under `/System` (test-locked).
+- **Mole** (github.com/tw93/mole, GPL-3.0) is vendored at a pinned tag in
+  `apps/desktop/Resources/Mole` (`Scripts/vendor-mole.sh <tag>` bumps it and rewrites
+  `MANIFEST.sha256`); `build.sh` ships it in `Contents/Resources/Mole`. The app verifies the
+  manifest before every run, never runs `mole update`/`remove`, runs Mole as the user with
+  stdin from `/dev/null` (Mole refuses to run as root), and parses its output strictly: an
+  unknown line refuses the whole plan. Recorded output in `Tests/VitalsMachineTests/Fixtures`
+  locks the parsers; re-record them when bumping Mole.
 - Cleanup deletes only regenerable data (caches/logs/trash).
-- Cleanup has two depths. **Quick** is user-domain only and stays strict: Apple
-  system caches and crash reports are never offered (`shouldOfferCache`/`shouldOfferLog`,
-  test-locked). **Deep** adds system categories that need one admin prompt and may remove
-  age-gated system caches, system logs, crash reports, system temp, and stale GPU caches —
-  but only via `DiskCleaner.systemCleanScript`, which is built from **fixed allowlisted
-  roots + `-mtime` age gates** (never UI paths). The script-safety test locks this: every
-  delete is age-gated and rooted, never `/System`, never a bare path.
+- Cleanup has two depths. **Quick** is Mole's own `clean`: a preview, Protect (adds to Mole's
+  whitelist at `~/.config/mole/whitelist`, shared with terminal Mole), then a clean that may
+  only run on a preview under 5 minutes old. Afterwards Mole's deletion log is compared with
+  the preview and anything extra is reported (`MoleCleanup`, test-locked); a preview that names
+  Vitals refuses. Mole deletes permanently and empties the Trash. **Deep** keeps what Mole
+  doesn't do: age-gated system caches, system logs, crash reports, system temp and stale GPU
+  caches behind one admin prompt — only via `DiskCleaner.systemCleanScript`, built from
+  **fixed allowlisted roots + `-mtime` age gates** (never UI paths); the script-safety test
+  locks this — plus opt-in iOS backups and recent items.
 - Privileged work goes through `PrivilegedShell.runAsAdmin` (`do shell script … with
   administrator privileges`) — the one place the app escalates (fan helper + deep clean).
 - Never list or touch: anything under `/System`, `com.apple.*` app bundles, Vitals itself.
-- Leftover scanning is user-domain only; bundle ids must validate as reverse-DNS before
-  touching any path (`LeftoverScanner.isValidBundleID`).
 - Fan control: clamp to rated RPM range, admin auth, macOS thermal safety stays under.
 
 ## Remote (gateway, phone and web clients)
@@ -319,8 +346,9 @@ Vitals Remote lets paired phones and browsers on the owner's tailnet watch and c
 
 | Path | Role |
 | --- | --- |
-| `apps/desktop/Sources/Vitals/Remote/` | Bridge wire types, gateway process, command router, activity reader |
-| `apps/desktop/Sources/Vitals/Models/RemoteModel.swift` | Gateway lifecycle, routing, Pressure Guard loop, pairing admin |
+| `apps/desktop/Sources/VitalsContracts/`, `VitalsBridge/` | Bridge wire types; gateway process and Bonjour advert |
+| `apps/desktop/Sources/VitalsCore/` | Command router, alert engine, activity reader |
+| `apps/desktop/Sources/VitalsApp/Models/RemoteModel.swift` | Gateway lifecycle, routing, alert relay, pairing admin |
 | `apps/gateway` | Bun + Effect 4 server, compiled into `Contents/Helpers/vitals-gateway` |
 | `apps/mobile` | Expo SDK 58 native target (Android, iOS) |
 | `apps/web` | Expo SDK 58 web target, exported to `dist` and served by the gateway |
@@ -441,8 +469,9 @@ Rules:
 
 GPL-3.0 (`LICENSE` at root). The Mole project (github.com/tw93/mole) must stay credited
 in: README acknowledgements, `LeftoverScanner.swift` doc comment, the website (Terms §2 +
-footer), and the app's Settings → About. Functionality was informed by Mole; no code was
-copied.
+footer), and the app's Settings → About. Vitals bundles an unmodified, pinned copy of Mole
+(GPL-3.0, its LICENSE ships in `Resources/Mole`) for Quick clean and uninstall planning;
+keep the name "Mole" (its TRADEMARK.md asks forks to rename, and this copy is not a fork).
 
 ## Environment gotchas
 

@@ -98,7 +98,7 @@ struct AcknowledgementsCard: View {
                 Link("github.com/tw93/mole", destination: Self.moleURL)
                     .font(.system(size: 12.5))
             }
-            Text("The Applications & Cleanup feature is informed by Mole (GPL-3.0) — its catalog of app-leftover locations and safety-first uninstall design shaped Vitals' implementation. Full credit and thanks to its authors.")
+            Text("Cleanup and uninstall use Mole (GPL-3.0). Vitals bundles an unmodified, pinned copy: Quick clean runs Mole's own clean, and Mole finds what each app leaves behind. Full credit and thanks to its authors.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
