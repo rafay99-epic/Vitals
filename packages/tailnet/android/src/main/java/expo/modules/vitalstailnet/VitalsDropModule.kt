@@ -3,8 +3,8 @@ package expo.modules.vitalstailnet
 import android.content.Context
 import android.content.Intent
 import dev.vitals.tailnet.Tailnet
-import expo.modules.kotlin.Queues
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
