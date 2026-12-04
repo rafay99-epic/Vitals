@@ -25,9 +25,9 @@ interface Sent {
   readonly bearer: string;
 }
 
-const withKey = () => {
+const withKey = (namedCurve = "prime256v1") => {
   const dataDir = mkdtempSync(join(tmpdir(), "vitals-push-"));
-  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve });
   writeFileSync(join(dataDir, "AuthKey.p8"), privateKey.export({ type: "pkcs8", format: "pem" }));
   writeFileSync(join(dataDir, "apns.json"), JSON.stringify({ keyId: "ABCDE12345", teamId: "MGH5K382YN", keyFile: "AuthKey.p8" }));
   return { dataDir, publicKey: createPublicKey(privateKey) };
@@ -94,6 +94,17 @@ describe("push from the Mac", () => {
     expect(end.request.payload).toMatchObject({ aps: { "content-state": { title: "Sending clip.mov to your Mac", files: 1, filesDone: 1, bytes: 4_096, bytesDone: 4_096, state: "done" } } });
     const sent = await waitFor(() => apple.sent.find((item) => item.request.collapseId === `sent:${drop.id}`));
     expect(sent.request.payload).toMatchObject({ aps: { alert: { title: "Sent clip.mov to your Mac" } }, body: { dropId: drop.id, kind: "sent" } });
+  });
+
+  test("a key that isn't an APNs key (EC P-256) sends nothing", async () => {
+    const { dataDir } = withKey("secp384r1");
+    const apple = fakeApple();
+    gateway = await startGateway(dataDir, undefined, {}, { apns: apple.transport });
+    const { token } = await pairDevice(gateway);
+    await register(gateway, token);
+    raise(gateway, "alert-wrong-key");
+    await Bun.sleep(150);
+    expect(apple.sent).toEqual([]);
   });
 
   test("a token Apple says is gone is forgotten", async () => {

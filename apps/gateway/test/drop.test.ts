@@ -224,6 +224,16 @@ describe("drop: phone to Mac", () => {
     expect(afterEnd.drop.id).not.toBe(first.drop.id);
   });
 
+  test("two offers with the same key at the same moment make one drop", async () => {
+    const target = await started();
+    const { token } = await pairDevice(target);
+    const bytes = new Uint8Array(randomBytes(64));
+    const key = "0193a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6d";
+    const offer = () => withClient(target, token, (client) => client["drop.offer"]({ files: [offered("c.bin", bytes)], key }));
+    const [first, second] = await Promise.all([offer(), offer()]);
+    expect(second.drop.id).toBe(first.drop.id);
+  });
+
   test("an offer key still finds its drop after the gateway restarts", async () => {
     const first = await started();
     const { token } = await pairDevice(first);
