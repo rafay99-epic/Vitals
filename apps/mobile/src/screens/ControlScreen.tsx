@@ -159,7 +159,7 @@ function Share() {
           />
         </View>
       )}
-      <IncomingLines onOpen={files} />
+      <IncomingLines />
       <TileGrid>
         <Tile icon="clipboard" label="Clipboard" disabled={!access.operate && !access.clipboard} onPress={open} />
         <Tile icon="files" label="Files" onPress={files} />

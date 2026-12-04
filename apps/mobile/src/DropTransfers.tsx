@@ -1,6 +1,6 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { type DropLive, dropLabel, isEnded, isIncoming, isOutgoing } from "@vitals/app/state/drops.ts";
-import { useSelect } from "@vitals/app/state/useStore.ts";
+import { type DropLive, type QueuedSend, dropLabel, isEnded, isIncoming, isOutgoing } from "@vitals/app/state/drops.ts";
+import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, Drop, DropId } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 import { useCallback } from "react";
@@ -8,12 +8,14 @@ import { StyleSheet, View } from "react-native";
 
 import { liveLine, percent } from "./lib/drops.ts";
 import { askSheet } from "./sheets/FileSheets.tsx";
+import { queuedSheet, transferSheet } from "./sheets/TransferSheet.tsx";
 import { Bar, color, Icon, sheet, Strip, T, Tap, toast } from "./ui/index.ts";
 
 const asking = (drop: Drop, me: DeviceId): boolean => drop.state === "asking" && isIncoming(drop, me);
 
-const waitingLine = (drop: Drop, me: DeviceId): string | null => {
-  if (drop.state === "paused") return "Paused on your Mac";
+const waitingLine = (drop: Drop, me: DeviceId, online: boolean): string | null => {
+  if (!online && (drop.state === "running" || drop.state === "paused")) return "Paused · no connection";
+  if (drop.state === "paused") return "Paused";
   if (drop.state === "asking") return "Waiting for your Mac to accept";
   if (drop.state === "waiting") return isOutgoing(drop, me) ? "Waiting for your Mac" : "Waiting";
   return null;
@@ -34,6 +36,10 @@ const useLive = (id: DropId): DropLive | null => {
   return useSelect(remote.drops.live, pick);
 };
 
+const useOnline = (): boolean => useStore(useRemote().connection.state)._tag === "Ready";
+
+const openFiles = (drop: Drop) => () => sheet.open(transferSheet(drop.id));
+
 const useCancel = (drop: Drop) => {
   const remote = useRemote();
   return () => void remote.drops.cancel(drop.id).then((ok) => ok && toast.show("Stopped"));
@@ -41,9 +47,10 @@ const useCancel = (drop: Drop) => {
 
 function Progress({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
   const live = useLive(drop.id);
+  const online = useOnline();
   return (
     <>
-      <T v="mono">{liveLine(live, waitingLine(drop, me))}</T>
+      <T v="mono">{liveLine(live, waitingLine(drop, me, online))}</T>
       <Bar value={live === null || live.total === 0 ? 0 : live.done / live.total} />
     </>
   );
@@ -78,7 +85,7 @@ function DropCard({ drop }: { readonly drop: Drop }) {
   const failed = useLive(drop.id)?.failed === true;
   if (asking(drop, me)) return <AskCard drop={drop} />;
   return (
-    <View style={styles.card}>
+    <Tap onPress={openFiles(drop)} accessibilityRole="button" accessibilityLabel={`${titleOf(drop, me)}. Show every file`} scale={0.99} style={styles.card}>
       <View style={styles.top}>
         <T v="strong" numberOfLines={1} style={styles.grow}>
           {titleOf(drop, me)}
@@ -97,20 +104,52 @@ function DropCard({ drop }: { readonly drop: Drop }) {
         </Tap>
       </View>
       <Progress drop={drop} me={me} />
-    </View>
+    </Tap>
+  );
+}
+
+/** A send made while the Mac was out of reach, waiting on this phone. */
+function QueuedCard({ queued }: { readonly queued: QueuedSend }) {
+  const remote = useRemote();
+  const label = queued.files.length === 1 ? (queued.files[0]?.name ?? "1 file") : `${String(queued.files.length)} files`;
+  return (
+    <Tap onPress={() => sheet.open(queuedSheet(queued))} accessibilityRole="button" accessibilityLabel={`Sending ${label}. Waiting for your Mac`} scale={0.99} style={styles.card}>
+      <View style={styles.top}>
+        <T v="strong" numberOfLines={1} style={styles.grow}>
+          {`Sending ${label}`}
+        </T>
+        <Tap onPress={() => remote.drops.unqueue(queued.id)} accessibilityRole="button" hitSlop={10}>
+          <T v="strong" color={color.dim}>
+            Cancel
+          </T>
+        </Tap>
+      </View>
+      <T v="mono" color={color.orange}>
+        Waiting for your Mac · goes when it's back
+      </T>
+    </Tap>
   );
 }
 
 export function DropCards() {
-  return useMyDrops().map((drop) => <DropCard key={drop.id} drop={drop} />);
+  const queued = useStore(useRemote().drops.outbox);
+  return (
+    <>
+      {queued.map((item) => (
+        <QueuedCard key={item.id} queued={item} />
+      ))}
+      {useMyDrops().map((drop) => (
+        <DropCard key={drop.id} drop={drop} />
+      ))}
+    </>
+  );
 }
 
 function DropStrip({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
   const live = useLive(drop.id);
-  const cancel = useCancel(drop);
-  const waiting = waitingLine(drop, me);
+  const waiting = waitingLine(drop, me, useOnline());
   const where = isIncoming(drop, me) ? " from your Mac" : "";
-  return <Strip text={`${titleOf(drop, me)}${where} · ${waiting === null ? percent(live) : waiting.toLowerCase()}`} action="Cancel" onAction={cancel} />;
+  return <Strip text={`${titleOf(drop, me)}${where} · ${waiting === null ? percent(live) : waiting.toLowerCase()}`} action="Files" onAction={openFiles(drop)} />;
 }
 
 export function DropStrips() {
@@ -120,12 +159,12 @@ export function DropStrips() {
     .map((drop) => <DropStrip key={drop.id} drop={drop} me={me} />);
 }
 
-function IncomingRow({ drop, me, onOpen }: { readonly drop: Drop; readonly me: DeviceId; readonly onOpen: () => void }) {
+function IncomingRow({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
   const live = useLive(drop.id);
   const ask = asking(drop, me);
   const title = ask ? `Your Mac wants to send ${dropLabel(drop)}` : `Getting ${dropLabel(drop)} from your Mac · ${percent(live)}`;
   return (
-    <Tap onPress={ask ? () => sheet.open(askSheet(drop)) : onOpen} accessibilityRole="button" accessibilityLabel={title} scale={0.99} style={styles.incoming}>
+    <Tap onPress={ask ? () => sheet.open(askSheet(drop)) : openFiles(drop)} accessibilityRole="button" accessibilityLabel={title} scale={0.99} style={styles.incoming}>
       <View style={styles.tile}>
         <Icon name="down" size={16} color={color.blue} />
       </View>
@@ -139,11 +178,11 @@ function IncomingRow({ drop, me, onOpen }: { readonly drop: Drop; readonly me: D
   );
 }
 
-export function IncomingLines({ onOpen }: { readonly onOpen: () => void }) {
+export function IncomingLines() {
   const me = useRemote().credentials.deviceId;
   return useMyDrops()
     .filter((drop) => isIncoming(drop, me))
-    .map((drop) => <IncomingRow key={drop.id} drop={drop} me={me} onOpen={onOpen} />);
+    .map((drop) => <IncomingRow key={drop.id} drop={drop} me={me} />);
 }
 
 const styles = StyleSheet.create({
