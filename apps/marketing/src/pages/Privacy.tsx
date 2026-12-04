@@ -5,7 +5,7 @@ import { useTitle } from '../lib/useTitle'
 export default function Privacy() {
   useTitle('Privacy Policy — Vitals')
   return (
-    <LegalLayout title="Privacy Policy" updated="October 28, 2026">
+    <LegalLayout title="Privacy Policy" updated="December 4, 2026">
       <Section title="The short version">
         <P>
           <Strong>Vitals does not sell or share your personal data. It has no analytics, no advertising and no
@@ -200,9 +200,16 @@ export default function Privacy() {
           </Item>
           <Item>
             <Strong>Alerts:</Strong> Pressure Guard alerts reach your phone over the same encrypted Wi-Fi or Tailscale
-            connection, and nothing else. While the app is open they
-            arrive live; in the background the phone checks your Mac about every 15 minutes and shows a local notification. No
-            push service is involved: not Expo, not Google Firebase, not Apple's push service.
+            connection. While the app is open they
+            arrive live; in the background the phone checks your Mac about every 15 minutes and shows a local notification.
+          </Item>
+          <Item>
+            <Strong>Push from your own Mac (iPhone, off unless you set it up):</Strong> if you install your own Apple push key on
+            your Mac (it is not part of the App), your Mac also sends alerts, transfer notices and Live Activity progress to your
+            iPhone through Apple's Push Notification service. For that your iPhone gives your Mac its push tokens, and Apple carries
+            the notification: the alert summary, file names and sizes, and how many files and bytes have arrived. It goes from your
+            Mac to Apple to your iPhone, never through our servers. Without that key nothing is pushed. No other push service is
+            involved: not Expo, not Google Firebase.
           </Item>
         </List>
         <P>Turning Remote off stops the gateway and removes the tailnet entry. Revoking a device on the Mac signs it out at once.</P>
@@ -221,7 +228,9 @@ export default function Privacy() {
             <Strong>Local network:</Strong> to find your Mac on your Wi-Fi and connect to it directly.
           </Item>
           <Item>
-            <Strong>Notifications:</Strong> to show Pressure Guard alerts. They are created on the phone; no push service is used.
+            <Strong>Notifications:</Strong> to show Pressure Guard alerts and transfer notices. They are created on the phone,
+            or, on iPhone, pushed by your own Mac through Apple if you set that up (section 7). On iPhone, transfers also show
+            as a Live Activity on the Lock Screen and in the Dynamic Island.
           </Item>
           <Item>
             <Strong>Photos and files:</Strong> only when you pick photos or files to send to your Mac, or save an image from your
