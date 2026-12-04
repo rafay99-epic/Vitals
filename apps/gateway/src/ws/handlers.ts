@@ -98,6 +98,7 @@ export const handlersLayer = (session: Session, connectionId: string) =>
         "drop.accept": (input) => drops.accept(dropCaller, input),
         "drop.decline": (input) => drops.decline(dropCaller, input),
         "drop.cancel": (input) => drops.cancel(dropCaller, input),
+        "drop.pause": (input) => drops.pause(dropCaller, input),
         "drop.ticket": (input) => drops.ticket(dropCaller, input),
         "drop.received": (input) => drops.received(dropCaller, input),
         "fs.roots": (input) => files.roots(input),

@@ -100,6 +100,9 @@ export type DropOffered = typeof DropOffered.Type;
 export const DropIdInput = Schema.Struct({ id: DropId });
 export type DropIdInput = typeof DropIdInput.Type;
 
+export const DropPauseInput = Schema.Struct({ id: DropId, paused: Schema.Boolean });
+export type DropPauseInput = typeof DropPauseInput.Type;
+
 export const DropReceivedInput = Schema.Struct({ id: DropId, fileId: DropFileId, sha256: Schema.NullOr(Sha256) });
 export type DropReceivedInput = typeof DropReceivedInput.Type;
 

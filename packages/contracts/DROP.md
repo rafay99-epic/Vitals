@@ -34,8 +34,8 @@ For Mac-to-device drops, the device downloads each file, hashes it locally, and 
 
 ## States
 
-`asking`: waiting for the receiver to accept. `waiting`: the receiver is not connected. `running`. `paused`: the sender or the Mac paused it, and bytes are refused with `423`. `done`, `failed`, `cancelled`, `declined`.
+`asking`: waiting for the receiver to accept. `waiting`: the receiver is not connected. `running`. `paused`: the device or the Mac paused it (`drop.pause` from the device), and bytes are refused with `423`. `done`, `failed`, `cancelled`, `declined`.
 
 ## Clients
 
-Up to 4 parts in flight per file and 2 files at once. Back off on `423` and connection errors, then resume using `HEAD` (uploads) or `Range` (downloads). Try Wi-Fi first and fall back to Tailscale.
+Up to 4 parts in flight per file and 6 files at once. Stop moving bytes while a drop is `paused`. Back off on connection errors, then resume using `HEAD` (uploads) or `Range` (downloads). Try Wi-Fi first and fall back to Tailscale.

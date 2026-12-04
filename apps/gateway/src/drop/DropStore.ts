@@ -5,6 +5,7 @@ import {
   type Drop,
   type DropEvent,
   type DropIdInput,
+  type DropPauseInput,
   type DropOfferInput,
   type DropPeer,
   type DropOffered,
@@ -62,6 +63,8 @@ export class DropStore extends Context.Service<
     readonly send: (to: DeviceId, files: ReadonlyArray<MacDropFile>) => Effect.Effect<void>;
     readonly decline: (caller: DropCaller, input: DropIdInput) => Effect.Effect<Drop, DropError>;
     readonly cancel: (caller: DropCaller, input: DropIdInput) => Effect.Effect<Drop, DropError>;
+    /** Pauses or resumes a drop the caller is part of. Paused drops refuse bytes with 423 until resumed. */
+    readonly pause: (caller: DropCaller, input: DropPauseInput) => Effect.Effect<Drop, DropError>;
     readonly ticket: (caller: DropCaller, input: DropIdInput) => Effect.Effect<DropTicket, DropError>;
     readonly received: (caller: DropCaller, input: DropReceivedInput) => Effect.Effect<Drop, DropError>;
     readonly handle: (request: Request, route: DropRoute) => Promise<Response>;
@@ -613,6 +616,13 @@ export const layer = (database: Database) =>
           return wire(drop);
         });
 
+      const pauseFor = (caller: DropCaller, input: DropPauseInput) =>
+        Effect.flatMap(mine(caller, input.id), (drop): Effect.Effect<Drop, DropError> => {
+          if (ended(drop)) return Effect.fail(rejected(ENDED));
+          pause(drop.id, input.paused);
+          return Effect.succeed(wire(drop));
+        });
+
       const ticket = (caller: DropCaller, { id }: DropIdInput) =>
         Effect.flatMap(mine(caller, id), (drop) => (ended(drop) ? Effect.fail(rejected(ENDED)) : Effect.succeed(issue(drop))));
 
@@ -834,6 +844,6 @@ export const layer = (database: Database) =>
           }),
         );
 
-      return DropStore.of({ watch, offer, accept, pull, send: (to, list) => sendFromMac([to], list), decline, cancel, ticket, received, handle });
+      return DropStore.of({ watch, offer, accept, pull, send: (to, list) => sendFromMac([to], list), decline, cancel, pause: pauseFor, ticket, received, handle });
     }),
   );

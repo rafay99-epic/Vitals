@@ -154,6 +154,32 @@ describe("drop: phone to Mac", () => {
     expect((await put(url, "x".repeat(40), bytes.subarray(0, PART), 0, bytes.length)).status).toBe(401);
   });
 
+  test("the sending phone pauses and resumes its own drop, and the Mac follows", async () => {
+    const target = await started();
+    const owner = await pairDevice(target);
+    const other = await pairDevice(target);
+    const bytes = new Uint8Array(randomBytes(PART + 10));
+    const { drop, ticket } = await withClient(target, owner.token, (client) => client["drop.offer"]({ files: [offered("p.bin", bytes)] }));
+    const url = fileUrl(target.base, drop);
+
+    const stranger = await withClient(target, other.token, (client) => Effect.flip(client["drop.pause"]({ id: drop.id, paused: true })));
+    expect(stranger).toMatchObject({ _tag: "Unavailable" });
+
+    const paused = await withClient(target, owner.token, (client) => client["drop.pause"]({ id: drop.id, paused: true }));
+    expect(paused.state).toBe("paused");
+    await macDrop(target.app, drop.id, "paused");
+    expect((await put(url, ticket.ticket, bytes.subarray(0, PART), 0, bytes.length)).status).toBe(423);
+
+    const resumed = await withClient(target, owner.token, (client) => client["drop.pause"]({ id: drop.id, paused: false }));
+    expect(resumed.state).toBe("running");
+    await macDrop(target.app, drop.id, "running");
+    expect((await put(url, ticket.ticket, bytes.subarray(0, PART), 0, bytes.length)).status).toBe(204);
+
+    await withClient(target, owner.token, (client) => client["drop.cancel"]({ id: drop.id }));
+    const late = await withClient(target, owner.token, (client) => Effect.flip(client["drop.pause"]({ id: drop.id, paused: false })));
+    expect(late).toMatchObject({ _tag: "CommandRejected" });
+  });
+
   test("an offer bigger than the free space is refused in plain words", async () => {
     const target = await started();
     const { token } = await pairDevice(target);
