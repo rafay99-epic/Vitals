@@ -21,7 +21,10 @@ export const savedTo = Platform.OS === "ios" ? "Files › On My iPhone › Vital
 
 export const macFolder = "Downloads › Vitals";
 
-export const keepsGoing = Platform.OS === "ios" ? "Keeps going if you leave Vitals. On iPhone, for about 30 seconds." : "Keeps going if you leave Vitals.";
+export const keepsGoing = Platform.OS === "ios" ? "Keeps going if you leave Vitals, over Wi-Fi or the Tailscale app." : "Keeps going if you leave Vitals.";
+
+export const transfersNote =
+  Platform.OS === "ios" ? "Sending keeps going if you leave Vitals. Getting files pauses about 30 seconds after you leave and picks up when you're back." : "Keeps going if you leave Vitals.";
 
 export type FileKind = "apk" | "video" | "image" | "doc";
 

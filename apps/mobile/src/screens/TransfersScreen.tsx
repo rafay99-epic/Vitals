@@ -8,7 +8,7 @@ import { Image, SectionList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DropCards } from "../DropTransfers.tsx";
-import { type FileKind, fileKind, KIND_NAME, keepsGoing } from "../lib/drops.ts";
+import { type FileKind, fileKind, KIND_NAME, transfersNote } from "../lib/drops.ts";
 import { receivedSheet, sentSheet } from "../sheets/FileSheets.tsx";
 import { BackBar, color, Empty, Group, Icon, type IconName, Label, Note, Row, sheet, T, Tap, Title, toast, Toggle, useDockSpace } from "../ui/index.ts";
 
@@ -100,7 +100,7 @@ export function TransfersScreen() {
       <Group>
         <Row first label="Start without asking" control={<Toggle value={autoAccept} label="Start without asking" onChange={startWithoutAsking} />} />
       </Group>
-      <Note>{keepsGoing}</Note>
+      <Note>{transfersNote}</Note>
       <View style={{ height: bottom }} />
     </View>
   );
