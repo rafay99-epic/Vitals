@@ -2,13 +2,13 @@ import Darwin
 import Foundation
 
 /// What one finished run printed and how it exited.
-public struct MoleOutput: Sendable, Equatable {
+package struct MoleOutput: Sendable, Equatable {
     /// The exit status, or 128 + signal number when a signal ended it.
-    public let exitCode: Int32
-    public let stdout: String
-    public let stderr: String
+    package let exitCode: Int32
+    package let stdout: String
+    package let stderr: String
 
-    public init(exitCode: Int32, stdout: String, stderr: String) {
+    package init(exitCode: Int32, stdout: String, stderr: String) {
         self.exitCode = exitCode
         self.stdout = stdout
         self.stderr = stderr

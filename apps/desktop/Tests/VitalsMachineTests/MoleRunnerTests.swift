@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import VitalsMole
+@testable import VitalsMachine
 
 /// The vendored copy in Resources/Mole.
 private let vendored = URL(fileURLWithPath: #filePath)

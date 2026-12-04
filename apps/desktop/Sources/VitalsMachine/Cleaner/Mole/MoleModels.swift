@@ -4,16 +4,16 @@ import Foundation
 /// text is a plain `<number><B|KB|MB|GB>`. Mole's units are decimal (1 KB =
 /// 1000 B) and rounded to the digits shown, so `bytes` carries that rounding.
 /// Anything else ("size unknown", "3.03GB+", "N/A (Steam-managed)") has no bytes.
-public struct MoleSize: Sendable, Equatable, CustomStringConvertible {
-    public let text: String
-    public let bytes: Int64?
+package struct MoleSize: Sendable, Equatable, CustomStringConvertible {
+    package let text: String
+    package let bytes: Int64?
 
-    public init(_ text: String) {
+    package init(_ text: String) {
         self.text = text
         bytes = Self.bytes(of: text)
     }
 
-    public var description: String { text }
+    package var description: String { text }
 
     static func bytes(of text: String) -> Int64? {
         guard let match = text.wholeMatch(of: /(\d+(?:\.\d+)?)(B|KB|MB|GB)/),
@@ -30,82 +30,82 @@ public struct MoleSize: Sendable, Equatable, CustomStringConvertible {
 }
 
 /// `~/.config/mole/clean-list.txt` from `mole clean --dry-run`.
-public struct CleanPlan: Sendable, Equatable {
-    public struct Section: Sendable, Equatable {
-        public let title: String
-        public let items: [Item]
+package struct CleanPlan: Sendable, Equatable {
+    package struct Section: Sendable, Equatable {
+        package let title: String
+        package let items: [Item]
     }
 
-    public struct Item: Sendable, Equatable {
-        public let path: String
-        public let size: MoleSize
+    package struct Item: Sendable, Equatable {
+        package let path: String
+        package let size: MoleSize
         /// More than 1 when Mole folded several matches into this row.
-        public let itemCount: Int
+        package let itemCount: Int
         /// Set when an ancestor row already holds this row's bytes and items:
         /// summing sizes must skip it.
-        public let countedUnder: String?
+        package let countedUnder: String?
     }
 
     /// The trailing `# Summary` block. Mole leaves it out when nothing was found.
-    public struct Summary: Sendable, Equatable {
-        public let potential: MoleSize
-        public let items: Int
-        public let categories: Int
+    package struct Summary: Sendable, Equatable {
+        package let potential: MoleSize
+        package let items: Int
+        package let categories: Int
     }
 
-    public let sections: [Section]
-    public let summary: Summary?
+    package let sections: [Section]
+    package let summary: Summary?
 }
 
 /// A path in an uninstall plan, with the size Mole showed beside it, if any.
-public struct PlanPath: Sendable, Equatable {
-    public let path: String
-    public let size: MoleSize?
+package struct PlanPath: Sendable, Equatable {
+    package let path: String
+    package let size: MoleSize?
 }
 
 /// What `mole uninstall --dry-run <apps…>` says it would do.
-public struct UninstallPlan: Sendable, Equatable {
-    public struct App: Sendable, Equatable {
-        public let name: String
-        public let size: MoleSize
+package struct UninstallPlan: Sendable, Equatable {
+    package struct App: Sendable, Equatable {
+        package let name: String
+        package let size: MoleSize
         /// Mole marks Homebrew casks `[Brew]`; the cask token is `MoleApp.homebrewCask`.
-        public let isHomebrewCask: Bool
-        public let appPath: PlanPath
+        package let isHomebrewCask: Bool
+        package let appPath: PlanPath
         /// User-domain leftovers Mole removes with the app.
-        public let userFiles: [PlanPath]
+        package let userFiles: [PlanPath]
         /// System-domain leftovers. Mole 1.75.0 only lists these ("Review only")
         /// and never removes them.
-        public let systemFiles: [PlanPath]
+        package let systemFiles: [PlanPath]
         /// Mole's per-app notes, e.g. "Shared leftovers kept (other copies unchecked)".
-        public let notes: [String]
+        package let notes: [String]
     }
 
-    public let apps: [App]
+    package let apps: [App]
     /// Personal data (preferences, containers…) across all apps. Mole prints it
     /// as one list, not per app. Removed only with `--with-data`.
-    public let personalDataRemoved: [PlanPath]
-    public let personalDataKept: [PlanPath]
+    package let personalDataRemoved: [PlanPath]
+    package let personalDataKept: [PlanPath]
     /// Names Mole found no app for (the rest of the plan still stands).
-    public let unmatchedNames: [String]
+    package let unmatchedNames: [String]
     /// Apps Mole matched but refuses to remove, in its own words.
-    public let warnings: [String]
+    package let warnings: [String]
 }
 
 /// One row of `mole uninstall --list` JSON.
-public struct MoleApp: Sendable, Equatable, Decodable {
-    public enum Source: String, Sendable, Decodable { case app = "App", homebrew = "Homebrew" }
+package struct MoleApp: Sendable, Equatable, Decodable {
+    package enum Source: String, Sendable, Decodable { case app = "App", homebrew = "Homebrew" }
 
-    public let name: String
+    package let name: String
     /// nil where Mole printed "unknown".
-    public let bundleID: String?
-    public let source: Source
+    package let bundleID: String?
+    package let source: Source
     /// The name to pass to `uninstall`; for Homebrew apps, the cask token.
-    public let uninstallName: String
-    public let path: String
+    package let uninstallName: String
+    package let path: String
     /// nil where Mole printed "--" (it does not size apps when piped).
-    public let size: MoleSize?
+    package let size: MoleSize?
 
-    public var homebrewCask: String? { source == .homebrew ? uninstallName : nil }
+    package var homebrewCask: String? { source == .homebrew ? uninstallName : nil }
 
     enum CodingKeys: String, CodingKey {
         case name, source, path, size
@@ -113,7 +113,7 @@ public struct MoleApp: Sendable, Equatable, Decodable {
         case uninstallName = "uninstall_name"
     }
 
-    public init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decode(String.self, forKey: .name)
         let bundle = try c.decode(String.self, forKey: .bundleID)
@@ -127,22 +127,22 @@ public struct MoleApp: Sendable, Equatable, Decodable {
 }
 
 /// The parts of `mole history --json` Vitals needs to check what a run removed.
-public struct MoleHistory: Sendable, Equatable, Decodable {
-    public struct Session: Sendable, Equatable, Decodable {
-        public struct Actions: Sendable, Equatable, Decodable {
-            public let removed, trashed, skipped, failed, rebuilt, other: Int
+package struct MoleHistory: Sendable, Equatable, Decodable {
+    package struct Session: Sendable, Equatable, Decodable {
+        package struct Actions: Sendable, Equatable, Decodable {
+            package let removed, trashed, skipped, failed, rebuilt, other: Int
         }
 
         /// "clean", "uninstall", "clean-dry-run"…
-        public let command: String
+        package let command: String
         /// nil for old sessions logged without a run id.
-        public let runID: String?
+        package let runID: String?
         /// Local time, "yyyy-MM-dd HH:mm:ss", as Mole logged it.
-        public let startedAt: String
-        public let endedAt: String
-        public let items: Int
-        public let size: MoleSize
-        public let actions: Actions
+        package let startedAt: String
+        package let endedAt: String
+        package let items: Int
+        package let size: MoleSize
+        package let actions: Actions
 
         enum CodingKeys: String, CodingKey {
             case command, items, size, actions
@@ -151,7 +151,7 @@ public struct MoleHistory: Sendable, Equatable, Decodable {
             case endedAt = "ended_at"
         }
 
-        public init(from decoder: any Decoder) throws {
+        package init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             command = try c.decode(String.self, forKey: .command)
             let run = try c.decode(String.self, forKey: .runID)
@@ -164,18 +164,18 @@ public struct MoleHistory: Sendable, Equatable, Decodable {
         }
     }
 
-    public struct Deletion: Sendable, Equatable, Decodable {
+    package struct Deletion: Sendable, Equatable, Decodable {
         /// nil where Mole could not read the clock and logged "unknown".
-        public let date: Date?
+        package let date: Date?
         /// "trash" or "permanent".
-        public let mode: String
+        package let mode: String
         /// "ok" when the path is gone; anything else ("trash-failed",
         /// "identity-changed", "dry-run"…) means it was not removed.
-        public let status: String
-        public let sizeKB: Int?
-        public let path: String
+        package let status: String
+        package let sizeKB: Int?
+        package let path: String
 
-        public var removed: Bool { status == "ok" }
+        package var removed: Bool { status == "ok" }
 
         enum CodingKeys: String, CodingKey {
             case mode, status, path
@@ -183,7 +183,7 @@ public struct MoleHistory: Sendable, Equatable, Decodable {
             case sizeKB = "size_kb"
         }
 
-        public init(from decoder: any Decoder) throws {
+        package init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let stamp = try c.decode(String.self, forKey: .date)
             if stamp == "unknown" {
@@ -208,6 +208,6 @@ public struct MoleHistory: Sendable, Equatable, Decodable {
         }
     }
 
-    public let sessions: [Session]
-    public let deletions: [Deletion]
+    package let sessions: [Session]
+    package let deletions: [Deletion]
 }

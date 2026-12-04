@@ -19,7 +19,8 @@ let package = Package(
         .target(
             name: "VitalsMachine",
             dependencies: ["PrivateSensors", "VitalsContracts", .product(name: "Sentry", package: "sentry-cocoa")],
-            swiftSettings: swift5,
+            // Mole's output parsers use regex literals.
+            swiftSettings: swift5 + [.enableUpcomingFeature("BareSlashRegexLiterals")],
             linkerSettings: [.linkedFramework("IOKit")]
         ),
         .target(
@@ -46,12 +47,10 @@ let package = Package(
             dependencies: ["Vitals", "VitalsBridge", "VitalsCore", "VitalsMachine", "VitalsContracts"],
             swiftSettings: swift5
         ),
-        // Temporary home of the Mole runner and parsers (Foundation only); moves
-        // into VitalsMachine once the desktop restructure lands.
-        .target(name: "VitalsMole"),
+        // Machine-level tests that need bundled fixtures (Mole's recorded output).
         .testTarget(
-            name: "VitalsMoleTests",
-            dependencies: ["VitalsMole"],
+            name: "VitalsMachineTests",
+            dependencies: ["VitalsMachine"],
             resources: [.copy("Fixtures")]
         ),
     ]

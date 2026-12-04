@@ -3,9 +3,9 @@ import Foundation
 /// Strict parsers for Mole 1.75.0 output. Every line must match a known shape;
 /// one line that doesn't fails the whole parse with `unrecognizedLine`, so a
 /// format change in a Mole bump stops the app instead of feeding it a wrong plan.
-public enum MoleParser {
+package enum MoleParser {
     /// Removes terminal escapes: CSI (colors, clear screen), OSC (hyperlinks) and two-byte ESC sequences.
-    public static func stripANSI(_ text: String) -> String {
+    package static func stripANSI(_ text: String) -> String {
         text.replacing(/\u{1B}\[[0-?]*[ -\/]*[@-~]/, with: "")
             .replacing(/\u{1B}\][^\u{07}\u{1B}]*(?:\u{07}|\u{1B}\\)/, with: "")
             .replacing(/\u{1B}[@-Z\\-_]/, with: "")
@@ -13,7 +13,7 @@ public enum MoleParser {
 
     // MARK: clean-list.txt
 
-    public static func cleanPlan(_ text: String) throws(MoleError) -> CleanPlan {
+    package static func cleanPlan(_ text: String) throws(MoleError) -> CleanPlan {
         let lines = numberedLines(stripANSI(text))
         guard let first = lines.first, first.text.wholeMatch(of: /# Mole Cleanup Preview - .+/) != nil else {
             throw unrecognized(lines.first ?? (1, ""))
@@ -106,7 +106,7 @@ public enum MoleParser {
 
     /// Parses the stdout of `uninstall --dry-run`. Paths Mole shortened to `~`
     /// are expanded with `home`, which must be the HOME Mole ran with.
-    public static func uninstallPlan(_ text: String, home: String) throws(MoleError) -> UninstallPlan {
+    package static func uninstallPlan(_ text: String, home: String) throws(MoleError) -> UninstallPlan {
         enum Part { case start, matched, files, removed, kept, done }
         var part = Part.start
         var sawDryRun = false
@@ -209,11 +209,11 @@ public enum MoleParser {
 
     // MARK: JSON
 
-    public static func apps(_ json: String) throws(MoleError) -> [MoleApp] {
+    package static func apps(_ json: String) throws(MoleError) -> [MoleApp] {
         try decode([MoleApp].self, json)
     }
 
-    public static func history(_ json: String) throws(MoleError) -> MoleHistory {
+    package static func history(_ json: String) throws(MoleError) -> MoleHistory {
         try decode(MoleHistory.self, json)
     }
 

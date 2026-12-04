@@ -8,8 +8,8 @@ import Foundation
 /// "Run Mole without sudo"). Its system-level clean runs only when `sudo -n`
 /// already works for the invoking user. So there is no root command line to
 /// hand to an admin prompt; `shellCommand(for:)` gives the exact user-level one.
-public struct Mole: Sendable {
-    public enum Command: Sendable, Equatable {
+package struct Mole: Sendable {
+    package enum Command: Sendable, Equatable {
         /// `clean --dry-run`: writes `~/.config/mole/clean-list.txt`, deletes nothing.
         case cleanPreview
         /// `clean`: the real thing. User level only; Mole skips the system level
@@ -22,7 +22,7 @@ public struct Mole: Sendable {
         /// `history --json --limit <n>` (Mole clamps n to 1…200).
         case history(limit: Int)
 
-        public var arguments: [String] {
+        package var arguments: [String] {
             switch self {
             case .cleanPreview: ["clean", "--dry-run"]
             case .clean: ["clean"]
@@ -36,14 +36,14 @@ public struct Mole: Sendable {
     /// System directories only. Tool caches whose owner command lives elsewhere
     /// (brew, npm, docker…) are then skipped by preview and real run alike, so
     /// the preview stays the whole story.
-    public static let path = "/usr/bin:/bin:/usr/sbin:/sbin"
+    package static let path = "/usr/bin:/bin:/usr/sbin:/sbin"
 
-    public let mole: VerifiedMole
-    public let home: String
-    public let user: String
-    public let timeout: Duration
+    package let mole: VerifiedMole
+    package let home: String
+    package let user: String
+    package let timeout: Duration
 
-    public init(
+    package init(
         _ mole: VerifiedMole,
         home: String = NSHomeDirectory(),
         user: String = NSUserName(),
@@ -57,17 +57,17 @@ public struct Mole: Sendable {
 
     /// The whole environment Mole sees. Nothing is inherited, so no `MOLE_*`,
     /// `SUDO_*` or `MO_DEBUG` from the app's own environment can change its behavior.
-    public var environment: [String: String] {
+    package var environment: [String: String] {
         ["HOME": home, "PATH": Self.path, "USER": user, "LOGNAME": user]
     }
 
     /// Where `clean --dry-run` writes its item list.
-    public var cleanPreviewFile: URL {
+    package var cleanPreviewFile: URL {
         URL(fileURLWithPath: home).appendingPathComponent(".config/mole/clean-list.txt")
     }
 
     /// Runs one command and returns whatever it printed, whatever the exit code.
-    public func run(_ command: Command) async throws(MoleError) -> MoleOutput {
+    package func run(_ command: Command) async throws(MoleError) -> MoleOutput {
         if case let .uninstallPreview(names) = command {
             // Mole reads anything starting with "-" as a flag (and has no "--").
             if names.isEmpty { throw .invalidAppName("") }
@@ -82,7 +82,7 @@ public struct Mole: Sendable {
     }
 
     /// The exact command line `run` executes, shell-quoted, with its environment.
-    public func shellCommand(for command: Command) -> String {
+    package func shellCommand(for command: Command) -> String {
         let env = environment.sorted { $0.key < $1.key }.map { "\($0.key)=\(Self.quote($0.value))" }
         let argv = ["/bin/bash", mole.entryScript.path] + command.arguments
         return (["/usr/bin/env", "-i"] + env + argv.map(Self.quote)).joined(separator: " ")
@@ -91,7 +91,7 @@ public struct Mole: Sendable {
     // MARK: Typed commands
 
     /// Runs `clean --dry-run` and parses the item list it wrote.
-    public func cleanPlan() async throws(MoleError) -> CleanPlan {
+    package func cleanPlan() async throws(MoleError) -> CleanPlan {
         let started = Date()
         let output = try await run(.cleanPreview)
         guard output.exitCode == 0 else { throw .failed(exitCode: output.exitCode, stderr: output.stderr) }
@@ -105,24 +105,24 @@ public struct Mole: Sendable {
     }
 
     /// Runs the real user-level clean. Check `history` afterwards for what went.
-    public func clean() async throws(MoleError) -> MoleOutput {
+    package func clean() async throws(MoleError) -> MoleOutput {
         let output = try await run(.clean)
         guard output.exitCode == 0 else { throw .failed(exitCode: output.exitCode, stderr: output.stderr) }
         return output
     }
 
-    public func installedApps() async throws(MoleError) -> [MoleApp] {
+    package func installedApps() async throws(MoleError) -> [MoleApp] {
         let output = try await run(.listApps)
         guard output.exitCode == 0 else { throw .failed(exitCode: output.exitCode, stderr: output.stderr) }
         return try MoleParser.apps(output.stdout)
     }
 
     /// Asks Mole what uninstalling `names` would remove. Removes nothing.
-    public func uninstallPlan(for names: [String]) async throws(MoleError) -> UninstallPlan {
+    package func uninstallPlan(for names: [String]) async throws(MoleError) -> UninstallPlan {
         try Self.uninstallPlan(from: try await run(.uninstallPreview(names)), home: home)
     }
 
-    public func history(limit: Int = 50) async throws(MoleError) -> MoleHistory {
+    package func history(limit: Int = 50) async throws(MoleError) -> MoleHistory {
         let output = try await run(.history(limit: limit))
         guard output.exitCode == 0 else { throw .failed(exitCode: output.exitCode, stderr: output.stderr) }
         return try MoleParser.history(output.stdout)
@@ -132,7 +132,7 @@ public struct Mole: Sendable {
     /// after printing the plan and "Dry run complete…", and 1 for both "no
     /// matching applications" and a refused (non-dry-run) uninstall; its
     /// internal 4 and 3 never reach the exit code.
-    public static func uninstallPlan(from output: MoleOutput, home: String) throws(MoleError) -> UninstallPlan {
+    package static func uninstallPlan(from output: MoleOutput, home: String) throws(MoleError) -> UninstallPlan {
         let stdout = MoleParser.stripANSI(output.stdout)
         let stderr = MoleParser.stripANSI(output.stderr)
         switch output.exitCode {

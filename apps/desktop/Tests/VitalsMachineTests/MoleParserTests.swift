@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import VitalsMole
+@testable import VitalsMachine
 
 /// Fixtures are real Mole 1.75.0 output recorded on a Mac, with the home folder
 /// renamed to /Users/test and personal rows dropped (see Fixtures/).

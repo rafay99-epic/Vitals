@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything that can go wrong between Vitals and its vendored copy of Mole.
-public enum MoleError: Error, Equatable, Sendable {
+package enum MoleError: Error, Equatable, Sendable {
     // Manifest
     case manifestUnreadable(path: String)
     case manifestMalformed(line: Int, text: String)

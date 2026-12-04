@@ -3,21 +3,21 @@ import Foundation
 
 /// A Mole directory that matched its MANIFEST.sha256 when it was checked.
 /// Only `MoleManifest.verify` makes one, so holding a value means the check ran.
-public struct VerifiedMole: Sendable, Equatable {
-    public let directory: URL
+package struct VerifiedMole: Sendable, Equatable {
+    package let directory: URL
     /// First line of the VERSION file written by `Scripts/vendor-mole.sh`, e.g. `V1.75.0`.
-    public let version: String
+    package let version: String
 
-    public var entryScript: URL { directory.appendingPathComponent("mole") }
+    package var entryScript: URL { directory.appendingPathComponent("mole") }
 }
 
 /// Checks a vendored Mole copy against the MANIFEST.sha256 that
 /// `Scripts/vendor-mole.sh` wrote: every listed file present with the same
 /// sha256, and nothing else (no extra files, no symlinks).
-public enum MoleManifest {
-    public static let fileName = "MANIFEST.sha256"
+package enum MoleManifest {
+    package static let fileName = "MANIFEST.sha256"
 
-    public static func verify(_ directory: URL) throws(MoleError) -> VerifiedMole {
+    package static func verify(_ directory: URL) throws(MoleError) -> VerifiedMole {
         let root = directory.resolvingSymlinksInPath()
         let manifestURL = root.appendingPathComponent(fileName)
         guard let text = try? String(contentsOf: manifestURL, encoding: .utf8) else {
