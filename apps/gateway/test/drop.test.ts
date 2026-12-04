@@ -181,6 +181,21 @@ describe("drop: phone to Mac", () => {
     expect(late).toMatchObject({ _tag: "CommandRejected" });
   });
 
+  test("offering again with the same key returns the first drop instead of a second one", async () => {
+    const target = await started();
+    const { token } = await pairDevice(target);
+    const bytes = new Uint8Array(randomBytes(64));
+    const key = "0193a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6b";
+    const first = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("k.bin", bytes)], key }));
+    const again = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("k.bin", bytes)], key }));
+    expect(again.drop.id).toBe(first.drop.id);
+    const other = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("k.bin", bytes)] }));
+    expect(other.drop.id).not.toBe(first.drop.id);
+    await withClient(target, token, (client) => client["drop.cancel"]({ id: first.drop.id }));
+    const afterEnd = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("k.bin", bytes)], key }));
+    expect(afterEnd.drop.id).not.toBe(first.drop.id);
+  });
+
   test("an offer bigger than the free space is refused in plain words", async () => {
     const target = await started();
     const { token } = await pairDevice(target);

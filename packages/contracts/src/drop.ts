@@ -91,6 +91,8 @@ export const DropOfferInput = Schema.Struct({
   files: Schema.Array(DropFileOffer).check(Schema.isMinLength(1), Schema.isMaxLength(DROP_LIMITS.files)),
   dest: Schema.optionalKey(FsPath),
   relay: Schema.optionalKey(DeviceId),
+  /** Picked by the device. Offering again with the same key returns the drop the first offer made, so a retry after a lost answer never makes two. */
+  key: Schema.optionalKey(Schema.String.check(Schema.isPattern(IdPattern))),
 });
 export type DropOfferInput = typeof DropOfferInput.Type;
 

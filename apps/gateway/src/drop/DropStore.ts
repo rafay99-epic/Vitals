@@ -533,8 +533,20 @@ export const layer = (database: Database) =>
           return drop === undefined || drop.deviceId !== caller.deviceId ? Effect.fail(unavailable(GONE)) : Effect.succeed(drop);
         });
 
+      const offerKeys = new Map<string, string>();
+
+      const offeredBefore = (deviceId: string, key: string): DropRecord | null => {
+        const id = offerKeys.get(`${deviceId}/${key}`);
+        const drop = id === undefined ? undefined : drops.get(id);
+        if (drop !== undefined && !ended(drop)) return drop;
+        offerKeys.delete(`${deviceId}/${key}`);
+        return null;
+      };
+
       const offer = (caller: DropCaller, input: DropOfferInput) =>
         Effect.gen(function* () {
+          const again = input.key === undefined ? null : offeredBefore(caller.deviceId, input.key);
+          if (again !== null) return { drop: wire(again), ticket: issue(again) };
           const refusal = busy(caller.deviceId);
           if (refusal !== null) return yield* Effect.fail(rejected(refusal));
           const bytes = input.files.reduce((sum, file) => sum + file.size, 0);
@@ -564,6 +576,7 @@ export const layer = (database: Database) =>
           });
           yield* Effect.tryPromise({ try: () => files.ensure(drop.id), catch: () => rejected("The Mac could not get ready for this drop") });
           add(drop);
+          if (input.key !== undefined) offerKeys.set(`${caller.deviceId}/${input.key}`, drop.id);
           return { drop: wire(drop), ticket: issue(drop) };
         });
 

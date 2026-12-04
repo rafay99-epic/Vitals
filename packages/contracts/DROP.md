@@ -2,6 +2,8 @@
 
 Control messages travel over the existing RPC connection (`drop.*` in `src/rpc.ts`, types in `src/drop.ts`). File bytes travel over HTTPS.
 
+`drop.offer` takes an optional `key` the device picks. Offering again with the same key, while that drop is still going, returns the same drop and a fresh ticket, so a device that lost the answer (or queued the send while offline) can retry without making two drops.
+
 ## Where to connect
 
 | Route | Base URL | Trust |

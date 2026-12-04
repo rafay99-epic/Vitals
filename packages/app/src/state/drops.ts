@@ -1,5 +1,6 @@
 import { type Connection, Store } from "@vitals/client-runtime";
 import { DeviceId, type Drop, type DropEvent, type DropFile, type DropId, type DropTicket, type LanTls } from "@vitals/contracts";
+import { newId } from "@vitals/shared";
 import type { DownloadJob, DropEndpoint, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -279,9 +280,10 @@ export class MacDrops {
   /** Offers `files` to the Mac. When the Mac is out of reach they wait in the outbox instead, and go once it's back. */
   async send(files: ReadonlyArray<OutgoingFile>, target: DropTarget = {}): Promise<SendResult | null> {
     if (!this.engine.supported || files.length === 0) return null;
-    const offered = await this.offer(files, target);
+    const key = newId();
+    const offered = await this.offer(files, target, key);
     if (offered !== "offline") return offered === null ? null : { _tag: "Started", drop: offered };
-    const queued: QueuedSend = { id: `queued-${String(Date.now())}-${String(this.outbox.get().length)}`, files, target, at: Date.now() };
+    const queued: QueuedSend = { id: key, files, target, at: Date.now() };
     this.setOutbox([...this.outbox.get(), queued]);
     return { _tag: "Queued", queued };
   }
@@ -307,9 +309,13 @@ export class MacDrops {
     return true;
   }
 
-  private async offer(files: ReadonlyArray<OutgoingFile>, target: DropTarget): Promise<Drop | "offline" | null> {
+  /**
+   * "offline" covers a Mac that never got the offer and one whose answer was lost; the key makes
+   * offering again safe either way, since the Mac hands back the drop it already made.
+   */
+  private async offer(files: ReadonlyArray<OutgoingFile>, target: DropTarget, key: string): Promise<Drop | "offline" | null> {
     const offers = files.map((file) => ({ name: file.name, path: file.path, size: file.size, mime: file.mime, sha256: null }));
-    const result = await this.connection.call((client) => client["drop.offer"]({ files: offers, ...target }));
+    const result = await this.connection.call((client) => client["drop.offer"]({ files: offers, ...target, key }));
     if (!result.ok) {
       if (result.error._tag === "NotConnected") return "offline";
       this.report(result.error.message);
@@ -332,7 +338,7 @@ export class MacDrops {
     try {
       for (const queued of this.outbox.get()) {
         if (this.connection.state.get()._tag !== "Ready") return;
-        const offered = await this.offer(queued.files, queued.target);
+        const offered = await this.offer(queued.files, queued.target, queued.id);
         if (offered === "offline") return;
         this.unqueue(queued.id);
       }

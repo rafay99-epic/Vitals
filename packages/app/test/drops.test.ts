@@ -359,7 +359,9 @@ describe("MacDrops", () => {
     online.connection.state.set({ _tag: "Ready", hello: readyHello, since: Date.now(), route: "lan", latencyMs: 5 });
     await settle();
     await settle();
-    expect(online.calls.filter((call) => call.method === "drop.offer")).toHaveLength(1);
+    const offers = online.calls.filter((call) => call.method === "drop.offer");
+    expect(offers).toHaveLength(1);
+    expect(offers[0]?.payload).toMatchObject({ key: result?._tag === "Queued" ? result.queued.id : "missing" });
     expect(after.outbox.get()).toEqual([]);
     expect(transfers.started.map((job) => ("uri" in job ? job.uri : null))).toEqual(["file:///a.mov"]);
     after.dispose();
