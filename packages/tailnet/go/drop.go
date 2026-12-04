@@ -30,7 +30,7 @@ type DropListener interface {
 const (
 	dropPart     = 16 << 20
 	dropInFlight = 4
-	dropFiles    = 2
+	dropFiles    = 6
 	dropBuffer   = 256 << 10
 	dropIdle     = 30 * time.Second
 	dropEmit     = 250 * time.Millisecond
