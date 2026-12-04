@@ -21,6 +21,7 @@ import {
   DROP_LIMITS,
   DropFileId,
   DropId,
+  RETENTION_MS,
   Unavailable,
 } from "@vitals/contracts";
 import { formatBytes, newId } from "@vitals/shared";
@@ -73,14 +74,14 @@ export class DropStore extends Context.Service<
     readonly ticket: (caller: DropCaller, input: DropIdInput) => Effect.Effect<DropTicket, DropError>;
     readonly received: (caller: DropCaller, input: DropReceivedInput) => Effect.Effect<Drop, DropError>;
     readonly handle: (request: Request, route: DropRoute) => Promise<Response>;
+    /** Removes finished drops past retention, with their files. Run by `Retention`. */
+    readonly prune: Effect.Effect<void>;
   }
 >()("@vitals/gateway/DropStore") {}
 
 type Ending = "done" | "failed" | "cancelled" | "declined";
 type Going = "asking" | "waiting" | "running" | "paused";
 
-const DAY_MS = 86_400_000;
-const RETAIN_MS = 7 * DAY_MS;
 const MAX_FINISHED = 200;
 const MAX_ACTIVE = { device: 8, total: 64 } as const;
 const TICKETS_PER_DROP = 8;
@@ -257,9 +258,16 @@ export const layer = (database: Database) =>
         tell({ t: "dropRemoved", id: drop.id });
       };
 
+      /**
+       * Finished drops only: past RETENTION_MS since they ended, or beyond the newest MAX_FINISHED. A relayed drop
+       * stays while the drop sending its files on is still going, since that one reads them from its folder.
+       */
       const retain = () => {
-        const cutoff = Date.now() - RETAIN_MS;
-        const finished = [...drops.values()].filter(ended).sort((left, right) => right.updatedAt - left.updatedAt);
+        const cutoff = Date.now() - RETENTION_MS;
+        const feeding = new Set(going().map((drop) => drop.source));
+        const finished = [...drops.values()]
+          .filter((drop) => ended(drop) && !feeding.has(drop.id))
+          .sort((left, right) => right.updatedAt - left.updatedAt);
         finished.forEach((drop, index) => {
           if (index >= MAX_FINISHED || drop.updatedAt < cutoff) remove(drop);
         });
@@ -367,7 +375,6 @@ export const layer = (database: Database) =>
           if (drop.updatedAt < cutoff) finish(drop, "failed", "Nothing moved for a day, so Vitals stopped this drop");
         }
         db.pruneTickets(Date.now());
-        retain();
       };
 
       const sweepWhileGoing: Effect.Effect<void> = Effect.suspend(() =>
@@ -897,6 +904,6 @@ export const layer = (database: Database) =>
 
       const isParty = (deviceId: string, id: string) => drops.get(id)?.deviceId === deviceId;
 
-      return DropStore.of({ watch, changes, isParty, offer, accept, pull, send: (to, list) => sendFromMac([to], list), decline, cancel, pause: pauseFor, ticket, received, handle });
+      return DropStore.of({ watch, changes, isParty, offer, accept, pull, send: (to, list) => sendFromMac([to], list), decline, cancel, pause: pauseFor, ticket, received, handle, prune: Effect.sync(retain) });
     }),
   );

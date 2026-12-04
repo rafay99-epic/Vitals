@@ -22,6 +22,7 @@ import {
   type MacClip,
   CLIP_LIMITS,
   ClipId,
+  RETENTION_DAYS,
   CommandRejected,
   Unavailable,
   UploadId,
@@ -66,6 +67,8 @@ export class ClipStore extends Context.Service<
     readonly finish: (caller: ClipCaller, input: ClipSendFinish) => Effect.Effect<Clip, CommandRejected>;
     readonly put: (caller: ClipCaller, input: ClipsPutInput) => Effect.Effect<ClipsPutResult, ClipError>;
     readonly fromDevice: (deviceId: DeviceId) => Effect.Effect<ReadonlyArray<{ readonly clip: Clip; readonly stored: ClipFileName | null }>>;
+    /** Drops unpinned clips past their age or over the caps, with their files. Run by `Retention`. */
+    readonly prune: Effect.Effect<void>;
   }
 >()("@vitals/gateway/ClipStore") {}
 
@@ -174,8 +177,10 @@ export const layer = (database: Database) =>
       const uploads = new Map<string, Upload>();
       const downloads = new Map<string, Download>();
       const materializing = new Map<string, Deferred.Deferred<ClipRecord, Unavailable>>();
-      /** Unknown until the Mac sends it after hello. Until then Mac clips stay hidden and age pruning waits. */
+      /** Unknown until the Mac sends it after hello. Until then Mac clips stay hidden and clips keep RETENTION_DAYS. */
       let policy: ClipPolicy | null = null;
+      /** The Mac's setting, never past the shared retention. */
+      const keepDays = () => Math.min(policy?.keepDays ?? RETENTION_DAYS, RETENTION_DAYS);
 
       const strays = yield* Effect.promise(() => files.prepare(db.storedNames(), STRAY_GRACE_MS));
       if (strays > 0) activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "clip.strays", data: { removed: strays } });
@@ -229,7 +234,7 @@ export const layer = (database: Database) =>
           clips.push(fits);
           used += Buffer.byteLength(JSON.stringify(fits)) + 1;
         }
-        return { _tag: "Snapshot", enabled, keepDays: policy?.keepDays ?? null, clips };
+        return { _tag: "Snapshot", enabled, keepDays: policy === null ? null : keepDays(), clips };
       };
 
       const discard = (name: string | null) => (name === null ? Effect.void : Effect.promise(() => files.remove(name)));
@@ -243,9 +248,7 @@ export const layer = (database: Database) =>
           changed();
         });
 
-      const prune = Effect.suspend(() =>
-        drop(expired(db.unpinnedOldestFirst(), db.stats(), policy === null ? null : Date.now() - policy.keepDays * DAY_MS)),
-      );
+      const prune = Effect.suspend(() => drop(expired(db.unpinnedOldestFirst(), db.stats(), Date.now() - keepDays() * DAY_MS)));
 
       const store = (clip: ClipRecord) =>
         Effect.gen(function* () {
@@ -348,7 +351,6 @@ export const layer = (database: Database) =>
         }
       });
 
-      yield* guarded("clip.prune.failed", prune).pipe(Effect.repeat(Schedule.spaced("1 hour")), Effect.forkScoped);
       yield* guarded("clip.sweep.failed", sweep).pipe(Effect.repeat(Schedule.spaced("1 minute")), Effect.forkScoped);
 
       const reachable = (id: ClipId) =>
@@ -632,6 +634,6 @@ export const layer = (database: Database) =>
       const fromDevice = (deviceId: DeviceId) =>
         Effect.sync(() => db.fromDevice(deviceId, CLIP_LIMITS.snapshot).map((record) => ({ clip: toWire(record), stored: record.stored })));
 
-      return ClipStore.of({ watch, read, pin, remove, begin, chunk, finish, put, fromDevice });
+      return ClipStore.of({ watch, read, pin, remove, begin, chunk, finish, put, fromDevice, prune });
     }),
   );

@@ -177,9 +177,9 @@ const RETENTION = { rows: 500, bytes: 2 * 1024 ** 3 } as const;
 export const expired = (
   unpinned: ReadonlyArray<ClipRecord>,
   totals: ClipStats,
-  cutoff: number | null,
+  cutoff: number,
 ): ReadonlyArray<ClipRecord> => {
-  const doomed = new Set(unpinned.filter((clip) => cutoff !== null && clip.at < cutoff));
+  const doomed = new Set(unpinned.filter((clip) => clip.at < cutoff));
   const size = (clip: ClipRecord) => (clip.stored === null ? 0 : clip.bytes);
   let rows = totals.clips - doomed.size;
   let bytes = totals.bytes - [...doomed].reduce((sum, clip) => sum + size(clip), 0);

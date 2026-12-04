@@ -25,6 +25,7 @@ import { ACTIVITY_MIGRATIONS, REMOTE_MIGRATIONS } from "./persistence/migrations
 import { openDatabase } from "./persistence/sqlite.ts";
 import * as Store from "./persistence/Store.ts";
 import * as Push from "./push/Push.ts";
+import * as Retention from "./retention/Retention.ts";
 import type { ApnsTransport } from "./push/apns.ts";
 import * as Serve from "./tailscale/Serve.ts";
 import * as Connections from "./ws/Connections.ts";
@@ -68,7 +69,7 @@ const makeServices = (config: GatewayConfigShape, deps: AppDependencies) => {
       yield* bridge.send({ t: "hello", v: 1 });
     }),
   );
-  return Layer.mergeAll(Admin.layer, ready).pipe(Layer.provideMerge(services));
+  return Layer.mergeAll(Admin.layer, ready, Retention.layer(remoteDb)).pipe(Layer.provideMerge(services));
 };
 
 const routes = (config: GatewayConfigShape) => Layer.mergeAll(apiRoutes, dropRoutes, wsRoute, staticRoutes(config.webDir));
