@@ -17,13 +17,12 @@ import com.margelo.nitro.core.Promise
 class HybridVitalsDiscovery : HybridVitalsDiscoverySpec() {
   private val main = Handler(Looper.getMainLooper())
 
-  /** Main thread only. */
-  private var browser: NsdBrowser? = null
-
   override fun start(onFound: (mac: FoundMac) -> Unit, onLost: (name: String) -> Unit, onFailed: (reason: String) -> Unit) {
     val nsd = NitroModules.applicationContext?.getSystemService(NsdManager::class.java) ?: throw Error("No Android context")
     main.post {
-      if (browser == null) browser = NsdBrowser(nsd, main, "_vitals._tcp", onFound, onLost, onFailed).also { it.start() }
+      // A browser left by a JS runtime that reloaded still holds that runtime's callbacks: replace it.
+      browser?.stop()
+      browser = NsdBrowser(nsd, main, "_vitals._tcp", onFound, onLost, onFailed).also { it.start() }
     }
   }
 
@@ -54,5 +53,8 @@ class HybridVitalsDiscovery : HybridVitalsDiscoverySpec() {
 
   private companion object {
     const val REQUEST = 4781
+
+    /** Main thread only. Static, so a reloaded JS runtime's hybrid object finds and stops the old one. */
+    var browser: NsdBrowser? = null
   }
 }

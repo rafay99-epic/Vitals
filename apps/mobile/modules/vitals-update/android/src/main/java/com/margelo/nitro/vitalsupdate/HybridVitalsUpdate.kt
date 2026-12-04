@@ -26,8 +26,6 @@ class HybridVitalsUpdate : HybridVitalsUpdateSpec() {
     AppUpdateManagerFactory.create(NitroModules.applicationContext ?: throw Error("No Android context"))
   }
 
-  private var listener: InstallStateUpdatedListener? = null
-
   override fun check(): Promise<PlayFacts?> {
     val promise = Promise<PlayFacts?>()
     manager.appUpdateInfo
@@ -81,12 +79,12 @@ class HybridVitalsUpdate : HybridVitalsUpdateSpec() {
       if (state.installStatus() != InstallStatus.DOWNLOADING) sentPercent = -1
     }
     manager.registerListener(next)
-    listener = next
+    registered = manager to next
   }
 
   override fun unlisten() {
-    listener?.let { manager.unregisterListener(it) }
-    listener = null
+    registered?.let { (owner, listener) -> owner.unregisterListener(listener) }
+    registered = null
   }
 
   private fun startable(info: AppUpdateInfo) =
@@ -109,5 +107,10 @@ class HybridVitalsUpdate : HybridVitalsUpdateSpec() {
     Activity.RESULT_OK -> PlayOutcome.ACCEPTED
     Activity.RESULT_CANCELED -> PlayOutcome.CANCELLED
     else -> PlayOutcome.FAILED
+  }
+
+  private companion object {
+    /** Static, so after a JS reload the next `listen` unregisters the old runtime's listener. */
+    @Volatile var registered: Pair<AppUpdateManager, InstallStateUpdatedListener>? = null
   }
 }
