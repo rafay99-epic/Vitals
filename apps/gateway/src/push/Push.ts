@@ -68,10 +68,10 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
         return apns;
       };
 
-      const upsert = db.prepare<TokenRow, [string, string, string, string, number]>("INSERT INTO push_tokens (device_id, token, environment, topic, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET token = excluded.token, environment = excluded.environment, topic = excluded.topic, updated_at = excluded.updated_at");
-      const forget = db.prepare<TokenRow, [string]>("DELETE FROM push_tokens WHERE token = ?");
-      const all = db.prepare<TokenRow, []>("SELECT device_id, token, environment, topic FROM push_tokens");
-      const one = db.prepare<TokenRow, [string]>("SELECT device_id, token, environment, topic FROM push_tokens WHERE device_id = ?");
+      const upsert = db.prepare<TokenRow, [string, string, string, string, number]>("INSERT INTO apns_tokens (device_id, token, environment, topic, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET token = excluded.token, environment = excluded.environment, topic = excluded.topic, updated_at = excluded.updated_at");
+      const forget = db.prepare<TokenRow, [string]>("DELETE FROM apns_tokens WHERE token = ?");
+      const all = db.prepare<TokenRow, []>("SELECT device_id, token, environment, topic FROM apns_tokens");
+      const one = db.prepare<TokenRow, [string]>("SELECT device_id, token, environment, topic FROM apns_tokens WHERE device_id = ?");
 
       const targetOf = (row: TokenRow | null): PushTarget | null => {
         if (row === null) return null;

@@ -290,7 +290,7 @@ export class RemoteStore {
   revokeDevice(id: string, now: number): boolean {
     return this.db.transaction(() => {
       this.statements.revokeSessions.run(now, id);
-      this.db.run("DELETE FROM push_tokens WHERE device_id = ?", [id]);
+      this.db.run("DELETE FROM apns_tokens WHERE device_id = ?", [id]);
       return this.statements.revokeDevice.run(now, id).changes === 1;
     })();
   }
