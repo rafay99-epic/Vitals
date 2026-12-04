@@ -11,6 +11,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // TransferAttributes.swift is also compiled into the app through the VitalsTailnet pod; both sides must share the exact type.
 const SOURCES = [path.join(HERE, "TransferLiveActivity.swift"), path.join(HERE, "..", "ios", "TransferAttributes.swift")];
 const FRAMEWORKS = ["SwiftUI", "WidgetKit", "ActivityKit"];
+// expo-sharing finds its extension's plist by file name, so a second "Info.plist" would land in its group too.
+const PLIST = `${NAME}-Info.plist`;
 
 const q = (value) => `"${value}"`;
 const xml = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -53,7 +55,7 @@ const withFiles = (config) =>
       const dir = path.join(mod.modRequest.platformProjectRoot, NAME);
       fs.mkdirSync(dir, { recursive: true });
       for (const source of SOURCES) fs.copyFileSync(source, path.join(dir, path.basename(source)));
-      fs.writeFileSync(path.join(dir, "Info.plist"), infoPlist(mod.name));
+      fs.writeFileSync(path.join(dir, PLIST), infoPlist(mod.name));
       return mod;
     },
   ]);
@@ -81,7 +83,7 @@ const withTarget = (config) =>
     const sources = SOURCES.map((source) => path.basename(source)).map((name) =>
       add("PBXFileReference", { lastKnownFileType: "sourcecode.swift", path: q(name), sourceTree: q("<group>") }, name),
     );
-    const plist = add("PBXFileReference", { lastKnownFileType: "text.plist.xml", path: "Info.plist", sourceTree: q("<group>") }, "Info.plist");
+    const plist = add("PBXFileReference", { lastKnownFileType: "text.plist.xml", path: q(PLIST), sourceTree: q("<group>") }, PLIST);
     const frameworks = FRAMEWORKS.map((name) =>
       add("PBXFileReference", { lastKnownFileType: "wrapper.framework", name: q(`${name}.framework`), path: q(`System/Library/Frameworks/${name}.framework`), sourceTree: "SDKROOT" }, `${name}.framework`),
     );
@@ -104,7 +106,7 @@ const withTarget = (config) =>
       CODE_SIGN_STYLE: "Automatic",
       CURRENT_PROJECT_VERSION: q(mod.ios?.buildNumber ?? "1"),
       GENERATE_INFOPLIST_FILE: "NO",
-      INFOPLIST_FILE: q(`${NAME}/Info.plist`),
+      INFOPLIST_FILE: q(`${NAME}/${PLIST}`),
       IPHONEOS_DEPLOYMENT_TARGET: "16.4",
       LD_RUNPATH_SEARCH_PATHS: q("$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"),
       MARKETING_VERSION: q(mod.version ?? "1.0"),
