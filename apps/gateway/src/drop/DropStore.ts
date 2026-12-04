@@ -775,11 +775,12 @@ export const layer = (database: Database) =>
         return done(file);
       };
 
-      const head = (drop: DropRecord, file: DropFileRecord): Response => {
+      const head = async (drop: DropRecord, file: DropFileRecord): Promise<Response> => {
         if (drop.incoming && drop.state === "paused") return blocked(drop) ?? problem(410, "ended", ENDED);
         // A pause that landed during a file's last write leaves every part on disk but the file unfinished; the client's
-        // HEAD after resuming finishes it, since the client sees nothing left to send.
-        if (drop.incoming && drop.state === "running" && !file.complete && !file.verifying && file.parts.size >= partCount(file.size, PART)) void settleFile(drop, file);
+        // HEAD after resuming finishes it, since the client sees nothing left to send. It answers after the check, so a
+        // damaged file reports its parts gone and is sent again.
+        if (drop.incoming && drop.state === "running" && !file.complete && !file.verifying && file.parts.size >= partCount(file.size, PART)) await settleFile(drop, file);
         const headers: Record<string, string> = { "content-length": String(file.size), "cache-control": "no-store" };
         if (drop.incoming) headers["x-vitals-parts"] = [...file.parts].sort((left, right) => left - right).join(",");
         else headers["accept-ranges"] = "bytes";

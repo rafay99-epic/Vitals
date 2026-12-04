@@ -233,7 +233,7 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
     }
   }
 
-  private func sweep(_ id: String) {
+  private func sweep(_ id: String, then: (() -> Void)? = nil) {
     session.getAllTasks { tasks in
       self.queue.async {
         guard self.jobs[id] == nil else { return }
@@ -242,6 +242,7 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
           task.cancel()
         }
         self.dropTail(id)
+        then?()
       }
     }
   }
@@ -366,14 +367,16 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
     }
   }
 
+  /// Hands a job to the Go engine once every background task it owned is cancelled, so the two never send at once.
   private func fallback(_ id: String) {
     guard let upload = jobs.removeValue(forKey: id) else { return }
-    sweep(id)
-    guard !DropCenter.shared.running(id), let data = try? JSONEncoder().encode(upload.job) else { return }
-    do {
-      try DropCenter.shared.upload(String(decoding: data, as: UTF8.self))
-    } catch {
-      send(["type": "error", "job": id, "message": "Can't read the file", "retryable": false])
+    sweep(id) {
+      guard !DropCenter.shared.running(id), let data = try? JSONEncoder().encode(upload.job) else { return }
+      do {
+        try DropCenter.shared.upload(String(decoding: data, as: UTF8.self))
+      } catch {
+        self.send(["type": "error", "job": id, "message": "Can't read the file", "retryable": false])
+      }
     }
   }
 
