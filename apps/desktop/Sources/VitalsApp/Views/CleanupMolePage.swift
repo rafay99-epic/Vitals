@@ -235,6 +235,9 @@ struct CleanupMolePage: View {
         var text = "Mole removed \(outcome.removed) item\(outcome.removed == 1 ? "" : "s")"
         if let potential = outcome.potential { text += " (it estimated \(potential.text))" }
         text += "."
+        if outcome.checked < outcome.removed {
+            text += " Vitals compared the newest \(outcome.checked) with the preview; Mole's log lists at most \(MoleCleanup.historyLimit) at a time."
+        }
         if !outcome.unexpected.isEmpty {
             text += " \(outcome.unexpected.count) of them weren't in the preview: \(outcome.unexpected.prefix(3).map { ($0 as NSString).abbreviatingWithTildeInPath }.joined(separator: ", "))."
         }

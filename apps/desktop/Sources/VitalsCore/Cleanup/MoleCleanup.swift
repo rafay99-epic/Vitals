@@ -10,6 +10,8 @@ import VitalsMachine
 package struct MoleCleanup: Sendable {
     /// A preview older than this is rescanned before cleaning.
     package static let freshness: TimeInterval = 300
+    /// Mole's `history --limit` never returns more than this many deletions.
+    package static let historyLimit = 200
 
     package struct Preview: Sendable, Equatable {
         package let plan: CleanPlan
@@ -24,7 +26,11 @@ package struct MoleCleanup: Sendable {
     package struct Outcome: Sendable, Equatable {
         /// Mole's own estimate for the run that was cleaned.
         package let potential: MoleSize?
+        /// Items Mole's own session summary says it removed.
         package let removed: Int
+        /// How many of those Vitals compared with the preview. Less than
+        /// `removed` when the run was bigger than `historyLimit`.
+        package let checked: Int
         /// Removed paths that weren't in the preview (Mole rescans when it runs).
         package let unexpected: [String]
     }
@@ -55,15 +61,30 @@ package struct MoleCleanup: Sendable {
         let current = now.timeIntervalSince(preview.at) <= Self.freshness ? preview : try await self.preview(at: now)
         let started = now.addingTimeInterval(-1)
         _ = try await mole.clean()
-        let history = try await mole.history(limit: 2_000)
+        let history = try await mole.history(limit: Self.historyLimit)
         let removed = history.deletions.filter { deletion in
             deletion.removed && (deletion.date.map { $0 >= started } ?? false)
         }
+        let session = Self.cleanSession(in: history, since: started)
         return Outcome(
             potential: current.plan.summary?.potential,
-            removed: removed.count,
+            removed: session.map { $0.actions.removed + $0.actions.trashed } ?? removed.count,
+            checked: removed.count,
             unexpected: Self.unexpected(removed.map(\.path), plan: current.plan)
         )
+    }
+
+    /// The real (not dry-run) clean session that started at or after `since`.
+    package static func cleanSession(in history: MoleHistory, since: Date) -> MoleHistory.Session? {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        // Mole logs whole seconds; allow the second the run started in.
+        let floor = since.addingTimeInterval(-1)
+        // Newest by start time; the stamp format sorts as text.
+        return history.sessions
+            .filter { $0.command == "clean" && (format.date(from: $0.startedAt).map { $0 >= floor } ?? false) }
+            .max { $0.startedAt < $1.startedAt }
     }
 
     /// Removed paths that are neither a preview row nor inside one.

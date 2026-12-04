@@ -63,4 +63,18 @@ struct MoleCleanupTests {
         #expect(MoleUninstall.moleName(for: byID, in: apps) == "foo-cask")
         #expect(MoleUninstall.moleName(for: unknown, in: apps) == "Bar")
     }
+
+    @Test func theNewestRealCleanSessionCounts() throws {
+        let json = #"{"sessions": [{"command": "clean", "run_id": "", "started_at": "2026-12-04 10:00:00", "ended_at": "2026-12-04 10:01:00", "items": 5, "size": "1MB", "actions": {"removed": 5, "trashed": 0, "skipped": 0, "failed": 0, "rebuilt": 0, "other": 0}}, {"command": "clean-dry-run", "run_id": "", "started_at": "2026-12-04 12:00:05", "ended_at": "2026-12-04 12:00:30", "items": 0, "size": "0B", "actions": {"removed": 0, "trashed": 0, "skipped": 0, "failed": 0, "rebuilt": 0, "other": 0}}, {"command": "clean", "run_id": "", "started_at": "2026-12-04 12:00:10", "ended_at": "2026-12-04 12:02:00", "items": 640, "size": "3GB", "actions": {"removed": 640, "trashed": 0, "skipped": 2, "failed": 0, "rebuilt": 0, "other": 0}}], "deletions": [], "logs": {"operations": "", "deletions": ""}, "limit": 200}"#
+        guard let history = try? MoleParser.history(json) else {
+            Issue.record("fixture JSON didn't parse; check the history shape")
+            return
+        }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let since = try #require(format.date(from: "2026-12-04 12:00:09"))
+        #expect(MoleCleanup.cleanSession(in: history, since: since)?.actions.removed == 640)
+        #expect(MoleCleanup.cleanSession(in: history, since: since.addingTimeInterval(3_600)) == nil)
+    }
 }
