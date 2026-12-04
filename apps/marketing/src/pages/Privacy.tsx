@@ -13,7 +13,8 @@ export default function Privacy() {
           reports and a log of what the App was doing, sent to Sentry so we can fix bugs, with your name, folders, file names and
           addresses removed first, and never any of your readings. You can turn them off in Settings → Developer → Crash reports (section 3). The
           App also asks GitHub for updates. Remote access, which is off until you turn it on, sends readings only to devices you
-          pair, over your own Wi-Fi or your own Tailscale network (section 7). The Vitals Remote phone app talks to your Mac the
+          pair, over your own Wi-Fi or your own Tailscale network (section 7). If you install your own Apple push key on your
+          Mac, it also sends alerts and transfer progress to your iPhone through Apple's push service (section 7). The Vitals Remote phone app talks to your Mac the
           same way, and reports its own crashes and errors to your Mac and to Sentry, scrubbed the same way, unless you turn that
           off (section 8). Its only other network requests check for app updates, send Google basic diagnostics from the Android QR scanner, and, if you turn on
           built-in Tailscale, go to Tailscale (section 8). This website is almost as quiet: it sets no cookies and does no cross-site tracking — its one measurement tool is
@@ -139,8 +140,8 @@ export default function Privacy() {
           <ExtLink href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">
             GitHub Privacy Statement
           </ExtLink>
-          . Apart from the crash reports in section 3, there is no other network activity in the App: no telemetry, no usage
-          analytics, no advertising SDKs. Sentry's library is the App's only third-party framework.
+          . Apart from the crash reports in section 3, and the pushes to your iPhone through Apple if you install your own push
+          key (section 7), there is no other network activity in the App: no telemetry, no usage analytics, no advertising SDKs. Sentry's library is the App's only third-party framework.
         </P>
       </Section>
 
@@ -173,7 +174,8 @@ export default function Privacy() {
             apps, and commands you send. This goes directly between your devices, encrypted; it never passes through our servers.
           </Item>
           <Item>
-            <Strong>What is stored on your Mac:</Strong> paired devices, hashed session tokens, the command history, and an activity
+            <Strong>What is stored on your Mac:</Strong> paired devices, hashed session tokens, the command history, your iPhones'
+            push tokens (only used if you install a push key), and an activity
             log of connections, requests and events, in <Strong>~/.vitals/remote/</Strong>. Old entries are pruned automatically
             (frames after 3 days, events after 30). You can read this log in Vitals under Remote, Activity.
           </Item>
