@@ -4,6 +4,7 @@ import AppKit
 import VitalsContracts
 import VitalsMachine
 import VitalsCore
+import VitalsSnapshot
 
 @MainActor
 @Observable
@@ -167,7 +168,8 @@ final class VitalsModel {
             gpu: showing(.overview, .gpu, .history)
                 || menuBarPanelVisible
                 || (settings.showMenuBar && settings.menuBarMetrics.contains(.gpuUsage))
-                || remoteTopics.contains("gpu"),
+                || remoteTopics.contains("gpu")
+                || widgetSnapshots.wantsGPU,
             power: showing(.overview, .cpu, .gpu, .battery, .history) || remoteTopics.contains("power"),
             networkDetails: showing(.overview, .network) || remoteTopics.contains("network"),
             processTable: processTableDue(at: now),
@@ -185,6 +187,10 @@ final class VitalsModel {
 
     /// The one alert engine (Core). Runs on every sample, Remote or not.
     @ObservationIgnored let alerts: AlertCenter
+    /// Feeds the WidgetKit widgets from this tick's readings.
+    @ObservationIgnored private let widgetSnapshots = WidgetSnapshotWriter()
+    /// Points per widget sparkline, as the old desktop widgets drew.
+    private static let widgetSparklinePoints = 40
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -420,6 +426,50 @@ final class VitalsModel {
                 ), at: now)
             }
         }
+
+        if widgetSnapshots.isDue() {
+            widgetSnapshots.write(widgetSnapshot(gpu: sampled.gpu ? snapshot.gpu : nil))
+        }
+    }
+
+    /// This tick's readings for the widgets. `gpu` is nil unless read this tick.
+    private func widgetSnapshot(gpu: GPUSnapshot?) -> WidgetSnapshot {
+        let recent = history.suffix(Self.widgetSparklinePoints)
+        let thermal: WidgetSnapshot.Thermal = switch thermalState {
+        case .nominal: .nominal
+        case .fair: .fair
+        case .serious: .serious
+        default: .critical
+        }
+        return WidgetSnapshot(
+            takenAt: Date(),
+            channel: Channel.current.rawValue,
+            temperatureUnit: settings.unit == .celsius ? .celsius : .fahrenheit,
+            cpu: .init(temperature: averageCPUTemp, usage: cpuUsage, coreCount: HardwareInfo.coreCount, thermal: thermal,
+                       temperatureHistory: recent.map(\.averageCPU), usageHistory: recent.map(\.usage)),
+            memory: memory.map { memory in
+                let pressure: WidgetSnapshot.Pressure = switch memory.pressure {
+                case .normal: .normal
+                case .warning: .warning
+                case .critical: .critical
+                }
+                return .init(used: memory.used, total: memory.total, pressure: pressure, usedHistory: recent.map(\.memoryUsed))
+            },
+            gpu: gpu.map { .init(utilization: $0.utilization, memoryUsed: $0.memoryUsed, utilizationHistory: recent.compactMap(\.gpuUsage)) },
+            fans: hasSMC ? .init(fans: fans.map { .init(rpm: $0.rpm, maxRPM: $0.maxRPM) }) : nil,
+            battery: battery.map {
+                .init(percent: $0.percent, isCharging: $0.isCharging, externalPower: $0.externalPower,
+                      fullyCharged: $0.fullyCharged, minutesRemaining: $0.timeRemainingMinutes)
+            },
+            network: network.map { network in
+                let primary = network.primaryInterfaceName.flatMap { name in network.links.first { $0.name == name } }
+                return .init(downPerSec: network.totalInPerSec, upPerSec: network.totalOutPerSec,
+                             downHistory: recent.compactMap(\.netInPerSec),
+                             interface: (primary ?? network.links.first(where: \.isActive))?.displayName)
+            },
+            disk: diskIO.map { .init(readPerSec: $0.readPerSec, writePerSec: $0.writePerSec, readHistory: recent.compactMap(\.diskReadPerSec)) },
+            storage: diskIO?.space.map { .init(free: $0.freeBytes, total: $0.totalBytes) }
+        )
     }
 
     /// Diffs VM counters against the previous tick into per-second rates. A
