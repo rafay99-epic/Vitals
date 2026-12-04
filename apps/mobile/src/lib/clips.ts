@@ -268,9 +268,18 @@ export const nameFromUri = (uri: string, kind: PickedFile["kind"], mime: string 
   return ext === "" ? base : `${base}.${ext}`;
 };
 
-/** The system photo picker. No permission prompt: the picker runs outside the app on both platforms. */
+/**
+ * The system photo picker. No permission prompt: the picker runs outside the app on both platforms.
+ * `Current` hands over each photo and video as it is stored (HEIC, HEVC, ProRes), so nothing is converted or recompressed.
+ */
 export const pickPhotos = async (): Promise<Batch | null> => {
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: 0, quality: 1 });
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images", "videos"],
+    allowsMultipleSelection: true,
+    selectionLimit: 0,
+    quality: 1,
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+  });
   if (result.canceled || result.assets.length === 0) return null;
   const items = result.assets.map(
     (asset): PickedFile => ({
