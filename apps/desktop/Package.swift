@@ -20,5 +20,13 @@ let package = Package(
             dependencies: ["Vitals"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // Temporary home of the Mole runner and parsers (Foundation only); moves
+        // into VitalsMachine once the desktop restructure lands.
+        .target(name: "VitalsMole"),
+        .testTarget(
+            name: "VitalsMoleTests",
+            dependencies: ["VitalsMole"],
+            resources: [.copy("Fixtures")]
+        ),
     ]
 )
