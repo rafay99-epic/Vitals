@@ -20,6 +20,7 @@ import {
   ClipsRemoveInput,
 } from "./clips.ts";
 import { DropEvent, DropIdInput, DropOffered, DropOfferInput, DropPauseInput, DropReceivedInput, DropTicket, Drop } from "./drop.ts";
+import { DropActivityInput, PushTarget } from "./push.ts";
 import { CommandCancelInput, CommandReceipt, CommandRunInput } from "./commands.ts";
 import {
   FsDevicesResult,
@@ -157,6 +158,9 @@ export const DropCancel = Rpc.make("drop.cancel", { payload: DropIdInput, succes
 export const DropPause = Rpc.make("drop.pause", { payload: DropPauseInput, success: Drop, error: DropError });
 export const DropTicketRefresh = Rpc.make("drop.ticket", { payload: DropIdInput, success: DropTicket, error: DropError });
 export const DropReceived = Rpc.make("drop.received", { payload: DropReceivedInput, success: Drop, error: DropError });
+export const DropActivity = Rpc.make("drop.activity", { payload: DropActivityInput, success: Empty, error: DropError });
+
+export const PushRegister = Rpc.make("push.register", { payload: PushTarget, success: Empty, error: Schema.Union([AuthError, CommandRejected]) });
 
 const FsError = Schema.Union([AuthError, Unavailable, CommandRejected]);
 
@@ -234,6 +238,8 @@ export const VitalsRpc = RpcGroup.make(
   DropPause,
   DropTicketRefresh,
   DropReceived,
+  DropActivity,
+  PushRegister,
   FsRoots,
   FsDevices,
   FsServe,

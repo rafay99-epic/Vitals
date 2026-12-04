@@ -74,6 +74,15 @@ export const Drop = Schema.Struct({
 });
 export type Drop = typeof Drop.Type;
 
+/** A drop in a few words: its one file's name, the folder all its files share, or a count. */
+export const dropLabel = (drop: Pick<Drop, "files">): string => {
+  const first = drop.files[0];
+  if (drop.files.length === 1 && first !== undefined) return first.name;
+  const folder = first?.path?.split("/")[0];
+  if (folder !== undefined && folder !== "" && drop.files.every((file) => file.path?.split("/")[0] === folder)) return folder;
+  return `${String(drop.files.length)} files`;
+};
+
 export const DropEvent = Schema.Union([
   Schema.TaggedStruct("Snapshot", { drops: Schema.Array(Drop) }),
   Schema.TaggedStruct("Changed", { drop: Drop }),

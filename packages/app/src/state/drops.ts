@@ -1,5 +1,5 @@
 import { type Connection, Store } from "@vitals/client-runtime";
-import { DeviceId, type Drop, type DropEvent, type DropFile, type DropId, type DropTicket, type LanTls } from "@vitals/contracts";
+import { DeviceId, type Drop, type DropEvent, type DropFile, type DropId, type DropTicket, type LanTls, dropLabel } from "@vitals/contracts";
 import { newId } from "@vitals/shared";
 import type { DownloadJob, DropEndpoint, DropSummary, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 import type * as Option from "effect/Option";
@@ -171,13 +171,7 @@ export const folderOf = (path: string | null): string | null => {
 
 export const fileFinished = (drop: Drop, file: DropFile): boolean => file.done >= file.size && (file.size > 0 || drop.state === "done");
 
-export const dropLabel = (drop: Pick<Drop, "files">): string => {
-  const first = drop.files[0];
-  if (drop.files.length === 1 && first !== undefined) return first.name;
-  const folder = first?.path?.split("/")[0];
-  if (folder !== undefined && folder !== "" && drop.files.every((file) => file.path?.split("/")[0] === folder)) return folder;
-  return `${String(drop.files.length)} files`;
-};
+export { dropLabel } from "@vitals/contracts";
 
 const fileTitle = (job: Job): string => (job.direction === "in" ? `Getting ${job.file.name} from your Mac` : `Sending ${job.file.name} to your Mac`);
 

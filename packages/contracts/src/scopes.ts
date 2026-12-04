@@ -42,6 +42,8 @@ export const RPC_SCOPES = {
   "drop.pause": "files",
   "drop.ticket": "files",
   "drop.received": "files",
+  "drop.activity": "files",
+  "push.register": "read",
   "fs.roots": "fsRead",
   "fs.devices": "fsRead",
   "fs.serve": "files",
