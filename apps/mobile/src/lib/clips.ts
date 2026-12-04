@@ -270,7 +270,7 @@ export const nameFromUri = (uri: string, kind: PickedFile["kind"], mime: string 
 
 /** The system photo picker. No permission prompt: the picker runs outside the app on both platforms. */
 export const pickPhotos = async (): Promise<Batch | null> => {
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: 20, quality: 1 });
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: 0, quality: 1 });
   if (result.canceled || result.assets.length === 0) return null;
   const items = result.assets.map(
     (asset): PickedFile => ({

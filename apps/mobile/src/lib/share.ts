@@ -353,8 +353,8 @@ export class PhoneShare {
         return { _tag: "Thumbs", thumbs: await Promise.all(request.paths.map((path) => this.thumb(path))) };
       case "Send": {
         const files = await this.collect(request.paths);
-        const drop = await this.remote.drops.send(files, request.relay === null ? {} : { relay: request.relay });
-        if (drop === null) throw new Error("This phone couldn't start sending");
+        const sent = await this.remote.drops.send(files, request.relay === null ? {} : { relay: request.relay });
+        if (sent === null) throw new Error("This phone couldn't start sending");
         return { _tag: "Send", files: files.length };
       }
       case "Recent":

@@ -1,5 +1,5 @@
 import type { Remote } from "@vitals/app/state/remote.ts";
-import type { DropLive, DropTarget, OutgoingFile, SavedFile } from "@vitals/app/state/drops.ts";
+import type { DropLive, DropTarget, OutgoingFile, SavedFile, SendResult } from "@vitals/app/state/drops.ts";
 import type { Destination, FsSource } from "@vitals/app/state/files.ts";
 import type { DropId, FsDevice } from "@vitals/contracts";
 import { formatAmount } from "@vitals/app/features/clips/format.ts";
@@ -64,19 +64,19 @@ export const BLOCK_NOTE: Readonly<Record<Exclude<FilesBlock, null>, string>> = {
   off: "Files are off for this phone. Turn them on in Vitals on the Mac.",
 };
 
-export const sendDrop = async (remote: Remote, batch: Batch, target: DropTarget = {}): Promise<boolean> => {
-  const files = batch.items.filter(isFile).map(outgoingOf);
-  return (await remote.drops.send(files, target)) !== null;
-};
+export const sendDrop = (remote: Remote, batch: Batch, target: DropTarget = {}): Promise<SendResult | null> => remote.drops.send(batch.items.filter(isFile).map(outgoingOf), target);
 
 const relayed = new Map<DropId, string>();
 
 /** Sends picked files through the Mac on to another phone. */
-export const sendToPhone = async (remote: Remote, batch: Batch, phone: FsDevice): Promise<boolean> => {
-  const drop = await remote.drops.send(batch.items.filter(isFile).map(outgoingOf), { relay: phone.deviceId });
-  if (drop !== null) relayed.set(drop.id, phone.name);
-  return drop !== null;
+export const sendToPhone = async (remote: Remote, batch: Batch, phone: FsDevice): Promise<SendResult | null> => {
+  const sent = await remote.drops.send(batch.items.filter(isFile).map(outgoingOf), { relay: phone.deviceId });
+  if (sent?._tag === "Started") relayed.set(sent.drop.id, phone.name);
+  return sent;
 };
+
+/** The toast for a send: it started, or it waits on this phone until the Mac is back. */
+export const sendNote = (sent: SendResult, what: string, where: string): string => (sent._tag === "Started" ? `Sending ${what} to ${where}` : `Can't reach your Mac. ${what} goes when it's back`);
 
 /** The phone a sent drop goes on to after the Mac, or null when it stays on the Mac. */
 export const relayedTo = (id: DropId): string | null => relayed.get(id) ?? null;

@@ -92,11 +92,14 @@ export const sendFiles = async (remote: Remote, files: ReadonlyArray<File>): Pro
   if (remote.drops.supported.get() !== true) return sendToMac(remote, files, null);
   const outgoing = files.map((file) => ({ uri: holdBlob(file), name: file.name || "Untitled", path: null, size: file.size, mime: file.type === "" ? null : file.type }));
   const keys = outgoing.map((file) => file.uri);
-  const drop = await remote.drops.send(outgoing);
-  if (drop === null) {
+  const sent = await remote.drops.send(outgoing);
+  if (sent === null) {
     releaseBlobs(keys);
     return false;
   }
+  // A queued send needs its blobs when the Mac is back, so they stay held until this tab closes.
+  if (sent._tag === "Queued") return true;
+  const { drop } = sent;
   const stop = remote.drops.drops.subscribe(() => {
     const now = remote.drops.drops.get().find((item) => item.id === drop.id);
     if (now !== undefined && !isEnded(now)) return;
