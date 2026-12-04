@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the embedded Tailscale node (tsnet) into the native libraries the Expo
+# Builds the embedded Tailscale node (tsnet) into the native libraries the Nitro
 # module links: android/libs/tailnet.aar and ios/Tailnet.xcframework.
 # Needs Go, gomobile (go install golang.org/x/mobile/cmd/gomobile@latest) and the Android NDK.
 set -euo pipefail
