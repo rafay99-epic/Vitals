@@ -288,12 +288,14 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
       if wait == nil { progress(id, start, force: true) }
       makeTask(id, run, start, endpoint, after: wait ?? 0)
     case let .paused(endpoint):
+      jobs[id]?.silent = 0
       stall(id, "Paused", now: true)
       // A refused PUT still sends up to a part before the Mac answers, so suspended retries wait longer.
       if wait == nil || active { retry(id, run, after: 5) } else { makeTask(id, run, upload.start, endpoint, after: 60) }
     case let .refused(message):
       close(id, .failed(message))
     case let .failed(endpoint, message):
+      jobs[id]?.silent = 0
       stall(id, message)
       if let wait { makeTask(id, run, upload.start, endpoint, after: wait) } else { retry(id, run, after: 10) }
     case let .unreachable(mismatched):
@@ -302,7 +304,7 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
       if !tunnel, !direct.isEmpty, direct.allSatisfy({ mismatched.contains($0) }) {
         return close(id, .failed("The Mac's certificate did not match"))
       }
-      let silent = (jobs[id]?.silent ?? 0) + 1
+      let silent = (jobs[id]?.silent ?? 0) + (active ? 1 : 0)
       jobs[id]?.silent = silent
       // The built-in Tailscale tunnel lives in this process, so only the Go engine can use it. Hand over only when nothing
       // else answers probe after probe with the app open; a blip, or a suspended app, keeps the job on the background session.
@@ -366,7 +368,7 @@ final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Send
 
   private func fallback(_ id: String) {
     guard let upload = jobs.removeValue(forKey: id) else { return }
-    dropTail(id)
+    sweep(id)
     guard !DropCenter.shared.running(id), let data = try? JSONEncoder().encode(upload.job) else { return }
     do {
       try DropCenter.shared.upload(String(decoding: data, as: UTF8.self))
