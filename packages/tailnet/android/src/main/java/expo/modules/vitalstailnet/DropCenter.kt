@@ -14,7 +14,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -40,7 +43,17 @@ object DropCenter : DropListener {
     @Volatile var done = 0L
   }
 
+  private class Summary(val title: String, val files: Int, val filesDone: Int, val bytes: Long, val bytesDone: Long, val state: String)
+
+  private class Status(val title: String, val text: String?, val done: Long, val total: Long, val files: Int, val chip: String?) {
+    fun part(max: Int) = if (total > 0) (done.coerceIn(0, total) * max / total).toInt() else 0
+  }
+
   private val jobs = ConcurrentHashMap<String, Active>()
+  private val summaries = ConcurrentHashMap<String, Summary>()
+  private val ended = ConcurrentHashMap<String, Long>()
+  private val main = Handler(Looper.getMainLooper())
+  private var pending = false
   private val partial = ConcurrentHashMap<String, Uri>()
   private lateinit var app: Context
   private var jobService: JobService? = null
@@ -111,6 +124,24 @@ object DropCenter : DropListener {
     return FileProvider.getUriForFile(context, authority(context), file)
   }
 
+  fun summarize(context: Context, json: String) {
+    app = context.applicationContext
+    val summary = JSONObject(json)
+    val drop = summary.getString("dropId")
+    when (val state = summary.getString("state")) {
+      "done", "failed", "cancelled" -> {
+        ended[drop] = SystemClock.elapsedRealtime()
+        if (summaries.remove(drop) == null) return
+      }
+      else -> {
+        if (ended[drop]?.let { SystemClock.elapsedRealtime() - it < 3000 } == true) return
+        ended.remove(drop)
+        summaries[drop] = Summary(summary.getString("title"), summary.getInt("files"), summary.getInt("filesDone"), summary.getLong("bytes"), summary.getLong("bytesDone"), state)
+      }
+    }
+    refresh()
+  }
+
   override fun onProgress(job: String, done: Long, total: Long, route: String) {
     jobs[job]?.done = done
     emit?.invoke(mapOf("type" to "progress", "job" to job, "done" to done.toDouble(), "total" to total.toDouble(), "route" to route))
@@ -157,6 +188,7 @@ object DropCenter : DropListener {
   @Synchronized
   private fun settle() {
     if (jobs.isNotEmpty()) return refresh()
+    summaries.clear()
     jobService?.let { s -> jobParams?.let { s.jobFinished(it, false) } }
     if (jobService == null && scheduled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       app.getSystemService(JobScheduler::class.java).cancel(JOB)
@@ -209,9 +241,22 @@ object DropCenter : DropListener {
   }
 
   @Synchronized
+  private fun flush() {
+    pending = false
+    refresh()
+  }
+
+  @Synchronized
   private fun refresh() {
     val now = SystemClock.elapsedRealtime()
-    if (now - notified < 1000) return
+    val wait = notified + 500 - now
+    if (wait > 0) {
+      if (!pending) {
+        pending = true
+        main.postDelayed({ flush() }, wait)
+      }
+      return
+    }
     val job = jobService
     val params = jobParams
     if (job == null && service == null) return
@@ -230,27 +275,81 @@ object DropCenter : DropListener {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
       manager.createNotificationChannel(NotificationChannel(CHANNEL, "File transfers", NotificationManager.IMPORTANCE_LOW))
     }
-    val active = jobs.values.toList()
-    val total = active.sumOf { it.total }
-    val percent = if (total > 0) (active.sumOf { it.done } * 100 / total).toInt() else 0
-    val title = when (active.size) {
-      0 -> "Finishing transfers"
-      1 -> "${active[0].title} · $percent%"
-      else -> "${active.size} transfers · $percent%"
-    }
+    val status = status()
     val icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_sys_download_done
-    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+    if (Build.VERSION.SDK_INT >= 36) {
+      val segments = status.files.coerceIn(1, 20)
+      val length = 1000 / segments
+      val style = Notification.ProgressStyle()
+        .setProgressSegments(List(segments) { Notification.ProgressStyle.Segment(length) })
+        .setProgress(status.part(segments * length))
+        .setProgressIndeterminate(status.total <= 0)
+      return Notification.Builder(context, CHANNEL)
+        .setSmallIcon(icon)
+        .setContentTitle(status.title)
+        .setStyle(style)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setCategory(Notification.CATEGORY_PROGRESS)
+        .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        .addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+        .apply {
+          if (status.text != null) setContentText(status.text)
+          if (status.chip != null) setShortCriticalText(status.chip)
+          if (intent != null) setContentIntent(intent)
+        }
+        .build()
+    }
     return NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(icon)
-      .setContentTitle(title)
-      .setProgress(100, percent, total == 0L)
+      .setContentTitle(status.title)
+      .setContentText(status.text)
+      .setProgress(1000, status.part(1000), status.total <= 0)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setSilent(true)
       .setCategory(NotificationCompat.CATEGORY_PROGRESS)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .apply { if (launch != null) setContentIntent(PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)) }
+      .apply { if (intent != null) setContentIntent(intent) }
       .build()
+  }
+
+  private fun status(): Status {
+    val drops = summaries.values.toList()
+    if (drops.isEmpty()) {
+      val active = jobs.values.toList()
+      val total = active.sumOf { it.total }
+      val done = active.sumOf { it.done }
+      val percent = if (total > 0) (done * 100 / total).toInt() else 0
+      val title = when (active.size) {
+        0 -> "Finishing transfers"
+        1 -> "${active[0].title} · $percent%"
+        else -> "${active.size} transfers · $percent%"
+      }
+      return Status(title, null, done, total, 0, if (total > 0) "$percent%" else null)
+    }
+    val files = drops.sumOf { it.files }
+    val filesDone = drops.sumOf { it.filesDone }
+    val bytes = drops.sumOf { it.bytes }
+    val bytesDone = drops.sumOf { it.bytesDone }
+    val text = when {
+      drops.any { it.state == "moving" } -> listOfNotNull("$filesDone of $files", if (bytes > 0) size(bytesDone, bytes) else null).joinToString(" · ")
+      drops.all { it.state == "offline" } -> "Paused · no connection"
+      else -> "Paused"
+    }
+    return Status(if (drops.size == 1) drops[0].title else "${drops.size} transfers", text, bytesDone, bytes, files, "$filesDone/$files")
+  }
+
+  private fun size(done: Long, total: Long): String {
+    val (unit, name) = when {
+      total >= 1_000_000_000 -> 1e9 to "GB"
+      total >= 1_000_000 -> 1e6 to "MB"
+      total >= 1_000 -> 1e3 to "KB"
+      else -> return "$done of $total bytes"
+    }
+    val pattern = if (total / unit < 10) "%.1f" else "%.0f"
+    return "${pattern.format(done / unit)} of ${pattern.format(total / unit)} $name"
   }
 
   fun canInstallApps(context: Context): Boolean = runCatching {

@@ -18,6 +18,8 @@ class VitalsDropModule : Module() {
 
     Constant("canInstallApps") { DropCenter.canInstallApps(context) }
 
+    Constant("uploadSlots") { 6 }
+
     OnCreate { DropCenter.emit = { sendEvent("transfer", it) } }
 
     OnDestroy { DropCenter.emit = null }
@@ -25,6 +27,8 @@ class VitalsDropModule : Module() {
     AsyncFunction("upload") { json: String -> DropCenter.upload(context, json) }
 
     AsyncFunction("download") { json: String -> DropCenter.download(context, json) }
+
+    Function("summarize") { json: String -> DropCenter.summarize(context, json) }
 
     AsyncFunction("cancel") { job: String -> Tailnet.dropCancel(job) }
 
