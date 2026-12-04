@@ -36,11 +36,16 @@ function DropLine({ drop }: { readonly drop: Drop }) {
   const remote = useRemote();
   const pick = useCallback((live: ReadonlyMap<DropId, DropLive>) => live.get(drop.id) ?? null, [drop.id]);
   const live = useSelect(remote.drops.live, pick);
-  const tail = drop.state === "asking" ? "waiting for the Mac to accept" : live === null || live.total === 0 ? "0%" : `${String(Math.round((live.done / live.total) * 100))}%`;
+  const percent = live === null || live.total === 0 ? "0%" : `${String(Math.round((live.done / live.total) * 100))}%`;
+  const tail = drop.state === "asking" ? "waiting for the Mac to accept" : drop.state === "paused" ? `paused at ${percent}` : percent;
+  const pausable = drop.state === "running" || drop.state === "paused";
   return (
     <View className="flex-row items-center justify-between gap-3 px-[22px] py-2">
       <Mono tone="ink" numberOfLines={1} className="shrink">{`Sending ${dropLabel(drop)} · ${tail}`}</Mono>
-      <Button label="Cancel" variant="text" small onPress={() => void remote.drops.cancel(drop.id)} />
+      <View className="flex-row gap-3">
+        {pausable ? <Button label={drop.state === "paused" ? "Resume" : "Pause"} variant="text" small onPress={() => void remote.drops.pause(drop.id, drop.state !== "paused")} /> : null}
+        <Button label="Cancel" variant="text" small onPress={() => void remote.drops.cancel(drop.id)} />
+      </View>
     </View>
   );
 }

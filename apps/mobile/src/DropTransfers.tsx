@@ -1,25 +1,17 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { type DropLive, type QueuedSend, dropLabel, isEnded, isIncoming, isOutgoing } from "@vitals/app/state/drops.ts";
+import { type QueuedSend, dropLabel, isEnded, isIncoming, isOutgoing } from "@vitals/app/state/drops.ts";
 import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
-import type { DeviceId, Drop, DropId } from "@vitals/contracts";
+import type { DeviceId, Drop } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 import { useCallback } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { liveLine, percent } from "./lib/drops.ts";
+import { holdLine, liveLine, percent, QUEUED_LINE, queuedLabel, useDropLive, useOnline } from "./lib/drops.ts";
 import { askSheet } from "./sheets/FileSheets.tsx";
-import { queuedSheet, transferSheet } from "./sheets/TransferSheet.tsx";
+import { dropSheet, queuedSheet } from "./sheets/TransferSheet.tsx";
 import { Bar, color, Icon, sheet, Strip, T, Tap, toast } from "./ui/index.ts";
 
 const asking = (drop: Drop, me: DeviceId): boolean => drop.state === "asking" && isIncoming(drop, me);
-
-const waitingLine = (drop: Drop, me: DeviceId, online: boolean): string | null => {
-  if (!online && (drop.state === "running" || drop.state === "paused")) return "Paused · no connection";
-  if (drop.state === "paused") return "Paused";
-  if (drop.state === "asking") return "Waiting for your Mac to accept";
-  if (drop.state === "waiting") return isOutgoing(drop, me) ? "Waiting for your Mac" : "Waiting";
-  return null;
-};
 
 const titleOf = (drop: Drop, me: DeviceId): string => `${isIncoming(drop, me) ? "Getting" : "Sending"} ${dropLabel(drop)}`;
 
@@ -30,22 +22,13 @@ const useMyDrops = (): ReadonlyArray<Drop> => {
   return useSelect(remote.drops.drops, mine);
 };
 
-const useLive = (id: DropId): DropLive | null => {
-  const remote = useRemote();
-  const pick = useCallback((live: ReadonlyMap<DropId, DropLive>) => live.get(id) ?? null, [id]);
-  return useSelect(remote.drops.live, pick);
-};
-
-const useOnline = (): boolean => useStore(useRemote().connection.state)._tag === "Ready";
-
-const openFiles = (drop: Drop) => () => sheet.open(transferSheet(drop.id));
+const openFiles = (drop: Drop) => () => sheet.open(dropSheet(drop.id));
 
 const useCancel = (drop: Drop) => {
   const remote = useRemote();
   return () => void remote.drops.cancel(drop.id).then((ok) => ok && toast.show("Stopped"));
 };
 
-/** Opens the sheet with every file. A separate button, so Cancel stays reachable for screen readers. */
 function FilesAction({ onPress }: { readonly onPress: () => void }) {
   return (
     <Tap onPress={onPress} accessibilityRole="button" accessibilityLabel="Show every file" hitSlop={10}>
@@ -57,11 +40,11 @@ function FilesAction({ onPress }: { readonly onPress: () => void }) {
 }
 
 function Progress({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
-  const live = useLive(drop.id);
+  const live = useDropLive(drop.id);
   const online = useOnline();
   return (
     <>
-      <T v="mono">{liveLine(live, waitingLine(drop, me, online))}</T>
+      <T v="mono">{liveLine(live, holdLine(drop, live, isOutgoing(drop, me), online))}</T>
       <Bar value={live === null || live.total === 0 ? 0 : live.done / live.total} />
     </>
   );
@@ -93,7 +76,7 @@ function DropCard({ drop }: { readonly drop: Drop }) {
   const remote = useRemote();
   const me = remote.credentials.deviceId;
   const cancel = useCancel(drop);
-  const failed = useLive(drop.id)?.failed === true;
+  const failed = useDropLive(drop.id)?.failed === true;
   if (asking(drop, me)) return <AskCard drop={drop} />;
   return (
     <View style={styles.card}>
@@ -120,10 +103,9 @@ function DropCard({ drop }: { readonly drop: Drop }) {
   );
 }
 
-/** A send made while the Mac was out of reach, waiting on this phone. */
 function QueuedCard({ queued }: { readonly queued: QueuedSend }) {
   const remote = useRemote();
-  const label = queued.files.length === 1 ? (queued.files[0]?.name ?? "1 file") : `${String(queued.files.length)} files`;
+  const label = queuedLabel(queued);
   return (
     <View style={styles.card}>
       <View style={styles.top}>
@@ -138,7 +120,7 @@ function QueuedCard({ queued }: { readonly queued: QueuedSend }) {
         </Tap>
       </View>
       <T v="mono" color={color.orange}>
-        Waiting for your Mac · goes when it's back
+        {QUEUED_LINE}
       </T>
     </View>
   );
@@ -159,8 +141,8 @@ export function DropCards() {
 }
 
 function DropStrip({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
-  const live = useLive(drop.id);
-  const waiting = waitingLine(drop, me, useOnline());
+  const live = useDropLive(drop.id);
+  const waiting = holdLine(drop, live, isOutgoing(drop, me), useOnline());
   const where = isIncoming(drop, me) ? " from your Mac" : "";
   return <Strip text={`${titleOf(drop, me)}${where} · ${waiting === null ? percent(live) : waiting.toLowerCase()}`} action="Files" onAction={openFiles(drop)} />;
 }
@@ -173,7 +155,7 @@ export function DropStrips() {
 }
 
 function IncomingRow({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
-  const live = useLive(drop.id);
+  const live = useDropLive(drop.id);
   const ask = asking(drop, me);
   const title = ask ? `Your Mac wants to send ${dropLabel(drop)}` : `Getting ${dropLabel(drop)} from your Mac · ${percent(live)}`;
   return (
