@@ -41,6 +41,8 @@ export interface DropRecord {
   readonly dest: string | null;
   readonly relay: DeviceId | null;
   readonly source: string | null;
+  /** The key the device offered it under, so a retried offer finds it after a restart too. */
+  readonly offerKey: string | null;
   state: DropState;
   route: DropRoute | null;
   updatedAt: number;
@@ -69,6 +71,7 @@ interface DropRow {
   readonly dest: string | null;
   readonly relay: string | null;
   readonly source: string | null;
+  readonly offer_key: string | null;
 }
 
 interface FileRow {
@@ -156,8 +159,8 @@ export class DropDb {
     const prepare = (sql: string) => db.prepare(sql);
     this.statements = {
       insertDrop: prepare(
-        `INSERT INTO drops (id, device_id, incoming, from_json, to_json, state, route, created_at, updated_at, started_at, error, dest, relay, source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO drops (id, device_id, incoming, from_json, to_json, state, route, created_at, updated_at, started_at, error, dest, relay, source, offer_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ),
       insertFile: prepare(
         `INSERT INTO drop_files (drop_id, id, ord, name, path, size, mime, sha256, done, complete, parts, origin)
@@ -193,6 +196,7 @@ export class DropDb {
         drop.dest,
         drop.relay,
         drop.source,
+        drop.offerKey,
       );
       drop.files.forEach((file, order) => {
         this.statements.insertFile.run(
@@ -252,6 +256,7 @@ export class DropDb {
           dest: row.dest,
           relay: row.relay === null ? null : decodeDeviceId(row.relay),
           source: row.source,
+          offerKey: row.offer_key,
         }),
       );
   }

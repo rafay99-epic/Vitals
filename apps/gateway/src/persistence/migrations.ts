@@ -159,6 +159,12 @@ export const REMOTE_MIGRATIONS: ReadonlyArray<Migration> = [
       );
     `,
   },
+  {
+    id: 10,
+    sql: `
+      ALTER TABLE drops ADD COLUMN offer_key TEXT;
+    `,
+  },
 ];
 
 export const ACTIVITY_MIGRATIONS: ReadonlyArray<Migration> = [

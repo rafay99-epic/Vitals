@@ -224,6 +224,18 @@ describe("drop: phone to Mac", () => {
     expect(afterEnd.drop.id).not.toBe(first.drop.id);
   });
 
+  test("an offer key still finds its drop after the gateway restarts", async () => {
+    const first = await started();
+    const { token } = await pairDevice(first);
+    const bytes = new Uint8Array(randomBytes(64));
+    const key = "0193a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6c";
+    const before = await withClient(first, token, (client) => client["drop.offer"]({ files: [offered("r.bin", bytes)], key }));
+    await first.stop(true);
+    gateway = await startGateway(first.dataDir);
+    const again = await withClient(gateway, token, (client) => client["drop.offer"]({ files: [offered("r.bin", bytes)], key }));
+    expect(again.drop.id).toBe(before.drop.id);
+  });
+
   test("an offer bigger than the free space is refused in plain words", async () => {
     const target = await started();
     const { token } = await pairDevice(target);

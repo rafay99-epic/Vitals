@@ -1,5 +1,5 @@
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { connect, type ClientHttp2Session } from "node:http2";
 import { isAbsolute, join } from "node:path";
 
@@ -16,17 +16,27 @@ export interface ApnsKey {
   readonly key: KeyObject;
 }
 
-export const loadApnsKey = (dataDir: string): ApnsKey | null => {
+/** No key installed is normal; a key that is there but unusable is worth telling the owner about. */
+export type ApnsKeyLoad = { readonly _tag: "None" } | { readonly _tag: "Invalid"; readonly reason: string } | { readonly _tag: "Ready"; readonly key: ApnsKey };
+
+export const loadApnsKey = (dataDir: string): ApnsKeyLoad => {
+  const path = join(dataDir, "apns.json");
+  if (!existsSync(path)) return { _tag: "None" };
+  let raw: unknown;
   try {
-    const raw: unknown = JSON.parse(readFileSync(join(dataDir, "apns.json"), "utf8"));
-    if (typeof raw !== "object" || raw === null || !("keyId" in raw) || !("teamId" in raw) || !("keyFile" in raw)) return null;
-    const { keyId, teamId, keyFile } = raw;
-    if (typeof keyId !== "string" || typeof teamId !== "string" || typeof keyFile !== "string") return null;
-    if (!/^[A-Z0-9]{10}$/.test(keyId) || !/^[A-Z0-9]{10}$/.test(teamId)) return null;
-    const key = createPrivateKey(readFileSync(isAbsolute(keyFile) ? keyFile : join(dataDir, keyFile), "utf8"));
-    return { keyId, teamId, key };
+    raw = JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    return null;
+    return { _tag: "Invalid", reason: "apns.json is not valid JSON" };
+  }
+  if (typeof raw !== "object" || raw === null || !("keyId" in raw) || !("teamId" in raw) || !("keyFile" in raw)) return { _tag: "Invalid", reason: "apns.json needs keyId, teamId and keyFile" };
+  const { keyId, teamId, keyFile } = raw;
+  if (typeof keyId !== "string" || !/^[A-Z0-9]{10}$/.test(keyId)) return { _tag: "Invalid", reason: "keyId must be the 10-character Key ID" };
+  if (typeof teamId !== "string" || !/^[A-Z0-9]{10}$/.test(teamId)) return { _tag: "Invalid", reason: "teamId must be the 10-character Team ID" };
+  if (typeof keyFile !== "string") return { _tag: "Invalid", reason: "keyFile must name the .p8 file" };
+  try {
+    return { _tag: "Ready", key: { keyId, teamId, key: createPrivateKey(readFileSync(isAbsolute(keyFile) ? keyFile : join(dataDir, keyFile), "utf8")) } };
+  } catch {
+    return { _tag: "Invalid", reason: "the .p8 named by keyFile can't be read as a private key" };
   }
 };
 
@@ -64,8 +74,11 @@ export const http2Transport = (): ApnsTransport => {
     const open = sessions.get(host);
     if (open !== undefined && !open.closed && !open.destroyed) return open;
     const created = connect(`https://${host}`);
-    created.on("error", () => sessions.delete(host));
-    created.on("goaway", () => sessions.delete(host));
+    const drop = () => {
+      if (sessions.get(host) === created) sessions.delete(host);
+    };
+    created.on("error", drop);
+    created.on("goaway", drop);
     created.unref();
     sessions.set(host, created);
     return created;

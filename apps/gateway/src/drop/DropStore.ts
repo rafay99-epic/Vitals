@@ -383,6 +383,7 @@ export const layer = (database: Database) =>
         db.saveDrop(drop);
         for (const file of drop.files) if (file.sha256 === null) Queue.offerUnsafe(hashJobs, { drop, file });
       }
+      for (const drop of drops.values()) if (drop.offerKey !== null && !ended(drop)) offerKeys.set(`${drop.deviceId}/${drop.offerKey}`, drop.id);
       sweep();
       if (going().length > 0) Queue.offerUnsafe(sweepSignal, undefined);
 
@@ -433,6 +434,7 @@ export const layer = (database: Database) =>
               dest: null,
               relay: null,
               source,
+              offerKey: null,
             });
             add(drop);
             if (refusal !== null) continue;
@@ -578,10 +580,11 @@ export const layer = (database: Database) =>
             dest: input.dest ?? null,
             relay: input.relay ?? null,
             source: null,
+            offerKey: input.key ?? null,
           });
           yield* Effect.tryPromise({ try: () => files.ensure(drop.id), catch: () => rejected("The Mac could not get ready for this drop") });
           add(drop);
-          if (input.key !== undefined) offerKeys.set(`${caller.deviceId}/${input.key}`, drop.id);
+          if (drop.offerKey !== null) offerKeys.set(`${caller.deviceId}/${drop.offerKey}`, drop.id);
           return { drop: wire(drop), ticket: issue(drop) };
         });
 
@@ -606,6 +609,7 @@ export const layer = (database: Database) =>
             dest: null,
             relay: null,
             source: null,
+            offerKey: null,
           });
           add(drop);
           for (const file of drop.files) Queue.offerUnsafe(hashJobs, { drop, file });
@@ -727,7 +731,7 @@ export const layer = (database: Database) =>
         const keepGoing = () => live(drop) && drop.state === "running";
         const landed = (offset: number, bytes: number) => {
           const index = offset / PART;
-          if (file.parts.has(index)) return;
+          if (!keepGoing() || file.parts.has(index)) return;
           file.parts.add(index);
           file.done += bytes;
           db.saveFile(drop.id, file);

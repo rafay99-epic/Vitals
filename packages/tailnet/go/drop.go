@@ -399,6 +399,7 @@ func (t *transfer) uploadRound() error {
 				select {
 				case dropPartSlots <- struct{}{}:
 				case <-ctx.Done():
+					once.Do(func() { first = ctx.Err() })
 					return
 				}
 				err := t.putPart(ctx, i)

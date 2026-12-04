@@ -50,7 +50,11 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
       const events = yield* EventLog;
       const drops = yield* DropStore;
       const activityLog = yield* ActivityLog;
-      const apns = loadApnsKey(config.dataDir);
+      const loaded = loadApnsKey(config.dataDir);
+      const apns = loaded._tag === "Ready" ? loaded.key : null;
+      if (loaded._tag === "Invalid") {
+        activityLog.record({ at: Date.now(), source: "gateway", level: "warn", kind: "push.key", commandId: null, deviceId: null, data: { reason: loaded.reason } });
+      }
 
       const upsert = db.prepare<TokenRow, [string, string, string, string, number]>("INSERT INTO push_tokens (device_id, token, environment, topic, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET token = excluded.token, environment = excluded.environment, topic = excluded.topic, updated_at = excluded.updated_at");
       const forget = db.prepare<TokenRow, [string]>("DELETE FROM push_tokens WHERE token = ?");
@@ -75,66 +79,107 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
         return bearer.value;
       };
 
-      const send = (request: ApnsRequest, deviceId: string): Effect.Effect<void> =>
-        Effect.promise(async () => {
-          const token = bearerNow();
-          if (token === null) return;
-          const result = await transport(request, token);
-          if (result.status === 200) return;
+      /** Hands one push to Apple without holding up the stream it came from; `settled` hears whether Apple took it. */
+      const dispatch = (request: ApnsRequest, deviceId: string, settled: (accepted: boolean) => void = () => {}): void => {
+        const token = bearerNow();
+        if (token === null) return settled(false);
+        void transport(request, token).then((result) => {
+          if (result.status === 200) return settled(true);
           if (isDeadToken(result)) forget.run(request.target.token);
           activityLog.record({ at: Date.now(), source: "gateway", level: "warn", kind: "push.failed", commandId: null, deviceId, data: { status: result.status, reason: result.reason, type: request.pushType } });
+          settled(false);
         });
+      };
 
       const targetFor = (deviceId: string): PushTarget | null => (live(deviceId) ? targetOf(one.get(deviceId)) : null);
 
-      const notify = (deviceId: string, payload: ApnsRequest["payload"], collapseId: string) => {
+      /** Pushes a notification once per key: `seen` holds keys pushed or on their way, and a refused push frees its key to try again. */
+      const notifyOnce = (seen: Set<string>, key: string, deviceId: string, payload: ApnsRequest["payload"], collapseId: string) => {
         const target = targetFor(deviceId);
-        return target === null ? Effect.void : send({ target, pushType: "alert", priority: 10, collapseId, payload }, deviceId);
+        if (target === null || seen.has(key)) return;
+        seen.add(key);
+        const oldest = seen.values().next();
+        if (seen.size > SENT_KEPT && oldest.done !== true) seen.delete(oldest.value);
+        dispatch({ target, pushType: "alert", priority: 10, collapseId, payload }, deviceId, (accepted) => {
+          if (!accepted) seen.delete(key);
+        });
       };
 
       const ACTIVITY_LIFE_MS = 8 * 60 * 60 * 1000;
-      const activities = new Map<string, { readonly deviceId: string; readonly target: PushTarget; readonly since: number; sentAt: number; state: string }>();
+      interface Watched {
+        readonly deviceId: string;
+        readonly target: PushTarget;
+        readonly since: number;
+        sentAt: number;
+        state: string;
+        latest: Drop | null;
+        timer: ReturnType<typeof setTimeout> | null;
+      }
+      const activities = new Map<string, Watched>();
       const offered = new Set<string>();
       const sent = new Set<string>();
 
-      const onDrop = (deviceId: string, drop: Drop): Effect.Effect<void> =>
-        Effect.gen(function* () {
-          const toPhone = drop.to._tag === "Device";
-          const final = drop.state === "done" || drop.state === "failed" || drop.state === "cancelled" || drop.state === "declined";
-          if (toPhone && (drop.state === "asking" || drop.state === "waiting") && !offered.has(drop.id) && targetFor(deviceId) !== null) {
-            offered.add(drop.id);
-            yield* notify(deviceId, offerPush(drop), `transfer:${drop.id}`);
-          }
-          if (!toPhone && drop.state === "done" && !sent.has(drop.id) && targetFor(deviceId) !== null) {
-            sent.add(drop.id);
-            const oldest = sent.values().next();
-            if (sent.size > SENT_KEPT && oldest.done !== true) sent.delete(oldest.value);
-            yield* notify(deviceId, sentPush(drop), `sent:${drop.id}`);
-          }
-          if (final) offered.delete(drop.id);
-          const activity = activities.get(drop.id);
-          if (activity === undefined || toPhone) return;
-          const state = activityStateOf(drop);
-          const now = Date.now();
-          const changed = state !== activity.state;
-          if (!changed && now - activity.sentAt < ACTIVITY_EVERY_MS) return;
-          activity.sentAt = now;
-          activity.state = state;
-          if (final) activities.delete(drop.id);
-          yield* send({ target: activity.target, pushType: "liveactivity", priority: changed || final ? 10 : 5, payload: activityPush(drop, Math.floor(now / 1000)) }, activity.deviceId);
-        });
+      const unwatch = (dropId: string) => {
+        const activity = activities.get(dropId);
+        if (activity?.timer != null) clearTimeout(activity.timer);
+        activities.delete(dropId);
+      };
+
+      const pushActivity = (drop: Drop) => {
+        const activity = activities.get(drop.id);
+        if (activity === undefined) return;
+        if (!live(activity.deviceId)) return unwatch(drop.id);
+        const state = activityStateOf(drop);
+        const final = state === "done" || state === "failed" || state === "cancelled";
+        const now = Date.now();
+        const changed = state !== activity.state;
+        const wait = activity.sentAt + ACTIVITY_EVERY_MS - now;
+        if (!changed && !final && wait > 0) {
+          activity.latest = drop;
+          activity.timer ??= setTimeout(() => {
+            activity.timer = null;
+            const latest = activity.latest;
+            activity.latest = null;
+            if (latest !== null) pushActivity(latest);
+          }, wait);
+          return;
+        }
+        activity.sentAt = now;
+        activity.state = state;
+        activity.latest = null;
+        if (final) unwatch(drop.id);
+        dispatch({ target: activity.target, pushType: "liveactivity", priority: changed || final ? 10 : 5, payload: activityPush(drop, Math.floor(now / 1000)) }, activity.deviceId);
+      };
+
+      const onDrop = (deviceId: string, drop: Drop) => {
+        const toPhone = drop.to._tag === "Device";
+        if (toPhone && (drop.state === "asking" || drop.state === "waiting")) notifyOnce(offered, drop.id, deviceId, offerPush(drop), `transfer:${drop.id}`);
+        if (!toPhone && drop.state === "done") notifyOnce(sent, drop.id, deviceId, sentPush(drop), `sent:${drop.id}`);
+        if (drop.state === "done" || drop.state === "failed" || drop.state === "cancelled" || drop.state === "declined") offered.delete(drop.id);
+        if (!toPhone) pushActivity(drop);
+      };
+
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const id of activities.keys()) unwatch(id);
+        }),
+      );
 
       if (apns !== null) {
         yield* drops.changes.pipe(
-          Stream.runForEach(({ deviceId, drop }) => onDrop(deviceId, drop)),
+          Stream.runForEach(({ deviceId, drop }) => Effect.sync(() => onDrop(deviceId, drop))),
           Effect.forkScoped,
         );
         yield* events.published.pipe(
-          Stream.runForEach(({ event }) => {
-            if (event._tag !== "AlertRaised") return Effect.void;
-            const rows = all.all();
-            return Effect.forEach(rows, (row) => notify(row.device_id, alertPush(event.alert), event.alert.id), { discard: true, concurrency: 4 });
-          }),
+          Stream.runForEach(({ event }) =>
+            Effect.sync(() => {
+              if (event._tag !== "AlertRaised") return;
+              for (const row of all.all()) {
+                const target = targetFor(row.device_id);
+                if (target !== null) dispatch({ target, pushType: "alert", priority: 10, collapseId: event.alert.id, payload: alertPush(event.alert) }, row.device_id);
+              }
+            }),
+          ),
           Effect.forkScoped,
         );
       }
@@ -149,8 +194,9 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
           Effect.sync(() => {
             if (!drops.isParty(deviceId, dropId)) return;
             const now = Date.now();
-            for (const [id, entry] of activities) if (now - entry.since > ACTIVITY_LIFE_MS) activities.delete(id);
-            activities.set(dropId, { deviceId, target, since: now, sentAt: 0, state: "" });
+            for (const [id, entry] of activities) if (now - entry.since > ACTIVITY_LIFE_MS) unwatch(id);
+            unwatch(dropId);
+            activities.set(dropId, { deviceId, target, since: now, sentAt: 0, state: "", latest: null, timer: null });
           }),
       });
     }),
