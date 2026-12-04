@@ -21,9 +21,9 @@ Control messages travel over the existing RPC connection (`drop.*` in `src/rpc.t
 
 All paths are `/api/drop/{dropId}/{fileId}`.
 
-- **`PUT`** uploads one part.
-  - Headers: `Content-Range: bytes {start}-{end}/{size}`. `start` is a multiple of `DROP_LIMITS.partBytes` (16 MiB), and `end - start + 1 = min(partBytes, size - start)`. The body is exactly those bytes. An empty file is a single `PUT` with `Content-Range: bytes */0` and no body.
-  - Writes land at their offset. Parts may arrive in any order; a repeated part is harmless.
+- **`PUT`** uploads one or more whole parts in a row.
+  - Headers: `Content-Range: bytes {start}-{end}/{size}`. `start` is a multiple of `DROP_LIMITS.partBytes` (16 MiB), and the range ends on a part boundary (`(end + 1) % partBytes = 0`) or at the end of the file. The body is exactly those bytes. An empty file is a single `PUT` with `Content-Range: bytes */0` and no body.
+  - Writes land at their offset. Each part counts as soon as all of it has arrived, so a body cut short keeps every whole part before the cut and `HEAD` lists them. Parts may arrive in any order; a repeated part is harmless. One `PUT` from the first missing part to the end suits a background upload that can't be steered part by part.
   - `204` with `X-Vitals-Done: <bytes of this file received>`.
   - `409`: the drop is waiting for the Mac to accept, or the file is already done.
   - `416`: bad range. `423`: the drop is paused. `507`: not enough space.

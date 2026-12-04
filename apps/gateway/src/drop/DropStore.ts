@@ -710,7 +710,7 @@ export const layer = (database: Database) =>
         const refused = blocked(drop);
         if (refused !== null) return refused;
         const range = parseContentRange(request.headers.get("content-range"), file.size, PART);
-        if (range === null) return problem(416, "range", "Content-Range must cover exactly one part of this file");
+        if (range === null) return problem(416, "range", "Content-Range must cover whole parts of this file");
         drop.route = route;
         if (range._tag === "Empty") {
           if (file.sha256 !== null && file.sha256 !== EMPTY_SHA256) return damaged(file);
@@ -721,7 +721,15 @@ export const layer = (database: Database) =>
           return done(file);
         }
         const keepGoing = () => live(drop) && drop.state === "running";
-        const result = await files.writePart(request.body, files.part(drop.id, file.id), range.start, range.length, keepGoing);
+        const landed = (offset: number, bytes: number) => {
+          const index = offset / PART;
+          if (file.parts.has(index)) return;
+          file.parts.add(index);
+          file.done += bytes;
+          db.saveFile(drop.id, file);
+          progressed(drop);
+        };
+        const result = await files.writePart(request.body, files.part(drop.id, file.id), range.start, range.length, keepGoing, PART, landed);
         if (!keepGoing()) return blocked(drop) ?? problem(410, "ended", ENDED);
         switch (result) {
           case "long":
@@ -735,11 +743,6 @@ export const layer = (database: Database) =>
           case "ok":
             break;
         }
-        if (!file.parts.has(range.index)) {
-          file.parts.add(range.index);
-          file.done += range.length;
-        }
-        db.saveFile(drop.id, file);
         if (file.complete || file.verifying || file.parts.size < partCount(file.size, PART)) {
           progressed(drop);
           return done(file);

@@ -97,6 +97,29 @@ describe("drop: phone to Mac", () => {
     await macDrop(target.app, drop.id, "done");
   });
 
+  test("one PUT can carry several parts, and a cut one keeps every part that arrived whole", async () => {
+    const target = await started();
+    const { token } = await pairDevice(target);
+    const bytes = new Uint8Array(randomBytes(PART * 2 + 1_000));
+    const whole = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("whole.mov", bytes)] }));
+    const wholeUrl = fileUrl(target.base, whole.drop);
+    const sent = await put(wholeUrl, whole.ticket.ticket, bytes, 0, bytes.length);
+    expect(sent.status).toBe(204);
+    expect(sent.headers.get("x-vitals-done")).toBe(String(bytes.length));
+    await macDrop(target.app, whole.drop.id, "done");
+
+    const cut = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("cut.mov", bytes)] }));
+    const cutUrl = fileUrl(target.base, cut.drop);
+    const partial = await put(cutUrl, cut.ticket.ticket, bytes.subarray(0, PART + 5_000), 0, bytes.length, bytes.length);
+    expect(partial.status).toBe(400);
+    const after = await fetch(cutUrl, { method: "HEAD", headers: { authorization: `Drop ${cut.ticket.ticket}` } });
+    expect(after.headers.get("x-vitals-parts")).toBe("0");
+    expect((await put(cutUrl, cut.ticket.ticket, bytes.subarray(PART, PART + 10), PART, bytes.length, 10)).status).toBe(416);
+    expect((await put(cutUrl, cut.ticket.ticket, bytes.subarray(PART), PART, bytes.length)).status).toBe(204);
+    await macDrop(target.app, cut.drop.id, "done");
+    expect(Buffer.compare(readFileSync(join(target.dataDir, "drop", `${cut.drop.id}/0`)), bytes)).toBe(0);
+  });
+
   test("a file whose sha256 doesn't match is refused and starts over", async () => {
     const target = await started();
     const { token } = await pairDevice(target);
