@@ -45,6 +45,9 @@ struct UninstallConfirmationSheet: View {
                     "Running apps will be quit first: \(staged.apps.filter(\.isRunning).map(\.name).joined(separator: ", "))",
                     "exclamationmark.triangle", .orange)
             }
+            if let warning = model.planWarning {
+                noteLabel(warning, "exclamationmark.triangle", .orange)
+            }
             if !staged.casks.isEmpty {
                 noteLabel("Homebrew apps are removed with brew uninstall --cask --zap (also clears their config & data).", "mug", .secondary)
             }

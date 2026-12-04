@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import VitalsContracts
 import VitalsMachine
+import VitalsCore
 
 /// Cleanup pages: Quick / Deep cache sweeps and per-project Developer junk.
 /// Persisted in `@AppStorage("cleanupPage")`.
@@ -87,7 +88,12 @@ final class CleanupModel {
 
         scanTask = Task { [weak self] in
             guard let self else { return }
-            var scanned = await Task.detached(priority: .userInitiated) { DiskCleaner.scan(depth: depth) }.value
+            // Quick's home-folder caches belong to Mole now; Deep keeps only what
+            // Mole doesn't do: age-gated system files and the opt-in deep extras.
+            let quickKinds = DiskCleaner.kinds(at: .quick)
+            var scanned = await Task.detached(priority: .userInitiated) {
+                DiskCleaner.scan(depth: depth).filter { !quickKinds.contains($0.kind) }
+            }.value
             // A cancelled scan leaves `isScanning` alone: `cancelScan` resets it,
             // and a rescan's own run owns it.
             if Task.isCancelled { return }
@@ -328,8 +334,100 @@ final class CleanupModel {
 
     func dismissDevResult() { lastDevResult = nil }
 
+    // MARK: - Quick (Mole)
+
+    /// The last preview Mole wrote, and when.
+    private(set) var molePreview: MoleCleanup.Preview?
+    private(set) var isMoleScanning = false
+    private(set) var isMoleCleaning = false
+    private(set) var moleOutcome: MoleCleanup.Outcome?
+    private(set) var moleError: String?
+    /// Paths in Mole's whitelist, shown as protected in the preview.
+    private(set) var protectedPaths: Set<String> = Set(MoleWhitelist.paths())
+    /// The bundled Mole's version once it has verified; shown in the footer.
+    private(set) var moleVersion: String?
+    @ObservationIgnored private var moleTask: Task<Void, Never>?
+
+    /// Verifies the bundled Mole against its manifest before every run; nil
+    /// when this build has none or a file changed (then the error says why).
+    private func moleCleanup() -> MoleCleanup? {
+        do {
+            let mole = try Mole.bundled()
+            moleVersion = mole.mole.version
+            return MoleCleanup(mole: mole)
+        } catch {
+            moleError = error.localizedDescription
+            Log.error(.cleanup, "bundled Mole unavailable", error: error)
+            return nil
+        }
+    }
+
+    func scanMole() {
+        guard !isMoleScanning, !isMoleCleaning, let cleanup = moleCleanup() else { return }
+        isMoleScanning = true
+        moleError = nil
+        moleTask = Task { [weak self] in
+            do {
+                let preview = try await cleanup.preview()
+                guard let self, !Task.isCancelled else { return }
+                self.molePreview = preview
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.moleError = error.localizedDescription
+                Log.error(.cleanup, "Mole preview failed", error: error)
+            }
+            self?.isMoleScanning = false
+        }
+    }
+
+    func cancelMoleScan() {
+        moleTask?.cancel()
+        moleTask = nil
+        isMoleScanning = false
+    }
+
+    func cleanMole() {
+        guard let preview = molePreview, !isMoleCleaning, let cleanup = moleCleanup() else { return }
+        isMoleCleaning = true
+        moleError = nil
+        Log.notice(.cleanup, "Mole quick clean started (\(preview.plan.summary?.items ?? 0) items)")
+        moleTask = Task { [weak self] in
+            do {
+                let outcome = try await cleanup.clean(preview)
+                guard let self else { return }
+                self.moleOutcome = outcome
+                if !outcome.unexpected.isEmpty {
+                    Log.error(.cleanup, "Mole removed \(outcome.unexpected.count) paths that weren't in the preview")
+                }
+                Log.notice(.cleanup, "Mole quick clean finished: \(outcome.removed) removed")
+            } catch {
+                guard let self else { return }
+                self.moleError = error.localizedDescription
+                Log.error(.cleanup, "Mole clean failed", error: error)
+            }
+            self?.isMoleCleaning = false
+            self?.molePreview = nil
+            self?.scanMole()
+        }
+    }
+
+    /// Adds `path` to Mole's whitelist (shared with terminal Mole) and rescans.
+    func protect(_ path: String) {
+        do {
+            try MoleWhitelist.add(path)
+            protectedPaths = Set(MoleWhitelist.paths())
+            scanMole()
+        } catch {
+            moleError = "Couldn't update Mole's whitelist: \(error.localizedDescription)"
+        }
+    }
+
+    func dismissMoleOutcome() { moleOutcome = nil }
+    func dismissMoleError() { moleError = nil }
+
     deinit {
         scanTask?.cancel()
         devScanTask?.cancel()
+        moleTask?.cancel()
     }
 }

@@ -1,0 +1,105 @@
+import Foundation
+import VitalsMachine
+
+/// Finds what each app left behind by asking Mole for an uninstall plan.
+///
+/// Mole won't remove anything without a terminal to confirm in, and it only
+/// lists system-domain files ("review only"), so Vitals carries out the plan:
+/// `AppUninstaller` moves user files to the Trash and removes system files
+/// through its validated root script. This type only plans.
+package struct MoleUninstall: Sendable {
+    package struct Target: Sendable {
+        package let bundleURL: URL
+        package let bundleID: String?
+        package let name: String
+
+        package init(bundleURL: URL, bundleID: String?, name: String) {
+            self.bundleURL = bundleURL
+            self.bundleID = bundleID
+            self.name = name
+        }
+    }
+
+    package let mole: Mole
+
+    package init(mole: Mole) { self.mole = mole }
+
+    /// One plan per app (Mole lists personal data for all apps as one block, so
+    /// planning them together would blur whose files are whose).
+    package func leftovers(for targets: [Target]) async -> [URL: Result<[Leftover], Error>] {
+        let names = (try? await mole.installedApps()) ?? []
+        var out: [URL: Result<[Leftover], Error>] = [:]
+        for target in targets {
+            let name = Self.moleName(for: target, in: names)
+            do {
+                let plan = try await mole.uninstallPlan(for: [name])
+                out[target.bundleURL] = .success(Self.leftovers(from: plan, excluding: target.bundleURL))
+            } catch {
+                out[target.bundleURL] = .failure(error)
+            }
+        }
+        return out
+    }
+
+    /// The name Mole uninstalls this app by: matched on bundle path, then bundle
+    /// id, falling back to the display name.
+    package static func moleName(for target: Target, in apps: [MoleApp]) -> String {
+        let path = target.bundleURL.standardizedFileURL.path
+        if let byPath = apps.first(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == path }) {
+            return byPath.uninstallName
+        }
+        if let id = target.bundleID, let byID = apps.first(where: { $0.bundleID == id }) {
+            return byID.uninstallName
+        }
+        return target.name
+    }
+
+    /// Converts a plan into leftovers, never including the bundle itself, a
+    /// Vitals bundle or data folder, or anything under /System.
+    package static func leftovers(from plan: UninstallPlan, excluding bundle: URL) -> [Leftover] {
+        let bundlePath = bundle.standardizedFileURL.path
+        var seen = Set<String>()
+        func make(_ path: PlanPath, _ domain: Leftover.Domain) -> Leftover? {
+            let url = URL(fileURLWithPath: path.path).standardizedFileURL
+            let p = url.path
+            guard p != bundlePath, !p.hasPrefix(bundlePath + "/"), !p.hasPrefix("/System"),
+                  !isVitals(p), seen.insert(p).inserted else { return nil }
+            return Leftover(id: url, category: category(for: p), domain: domain, sizeBytes: path.size?.bytes.map { UInt64(max(0, $0)) } ?? 0)
+        }
+        let user = plan.apps.flatMap(\.userFiles).compactMap { make($0, .user) }
+        let personal = plan.personalDataRemoved.compactMap { make($0, .user) }
+        let system = plan.apps.flatMap(\.systemFiles).compactMap { make($0, .system) }
+        return user + personal + system
+    }
+
+    private static func isVitals(_ path: String) -> Bool {
+        path.contains("/com.syntaxlabtechnology.vitals") || path.split(separator: "/").contains { $0.hasPrefix(".vitals") || $0.hasPrefix("Vitals") && $0.hasSuffix(".app") }
+    }
+
+    /// The display group for a leftover, from where it lives.
+    package static func category(for path: String) -> Leftover.Category {
+        let rules: [(String, Leftover.Category)] = [
+            ("/PrivilegedHelperTools/", .helperTools),
+            ("/LaunchAgents/", .launchAgents),
+            ("/LaunchDaemons/", .launchAgents),
+            ("/receipts/", .receipts),
+            ("/Saved Application State/", .savedState),
+            ("/Group Containers/", .containers),
+            ("/Containers/", .containers),
+            ("/Application Scripts/", .scripts),
+            ("/Preferences/", .preferences),
+            ("/Caches/", .caches),
+            ("/private/var/folders/", .caches),
+            ("/var/folders/", .caches),
+            ("/Logs/DiagnosticReports/", .crashReports),
+            ("/Logs/", .logs),
+            ("/WebKit/", .webData),
+            ("/HTTPStorages/", .webData),
+            ("/Cookies/", .webData),
+            ("/PlugIns/", .plugins),
+            ("/Extensions/", .plugins),
+            ("/Internet Plug-Ins/", .plugins),
+        ]
+        return rules.first { path.contains($0.0) }?.1 ?? .appSupport
+    }
+}

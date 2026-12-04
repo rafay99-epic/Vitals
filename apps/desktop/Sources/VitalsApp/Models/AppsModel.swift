@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import VitalsMachine
+import VitalsCore
 
 /// State for the Applications section: installed apps, selection, and the
 /// staged uninstall awaiting confirmation.
@@ -90,6 +91,8 @@ final class AppsModel {
     /// Non-nil while an uninstall runs; the sheet (bound to `staged`) shows it.
     private(set) var uninstallProgress: UninstallProgress?
     private(set) var lastOutcome: AppUninstaller.Outcome?
+    /// Set when Mole couldn't plan leftovers for some apps; the sheet shows it.
+    private(set) var planWarning: String?
     /// Set when /Applications itself couldn't be read, as opposed to nothing removable.
     private(set) var loadError: String?
 
@@ -197,24 +200,42 @@ final class AppsModel {
             var leftovers: [URL: [Leftover]] = [:]
             var casks: [URL: String] = [:]
             var systemExtensions: [URL: [URL]] = [:]
-            let scanned = await withTaskGroup(of: (URL, [Leftover], [URL]).self) { group in
+            // Mole finds what each app left behind; Vitals removes it (Mole won't
+            // without a terminal). Sizes Mole didn't print are measured here.
+            planWarning = nil
+            do {
+                let planner = MoleUninstall(mole: try Mole.bundled())
+                let plans = await planner.leftovers(for: targets.map {
+                    MoleUninstall.Target(bundleURL: $0.id, bundleID: $0.bundleID, name: $0.name)
+                })
+                var failed: [String] = []
                 for app in targets {
-                    let bundleID = app.bundleID
-                    let name = app.name
-                    let url = app.id
-                    group.addTask(priority: .userInitiated) {
-                        (url,
-                         LeftoverScanner.scan(bundleID: bundleID, appName: name, appURL: url),
-                         LeftoverScanner.systemExtensions(bundleID: bundleID))
+                    switch plans[app.id] {
+                    case let .success(found)?:
+                        leftovers[app.id] = await Task.detached(priority: .userInitiated) {
+                            found.map { item in
+                                var measured = item
+                                if measured.sizeBytes == 0 { measured.sizeBytes = AppInventory.directorySize(item.id) }
+                                return measured
+                            }
+                        }.value
+                    case let .failure(error)?:
+                        failed.append(app.name)
+                        Log.error(.uninstall, "Mole couldn't plan the uninstall of \(app.name)", error: error)
+                    case nil:
+                        failed.append(app.name)
                     }
                 }
-                var out: [(URL, [Leftover], [URL])] = []
-                for await result in group { out.append(result) }
-                return out
+                if !failed.isEmpty {
+                    planWarning = "Mole couldn't list leftovers for \(failed.joined(separator: ", ")); only the app itself will be removed."
+                }
+            } catch {
+                planWarning = "\(error.localizedDescription) Only the apps themselves will be removed."
+                Log.error(.uninstall, "bundled Mole unavailable for uninstall planning", error: error)
             }
-            for (url, found, extensions) in scanned {
-                leftovers[url] = found
-                if !extensions.isEmpty { systemExtensions[url] = extensions }
+            for app in targets {
+                let extensions = await Task.detached(priority: .userInitiated) { LeftoverScanner.systemExtensions(bundleID: app.bundleID) }.value
+                if !extensions.isEmpty { systemExtensions[app.id] = extensions }
             }
             for app in targets {
                 guard let candidate = LeftoverScanner.homebrewCask(

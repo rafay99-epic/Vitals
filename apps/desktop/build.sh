@@ -128,6 +128,13 @@ if [ "${VITALS_SKIP_REMOTE:-0}" != "1" ]; then
   fi
 fi
 
+# Mole (GPL-3.0, github.com/tw93/mole) runs Quick clean and plans uninstalls.
+# The pinned copy is shell scripts only; ditto keeps their exec bits, which Mole
+# needs because `mole` execs bin/*.sh. The app verifies MANIFEST.sha256 before
+# every run, and the app signature seals these files as resources.
+rm -rf "$APP/Contents/Resources/Mole"
+ditto Resources/Mole "$APP/Contents/Resources/Mole"
+
 # Compile the channel's Icon Composer icon: Assets.car carries the default, dark and
 # tinted renditions; AppIcon.icns is the fallback older macOS and the DMG use.
 echo "Compiling $CHANNEL icon…"

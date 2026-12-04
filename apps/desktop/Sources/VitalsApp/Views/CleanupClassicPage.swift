@@ -152,7 +152,7 @@ struct CleanupClassicPage: View {
             symbol: "sparkles",
             tint: .orange,
             title: "Free up space safely",
-            message: "Vitals finds regenerable junk — developer and browser caches, app caches, logs, device firmware, and the Trash. Browser history, cookies and logins are never touched. Quick stays in your home folder; Deep adds age-gated system files (with your administrator password) and, only if you choose, iOS backups, which need a second confirmation. Auto-scan is in Settings.",
+            message: "Deep cleans what Quick (Mole) leaves alone: system caches, logs, crash reports and temp files older than their retention window, with your administrator password, plus iOS backups and recent-items lists only if you choose them. Auto-scan is in Settings.",
             hints: [
                 .init(symbol: "shippingbox", label: "Caches"),
                 .init(symbol: "doc.text", label: "Logs"),
