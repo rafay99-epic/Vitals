@@ -194,6 +194,7 @@ const app = ({ config }: ConfigContext): ExpoConfig => ({
     "expo-sqlite",
     "expo-updates",
     "@vitals/tailnet/app.plugin.js",
+    "../../packages/tailnet/live-activity/plugin.js",
     ["@sentry/react-native/expo", { organization: "syntax-lab-tecnology", project: variant === "stable" ? "vitals-remote-prod" : "vitals-remote-nightly", url: "https://sentry.io/" }],
   ],
   owner: "prometheus99",
