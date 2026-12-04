@@ -14,6 +14,7 @@ final class AppsModel {
         var leftovers: [URL: [Leftover]]   // keyed by app bundle URL
         var casks: [URL: String] = [:]     // app URL → Homebrew cask token
         var systemExtensions: [URL: [URL]] = [:]  // app URL → orphaned .systemextension
+        var kept: [URL: [URL]] = [:]       // app URL → personal data Mole leaves on disk
         var bundlesNeedingAdmin: Set<URL> = []  // root-owned bundles that can't be trashed
         var excluded: Set<URL> = []        // leftovers the user unchecked
 
@@ -200,18 +201,21 @@ final class AppsModel {
             var leftovers: [URL: [Leftover]] = [:]
             var casks: [URL: String] = [:]
             var systemExtensions: [URL: [URL]] = [:]
+            var kept: [URL: [URL]] = [:]
             // Mole finds what each app left behind; Vitals removes it (Mole won't
             // without a terminal). Sizes Mole didn't print are measured here.
             planWarning = nil
             do {
                 let planner = MoleUninstall(mole: try Mole.bundled())
-                let plans = await planner.leftovers(for: targets.map {
+                let plans = await planner.plans(for: targets.map {
                     MoleUninstall.Target(bundleURL: $0.id, bundleID: $0.bundleID, name: $0.name)
                 })
                 var failed: [String] = []
                 for app in targets {
                     switch plans[app.id] {
-                    case let .success(found)?:
+                    case let .success(plan)?:
+                        if !plan.kept.isEmpty { kept[app.id] = plan.kept }
+                        let found = plan.leftovers
                         leftovers[app.id] = await Task.detached(priority: .userInitiated) {
                             found.map { item in
                                 var measured = item
@@ -251,7 +255,7 @@ final class AppsModel {
             let needAdmin = Set(targets.map(\.id).filter { casks[$0] == nil && AppUninstaller.bundleNeedsAdmin($0) })
             staged = StagedUninstall(
                 apps: targets, leftovers: leftovers, casks: casks,
-                systemExtensions: systemExtensions, bundlesNeedingAdmin: needAdmin
+                systemExtensions: systemExtensions, kept: kept, bundlesNeedingAdmin: needAdmin
             )
             isPreparingUninstall = false
         }

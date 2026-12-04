@@ -77,4 +77,19 @@ struct MoleCleanupTests {
         #expect(MoleCleanup.cleanSession(in: history, since: since)?.actions.removed == 640)
         #expect(MoleCleanup.cleanSession(in: history, since: since.addingTimeInterval(3_600)) == nil)
     }
+
+    @Test func keptPersonalDataIsListedNotRemoved() {
+        let plan = UninstallPlan(
+            apps: [],
+            personalDataRemoved: [],
+            personalDataKept: [
+                PlanPath(path: "/Users/test/Library/Preferences/com.foo.plist", size: nil),
+                PlanPath(path: "/Users/test/.vitals/history", size: nil),
+            ],
+            unmatchedNames: [], warnings: []
+        )
+        let bundle = URL(fileURLWithPath: "/Applications/Foo.app")
+        #expect(MoleUninstall.kept(from: plan, excluding: bundle).map(\.path) == ["/Users/test/Library/Preferences/com.foo.plist"])
+        #expect(MoleUninstall.leftovers(from: plan, excluding: bundle).isEmpty)
+    }
 }

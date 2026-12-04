@@ -134,6 +134,22 @@ struct UninstallConfirmationSheet: View {
                     .foregroundStyle(.tertiary)
                     .padding(.leading, 28)
             }
+            if let kept = staged.kept[app.id], !kept.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Kept on disk (personal data)")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    ForEach(kept, id: \.self) { url in
+                        Text((url.path as NSString).abbreviatingWithTildeInPath)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(url.path)
+                    }
+                }
+                .padding(.leading, 28)
+            }
             if let extensions = staged.systemExtensions[app.id], !extensions.isEmpty {
                 Label(
                     "Has a system extension — remove it manually in System Settings ▸ General ▸ Login Items & Extensions; a restart may be needed.",

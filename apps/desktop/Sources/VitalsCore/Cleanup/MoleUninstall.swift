@@ -20,20 +20,30 @@ package struct MoleUninstall: Sendable {
         }
     }
 
+    /// One app's plan: what Vitals removes, and the personal data Mole keeps
+    /// (preferences, containers…) that the sheet lists so nothing stays silently.
+    package struct Plan: Sendable, Equatable {
+        package let leftovers: [Leftover]
+        package let kept: [URL]
+    }
+
     package let mole: Mole
 
     package init(mole: Mole) { self.mole = mole }
 
     /// One plan per app (Mole lists personal data for all apps as one block, so
     /// planning them together would blur whose files are whose).
-    package func leftovers(for targets: [Target]) async -> [URL: Result<[Leftover], Error>] {
+    package func plans(for targets: [Target]) async -> [URL: Result<Plan, Error>] {
         let names = (try? await mole.installedApps()) ?? []
-        var out: [URL: Result<[Leftover], Error>] = [:]
+        var out: [URL: Result<Plan, Error>] = [:]
         for target in targets {
             let name = Self.moleName(for: target, in: names)
             do {
                 let plan = try await mole.uninstallPlan(for: [name])
-                out[target.bundleURL] = .success(Self.leftovers(from: plan, excluding: target.bundleURL))
+                out[target.bundleURL] = .success(Plan(
+                    leftovers: Self.leftovers(from: plan, excluding: target.bundleURL),
+                    kept: Self.kept(from: plan, excluding: target.bundleURL)
+                ))
             } catch {
                 out[target.bundleURL] = .failure(error)
             }
@@ -72,8 +82,18 @@ package struct MoleUninstall: Sendable {
         return user + personal + system
     }
 
+    /// Personal data Mole leaves on disk, with the same exclusions as `leftovers`.
+    package static func kept(from plan: UninstallPlan, excluding bundle: URL) -> [URL] {
+        let bundlePath = bundle.standardizedFileURL.path
+        return plan.personalDataKept
+            .map { URL(fileURLWithPath: $0.path).standardizedFileURL }
+            .filter { !$0.path.hasPrefix(bundlePath + "/") && !isVitals($0.path) }
+    }
+
+    /// A Vitals data folder (`.vitals*`) or app bundle (`Vitals*.app`), or Vitals' own caches.
     private static func isVitals(_ path: String) -> Bool {
-        path.contains("/com.syntaxlabtechnology.vitals") || path.split(separator: "/").contains { $0.hasPrefix(".vitals") || $0.hasPrefix("Vitals") && $0.hasSuffix(".app") }
+        path.contains("/com.syntaxlabtechnology.vitals")
+            || path.split(separator: "/").contains { $0.hasPrefix(".vitals") || ($0.hasPrefix("Vitals") && $0.hasSuffix(".app")) }
     }
 
     /// The display group for a leftover, from where it lives.

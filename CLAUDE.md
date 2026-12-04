@@ -327,7 +327,9 @@ mirror the app's (`WidgetFormat.swift`); change both together.
   (allowlisted root, no `..`, never `/System`, basename not `com.apple.*`) — the
   test locks this. **Leftovers come from Mole** (`MoleUninstall`, one
   `mole uninstall --dry-run` per app): Mole refuses a real uninstall without a terminal and only
-  lists system files, so Vitals carries the plan out. A plan never returns the bundle itself,
+  lists system files, so Vitals carries the plan out. Personal data Mole keeps (preferences,
+  containers it can't prove are the app's own) is listed in the sheet as "Kept on disk", never
+  removed silently and never hidden. A plan never returns the bundle itself,
   a Vitals bundle or data folder, or anything under `/System` (test-locked).
 - **Mole** (github.com/tw93/mole, GPL-3.0) is vendored at a pinned tag in
   `apps/desktop/Resources/Mole` (`Scripts/vendor-mole.sh <tag>` bumps it and rewrites
