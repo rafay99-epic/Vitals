@@ -42,7 +42,8 @@ export const dropFiles = (dataDir: string) => {
       }
       written += filled;
       filled = 0;
-      while (written - announced >= partBytes || (written === length && announced < length)) {
+      const whole = written === length ? length : written - (written % partBytes);
+      while (announced < whole) {
         const bytes = Math.min(partBytes, length - announced);
         onPart(start + announced, bytes);
         announced += bytes;
