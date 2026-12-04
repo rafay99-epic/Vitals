@@ -21,7 +21,6 @@ struct HistoryView: View {
             if !model.alertEvents.isEmpty {
                 AlertHistoryCard(events: model.alertEvents)
             }
-            HistoryExportCard()
         }
         .task(id: ReloadKey(range: model.range, logging: settings.loggingEnabled)) {
             await model.reload()
@@ -157,47 +156,6 @@ private struct HistoryStatsCard: View {
         case .memory: return String(format: "%.1f GB", value)
         case .network, .disk: return NetworkFormat.rate(value)
         case .power:  return String(format: "%.1f W", value)
-        }
-    }
-}
-
-// MARK: - Export
-
-private struct HistoryExportCard: View {
-    @State private var message: String?
-
-    var body: some View {
-        SectionCard(title: "Export", symbol: "square.and.arrow.up") {
-            HStack(spacing: 8) {
-                Button("Export CSV") { export(.csv) }
-                Button("Export JSON") { export(.json) }
-                if let message {
-                    Text(message).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .controlSize(.small)
-            Text("Saves the full log to \((DataHome.exportsDirectory.path as NSString).abbreviatingWithTildeInPath) and reveals it in Finder.")
-                .font(.caption2).foregroundStyle(.tertiary)
-        }
-    }
-
-    private enum Format { case csv, json }
-
-    private func export(_ format: Format) {
-        Task {
-            let url = await Task.detached(priority: .userInitiated) {
-                switch format {
-                case .csv: return HistoryExport.csv()
-                case .json: return HistoryExport.json()
-                }
-            }.value
-            if let url {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-                message = "Saved \(url.lastPathComponent)"
-            } else {
-                message = "Nothing to export yet"
-            }
         }
     }
 }

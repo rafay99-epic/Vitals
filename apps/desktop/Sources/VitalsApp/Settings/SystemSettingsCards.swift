@@ -98,31 +98,33 @@ struct SoftwareUpdatesCard: View {
 struct LoggingCard: View {
     @Environment(AppSettings.self) private var settings
     @State private var refresh = 0
-    @State private var exportStatus: String?
+    @State private var confirmClear = false
+    @State private var clearing = false
 
     var body: some View {
         @Bindable var settings = settings
         let _ = refresh
-        SettingsCard(title: "Logging", symbol: "doc.text", tint: .indigo) {
+        SettingsCard(title: "History", symbol: "doc.text", tint: .indigo) {
             SwitchRow(label: "Log readings to disk", isOn: $settings.loggingEnabled)
             settingsRow("History database") {
                 HStack(spacing: 8) {
-                    Button("Export CSV…") { exportCSV() }
                     Button("Reveal") {
                         NSWorkspace.shared.activateFileViewerSelecting([DataHome.historyDatabaseFile])
                     }
+                    Button("Clear History…", role: .destructive) { confirmClear = true }
+                        .disabled(clearing)
                 }
                 .controlSize(.small)
                 .disabled(!logFileExists)
             }
-            if let exportStatus {
-                Text(exportStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text("One reading every 10 seconds while Vitals runs, stored in a SQLite database (\(logSizeText)) at \(folderDisplayPath)/history. Export writes a timestamped CSV to \(folderDisplayPath)/exports. Open it in Numbers or Excel.")
+            Text("One reading every 10 seconds while Vitals runs, in a SQLite database (\(logSizeText)) at \(folderDisplayPath)/history. Readings and alerts older than \(HistoryDatabase.retentionDays) days are deleted automatically.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+        .confirmationDialog("Clear all history?", isPresented: $confirmClear) {
+            Button("Clear History", role: .destructive) { clear() }
+        } message: {
+            Text("Deletes every logged reading and alert on this Mac. This can't be undone.")
         }
         .task {
             while !Task.isCancelled {
@@ -152,18 +154,14 @@ struct LoggingCard: View {
         return "currently " + ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
     }
 
-    /// Same `HistoryExport` path as the History section, so the format matches.
-    private func exportCSV() {
-        exportStatus = "Exporting…"
-        Task {
-            let destination = await Task.detached(priority: .userInitiated) { HistoryExport.csv() }.value
-            refresh &+= 1
-            guard let destination else {
-                exportStatus = "Nothing to export yet, or the export failed."
-                return
+    private func clear() {
+        clearing = true
+        Log.notice(.history, "history cleared from Settings")
+        HistoryDatabase.shared.clearAll {
+            Task { @MainActor in
+                clearing = false
+                refresh &+= 1
             }
-            exportStatus = "Exported \(destination.lastPathComponent)"
-            NSWorkspace.shared.activateFileViewerSelecting([destination])
         }
     }
 }

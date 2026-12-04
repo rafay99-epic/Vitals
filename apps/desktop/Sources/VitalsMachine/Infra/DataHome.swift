@@ -21,7 +21,6 @@ package enum DataHome {
 
     package static var logsDirectory: URL { directory.appendingPathComponent("logs", isDirectory: true) }
     package static var historyDirectory: URL { directory.appendingPathComponent("history", isDirectory: true) }
-    package static var exportsDirectory: URL { directory.appendingPathComponent("exports", isDirectory: true) }
 
     /// SQLite keeps its `-wal`/`-shm` sidecars next to it.
     package static var historyDatabaseFile: URL { historyDirectory.appendingPathComponent("history.sqlite3") }
@@ -33,11 +32,11 @@ package enum DataHome {
     /// Creates the home and its subfolders. Call once at launch, before any writes.
     package static func prepare() {
         do {
-            for subdir in [logsDirectory, historyDirectory, exportsDirectory] {
+            for subdir in [logsDirectory, historyDirectory] {
                 try FileManager.default.createDirectory(at: subdir, withIntermediateDirectories: true)
             }
         } catch {
-            // Cascades: with no data home, history/log/export writes all fail.
+            // Cascades: with no data home, history and log writes all fail.
             Log.error(.app, "couldn't create data home at \(directory.path)", error: error)
         }
     }

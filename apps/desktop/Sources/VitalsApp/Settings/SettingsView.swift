@@ -112,7 +112,7 @@ struct SettingsView: View {
             .init(.softwareUpdates, title: "Software updates", keywords: "version automatic check download install release"),
         ]),
         SettingsSectionModel(title: "Data", cards: [
-            .init(.logging, title: "Logging", keywords: "log readings disk export csv history database"),
+            .init(.logging, title: "Logging", keywords: "log readings disk history database clear retention"),
             .init(.cleanup, title: "Cleanup", keywords: "scan automatically caches"),
         ]),
         SettingsSectionModel(title: "Developer", cards: [

@@ -53,10 +53,15 @@ package final class HistoryDatabase: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.vitals.history-db")
     private var db: OpaquePointer?
     private let dbFile: URL
-    /// Drop readings older than this, checked daily. A year at one row / 10 s is
-    /// ~3M rows. Alerts are tiny and never pruned.
-    private static let retention: TimeInterval = 365 * 86_400
-    private var lastPrune: Date = .distantPast
+    /// Every store keeps this many days, the same `RETENTION_DAYS` the gateway
+    /// uses (`packages/contracts`, pinned by a fixture test). 30 days at one row
+    /// per 10 s is about 260k rows.
+    package static let retentionDays = 30
+    private static let retention = TimeInterval(retentionDays * 86_400)
+    /// The sweep runs this long after launch, then every `sweepInterval`.
+    private static let firstSweepDelay: TimeInterval = 60
+    private static let sweepInterval: TimeInterval = 6 * 3_600
+    private static let prunePage = 2_000
 
     package init(file: URL) {
         self.dbFile = file
@@ -93,7 +98,15 @@ package final class HistoryDatabase: @unchecked Sendable {
         exec("PRAGMA synchronous=NORMAL;")
         exec("PRAGMA busy_timeout=3000;")
         createSchema()
-        pruneIfDue(Date())
+        scheduleSweep(after: Self.firstSweepDelay)
+    }
+
+    private func scheduleSweep(after delay: TimeInterval) {
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            self.prune(now: Date())
+            self.scheduleSweep(after: Self.sweepInterval)
+        }
     }
 
     private func createSchema() {
@@ -148,7 +161,15 @@ package final class HistoryDatabase: @unchecked Sendable {
             exec("DROP TABLE IF EXISTS app_energy;")
             exec("VACUUM;")
         }
-        exec("PRAGMA user_version=5;")
+        // v6: 30-day retention and incremental auto-vacuum, so pruning gives
+        // space back. Switching vacuum mode needs one full VACUUM; dropping the
+        // rows past retention first makes it fast.
+        if userVersion < 6 {
+            prune(now: Date(), vacuum: false)
+            exec("PRAGMA auto_vacuum=INCREMENTAL;")
+            exec("VACUUM;")
+        }
+        exec("PRAGMA user_version=6;")
     }
 
     /// Adds a `REAL` column to `samples` if missing. SQLite's ALTER TABLE has no
@@ -174,7 +195,6 @@ package final class HistoryDatabase: @unchecked Sendable {
     package func append(_ entry: Entry, at now: Date = Date()) {
         queue.async { [weak self] in
             guard let self, let db = self.db else { return }
-            self.pruneIfDue(now)
 
             let sql = """
             INSERT OR IGNORE INTO samples
@@ -351,51 +371,44 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    /// Streams every readings row, oldest→newest, to `body` without materializing
-    /// the table (CSV export of ~3M rows). Call off the main thread.
-    package func forEachSample(_ body: (HistorySample) -> Void) {
-        queue.sync {
-            guard let db else { return }
-            let sql = "SELECT ts, avg_cpu, hottest_cpu, gpu_temp, fan_rpm, cpu_usage, memory_gb, thermal_state, battery_pct, gpu_usage, gpu_mem_gb, net_in_bps, net_out_bps, disk_read_bps, disk_write_bps, soc_watts, battery_watts FROM samples ORDER BY ts ASC;"
-            var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
-            defer { sqlite3_finalize(stmt) }
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                body(HistorySample(
-                    time: Self.date(sqlite3_column_int64(stmt, 0)),
-                    avgTemp: sqlite3_column_double(stmt, 1),
-                    hottestTemp: sqlite3_column_double(stmt, 2),
-                    gpuTemp: optionalDouble(stmt, 3),
-                    fanRPM: optionalDouble(stmt, 4),
-                    cpuUsage: sqlite3_column_double(stmt, 5),
-                    memoryGB: sqlite3_column_double(stmt, 6),
-                    thermalState: text(stmt, 7),
-                    batteryPercent: optionalDouble(stmt, 8),
-                    gpuUsage: optionalDouble(stmt, 9),
-                    gpuMemoryGB: optionalDouble(stmt, 10),
-                    netInBps: optionalDouble(stmt, 11),
-                    netOutBps: optionalDouble(stmt, 12),
-                    diskReadBps: optionalDouble(stmt, 13),
-                    diskWriteBps: optionalDouble(stmt, 14),
-                    socWatts: optionalDouble(stmt, 15),
-                    batteryWatts: optionalDouble(stmt, 16)
-                ))
-            }
-        }
-    }
-
     // MARK: Maintenance
 
-    /// Drop readings past retention, at most once a day (an indexed delete).
-    /// Must run on `queue`.
-    private func pruneIfDue(_ now: Date) {
-        guard let db, now.timeIntervalSince(lastPrune) >= 86_400 else { return }
-        lastPrune = now
+    /// Drops readings and alerts older than `retentionDays`, in pages so a big
+    /// backlog never holds the write lock for long, then returns the freed pages
+    /// to the file system. Must run on `queue`.
+    private func prune(now: Date, vacuum: Bool = true) {
+        guard db != nil else { return }
+        let cutoff = Self.millis(now.addingTimeInterval(-Self.retention))
+        for table in ["samples", "alerts"] {
+            while deletePage(from: table, olderThan: cutoff) == Self.prunePage {}
+        }
+        if vacuum { exec("PRAGMA incremental_vacuum;") }
+    }
+
+    /// Deletes up to one page of rows older than `cutoff`; returns how many went.
+    /// `table` is always one of two constant names, never input.
+    private func deletePage(from table: String, olderThan cutoff: Int64) -> Int {
+        guard let db else { return 0 }
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "DELETE FROM samples WHERE ts < ?;", -1, &stmt, nil) == SQLITE_OK else { return }
+        let sql = "DELETE FROM \(table) WHERE id IN (SELECT id FROM \(table) WHERE ts < ? LIMIT \(Self.prunePage));"
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return 0 }
         defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_int64(stmt, 1, Self.millis(now.addingTimeInterval(-Self.retention)))
-        sqlite3_step(stmt)
+        sqlite3_bind_int64(stmt, 1, cutoff)
+        guard sqlite3_step(stmt) == SQLITE_DONE else { return 0 }
+        return Int(sqlite3_changes(db))
+    }
+
+    /// Runs the retention sweep now and waits for it, for tests.
+    package func pruneNow(at now: Date) { queue.sync { prune(now: now) } }
+
+    /// Deletes every reading and alert and shrinks the file. Settings → Data.
+    package func clearAll(completion: @escaping @Sendable () -> Void = {}) {
+        queue.async { [weak self] in
+            self?.exec("DELETE FROM samples;")
+            self?.exec("DELETE FROM alerts;")
+            self?.exec("VACUUM;")
+            completion()
+        }
     }
 
     /// Insert one sample synchronously. For tests.
