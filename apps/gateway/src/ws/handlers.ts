@@ -13,6 +13,7 @@ import { TerminalService } from "../terminal/TerminalService.ts";
 import { Lan } from "../lan/Lan.ts";
 import { Hubs } from "../live/Hubs.ts";
 import { Store } from "../persistence/Store.ts";
+import { Push } from "../push/Push.ts";
 import { Serve } from "../tailscale/Serve.ts";
 
 const MAX_CLIENT_DATA_BYTES = 2_048;
@@ -38,6 +39,7 @@ export const handlersLayer = (session: Session, connectionId: string) =>
       const drops = yield* DropStore;
       const files = yield* FsService;
       const terminals = yield* TerminalService;
+      const push = yield* Push;
       const caller = { id: session.device.id, name: session.device.name };
       const clipCaller = { deviceId: session.device.id, name: session.device.name, connectionId };
       const dropCaller = { ...clipCaller, platform: session.device.platform };
@@ -101,6 +103,8 @@ export const handlersLayer = (session: Session, connectionId: string) =>
         "drop.pause": (input) => drops.pause(dropCaller, input),
         "drop.ticket": (input) => drops.ticket(dropCaller, input),
         "drop.received": (input) => drops.received(dropCaller, input),
+        "drop.activity": ({ id, ...target }) => push.activity(session.device.id, id, target).pipe(Effect.as({})),
+        "push.register": (target) => push.register(session.device.id, target).pipe(Effect.as({})),
         "fs.roots": (input) => files.roots(input),
         "fs.devices": () => files.devices(session.device.id),
         "fs.serve": (input) => files.serve(dropCaller, input),

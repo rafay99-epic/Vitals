@@ -56,6 +56,10 @@ export class DropStore extends Context.Service<
   DropStore,
   {
     readonly watch: (caller: DropCaller) => Stream.Stream<DropEvent>;
+    /** Every change to any drop, with the device it belongs to. The push sender follows it. */
+    readonly changes: Stream.Stream<{ readonly deviceId: string; readonly drop: Drop }>;
+    /** Whether `deviceId` is the device on drop `id`. */
+    readonly isParty: (deviceId: string, id: string) => boolean;
     readonly offer: (caller: DropCaller, input: DropOfferInput) => Effect.Effect<DropOffered, DropError>;
     readonly accept: (caller: DropCaller, input: DropIdInput) => Effect.Effect<DropOffered, DropError>;
     readonly pull: (caller: DropCaller, files: ReadonlyArray<MacDropFile>) => Effect.Effect<DropOffered, DropError>;
@@ -863,6 +867,14 @@ export const layer = (database: Database) =>
           }),
         );
 
-      return DropStore.of({ watch, offer, accept, pull, send: (to, list) => sendFromMac([to], list), decline, cancel, pause: pauseFor, ticket, received, handle });
+      type Change = { readonly deviceId: string; readonly drop: Drop };
+      const changes = Stream.fromPubSub(hub).pipe(
+        Stream.map((entry): Change | null => (entry.event._tag === "Changed" ? { deviceId: entry.deviceId, drop: entry.event.drop } : null)),
+        Stream.filter((entry): entry is Change => entry !== null),
+      );
+
+      const isParty = (deviceId: string, id: string) => drops.get(id)?.deviceId === deviceId;
+
+      return DropStore.of({ watch, changes, isParty, offer, accept, pull, send: (to, list) => sendFromMac([to], list), decline, cancel, pause: pauseFor, ticket, received, handle });
     }),
   );

@@ -24,12 +24,16 @@ import * as Hubs from "./live/Hubs.ts";
 import { ACTIVITY_MIGRATIONS, REMOTE_MIGRATIONS } from "./persistence/migrations.ts";
 import { openDatabase } from "./persistence/sqlite.ts";
 import * as Store from "./persistence/Store.ts";
+import * as Push from "./push/Push.ts";
+import type { ApnsTransport } from "./push/apns.ts";
 import * as Serve from "./tailscale/Serve.ts";
 import * as Connections from "./ws/Connections.ts";
 import { wsRoute } from "./ws/route.ts";
 
 export interface AppDependencies {
   readonly transport: Layer.Layer<Bridge.BridgeTransportService>;
+  /** Apple's push API; tests pass a fake. */
+  readonly apns?: ApnsTransport;
 }
 
 const makeServices = (config: GatewayConfigShape, deps: AppDependencies) => {
@@ -56,6 +60,7 @@ const makeServices = (config: GatewayConfigShape, deps: AppDependencies) => {
     ClipStore.layer(remoteDb),
     FsService.layer,
     TerminalService.layer,
+    deps.apns === undefined ? Push.layer(remoteDb) : Push.layer(remoteDb, deps.apns),
   ).pipe(Layer.provideMerge(evented));
   const ready = Layer.effectDiscard(
     Effect.gen(function* () {

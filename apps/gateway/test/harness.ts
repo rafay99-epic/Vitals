@@ -25,7 +25,7 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 
-import { makeApp } from "../src/app.ts";
+import { type AppDependencies, makeApp } from "../src/app.ts";
 import { BridgeTransportService } from "../src/bridge/Bridge.ts";
 import type { GatewayConfigShape } from "../src/config.ts";
 
@@ -161,7 +161,12 @@ export class FakeApp {
 
 let nextPort = 48_200 + Math.floor(Math.random() * 500);
 
-export const startGateway = async (dataDir = mkdtempSync(join(tmpdir(), "vitals-gateway-")), homeDir?: string, overrides: Pick<GatewayConfigShape, "phoneQuietMs"> = {}) => {
+export const startGateway = async (
+  dataDir = mkdtempSync(join(tmpdir(), "vitals-gateway-")),
+  homeDir?: string,
+  overrides: Pick<GatewayConfigShape, "phoneQuietMs"> = {},
+  deps: Pick<AppDependencies, "apns"> = {},
+) => {
   const port = nextPort;
   nextPort += 1;
   const config: GatewayConfigShape = {
@@ -181,7 +186,7 @@ export const startGateway = async (dataDir = mkdtempSync(join(tmpdir(), "vitals-
   const transport = Layer.succeed(BridgeTransportService, { lines: app.lines, write: app.write, onClose: () => {} });
   const dispose = Effect.runFork(
     Layer.launch(
-      makeApp(config, { transport }),
+      makeApp(config, { transport, ...deps }),
     ),
   );
   const base = `http://127.0.0.1:${port}`;

@@ -147,6 +147,18 @@ export const REMOTE_MIGRATIONS: ReadonlyArray<Migration> = [
       ALTER TABLE drops ADD COLUMN source TEXT;
     `,
   },
+  {
+    id: 9,
+    sql: `
+      CREATE TABLE push_tokens (
+        device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+        token TEXT NOT NULL,
+        environment TEXT NOT NULL,
+        topic TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 export const ACTIVITY_MIGRATIONS: ReadonlyArray<Migration> = [
