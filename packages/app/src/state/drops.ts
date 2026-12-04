@@ -285,6 +285,7 @@ export class MacDrops {
     if (offered !== "offline") return offered === null ? null : { _tag: "Started", drop: offered };
     const queued: QueuedSend = { id: key, files, target, at: Date.now() };
     this.setOutbox([...this.outbox.get(), queued]);
+    if (this.connection.state.get()._tag === "Ready") void this.flushOutbox();
     return { _tag: "Queued", queued };
   }
 
@@ -331,13 +332,16 @@ export class MacDrops {
     return drop;
   }
 
-  /** Offers waiting sends one at a time, oldest first, and stops at the first one the Mac can't be reached for. */
+  /**
+   * Offers waiting sends one at a time, oldest first, until the outbox is empty (sends queued meanwhile
+   * included), and stops at the first one the Mac can't be reached for.
+   */
   private async flushOutbox(): Promise<void> {
     if (this.flushing || this.disposed) return;
     this.flushing = true;
     try {
-      for (const queued of this.outbox.get()) {
-        if (this.connection.state.get()._tag !== "Ready") return;
+      for (let queued = this.outbox.get()[0]; queued !== undefined; queued = this.outbox.get()[0]) {
+        if (this.disposed || this.connection.state.get()._tag !== "Ready") return;
         const offered = await this.offer(queued.files, queued.target, queued.id);
         if (offered === "offline") return;
         this.unqueue(queued.id);

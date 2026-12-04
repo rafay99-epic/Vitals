@@ -164,6 +164,11 @@ describe("drop: phone to Mac", () => {
 
     const stranger = await withClient(target, other.token, (client) => Effect.flip(client["drop.pause"]({ id: drop.id, paused: true })));
     expect(stranger).toMatchObject({ _tag: "Unavailable" });
+    target.app.emit({ t: "dropPolicy", policy: { autoAccept: false, askWeb: true, maxBytes: 1024 ** 3 } });
+    await Bun.sleep(50);
+    const unasked = await withClient(target, owner.token, (client) => client["drop.offer"]({ files: [offered("q.bin", bytes)] }));
+    const early = await withClient(target, owner.token, (client) => Effect.flip(client["drop.pause"]({ id: unasked.drop.id, paused: true })));
+    expect(early).toMatchObject({ _tag: "CommandRejected" });
 
     const paused = await withClient(target, owner.token, (client) => client["drop.pause"]({ id: drop.id, paused: true }));
     expect(paused.state).toBe("paused");

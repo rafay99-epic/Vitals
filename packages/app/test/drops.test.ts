@@ -367,6 +367,25 @@ describe("MacDrops", () => {
     after.dispose();
   });
 
+  test("every waiting send goes once the Mac is back, oldest first", async () => {
+    const offered = drop("running", [file("a", 10)], "out");
+    const { connection, calls } = fake((call) => (call.method === "drop.offer" ? { drop: offered, ticket } : ticket));
+    const online = connection.call;
+    Object.assign(connection, { call: async () => ({ ok: false, error: new NotConnected({ message: "offline" }) }) });
+    const drops = new MacDrops(connection, engine().value, shelf(), me, () => [], () => {});
+    await drops.ready;
+    await drops.send([{ uri: "file:///a.mov", name: "a.mov", path: null, size: 10, mime: null }]);
+    await drops.send([{ uri: "file:///b.mov", name: "b.mov", path: null, size: 10, mime: null }]);
+    expect(drops.outbox.get()).toHaveLength(2);
+    Object.assign(connection, { call: online });
+    connection.state.set({ _tag: "Ready", hello: readyHello, since: Date.now(), route: "lan", latencyMs: 5 });
+    for (let tick = 0; tick < 4; tick += 1) await settle();
+    const names = calls.filter((call) => call.method === "drop.offer").map((call) => JSON.stringify(call.payload).match(/"name":"(\w)\.mov"/)?.[1]);
+    expect(names).toEqual(["a", "b"]);
+    expect(drops.outbox.get()).toEqual([]);
+    drops.dispose();
+  });
+
   test("pausing asks the Mac and keeps each file's job and progress, so resuming carries on", async () => {
     const running = drop("running", [file("a", 10), file("b", 10)], "out");
     let answer: Drop = { ...running, state: "paused" };

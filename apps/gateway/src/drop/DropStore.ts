@@ -208,6 +208,8 @@ export const layer = (database: Database) =>
       const drops = new Map<string, DropRecord>(db.loadAll().map((drop) => [drop.id, drop]));
       const dirty = new Set<DropRecord>();
       const hashing = new Map<DropFileRecord, Promise<string | null>>();
+      /** `${deviceId}/${key}` of a still-going drop's offer, so a retried offer gets that drop back. */
+      const offerKeys = new Map<string, string>();
       let policy = DEFAULT_POLICY;
       let macName = "Mac";
       let macReady = false;
@@ -286,6 +288,7 @@ export const layer = (database: Database) =>
 
       const finish = (drop: DropRecord, state: Ending, error: string | null = null) => {
         if (ended(drop)) return;
+        for (const [key, id] of offerKeys) if (id === drop.id) offerKeys.delete(key);
         drop.state = state;
         drop.error = error;
         save(drop);
@@ -533,8 +536,6 @@ export const layer = (database: Database) =>
           return drop === undefined || drop.deviceId !== caller.deviceId ? Effect.fail(unavailable(GONE)) : Effect.succeed(drop);
         });
 
-      const offerKeys = new Map<string, string>();
-
       const offeredBefore = (deviceId: string, key: string): DropRecord | null => {
         const id = offerKeys.get(`${deviceId}/${key}`);
         const drop = id === undefined ? undefined : drops.get(id);
@@ -632,6 +633,7 @@ export const layer = (database: Database) =>
       const pauseFor = (caller: DropCaller, input: DropPauseInput) =>
         Effect.flatMap(mine(caller, input.id), (drop): Effect.Effect<Drop, DropError> => {
           if (ended(drop)) return Effect.fail(rejected(ENDED));
+          if (drop.state !== "running" && drop.state !== "paused") return Effect.fail(rejected("Only a drop that has started can pause"));
           pause(drop.id, input.paused);
           return Effect.succeed(wire(drop));
         });

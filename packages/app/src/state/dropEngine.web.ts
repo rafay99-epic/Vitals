@@ -6,6 +6,8 @@ import { heldBlob } from "./heldBlobs.ts";
 
 const IN_FLIGHT = 4;
 const BACKOFF_MS: ReadonlyArray<number> = [1_000, 2_000, 5_000, 10_000, 20_000, 30_000];
+/** A paused drop answers 423 until it resumes; asking again this often, for as long as it takes, resumes within seconds. */
+const PAUSED_RETRY_MS = 5_000;
 
 const listeners = new Set<(event: TransferEvent) => void>();
 const running = new Map<string, AbortController>();
@@ -41,7 +43,7 @@ const attempt = async (run: () => Promise<Response>, signal: AbortSignal, tries 
     if (!response.ok) throw refusal(response.status);
     return response;
   }
-  const wait = BACKOFF_MS[tries];
+  const wait = response?.status === 423 ? PAUSED_RETRY_MS : BACKOFF_MS[tries];
   if (wait === undefined) throw response === null ? new Error("Could not reach your Mac") : refusal(response.status);
   await sleep(wait, signal);
   return attempt(run, signal, tries + 1);
