@@ -192,10 +192,10 @@ export const responder = (options: ResponderOptions) => {
   let remoteStatic: Uint8Array | null = null;
   return {
     readMessage1: (message: Uint8Array): { readonly payload: Uint8Array; readonly remoteStatic: Uint8Array } => {
-      const theirEphemeral = take(message, 0, KEY_LEN).slice();
+      const theirEphemeral = new Uint8Array(take(message, 0, KEY_LEN));
       state.mixHash(theirEphemeral);
       state.mixKey(dh(options.localStatic, theirEphemeral));
-      const theirStatic = state.decryptAndHash(take(message, KEY_LEN, KEY_LEN + TAG_LEN)).slice();
+      const theirStatic = new Uint8Array(state.decryptAndHash(take(message, KEY_LEN, KEY_LEN + TAG_LEN)));
       state.mixKey(dh(options.localStatic, theirStatic));
       const payload = state.decryptAndHash(message.subarray(KEY_LEN * 2 + TAG_LEN));
       remoteEphemeral = theirEphemeral;

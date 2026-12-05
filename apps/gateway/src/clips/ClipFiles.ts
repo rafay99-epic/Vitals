@@ -27,7 +27,6 @@ const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
 
 const EXTENSION = /^[a-z0-9]{1,8}$/;
 
-/** A safe extension for an uploaded file: from its name, else its mime type, else `bin`. */
 export const extensionFor = (name: string | null, mime: string | null): string => {
   const fromName = name?.match(/\.([^./\\]+)$/)?.[1]?.toLowerCase() ?? "";
   if (EXTENSION.test(fromName)) return fromName;
@@ -38,10 +37,6 @@ export const extensionFor = (name: string | null, mime: string | null): string =
   return EXTENSION.test(subtype) ? subtype : "bin";
 };
 
-/**
- * The `clips/` folder the Mac app and the gateway share. Every path handed out resolves inside it:
- * stored files only by a bare `ClipFileName`, uploads only by the server-made upload id.
- */
 export const clipFiles = (dataDir: string) => {
   const dir = resolve(dataDir, "clips");
   const incoming = join(dir, "incoming");
@@ -65,7 +60,6 @@ export const clipFiles = (dataDir: string) => {
     size,
     part: (uploadId: string): string => join(incoming, `${uploadId}.part`),
 
-    /** Size and sha256 of a stored file, or null when it isn't there. */
     inspect: async (name: string): Promise<{ readonly bytes: number; readonly sha256: string } | null> => {
       const bytes = await size(name);
       const full = path(name);
@@ -83,11 +77,6 @@ export const clipFiles = (dataDir: string) => {
       await rm(join(incoming, `${uploadId}.part`), { force: true }).catch(() => undefined);
     },
 
-    /**
-     * Startup: makes the folders, drops every half-finished upload (none survive a restart), and
-     * deletes files no clip row points at. Files younger than `graceMs` are kept, since the Mac may
-     * have just written one and not sent its `clip` message yet.
-     */
     prepare: async (known: ReadonlySet<string>, graceMs: number): Promise<number> => {
       await mkdir(incoming, { recursive: true, mode: 0o700 });
       for (const entry of await readdir(incoming)) {

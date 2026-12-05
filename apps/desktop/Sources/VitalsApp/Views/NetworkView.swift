@@ -1,8 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-/// The Network section: summed download/upload, the throughput chart, the
-/// per-interface breakdown (active first), and the Wi-Fi association.
 struct NetworkView: View {
     @Environment(VitalsModel.self) private var model
 
@@ -16,7 +14,6 @@ struct NetworkView: View {
                     WiFiCard(wifi: wifi)
                 }
             } else {
-                // A rate needs two readings, so the first tick shows "measuring", not 0.
                 LoadingStateView(
                     title: "Measuring network throughput",
                     message: "A live rate is the difference between two readings a second apart — the first numbers land in a moment."
@@ -25,8 +22,6 @@ struct NetworkView: View {
         }
     }
 }
-
-// MARK: - Heroes
 
 private struct NetworkHeroCard: View {
     let network: NetworkSnapshot
@@ -64,8 +59,6 @@ private struct NetworkHeroCard: View {
         }
     }
 
-    /// The primary link, e.g. "Wi-Fi (en0)": the default-route interface, else the
-    /// first active link, else "No active interface".
     private var subtitle: String {
         guard let link = primaryLink else { return "No active interface" }
         return "\(link.displayName) (\(link.name))"
@@ -80,17 +73,12 @@ private struct NetworkHeroCard: View {
     }
 }
 
-// MARK: - Throughput history
-
 private struct NetworkHistoryCard: View {
     @Environment(VitalsModel.self) private var model
     @Environment(AppSettings.self) private var settings
     private var chartHistory: [VitalsModel.Sample] { model.chartHistory }
 
     var body: some View {
-        // One pass for the Y ceiling, outside the per-sample chart closure. A small
-        // floor keeps an idle link off a zero-height axis. Rates are bytes/s; the
-        // chart plots MB/s.
         let upper = max((chartHistory.bounds(of: Self.series)?.upperBound ?? 0) * 1.15, 0.1)
         return ChartCard(
             title: "Last \(settings.historyMinutes) minutes",
@@ -107,10 +95,6 @@ private struct NetworkHistoryCard: View {
     ]
 }
 
-// MARK: - Interfaces
-
-/// Every counted physical interface, active first. Totals are since-boot kernel
-/// counters.
 private struct NetworkInterfacesCard: View {
     let links: [NetworkLink]
     let primaryName: String?
@@ -177,11 +161,6 @@ private struct NetworkInterfacesCard: View {
     }
 }
 
-// MARK: - Wi-Fi
-
-/// The Wi-Fi association. Every field is optional because the OS withholds
-/// some: a nil SSID (no Location permission) shows a dash with a note, and
-/// other unknown values drop their row.
 private struct WiFiCard: View {
     let wifi: WiFiInfo
 
@@ -215,7 +194,6 @@ private struct WiFiCard: View {
         return rows
     }
 
-    /// "36 · 5 GHz", or whichever half the OS reports; nil when it reports neither.
     private var channelText: String? {
         switch (wifi.channelNumber, wifi.channelBand) {
         case let (number?, band?): return "\(number) · \(band)"
@@ -225,7 +203,6 @@ private struct WiFiCard: View {
         }
     }
 
-    /// Link rate with the trailing ".0" stripped ("866 Mbps", not "866.0 Mbps").
     private func mbpsText(_ value: Double) -> String {
         value == value.rounded() ? "\(Int(value)) Mbps" : String(format: "%.1f Mbps", value)
     }

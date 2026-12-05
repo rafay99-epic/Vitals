@@ -4,6 +4,10 @@ import VitalsContracts
 
 @MainActor
 package enum RunningApps {
+    package static func bundleIDs() -> Set<String> {
+        Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+    }
+
     package static func list() -> [WireRunningApp] {
         NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && $0.processIdentifier > 0 && $0.processIdentifier != getpid() }

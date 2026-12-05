@@ -7,10 +7,7 @@ struct SnapshotEntry: TimelineEntry {
     let state: WidgetState
 }
 
-/// Reads `widget.json` from the App Group container; nothing else. The app
-/// writes it every 10 s and asks WidgetKit to reload, within its budget.
 struct SnapshotProvider: TimelineProvider {
-    /// How long before WidgetKit asks again on its own, if the app hasn't.
     private static let refreshAfter: TimeInterval = 15 * 60
 
     func placeholder(in context: Context) -> SnapshotEntry {
@@ -21,8 +18,6 @@ struct SnapshotProvider: TimelineProvider {
         completion(entry(at: .now))
     }
 
-    /// The current reading, then the moment it goes stale, so a widget flips
-    /// to "Vitals isn't running" on time even if no reload comes.
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
         let now = Date.now
         let snapshot = Self.read()

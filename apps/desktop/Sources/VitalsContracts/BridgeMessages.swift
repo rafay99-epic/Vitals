@@ -193,7 +193,6 @@ package struct GuardSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// One clip the gateway already resolved for the Mac to place (`ClipPlacement` in clips.ts).
 package struct ClipPlacement: Codable, Equatable, Sendable {
     package let kind: ClipKind
     @Nullable package var stored: String?
@@ -217,9 +216,9 @@ package enum BridgeQuery: Equatable, Sendable {
     case apps
     case clipboard
     case setGuard(GuardSettings)
-    /// Clone a copied file, or zip a copied folder, into `clips/`.
+
     case clipMaterialize(id: String, kind: ClipKind, origin: String)
-    /// Put phone clips on the Mac clipboard or into Downloads.
+
     case clipPut(items: [ClipPlacement], to: ClipDestination, folder: String?, deviceName: String)
     case fsThumbs(paths: [String], pixels: Int)
     case fsOpen(path: String)
@@ -261,13 +260,11 @@ extension BridgeQuery: Decodable {
 package struct GatewayStatus: Codable, Equatable, Sendable {
     package enum Serve: String, Codable, Sendable { case off, starting, serving, degraded }
 
-    /// The gateway's Wi-Fi listener: what Bonjour advertises.
     package struct Lan: Codable, Equatable, Sendable {
         package let port: Int
-        /// The Mac's base64url X25519 public key; phones pin it.
+
         package let key: String
-        /// The gateway reached its own Wi-Fi address. False while macOS's firewall or
-        /// Local Network prompt is unanswered or denied. nil from an older gateway.
+
         package let reachable: Bool?
 
         package init(port: Int, key: String, reachable: Bool? = nil) {
@@ -283,21 +280,18 @@ package struct GatewayStatus: Codable, Equatable, Sendable {
     @Nullable package var ownerLogin: String?
     package let clients: Int
     @Nullable package var lan: Lan?
-    /// Optional so an older gateway that omits it still decodes.
+
     package var setup: TailscaleSetup?
 }
 
-/// The next thing the user has to do for away access, as the gateway sees it.
 package struct TailscaleSetup: Codable, Equatable, Sendable {
     package enum Step: String, Codable, Sendable {
         case install, start, signin, magicdns, https, ready, external
 
-        /// Unknown steps from a newer gateway read as `external` (shows the detail) instead of failing the whole status.
         package init(from decoder: Decoder) throws {
             self = Step(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .external
         }
 
-        /// The "step N of 4" position. nil when Tailscale is managed elsewhere.
         package var number: Int? {
             switch self {
             case .install: return 1
@@ -310,7 +304,7 @@ package struct TailscaleSetup: Codable, Equatable, Sendable {
     }
 
     package let step: Step
-    /// A page to open for this step, such as Tailscale's one-time HTTPS consent link.
+
     @Nullable package var url: String?
 }
 
@@ -328,11 +322,10 @@ package struct DeviceInfo: Codable, Equatable, Sendable {
     }
 }
 
-/// A phone on the Wi-Fi asking to pair. The user allows or denies it on the Mac.
 package struct PairPrompt: Codable, Equatable, Identifiable, Sendable {
     package let id: String
     package let device: DeviceInfo
-    /// Four digits the phone also shows, so the user can match them.
+
     package let code: String
     package let address: String
     package let expiresAt: Int64
@@ -386,7 +379,7 @@ package enum AdminResult: Equatable, Sendable {
     case fsThumbs([WireThumb])
     case fsPull(files: Int)
     case fsRecent(RecentFiles)
-    /// Where the gateway put its copy of the phone's file.
+
     case fsPreview(path: String)
     case clipsFrom([PhoneClip])
     case clearPhoneLogs(removed: Int)
@@ -396,15 +389,14 @@ package struct PhoneDevice: Codable, Equatable, Identifiable, Sendable {
     package let deviceId: String
     package let name: String
     package let platform: String
-    /// Serving its files right now.
+
     package let online: Bool
-    /// Connected to this Mac, whether or not it shares its files. Older gateways leave it out.
+
     package var connected: Bool?
-    /// Android without All files access: only Downloads › Vitals is shared until it's allowed.
+
     package var limited: Bool?
     package var id: String { deviceId }
 
-    /// Connected, but its "Let your Mac and other phones browse" switch is off.
     package var notSharing: Bool { !online && connected == true }
 
     package init(deviceId: String, name: String, platform: String, online: Bool, connected: Bool? = nil, limited: Bool? = nil) {
@@ -461,11 +453,10 @@ package struct PhoneListing: Codable, Equatable, Sendable {
     }
 }
 
-/// One page of a device's newest files of a kind (`FsRecentResult` in fs.ts).
 package struct RecentFiles: Codable, Equatable, Sendable {
     package let kind: RecentKind
     package let entries: [PhoneEntry]
-    /// True when a bigger offset finds older items.
+
     package let more: Bool
 
     package init(kind: RecentKind, entries: [PhoneEntry], more: Bool) {
@@ -475,21 +466,20 @@ package struct RecentFiles: Codable, Equatable, Sendable {
     }
 }
 
-/// One clip in the gateway's history (`Clip` in clips.ts).
 package struct WireClip: Codable, Equatable, Sendable {
     package let id: String
     package let kind: ClipKind
     package let at: Int64
     @Nullable package var deviceId: String?
     @Nullable package var source: String?
-    /// Text and links; a preview when `truncated`, with the whole text in the stored file.
+
     @Nullable package var text: String?
     package let truncated: Bool
     @Nullable package var name: String?
     @Nullable package var mime: String?
     package let bytes: Int
     @Nullable package var files: Int?
-    /// Base64 JPEG thumbnail for images.
+
     @Nullable package var thumb: String?
     package let pinned: Bool
 
@@ -510,7 +500,6 @@ package struct WireClip: Codable, Equatable, Sendable {
     }
 }
 
-/// A clip one phone sent, and the file inside `clips/` holding its bytes.
 package struct PhoneClip: Codable, Equatable, Identifiable, Sendable {
     package let clip: WireClip
     @Nullable package var stored: String?
@@ -623,7 +612,6 @@ package struct MacTerminal: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// What the gateway's clip history holds right now, for Settings.
 package struct ClipStats: Codable, Equatable, Sendable {
     package let clips: Int
     package let pinned: Int

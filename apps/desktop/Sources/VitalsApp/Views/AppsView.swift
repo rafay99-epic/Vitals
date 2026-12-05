@@ -1,8 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-/// The Applications section: every uninstallable app, multi-selectable, with a
-/// leftover-aware uninstall.
 struct AppsView: View {
     @Bindable var model: AppsModel
 
@@ -24,14 +22,10 @@ struct AppsView: View {
         }
         .sheet(item: $model.staged) { staged in
             UninstallConfirmationSheet(model: model, staged: staged)
-                // Don't let a swipe/Esc dismiss the sheet mid-removal (the work keeps
-                // running) or at the summary (a stale lastOutcome would reopen next time).
-                // Only the in-sheet buttons drive it.
+
                 .interactiveDismissDisabled(model.uninstallProgress != nil || model.lastOutcome != nil)
         }
     }
-
-    // MARK: Hero
 
     private var hero: some View {
         PageHero(value: "\(model.apps.count) applications", subtitle: heroSubtitle) {
@@ -78,8 +72,6 @@ struct AppsView: View {
         .background(Capsule().fill(.quaternary.opacity(0.5)))
         .frame(width: 200)
     }
-
-    // MARK: App list
 
     @ViewBuilder
     private var listCard: some View {
@@ -166,8 +158,6 @@ struct AppsView: View {
         return !visible.isEmpty && visible.allSatisfy(model.selection.contains)
     }
 
-    // MARK: Footer
-
     private var footer: some View {
         HStack(spacing: 12) {
             Toggle("Select all", isOn: Binding(
@@ -210,8 +200,6 @@ struct AppsView: View {
         .padding(.vertical, 12)
     }
 }
-
-// MARK: - Row
 
 private struct AppRow: View, Equatable {
     let app: InstalledApp

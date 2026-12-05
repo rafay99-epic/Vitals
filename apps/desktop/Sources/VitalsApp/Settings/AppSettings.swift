@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import ServiceManagement
 import VitalsContracts
-import VitalsMachine
 import VitalsCore
 
 enum TemperatureUnit: String, CaseIterable, Identifiable {
@@ -32,8 +31,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// A live reading the menu-bar item can show next to the icon. Any number can
-/// be enabled at once; an empty set means "icon only".
 enum MenuBarMetric: String, CaseIterable, Identifiable {
     case cpuTemp, cpuUsage, gpuUsage, memory, fan, network, disk
     var id: String { rawValue }
@@ -62,7 +59,6 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Used in place of the symbol when `menuBarUseIcons` is off.
     var shortLabel: String {
         switch self {
         case .cpuTemp:  return "Temp"
@@ -76,20 +72,18 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
     }
 }
 
-/// User preferences, persisted to UserDefaults.
 @MainActor
 @Observable
 final class AppSettings {
     var refreshInterval: Double { didSet { defaults.set(refreshInterval, forKey: "refreshInterval") } }
     var unit: TemperatureUnit { didSet { defaults.set(unit.rawValue, forKey: "temperatureUnit") } }
     var historyMinutes: Int { didSet { defaults.set(historyMinutes, forKey: "historyMinutes") } }
-    /// Doubles the sampling interval on battery (capped at 5 s). Low Power Mode
-    /// floors it at 10 s regardless. See `PowerThrottle`.
+
     var reduceOnBattery: Bool { didSet { defaults.set(reduceOnBattery, forKey: "reduceOnBattery") } }
-    /// Refreshed once per tick by `updatePowerState`.
-    private(set) var isOnBattery: Bool = PowerState.isOnBattery()
+
+    private(set) var isOnBattery: Bool = Power.isOnBattery()
     private(set) var isLowPowerMode: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
-    /// Stored as a comma-joined list of raw values ("" = icon only).
+
     var menuBarMetrics: Set<MenuBarMetric> {
         didSet {
             defaults.set(MenuBarMetric.allCases.filter(menuBarMetrics.contains).map(\.rawValue).joined(separator: ","),
@@ -99,9 +93,7 @@ final class AppSettings {
     var menuBarUseIcons: Bool { didSet { defaults.set(menuBarUseIcons, forKey: "menuBarUseIcons") } }
     var warnThreshold: Double { didSet { defaults.set(warnThreshold, forKey: "warnThreshold") } }
     var notifyOverheat: Bool { didSet { defaults.set(notifyOverheat, forKey: "notifyOverheat") } }
-    /// The thermal rule's switch in the one rule list (`guardSettings`), so the
-    /// Mac toggle and the phone's Guard screen can't disagree. The rule only runs
-    /// while the Guard is on, so turning it on turns the Guard on too.
+
     var notifyThermal: Bool {
         get { guardSettings.enabled && guardSettings.rule(.thermal)?.enabled == true }
         set {
@@ -110,15 +102,14 @@ final class AppSettings {
         }
     }
     var remoteEnabled: Bool { didSet { defaults.set(remoteEnabled, forKey: "remoteEnabled") } }
-    /// The keep-awake a phone or this Mac asked for, restored at launch so a
-    /// relaunch or update doesn't quietly drop it. `until` 0 means until stopped.
+
     var keepAwakeActive: Bool { didSet { defaults.set(keepAwakeActive, forKey: "keepAwakeActive") } }
     var keepAwakeUntil: Double { didSet { defaults.set(keepAwakeUntil, forKey: "keepAwakeUntil") } }
     var keepAwakeDisplay: Bool { didSet { defaults.set(keepAwakeDisplay, forKey: "keepAwakeDisplay") } }
-    /// Records Mac copies for phones with the Read clipboard scope. Off by default.
+
     var clipHistoryEnabled: Bool { didSet { defaults.set(clipHistoryEnabled, forKey: "clipHistoryEnabled") } }
     var browseEverything: Bool { didSet { defaults.set(browseEverything, forKey: "browseEverything") } }
-    /// Days the gateway keeps unpinned clips: 1, 7 or 30.
+
     var clipKeepDays: Int { didSet { defaults.set(clipKeepDays, forKey: "clipKeepDays") } }
     var shareFolder: String { didSet { defaults.set(shareFolder, forKey: "shareFolder") } }
     var shareAutoAccept: Bool { didSet { defaults.set(shareAutoAccept, forKey: "shareAutoAccept") } }
@@ -135,8 +126,7 @@ final class AppSettings {
         didSet { defaults.set(try? JSONEncoder().encode(guardSettings), forKey: "guardSettings") }
     }
     var loggingEnabled: Bool { didSet { defaults.set(loggingEnabled, forKey: "loggingEnabled") } }
-    /// Diagnostic log floor (see `Log`), separate from `loggingEnabled`, which is
-    /// the readings history.
+
     var diagnosticLogLevel: LogLevel {
         didSet {
             defaults.set(diagnosticLogLevel.rawValue, forKey: "diagnosticLogLevel")
@@ -150,20 +140,18 @@ final class AppSettings {
         }
     }
     var autoUpdateCheck: Bool { didSet { defaults.set(autoUpdateCheck, forKey: "autoUpdateCheck") } }
-    /// Pre-download a found update; installing still needs one tap.
+
     var autoDownloadUpdates: Bool { didSet { defaults.set(autoDownloadUpdates, forKey: "autoDownloadUpdates") } }
-    /// True while Vitals is the focused app. View animations run only then.
+
     private(set) var appActive: Bool = NSApp?.isActive ?? true
 
-    /// The user's interval adjusted for power state. History capacity uses the
-    /// base `refreshInterval`, so a throttled chart keeps its span and gets sparser.
     var effectiveRefreshInterval: Double {
         PowerThrottle.interval(base: refreshInterval,
                                isOnBattery: isOnBattery,
                                isLowPowerMode: isLowPowerMode,
                                reduceOnBattery: reduceOnBattery)
     }
-    /// Scan Cleanup on open. Cleaning always needs selection + confirmation.
+
     var autoScanCleanup: Bool { didSet { defaults.set(autoScanCleanup, forKey: "autoScanCleanup") } }
     var theme: AppTheme {
         didSet {
@@ -175,7 +163,7 @@ final class AppSettings {
     var showMenuBar: Bool {
         didSet {
             defaults.set(showMenuBar, forKey: "showMenuBar")
-            // No menu bar item means the Dock icon must stay, or the app is unreachable.
+
             if !showMenuBar { hideDockIcon = false }
         }
     }
@@ -263,16 +251,9 @@ final class AppSettings {
         shareLastPhone = defaults.string(forKey: "shareLastPhone") ?? ""
         let shortcutKey = defaults.integer(forKey: "clipShortcutKey")
         clipShortcut = shortcutKey < 0 ? nil : Shortcut(keyCode: shortcutKey, modifiers: defaults.integer(forKey: "clipShortcutModifiers"))
-        var loadedGuard = defaults.data(forKey: "guardSettings")
+        guardSettings = defaults.data(forKey: "guardSettings")
             .flatMap { try? JSONDecoder().decode(GuardSettings.self, from: $0) } ?? RuleEngine.defaultSettings
-        // The old standalone thermal toggle folds into the thermal rule once.
-        if defaults.object(forKey: "notifyThermal") != nil {
-            if !defaults.bool(forKey: "notifyThermal") { loadedGuard = loadedGuard.setting(.thermal, enabled: false) }
-            defaults.removeObject(forKey: "notifyThermal")
-        }
-        guardSettings = loadedGuard
 
-        // SMAppService.status is an XPC round-trip; loaded async to keep it off the launch path.
         launchAtLogin = false
         syncingLoginItem = true
         Task { [weak self] in
@@ -282,7 +263,6 @@ final class AppSettings {
             self.syncingLoginItem = false
         }
 
-        // Registered last: the closures capture self.
         let center = NotificationCenter.default
         activeObservers = [
             center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -293,7 +273,6 @@ final class AppSettings {
             },
         ]
 
-        // didSet doesn't fire during init, so push the stored level by hand.
         Log.configure(minimumLevel: diagnosticLogLevel)
     }
 
@@ -301,47 +280,34 @@ final class AppSettings {
         activeObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
-    // MARK: Temperature formatting
-
-    /// Converts a sensor reading (always stored in °C) to the display unit.
     func display(_ celsius: Double) -> Double {
         unit == .fahrenheit ? celsius * 9 / 5 + 32 : celsius
     }
 
-    // MARK: Power state
-
-    /// Called once per tick. Writes only on a real transition, so observers of
-    /// the cadence don't re-run every tick.
     func updatePowerState() {
-        let onBattery = PowerState.isOnBattery()
+        let onBattery = Power.isOnBattery()
         let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         if isOnBattery != onBattery { isOnBattery = onBattery }
         if isLowPowerMode != lowPower { isLowPowerMode = lowPower }
     }
 
-    /// Test seam: forces a power state without touching IOKit/`ProcessInfo`.
     func _setPowerStateForTesting(isOnBattery: Bool, isLowPowerMode: Bool) {
         self.isOnBattery = isOnBattery
         self.isLowPowerMode = isLowPowerMode
     }
 
-    /// Reads the menu-bar metric set. An empty string is a deliberate "icon only".
     private static func loadMenuBarMetrics(_ defaults: UserDefaults) -> Set<MenuBarMetric> {
         guard let raw = defaults.string(forKey: "menuBarMetrics") else { return [.cpuTemp] }
         return Set(raw.split(separator: ",").compactMap { MenuBarMetric(rawValue: String($0)) })
     }
 
-    /// "45.1°" in the display unit.
     func format(_ celsius: Double, decimals: Int = 1) -> String {
         String(format: "%.\(decimals)f°", display(celsius))
     }
 
-    /// "45.1 °C" / "113.2 °F".
     func formatWithUnit(_ celsius: Double, decimals: Int = 1) -> String {
         String(format: "%.\(decimals)f %@", display(celsius), unit.symbol)
     }
-
-    // MARK: System integration
 
     func applyActivationPolicy() {
         NSApplication.shared.setActivationPolicy(hideDockIcon ? .accessory : .regular)

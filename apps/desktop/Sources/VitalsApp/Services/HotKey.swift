@@ -1,6 +1,6 @@
 import AppKit
+import VitalsCore
 import Carbon.HIToolbox
-import VitalsMachine
 
 struct Shortcut: Equatable, Sendable {
     let keyCode: Int

@@ -2,16 +2,13 @@ import SwiftUI
 import WidgetKit
 import VitalsSnapshot
 
-/// Shared chrome for every widget, ported from the old floating desktop
-/// widgets: a tinted icon-tile header, the reading time, and a rim that warms
-/// with the reading's severity (held still: widgets don't animate).
 struct WidgetCard<Content: View>: View {
     let title: String
     let symbol: String
     let tint: Color
-    /// 0–1 severity of this widget's reading. Always a real reading.
+
     var intensity: Double = 0
-    /// When the reading was taken; nil for the notices, which have none.
+
     var takenAt: Date?
     @ViewBuilder var content: () -> Content
 
@@ -41,9 +38,9 @@ struct WidgetCard<Content: View>: View {
         .containerBackground(for: .widget) {
             ZStack {
                 Rectangle().fill(.regularMaterial)
-                // Inner heat tint that brightens with the reading.
+
                 Rectangle().fill(tint.opacity(0.12 * glow))
-                // Resting hairline, then the rim lit in the tint.
+
                 ContainerRelativeShape().strokeBorder(.separator.opacity(0.6), lineWidth: 1)
                 ContainerRelativeShape().strokeBorder(tint.opacity(0.75 * glow), lineWidth: 1.2)
             }
@@ -51,7 +48,6 @@ struct WidgetCard<Content: View>: View {
     }
 }
 
-/// The tinted icon tile in a card header.
 struct IconTile: View {
     let symbol: String
     let tint: Color
@@ -66,7 +62,6 @@ struct IconTile: View {
     }
 }
 
-/// A card's big number: rounded, monospaced digits.
 struct HeroValue: View {
     let text: String
     var size: CGFloat = 30
@@ -81,7 +76,6 @@ struct HeroValue: View {
     }
 }
 
-/// The small tertiary line under or beside a hero.
 struct Caption: View {
     let text: String
 
@@ -93,7 +87,6 @@ struct Caption: View {
     }
 }
 
-/// Line + fill sparkline drawn with `Path`, normalized to its own min/max.
 struct WidgetSparkline: View {
     let values: [Double]
     let tint: Color
@@ -120,7 +113,7 @@ struct WidgetSparkline: View {
         let span = hi - lo
         let stepX = size.width / CGFloat(values.count - 1)
         return values.enumerated().map { index, value in
-            // A flat series sits on the baseline rather than mid-height.
+
             let t = span > 0 ? (value - lo) / span : 0
             return CGPoint(x: CGFloat(index) * stepX, y: size.height - CGFloat(t) * size.height)
         }
@@ -137,8 +130,6 @@ struct WidgetSparkline: View {
     }
 }
 
-/// "Direction glyph + rate", the hero unit of the network and disk cards.
-/// "—" before the second sample, when there's no rate yet.
 struct RateRow: View {
     let symbol: String
     let value: Double?
@@ -159,7 +150,6 @@ struct RateRow: View {
     }
 }
 
-/// A thin capsule filled to `fraction`.
 struct CapacityBar: View {
     let fraction: Double
     let tint: Color

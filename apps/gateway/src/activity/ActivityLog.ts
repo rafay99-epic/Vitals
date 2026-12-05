@@ -41,7 +41,6 @@ export interface ConnectionOpen {
 }
 
 const MAX_QUEUE = 20_000;
-/** Raw frames are debug detail, so they go sooner than the shared retention. */
 const RETENTION = { frames: 72 * 3_600_000, events: RETENTION_MS, connections: RETENTION_MS } as const;
 const MAX_BYTES = 512 * 1024 * 1024;
 const PRUNE_PAGE = 2_000;
@@ -115,7 +114,6 @@ class ActivityWriter {
     this.frames.push(frame);
   }
 
-  /** Counts a frame toward its connection's totals without keeping a row for it. */
   tally(frame: FrameRecord): void {
     this.onDirty();
     const delta = this.connectionDeltas.get(frame.connectionId) ?? { msgsIn: 0, msgsOut: 0, bytesIn: 0, bytesOut: 0 };
@@ -207,7 +205,6 @@ class ActivityWriter {
       "DELETE FROM rollups_minute WHERE rowid IN (SELECT rowid FROM rollups_minute ORDER BY minute LIMIT ?)",
     ];
     for (const sql of oldestFirst) {
-      // Freed pages still count in page_count until vacuumed, so each page is reclaimed before the size is checked again.
       while (this.sizeBytes() > MAX_BYTES && this.db.run(sql, [PRUNE_PAGE]).changes > 0) {
         this.db.run("PRAGMA incremental_vacuum");
       }
@@ -226,14 +223,13 @@ export class ActivityLog extends Context.Service<
   ActivityLog,
   {
     readonly record: (event: ActivityEvent) => void;
+    readonly log: (level: ActivityLevel, kind: string, data?: Readonly<Record<string, unknown>>, deviceId?: string | null) => void;
     readonly frame: (frame: FrameRecord) => void;
-    /** For bulk traffic (clip chunks): counts bytes on the connection, keeps no frame row. */
     readonly tally: (frame: FrameRecord) => void;
     readonly connectionOpened: (open: ConnectionOpen) => void;
     readonly connectionClosed: (id: string, at: number, reason: string) => void;
     readonly clearClient: (deviceId: string | null) => number;
     readonly flush: Effect.Effect<void>;
-    /** Drops what is past retention and over the size cap, then shrinks the file. Run by `Retention`. */
     readonly prune: Effect.Effect<void>;
   }
 >()("@vitals/gateway/ActivityLog") {}
@@ -254,11 +250,13 @@ export const layer = (db: Database) =>
         Effect.forkScoped,
       );
       yield* Effect.addFinalizer(() => flush);
+      const record = (event: ActivityEvent) => {
+        reportActivity(event);
+        writer.record(event);
+      };
       return ActivityLog.of({
-        record: (event) => {
-          reportActivity(event);
-          writer.record(event);
-        },
+        record,
+        log: (level, kind, data = {}, deviceId = null) => record({ at: Date.now(), source: "gateway", level, kind, deviceId, data }),
         frame: (frame) => writer.frame(frame),
         tally: (frame) => writer.tally(frame),
         connectionOpened: (open) => writer.connectionOpened(open),

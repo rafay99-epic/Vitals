@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
+import VitalsCore
 import UniformTypeIdentifiers
 import VitalsContracts
-import VitalsMachine
 
 struct SharingTab: View {
     @Environment(ShareModel.self) private var share
@@ -223,7 +223,7 @@ private struct GatekeeperTag: View {
     let drop: Drop
 
     var body: some View {
-        let kinds = Set(DropFiles.topLevelNames(drop.files.map { ($0.name, $0.path) }).compactMap(DropFiles.appKind))
+        let kinds = Set(ShareFormat.topLevelNames(drop.files.map { ($0.name, $0.path) }).compactMap(ShareFormat.appKind))
         if !drop.isOutgoing, kinds.contains(.mac) {
             Label("App · quarantined", systemImage: "checkmark.shield")
                 .font(.caption2.weight(.medium))
@@ -241,16 +241,15 @@ private struct GatekeeperTag: View {
 
 enum DropLook {
     static func symbol(_ drop: Drop) -> String {
-        let names = DropFiles.topLevelNames(drop.files.map { ($0.name, $0.path) })
+        let names = ShareFormat.topLevelNames(drop.files.map { ($0.name, $0.path) })
         guard names.count == 1 else { return "doc.on.doc" }
         if drop.files.count > 1 || drop.files.first?.path?.contains("/") == true { return "folder" }
         return symbol(name: names[0])
     }
 
-    /// A single file's symbol from its name alone.
     static func symbol(name: String) -> String {
         let ext = (name as NSString).pathExtension.lowercased()
-        switch DropFiles.appKind(name) {
+        switch ShareFormat.appKind(name) {
         case .mac: return ext == "dmg" ? "externaldrive" : "shippingbox"
         case .android: return "apps.iphone"
         case nil: break

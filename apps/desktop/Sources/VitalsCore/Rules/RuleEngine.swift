@@ -2,27 +2,15 @@ import Foundation
 import VitalsContracts
 import VitalsMachine
 
-/// The one alert engine. Every rule (the Pressure Guard rules the phone edits,
-/// plus the Mac's own overheat rule) is evaluated here on each sample, with a
-/// hold time before it raises, a cooldown between raises, and a 60 s clear.
-/// `AlertCenter` runs it and fans its changes out to every surface.
 package struct RuleEngine {
     package enum Rule: String, CaseIterable, Sendable {
-        case memoryPressure, swapGrowth, cpuSaturated, agentOverload, emulatorStack, thermal
-        /// Mac-only for now: the phone contract (`GuardRuleKind`) has no such kind,
-        /// so `isWireRule` keeps it off the bridge.
-        case overheat
-
-        /// Whether phones understand this rule (it appears in `GuardRuleKind`).
-        package var isWireRule: Bool { self != .overheat }
+        case memoryPressure, swapGrowth, cpuSaturated, agentOverload, emulatorStack, thermal, overheat
     }
 
-    /// The overheat rule's settings live with the Mac's own preferences
-    /// (warning threshold, "notify when hot"), not in `GuardSettings`.
     package struct Overheat: Equatable, Sendable {
         package var enabled: Bool
         package var celsius: Double
-        /// The threshold as the user reads it (their unit), for the alert text.
+
         package var label: String
         package static let holdSeconds = 120
 
@@ -35,8 +23,7 @@ package struct RuleEngine {
 
     package struct Inputs: Sendable {
         package let now: Date
-        /// Memory readings are nil when the read failed; rules that need them
-        /// hold their state that tick instead of raising or clearing.
+
         package let pressureLevel: Int?
         package let swapUsed: UInt64?
         package let cpuPercent: Double?
@@ -44,7 +31,7 @@ package struct RuleEngine {
         package let memoryTotal: UInt64?
         package let classified: ProcessGroups.Classified
         package let table: [ProcessSampler.Row]
-        /// Average CPU die temperature, nil without a reading.
+
         package let averageCPUTemp: Double?
 
         package init(now: Date, pressureLevel: Int?, swapUsed: UInt64?, cpuPercent: Double? = nil, thermalLevel: Int, memoryTotal: UInt64?, classified: ProcessGroups.Classified, table: [ProcessSampler.Row], averageCPUTemp: Double? = nil) {
@@ -112,7 +99,6 @@ package struct RuleEngine {
         swapSamples.removeAll { inputs.now.timeIntervalSince($0.0) > Self.swapWindow }
         var changes: [Change] = []
         for rule in Rule.allCases {
-            // The Guard's master switch covers its own rules; overheat has its own toggle.
             let switchedOn = settings.enabled || rule == .overheat
             guard switchedOn, let config = config(for: rule), config.enabled else {
                 if let alert = states[rule]?.active { changes.append(.cleared(clear(alert, at: inputs.now))) }
@@ -120,7 +106,7 @@ package struct RuleEngine {
                 continue
             }
             var state = states[rule] ?? RuleState()
-            // No reading for this rule's input: hold its state rather than guess.
+
             guard let firing = condition(rule, threshold: config.threshold, inputs: inputs) else { continue }
             if firing {
                 state.falseSince = nil
@@ -157,7 +143,6 @@ package struct RuleEngine {
         )
     }
 
-    /// nil when the input this rule needs wasn't read this tick.
     private func condition(_ rule: Rule, threshold: Double, inputs: Inputs) -> Bool? {
         switch rule {
         case .memoryPressure:
@@ -174,7 +159,7 @@ package struct RuleEngine {
         case .agentOverload:
             let agents = inputs.classified.totals(for: .agents)
             if Double(agents.count) >= threshold { return true }
-            // The memory half needs the total; without it, hold rather than clear.
+
             guard let total = inputs.memoryTotal else { return nil }
             return Double(agents.memory) > Double(total) * 0.4
         case .emulatorStack:
@@ -266,7 +251,6 @@ extension GuardSettings {
         rules.first { $0.kind == rule.rawValue }
     }
 
-    /// A copy with one rule switched on or off; other rules and fields untouched.
     package func setting(_ rule: RuleEngine.Rule, enabled: Bool) -> GuardSettings {
         GuardSettings(
             enabled: self.enabled,

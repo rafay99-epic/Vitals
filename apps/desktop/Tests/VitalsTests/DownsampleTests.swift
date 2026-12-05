@@ -6,9 +6,6 @@ import Foundation
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// `Array.thinned(to:)` thins history for chart rendering; it must
-/// preserve order and endpoints and never duplicate samples (duplicate
-/// ids break SwiftUI ForEach).
 @MainActor
 struct DownsampleTests {
     private func samples(_ count: Int) -> [VitalsModel.Sample] {

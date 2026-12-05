@@ -1,8 +1,5 @@
 import SwiftUI
-import VitalsMachine
 import VitalsCore
-
-// MARK: - Chart
 
 struct HistoryChartCard: View {
     @Environment(AppSettings.self) private var settings
@@ -60,8 +57,6 @@ struct HistoryChartCard: View {
         }
     }
 
-    /// Legend order for the current metric (nil for the single-series views,
-    /// which colour their marks directly).
     private var legend: [String]? {
         switch metric {
         case .temp: return ["Average", "Hottest"]
@@ -87,8 +82,7 @@ struct HistoryChartCard: View {
         case .power, .memory:
             return 0...max((samples.bounds(of: series)?.upperBound ?? 1) * 1.1, 1)
         case .network, .disk:
-            // Peak of either direction in MB/s; the small floor keeps an idle
-            // link's noise from stretching across the full chart height.
+
             return 0...max((samples.bounds(of: series)?.upperBound ?? 0) * 1.1, 0.1)
         case .temp:
             guard let bounds = samples.bounds(of: series) else { return settings.display(30)...settings.display(90) }

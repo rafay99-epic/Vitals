@@ -1,9 +1,6 @@
 import SwiftUI
 import AppKit
-import VitalsMachine
 import VitalsCore
-
-// MARK: - Updates card
 
 struct SoftwareUpdatesCard: View {
     @Environment(AppSettings.self) private var settings
@@ -93,8 +90,6 @@ struct SoftwareUpdatesCard: View {
     }
 }
 
-// MARK: - Data cards
-
 struct LoggingCard: View {
     @Environment(AppSettings.self) private var settings
     @State private var refresh = 0
@@ -143,13 +138,7 @@ struct LoggingCard: View {
     }
 
     private var logSizeText: String {
-        // Include WAL/SHM sidecars: recent rows sit in -wal until a checkpoint.
-        let fm = FileManager.default
-        let base = DataHome.historyDatabaseFile.path
-        let paths = [base, base + "-wal", base + "-shm"]
-        let total = paths.reduce(UInt64(0)) { sum, path in
-            sum + ((try? fm.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0)
-        }
+        let total = HistoryDatabase.fileBytes
         guard total > 0 else { return "no data yet" }
         return "currently " + ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
     }
@@ -165,8 +154,6 @@ struct LoggingCard: View {
         }
     }
 }
-
-// MARK: - Developer cards
 
 struct DiagnosticLoggingCard: View {
     @Environment(AppSettings.self) private var settings

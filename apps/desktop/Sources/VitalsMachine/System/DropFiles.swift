@@ -36,8 +36,6 @@ package enum DropFiles {
         }
     }
 
-    package enum AppKind: Equatable, Sendable { case mac, android }
-
     package static let maxFiles = 10_000
     package static let skipped: Set<String> = [".DS_Store"]
 
@@ -161,6 +159,10 @@ package enum DropFiles {
         }
         return Placed(items: items, files: placed, bytes: bytes, failed: failed)
     }
+}
+
+package enum ShareFormat {
+    package enum AppKind: Equatable, Sendable { case mac, android }
 
     package static func appKind(_ name: String) -> AppKind? {
         switch (name as NSString).pathExtension.lowercased() {
@@ -185,9 +187,7 @@ package enum DropFiles {
         default: return "\(names[0]) and \(names.count - 1) more"
         }
     }
-}
 
-package enum ShareFormat {
     package static func size(_ bytes: Int) -> String {
         let value = Double(bytes)
         if value >= 1e9 { return String(format: "%.1f GB", value / 1e9) }

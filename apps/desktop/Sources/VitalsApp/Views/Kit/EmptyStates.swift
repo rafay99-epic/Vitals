@@ -1,14 +1,11 @@
 import SwiftUI
 
-/// A short hint chip shown under an empty state's copy.
 struct EmptyStateHint: Identifiable {
     let symbol: String
     let label: String
     var id: String { label }
 }
 
-/// The shared empty/idle state: icon tile, headline, supporting copy,
-/// optional hint chips, and the primary action.
 struct EmptyStateView<Actions: View>: View {
     let symbol: String
     let tint: Color
@@ -88,8 +85,6 @@ extension EmptyStateView where Actions == EmptyView {
     }
 }
 
-/// The loading sibling of `EmptyStateView`: same chrome, a spinner in place
-/// of the icon tile.
 struct LoadingStateView: View {
     let title: String
     var message: String?

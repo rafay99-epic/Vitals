@@ -42,7 +42,6 @@ package struct WireKeepAwake: Codable, Equatable, Sendable {
     }
 }
 
-/// The Mac's output volume (0...1) and mute. Nil when the output doesn't expose one.
 package struct WireAudio: Codable, Equatable, Sendable {
     @Nullable package var volume: Double?
     @Nullable package var muted: Bool?
@@ -603,7 +602,6 @@ extension WireEvent: Encodable {
 
 package enum ClipKind: String, Codable, Sendable { case text, link, image, file, folder }
 
-/// One copy on the Mac, as the gateway's history records it (`MacClip` in clips.ts).
 package struct MacClip: Codable, Equatable, Sendable {
     package let id: String
     package let kind: ClipKind
@@ -616,9 +614,9 @@ package struct MacClip: Codable, Equatable, Sendable {
     package var bytes: Int
     @Nullable package var files: Int?
     @Nullable package var thumb: String?
-    /// File name inside `clips/` holding the bytes (images, long text).
+
     @Nullable package var stored: String?
-    /// Absolute path of a copied file or folder, materialized on first download.
+
     @Nullable package var origin: String?
     package var pushed: Bool?
 
@@ -721,16 +719,15 @@ package enum AdminOp: Equatable, Sendable {
     case fsRoots(device: String)
     case fsList(device: String, path: String, offset: Int)
     case fsThumbs(device: String, paths: [String])
-    /// `to` sends the files on to another phone instead of this Mac.
+
     case fsPull(device: String, paths: [String], to: String? = nil)
     case fsRecent(device: String, kind: RecentKind, offset: Int)
-    /// Copies a phone's file into the gateway's preview cache for Quick Look.
+
     case fsPreview(device: String, path: String)
     case clipsFrom(device: String)
     case clearPhoneLogs
 }
 
-/// What a device page lists newest first (`FsRecentKind` in fs.ts).
 package enum RecentKind: String, Codable, CaseIterable, Sendable { case photos, screenshots, downloads, documents }
 
 extension AdminOp: Encodable {

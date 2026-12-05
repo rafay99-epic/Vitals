@@ -150,7 +150,7 @@ export const handlersLayer = (session: Session, connectionId: string) =>
         "device.lanKey": ({ key }) =>
           Effect.sync(() => {
             if (store.bindLanKey(session.device.id, key, Date.now())) {
-              activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "device.lan.bound", deviceId: session.device.id, data: {} });
+              activity.log("info", "device.lan.bound", {}, session.device.id);
             }
             return {};
           }),

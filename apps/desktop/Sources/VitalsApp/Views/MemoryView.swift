@@ -1,8 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-/// The Memory section: the `MemoryCard` hero, then usage over time, the full
-/// composition, live VM page traffic, and the top memory consumers.
 struct MemoryView: View {
     var body: some View {
         MetricScroll {
@@ -71,7 +69,7 @@ struct MemoryCard: View {
                     segment.color
                         .frame(width: geometry.size.width * Double(segment.bytes) / total)
                 }
-                Color.secondary.opacity(0.15)  // free
+                Color.secondary.opacity(0.15)
             }
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
@@ -80,7 +78,7 @@ struct MemoryCard: View {
 
     private func legend(_ memory: MemorySnapshot) -> some View {
         let items = segments(memory) + [Segment(label: "Free", bytes: memory.free, color: .secondary.opacity(0.3))]
-        // Fixed columns, never `.adaptive`: adaptive grids reflow mid-animation.
+
         let columns = Array(repeating: GridItem(.flexible(), alignment: .leading), count: items.count)
         return LazyVGrid(columns: columns, spacing: 4) {
             ForEach(items) { item in
@@ -121,15 +119,10 @@ struct MemoryCard: View {
     }
 }
 
-// MARK: - Usage history
-
 private struct MemoryUsageHistoryCard: View {
     @Environment(VitalsModel.self) private var model
 
     var body: some View {
-        // One pass for swap presence and the Y ceiling, outside the per-sample
-        // closure. Swap can exceed installed RAM, so the domain takes the larger of
-        // the two, or a swap spike would clip.
         let maxSwapGB = model.chartHistory.reduce(0.0) { max($0, gigabytes($1.swapUsed)) }
         let hasSwap = maxSwapGB > 0
         let upperGB = max(gigabytes(model.memoryTotal), maxSwapGB, 1)
@@ -149,10 +142,6 @@ private struct MemoryUsageHistoryCard: View {
     }
 }
 
-// MARK: - Composition detail
-
-/// The full breakdown the hero's legend summarises, with each region's share of
-/// physical RAM spelled out, plus swap, which the bar doesn't cover.
 private struct MemoryCompositionCard: View {
     @Environment(VitalsModel.self) private var model
 
@@ -185,10 +174,6 @@ private struct MemoryCompositionCard: View {
     }
 }
 
-// MARK: - VM activity
-
-/// Live VM page traffic. Usually 0/s on a healthy Mac; sustained page-outs or
-/// swap-ins are the signal that RAM is tight.
 private struct MemoryActivityCard: View {
     @Environment(VitalsModel.self) private var model
 
@@ -202,8 +187,6 @@ private struct MemoryActivityCard: View {
                         .foregroundStyle(.tertiary)
                 }
             } else {
-                // No memory reading (VM/restricted Mac) is permanently unavailable; a real
-                // Mac shows "Gathering…" only until the first rate (two readings) lands.
                 CardPlaceholder(model.memory == nil ? "Memory activity unavailable." : "Gathering…")
             }
         }
@@ -226,8 +209,6 @@ private struct MemoryActivityCard: View {
         MetricRow(symbol: symbol, label: label, value: String(format: "%.0f/s", rate))
     }
 }
-
-// MARK: - Top memory consumers
 
 private struct TopMemoryProcessesCard: View {
     @Environment(VitalsModel.self) private var model

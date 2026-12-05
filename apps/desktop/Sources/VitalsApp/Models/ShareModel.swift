@@ -1,7 +1,7 @@
 import AppKit
+import VitalsCore
 import Foundation
 import VitalsContracts
-import VitalsMachine
 
 @MainActor
 @Observable
@@ -10,7 +10,7 @@ final class ShareModel {
 
     struct Batch: Identifiable, Equatable {
         let id = UUID()
-        let items: [DropFiles.Item]
+        let items: [DropItem]
 
         var files: [MacDropFile] { items.flatMap(\.files) }
         var bytes: Int { items.reduce(0) { $0 + $1.bytes } }
@@ -24,7 +24,7 @@ final class ShareModel {
 
     struct Draft: Identifiable, Equatable {
         let id = UUID()
-        var items: [DropFiles.Item]
+        var items: [DropItem]
         var to: Set<String>
         var adding = 0
         var error: String?
@@ -33,7 +33,7 @@ final class ShareModel {
     struct PhoneCopy: Equatable {
         let device: String
         let preview: String
-        let entries: [ClipDrop.Entry]
+        let entries: [ClipEntry]
         let at: Date
         var changeCount: Int
     }
@@ -47,7 +47,7 @@ final class ShareModel {
     private(set) var percent: Int?
     private(set) var phoneCopy: PhoneCopy?
     private(set) var clipSent: ClipSent?
-    private(set) var received: [String: DropFiles.Placed] = [:]
+    private(set) var received: [String: DropPlaced] = [:]
     private(set) var sent: [String: [MacDropFile]] = [:]
     private(set) var hotKeyFailed = false
     var draft: Draft?
@@ -78,8 +78,6 @@ final class ShareModel {
         observeChanges(of: { settings.remoteEnabled }, { [weak self] _ in self?.registerHotKey() })
         registerHotKey()
     }
-
-    // MARK: Settings
 
     nonisolated static var defaultFolder: URL {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
@@ -131,8 +129,6 @@ final class ShareModel {
         _ = remote?.bridge(.dropPolicy(Self.policy(settings)))
     }
 
-    // MARK: Phones
-
     var phones: [RemoteDevice] {
         (remote?.devices ?? []).filter { $0.revokedAt == nil && $0.platform != "web" && $0.scopes.contains("files") }
     }
@@ -148,8 +144,6 @@ final class ShareModel {
         if phones.contains(where: { $0.id == lastPhone }) { return [lastPhone] }
         return phones.first.map { [$0.id] } ?? []
     }
-
-    // MARK: Bridge
 
     func connected() {
         sendPolicy()
@@ -279,10 +273,8 @@ final class ShareModel {
     }
 
     static func label(_ drop: Drop) -> String {
-        DropFiles.label(DropFiles.topLevelNames(drop.files.map { ($0.name, $0.path) }))
+        ShareFormat.label(ShareFormat.topLevelNames(drop.files.map { ($0.name, $0.path) }))
     }
-
-    // MARK: Actions
 
     func decide(_ id: String, accept: Bool) {
         NotificationManager.shared.remove(id: NotificationManager.shareNotificationId(NotificationManager.Category.shareAsk, id))
@@ -324,14 +316,12 @@ final class ShareModel {
         }
     }
 
-    // MARK: Receiving
-
     func receivedFiles(id: String, from: DropPeer, files: [ReceivedDropFile], dest: String?) {
         let staging = RemoteModel.dataDirectory.appendingPathComponent("drop", isDirectory: true)
         let folder = dest.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? folder
         Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try DropFiles.place(files, staging: staging, into: folder) }
+                Result { try Transfers.place(files, staging: staging, into: folder) }
             }.value
             guard let self else { return }
             switch result {
@@ -350,12 +340,10 @@ final class ShareModel {
                     category: NotificationManager.Category.shareGot
                 )
             case let .failure(error):
-                self.note("Couldn't save files from \(from.name)", (error as? DropFiles.Failure)?.message ?? error.localizedDescription)
+                self.note("Couldn't save files from \(from.name)", (error as? DropFailure)?.message ?? error.localizedDescription)
             }
         }
     }
-
-    // MARK: Sending
 
     func offer(_ urls: [URL], from origin: Origin) {
         guard !urls.isEmpty else { return }
@@ -372,11 +360,11 @@ final class ShareModel {
             return
         }
         Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) { Result { try DropFiles.expand(urls) } }.value
+            let result = await Task.detached(priority: .userInitiated) { Result { try Transfers.expand(urls) } }.value
             guard let self else { return }
             switch result {
             case let .success(items): self.route(Batch(items: items), from: origin)
-            case let .failure(error): self.note("Couldn't send", (error as? DropFiles.Failure)?.message ?? error.localizedDescription)
+            case let .failure(error): self.note("Couldn't send", (error as? DropFailure)?.message ?? error.localizedDescription)
             }
         }
     }
@@ -415,12 +403,12 @@ final class ShareModel {
         draft?.error = nil
         let id = draft?.id
         Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) { Result { try DropFiles.expand(fresh) } }.value
+            let result = await Task.detached(priority: .userInitiated) { Result { try Transfers.expand(fresh) } }.value
             guard let self, self.draft?.id == id else { return }
             self.draft?.adding -= 1
             switch result {
             case let .success(items): self.draft?.items += items
-            case let .failure(error): self.draft?.error = (error as? DropFiles.Failure)?.message ?? error.localizedDescription
+            case let .failure(error): self.draft?.error = (error as? DropFailure)?.message ?? error.localizedDescription
             }
         }
     }
@@ -435,8 +423,8 @@ final class ShareModel {
     func send(_ files: [MacDropFile], to ids: [String]) -> Bool {
         let to = Array(ids.prefix(8))
         guard !files.isEmpty, !to.isEmpty else { return false }
-        guard files.count <= DropFiles.maxFiles else {
-            note("Too many files at once", DropFiles.tooMany.message)
+        guard files.count <= Transfers.maxFiles else {
+            note("Too many files at once", Transfers.tooMany.message)
             return false
         }
         let message = FromApp.dropSend(to: to, files: files)
@@ -452,8 +440,6 @@ final class ShareModel {
         if to.count == 1, settings.shareLastPhone != to[0] { settings.shareLastPhone = to[0] }
         return true
     }
-
-    // MARK: Clipboard
 
     func sendClipboard() {
         guard let remote, remote.state == .running else {
@@ -486,7 +472,7 @@ final class ShareModel {
         }
     }
 
-    func phoneCopied(device: String, sources: [ClipDrop.Source], entries: [ClipDrop.Entry], changeCount: Int) {
+    func phoneCopied(device: String, sources: [ClipSource], entries: [ClipEntry], changeCount: Int) {
         let preview: String
         switch sources.count == 1 ? sources.first : nil {
         case let .text(text, _, _): preview = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
@@ -500,8 +486,6 @@ final class ShareModel {
         guard let copy = phoneCopy, let count = remote?.writeClipboard(copy.entries) else { return }
         phoneCopy?.changeCount = count
     }
-
-    // MARK: Panel
 
     var asks: [Drop] { drops.filter { $0.state == .asking && !$0.isOutgoing } }
     var active: [Drop] { drops.filter(\.state.isActive) }

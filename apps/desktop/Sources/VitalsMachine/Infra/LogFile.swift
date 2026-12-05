@@ -1,10 +1,5 @@
 import Foundation
 
-/// Append-only JSONL log at `DataHome.logFile`, rotated to `DataHome.logPrevious`
-/// past the size cap. Best-effort: a failed write is dropped so logging never
-/// throws into a caller.
-///
-/// All writes go through one serial queue, so `Log.emit` returns immediately.
 package final class LogFile {
     package static let shared = LogFile()
 
@@ -22,7 +17,6 @@ package final class LogFile {
         return encoder
     }()
 
-    /// The JSON encode runs on the serial queue, not the calling thread.
     package func append(_ entry: Log.Entry) {
         queue.async { [weak self] in
             guard let self, let line = try? Self.encoder.encode(entry) else { return }
@@ -30,8 +24,6 @@ package final class LogFile {
         }
     }
 
-    /// Blocks until this entry and everything queued before it is written. For
-    /// the exception handler, where the async queue would never drain.
     package func appendSync(_ entry: Log.Entry) {
         queue.sync {
             guard let line = try? Self.encoder.encode(entry) else { return }
@@ -49,7 +41,7 @@ package final class LogFile {
             writesSinceSizeCheck = 0
             if let size = fileSizeBytes, size > Self.maximumBytes {
                 try? handle.close()
-                self.handle = nil  // next write reopens and rotates
+                self.handle = nil
             }
         }
     }
@@ -88,8 +80,6 @@ package final class LogFile {
 }
 
 extension LogFile {
-    /// Both log files (rotated first) as raw text, plus the decoded entries.
-    /// Crash backtraces are plain text, so they're only in `raw`. Blocking.
     package static func readAll() -> (raw: String, entries: [Log.Entry]) {
         let raw = [DataHome.logPrevious, DataHome.logFile]
             .compactMap { try? String(contentsOf: $0, encoding: .utf8) }

@@ -42,6 +42,11 @@ final class ActivityModel {
         Task.detached(priority: .utility) {
             let current = store.dataVersion()
             guard current != known else { return }
+            let newest = store.events(filter: filter, afterSeq: 0, limit: 1).first?.id ?? 0
+            guard newest >= after else {
+                await MainActor.run { [weak self] in self?.reload() }
+                return
+            }
             let fresh = store.events(filter: filter, afterSeq: after, limit: Self.kept)
             let summary = store.summary(since: Calendar.current.startOfDay(for: Date()))
             await MainActor.run { [weak self] in

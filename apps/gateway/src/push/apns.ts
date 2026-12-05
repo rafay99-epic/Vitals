@@ -6,17 +6,12 @@ import { isAbsolute, join } from "node:path";
 import { type Alert, type Drop, type PushEnvironment, type PushTarget, dropLabel } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 
-/**
- * The owner's APNs key, installed on this Mac only (never shipped in the app). `apns.json` in the data
- * folder names it: { "keyId": "…", "teamId": "…", "keyFile": "AuthKey_….p8" }, keyFile relative to that folder.
- */
 export interface ApnsKey {
   readonly keyId: string;
   readonly teamId: string;
   readonly key: KeyObject;
 }
 
-/** No key installed is normal; a key that is there but unusable is worth telling the owner about. */
 export type ApnsKeyLoad = { readonly _tag: "None" } | { readonly _tag: "Invalid"; readonly reason: string } | { readonly _tag: "Ready"; readonly key: ApnsKey };
 
 export const loadApnsKey = (dataDir: string): ApnsKeyLoad => {
@@ -45,7 +40,6 @@ export const loadApnsKey = (dataDir: string): ApnsKeyLoad => {
 
 const base64url = (input: string | Buffer): string => Buffer.from(input).toString("base64url");
 
-/** The ES256 provider token APNs takes as a bearer. Apple wants it refreshed at most every 20 minutes and at least every hour. */
 export const providerToken = (apns: ApnsKey, nowSeconds: number): string => {
   const head = base64url(JSON.stringify({ alg: "ES256", kid: apns.keyId }));
   const body = base64url(JSON.stringify({ iss: apns.teamId, iat: nowSeconds }));
@@ -70,7 +64,6 @@ export type ApnsTransport = (request: ApnsRequest, bearer: string) => Promise<Ap
 
 const HOSTS: Readonly<Record<PushEnvironment, string>> = { production: "api.push.apple.com", sandbox: "api.sandbox.push.apple.com" };
 
-/** Apple's HTTP/2 API, one connection per host kept open between pushes. */
 export const http2Transport = (): ApnsTransport => {
   const sessions = new Map<string, ClientHttp2Session>();
   const session = (host: string): ClientHttp2Session => {
@@ -129,13 +122,8 @@ const reasonOf = (body: string): string | null => {
   }
 };
 
-/** A token Apple will never deliver to again; the Mac forgets it. */
 export const isDeadToken = (result: ApnsResult): boolean => result.status === 410 || result.reason === "BadDeviceToken" || result.reason === "Unregistered" || result.reason === "DeviceTokenNotForTopic";
 
-/**
- * The phone app (expo-notifications) reads a remote notification's `body` as its data, the same fields its own
- * notifications carry, so taps, Accept and Decline behave the same either way.
- */
 const notification = (title: string, body: string, data: Readonly<Record<string, unknown>>, category?: string) => ({
   aps: { alert: { title, body }, sound: "default", ...(category === undefined ? {} : { category }) },
   body: { ...data, quiet: false },
@@ -175,13 +163,8 @@ export const activityStateOf = (drop: Drop): ActivityState => {
   }
 };
 
-// ActivityKit decodes content-state with a default JSONDecoder, which reads a Date as seconds since 2001-01-01.
 const APPLE_EPOCH = 978_307_200;
 
-/**
- * A phone-to-Mac drop for the phone's Live Activity, matching TransferAttributes.ContentState. The counts are the
- * Mac's own: whole parts it has on disk, so they never run ahead of what arrived.
- */
 export const activityPush = (drop: Drop, nowSeconds: number) => {
   const state = activityStateOf(drop);
   const final = state === "done" || state === "failed" || state === "cancelled";

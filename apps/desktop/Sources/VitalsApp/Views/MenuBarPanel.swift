@@ -1,8 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-/// The menu bar dropdown: live readings and sparklines, in the main window's
-/// design language.
 struct MenuBarPanel: View {
     @Environment(VitalsModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -26,8 +24,6 @@ struct MenuBarPanel: View {
         .padding(14)
         .frame(width: 330)
     }
-
-    // MARK: Header
 
     private var header: some View {
         HStack(alignment: .top) {
@@ -57,16 +53,10 @@ struct MenuBarPanel: View {
         }
     }
 
-    // MARK: Sparklines
-
-    /// The dropdown's sparklines are 36 px tall, so 100 points is already more
-    /// than one per pixel.
     private var sparkData: [VitalsModel.Sample] {
         model.chartHistory.thinned(to: 100)
     }
 
-    /// Two fixed columns (never `.adaptive`). A single row of four truncated the
-    /// labels and values.
     private let sparkColumns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
     private var sparklines: some View {
@@ -161,8 +151,6 @@ struct MenuBarPanel: View {
         }
     }
 
-    // MARK: Fans
-
     @ViewBuilder
     private var fanSection: some View {
         if let fan = model.fans.first {
@@ -181,8 +169,6 @@ struct MenuBarPanel: View {
             }
         }
     }
-
-    // MARK: Actions
 
     private var actions: some View {
         HStack(spacing: 8) {

@@ -1,14 +1,4 @@
 #!/bin/bash
-# Vendors Mole (https://github.com/tw93/Mole, GPL-3.0) at an exact tag into
-# Resources/Mole: the `mole` entry script, bin/, lib/ and LICENSE, plus VERSION
-# and MANIFEST.sha256. No Go sources or helper binaries (only `status` and
-# `analyze` use them, and Vitals runs neither), no tests, docs or plugins.
-#
-#   Scripts/vendor-mole.sh V1.75.0
-#
-# The manifest lists the sha256 of every vendored file (relative paths, sorted,
-# MANIFEST.sha256 itself excluded). VitalsMole's MoleManifest refuses to run a
-# copy that differs from it in any way.
 set -euo pipefail
 
 tag="${1:-}"
@@ -26,8 +16,6 @@ git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" \
     https://github.com/tw93/Mole "$work/src"
 commit="$(git -C "$work/src" rev-parse HEAD)"
 
-# Refuse anything that is not a text file: a binary in bin/ or lib/ would be a
-# compiled helper, which is exactly what this copy must not carry.
 while IFS= read -r -d '' file; do
     if ! file -b --mime-encoding "$file" | grep -qE '^(us-ascii|utf-8)$'; then
         echo "refusing non-text file in upstream tree: ${file#"$work/src/"}" >&2

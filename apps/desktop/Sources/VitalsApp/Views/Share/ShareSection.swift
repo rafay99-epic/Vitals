@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import VitalsContracts
-import VitalsMachine
 
 struct ShareSection: View {
     @Environment(ShareModel.self) private var share

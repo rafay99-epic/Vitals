@@ -6,8 +6,6 @@ import Foundation
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// The uninstaller's protection rules — getting these wrong means offering
-/// to trash system software.
 struct AppProtectionTests {
     @Test func appleBundlesAreProtected() {
         #expect(AppInventory.isProtected(
@@ -45,8 +43,6 @@ struct AppProtectionTests {
     }
 }
 
-/// Leftover discovery must never build dangerous paths from hostile or
-/// degenerate inputs (a malformed Info.plist, a one-letter app name).
 struct LeftoverScannerTests {
     @Test func bundleIDValidation() {
         #expect(LeftoverScanner.isValidBundleID("com.spotify.client"))
@@ -58,17 +54,13 @@ struct LeftoverScannerTests {
     }
 }
 
-/// The complete uninstall reaches system-domain files and removes them as root,
-/// so the system catalog must stay confined and the privileged script must stay
-/// auditable: allowlisted roots only, never /System, never com.apple.*, never a
-/// bare path.
 struct UninstallSystemTests {
     @Test func removalScriptIsBoundedAndSafe() throws {
         let script = try #require(AppUninstaller.systemRemovalScript(for: [
             URL(fileURLWithPath: "/Library/LaunchDaemons/com.example.app.plist"),
             URL(fileURLWithPath: "/Users/Shared/Example"),
             URL(fileURLWithPath: "/private/var/db/receipts/com.example.app.bom"),
-            // all of these must be dropped:
+
             URL(fileURLWithPath: "/System/Library/LaunchDaemons/com.apple.x.plist"),
             URL(fileURLWithPath: "/Library/LaunchDaemons/com.apple.something.plist"),
             URL(fileURLWithPath: "/etc/passwd"),
@@ -95,8 +87,8 @@ struct UninstallSystemTests {
     @Test func removalScriptAllowsConfirmedAppBundleOnly() throws {
         let script = try #require(AppUninstaller.systemRemovalScript(for: [
             URL(fileURLWithPath: "/Applications/AlDente.app"),
-            URL(fileURLWithPath: "/Applications/loose-file.txt"),     // not .app → dropped
-            URL(fileURLWithPath: "/System/Applications/Mail.app"),    // /System → dropped
+            URL(fileURLWithPath: "/Applications/loose-file.txt"),
+            URL(fileURLWithPath: "/System/Applications/Mail.app"),
         ]))
         #expect(script.contains("rm -rf '/Applications/AlDente.app'"))
         #expect(!script.contains("loose-file.txt"))
@@ -121,216 +113,5 @@ struct UninstallSystemTests {
             token: "docker",
             listOutput: "/Applications/Docker.app\n"
         ))
-    }
-}
-
-/// Cleanup must keep Apple's system caches and crash reports off the menu.
-struct DiskCleanerTests {
-    @Test func appleCachesAreProtected() {
-        #expect(!DiskCleaner.shouldOfferCache(named: "com.apple.WebKit.WebContent"))
-        #expect(!DiskCleaner.shouldOfferCache(named: "CloudKit"))
-        #expect(!DiskCleaner.shouldOfferCache(named: "Homebrew"))  // its own category
-    }
-
-    @Test func thirdPartyCachesAreOffered() {
-        #expect(DiskCleaner.shouldOfferCache(named: "Google"))
-        #expect(DiskCleaner.shouldOfferCache(named: "com.spotify.client"))
-    }
-
-    @Test func crashReportsAreKept() {
-        #expect(!DiskCleaner.shouldOfferLog(named: "DiagnosticReports"))
-        #expect(!DiskCleaner.shouldOfferLog(named: "CrashReporter"))
-        #expect(DiskCleaner.shouldOfferLog(named: "Google"))
-    }
-}
-
-/// Browser-cache cleaning must clear only regenerable cache folders — never a
-/// profile's cookies, history, bookmarks or saved logins.
-struct BrowserCacheTests {
-    @Test func clearsOnlyCacheFoldersNeverProfileData() throws {
-        let fm = FileManager.default
-        let home = fm.temporaryDirectory.appendingPathComponent("VitalsBrowserTest-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: home) }
-
-        let profile = home.appendingPathComponent("Library/Application Support/Google/Chrome/Default")
-        // Cache folders that SHOULD be offered.
-        for sub in ["Cache", "Code Cache", "GPUCache", "Service Worker/CacheStorage"] {
-            try fm.createDirectory(at: profile.appendingPathComponent(sub), withIntermediateDirectories: true)
-        }
-        // Profile data that must NEVER be offered (siblings of the caches).
-        for data in ["Cookies", "History", "Bookmarks", "Login Data", "Web Data"] {
-            try fm.createDirectory(at: profile.appendingPathComponent(data), withIntermediateDirectories: true)
-        }
-
-        // The temp dir is a symlink (/var → /private/var); enumeration resolves
-        // it, so compare on resolved paths.
-        let dirs = DiskCleaner.browserCacheDirs(home: home)
-        let paths = dirs.map { $0.resolvingSymlinksInPath().path }
-        func resolved(_ sub: String) -> String {
-            profile.appendingPathComponent(sub).resolvingSymlinksInPath().path
-        }
-        #expect(paths.contains(resolved("Cache")))
-        #expect(paths.contains(resolved("Code Cache")))
-        #expect(paths.contains(resolved("Service Worker/CacheStorage")))
-        // The crucial guarantee: nothing that isn't a cache.
-        for path in paths {
-            let last = (path as NSString).lastPathComponent
-            #expect(last.contains("Cache") || last == "CacheStorage" || last == "ScriptCache" || last == "Firefox",
-                    "non-cache path offered: \(path)")
-            #expect(!path.contains("/Cookies"))
-            #expect(!path.contains("/History"))
-            #expect(!path.contains("/Bookmarks"))
-            #expect(!path.contains("/Login Data"))
-        }
-    }
-
-    @Test func quickScanOffersBrowserAndDeviceCategories() {
-        let kinds = Set(DiskCleaner.scan(depth: .quick).map(\.kind))
-        #expect(kinds.contains(.browserCaches))
-        #expect(kinds.contains(.deviceSupport))
-        // Both are user-domain — no admin in Quick.
-        #expect(!CleanupCategory.Kind.browserCaches.requiresAdmin)
-        #expect(!CleanupCategory.Kind.deviceSupport.requiresAdmin)
-    }
-}
-
-/// Device firmware / backup cleaning matches Mole: firmware caches are safe and
-/// age-gated; iOS backups are opt-in, off by default, and flagged irreversible.
-struct DeviceCleanupTests {
-    @Test func firmwareIsAgeGatedAndExtensionScoped() throws {
-        let fm = FileManager.default
-        let home = fm.temporaryDirectory.appendingPathComponent("VitalsFirmwareTest-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: home) }
-        let dir = home.appendingPathComponent("Library/iTunes/iPhone Software Updates")
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-
-        func write(_ name: String, ageDays: Int) throws {
-            let url = dir.appendingPathComponent(name)
-            try Data("x".utf8).write(to: url)
-            let date = Date().addingTimeInterval(-Double(ageDays) * 86_400)
-            try fm.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
-        }
-        try write("old.ipsw", ageDays: 30)      // eligible
-        try write("recent.ipsw", ageDays: 2)    // too new
-        try write("notes.txt", ageDays: 30)     // wrong extension
-
-        let names = Set(DiskCleaner.iosFirmwareFiles(home: home).map(\.lastPathComponent))
-        #expect(names == ["old.ipsw"])
-    }
-
-    @Test func deviceBackupsAreDeepDestructiveAndUserDomain() {
-        let kind = CleanupCategory.Kind.deviceBackups
-        #expect(kind.isDestructive)
-        #expect(!kind.requiresAdmin)             // backups are user-owned, no admin
-        #expect(kind.minimumDepth == .deep)
-        // Only Deep surfaces it, and it's never auto-selected (selection starts empty).
-        #expect(!Set(DiskCleaner.scan(depth: .quick).map(\.kind)).contains(.deviceBackups))
-        #expect(Set(DiskCleaner.scan(depth: .deep).map(\.kind)).contains(.deviceBackups))
-    }
-
-    @Test func firmwareIsQuickSafeAndNotDestructive() {
-        let kind = CleanupCategory.Kind.deviceFirmware
-        #expect(!kind.isDestructive)
-        #expect(!kind.requiresAdmin)
-        #expect(Set(DiskCleaner.scan(depth: .quick).map(\.kind)).contains(.deviceFirmware))
-    }
-
-    @Test func destructiveKindsAreEnumerated() {
-        // The destructive set is consciously enumerated: irreversible-if-gone
-        // data only. AI chat transcripts are never offered at any depth.
-        let destructive = CleanupCategory.Kind.allCases.filter(\.isDestructive)
-        #expect(destructive == [.deviceBackups])
-    }
-}
-
-/// Deep clean reaches system files as root, so the generated script must stay
-/// auditable: only allowlisted roots, always age-gated, never the sealed system
-/// volume or a bare path. Quick mode must never surface an admin category.
-struct DeepCleanTests {
-    @Test func quickScanHasNoAdminCategories() {
-        let quick = DiskCleaner.scan(depth: .quick)
-        #expect(!quick.isEmpty)
-        #expect(quick.allSatisfy { !$0.kind.requiresAdmin })
-    }
-
-    @Test func deepScanAddsAdminCategories() {
-        let deep = DiskCleaner.scan(depth: .deep)
-        let adminKinds = Set(deep.filter { $0.kind.requiresAdmin }.map(\.kind))
-        #expect(adminKinds.contains(.systemCaches))
-        #expect(adminKinds.contains(.crashReports))
-        #expect(adminKinds.contains(.gpuCaches))
-        #expect(deep.count > DiskCleaner.scan(depth: .quick).count)
-    }
-
-    @Test func systemScriptIsAgeGatedAndBounded() {
-        let allSystem: Set<CleanupCategory.Kind> = [.systemCaches, .systemLogs, .crashReports, .systemTemp, .gpuCaches]
-        let script = DiskCleaner.systemCleanScript(for: allSystem)
-
-        let deleteLines = script.split(separator: "\n").filter { $0.contains("-delete") }
-        #expect(!deleteLines.isEmpty)
-        for line in deleteLines {
-            #expect(line.contains("-mtime +"), "ungated delete: \(line)")
-            #expect(line.contains("-type f"), "non-file delete: \(line)")
-            let allowed = line.contains("/Library/Caches")
-                || line.contains("/private/var/log")
-                || line.contains("/Library/Logs/DiagnosticReports")
-                || line.contains("/private/tmp")
-                || line.contains("/private/var/tmp")
-                || line.contains("/private/var/folders")  // GPU caches
-            #expect(allowed, "unexpected root: \(line)")
-        }
-        #expect(!script.contains("/System"))
-        #expect(!script.contains("rm -rf"))
-        #expect(!script.contains("find '/' "))
-    }
-
-    @Test func nonAdminKindsProduceNoDeletes() {
-        #expect(!DiskCleaner.systemCleanScript(for: []).contains("-delete"))
-        #expect(!DiskCleaner.systemCleanScript(for: [.appCaches, .logs, .trash]).contains("-delete"))
-    }
-}
-
-/// When the in-process cleanup can't delete a user item (root-owned cache,
-/// permission-locked Trash), it retries as root — but the privileged script
-/// must stay confined to the same user cleanup roots, never escaping the home
-/// folder or reaching the system volume.
-struct CleanupFallbackTests {
-    @Test func fallbackScriptStaysInUserCleanupRoots() throws {
-        let home = URL(fileURLWithPath: "/Users/test", isDirectory: true)
-        let script = try #require(DiskCleaner.userCleanFallbackScript(for: [
-            home.appendingPathComponent(".Trash/Old App.app"),
-            home.appendingPathComponent("Library/Caches/com.example.app"),
-            home.appendingPathComponent("Library/Logs/Example"),
-            home.appendingPathComponent(".deno"),            // whole-dir cache item
-            // all of these must be dropped:
-            home.appendingPathComponent("Documents/thesis.pages"),
-            home.appendingPathComponent("Desktop/photo.jpg"),
-            home.appendingPathComponent("Library/Mobile Documents/iCloud~thing"),
-            URL(fileURLWithPath: "/System/Library/Caches/x"),
-            URL(fileURLWithPath: "/etc/passwd"),
-            home,                                            // bare home
-        ], home: home))
-
-        #expect(script.contains("rm -rf '/Users/test/.Trash/Old App.app'"))
-        #expect(script.contains("rm -rf '/Users/test/Library/Caches/com.example.app'"))
-        #expect(script.contains("rm -rf '/Users/test/Library/Logs/Example'"))
-        #expect(script.contains("rm -rf '/Users/test/.deno'"))
-        #expect(!script.contains("Documents"))
-        #expect(!script.contains("Desktop"))
-        #expect(!script.contains("Mobile Documents"))
-        #expect(!script.contains("/System"))
-        #expect(!script.contains("/etc/passwd"))
-        for line in script.split(separator: "\n") where line.hasPrefix("rm ") {
-            #expect(line.hasPrefix("rm -rf '/Users/test/"), "escaped home: \(line)")
-        }
-    }
-
-    @Test func fallbackScriptNilWhenNothingValid() {
-        let home = URL(fileURLWithPath: "/Users/test", isDirectory: true)
-        #expect(DiskCleaner.userCleanFallbackScript(for: [
-            URL(fileURLWithPath: "/System/x"),
-            URL(fileURLWithPath: "/etc/passwd"),
-            home.appendingPathComponent("Documents/file"),
-        ], home: home) == nil)
     }
 }

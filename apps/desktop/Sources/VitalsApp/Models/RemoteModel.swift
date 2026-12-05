@@ -2,7 +2,6 @@ import Foundation
 import AppKit
 import SystemConfiguration
 import VitalsContracts
-import VitalsMachine
 import VitalsCore
 import VitalsBridge
 
@@ -37,15 +36,15 @@ final class RemoteModel {
 
     private(set) var pendingCommands: [String: PendingCommand] = [:]
     private(set) var adminError: String?
-    /// Phones on the Wi-Fi waiting for Allow or Deny, oldest first.
+
     private(set) var pairPrompts: [PairPrompt] = []
-    /// What the gateway's clip history holds. nil until it reports.
+
     private(set) var clipStats: ClipStats?
-    /// macOS denies Vitals pasteboard reads (Privacy & Security > Paste from Other Apps).
+
     private(set) var clipReadsBlocked = false
     let lanAdvertiser = LanAdvertiser()
     let share: ShareModel
-    /// What each phone's page in the sidebar's Devices group shows.
+
     let phonePages = DevicesModel()
 
     var isEnabled: Bool { settings.remoteEnabled }
@@ -60,8 +59,8 @@ final class RemoteModel {
     @ObservationIgnored private let power = PowerControl()
     @ObservationIgnored private let audio = AudioWatch()
     @ObservationIgnored private lazy var router = CommandRouter(executor: SystemCommandExecutor(model: self))
-    @ObservationIgnored private lazy var clipWatcher: ClipWatcher = {
-        let watcher = ClipWatcher(directory: Self.clipsDirectory)
+    @ObservationIgnored private lazy var clipWatcher: ClipboardWatcher = {
+        let watcher = ClipboardWatcher(directory: Self.clipsDirectory)
         watcher.onClips = { [weak self] clips in clips.forEach { self?.send(.clip($0)) } }
         return watcher
     }()
@@ -74,11 +73,10 @@ final class RemoteModel {
     @ObservationIgnored private var classifyGeneration = 0
     @ObservationIgnored private var sampleSeq = 0
     @ObservationIgnored private var adminWaiters: [String: CheckedContinuation<AdminResult, Error>] = [:]
-    /// The one alert engine lives in Core and runs whether or not Remote is on;
-    /// this model relays it to the gateway and reads its process sweep.
+
     private var alerts: AlertCenter { vitals.alerts }
-    private var latestTable: [ProcessSampler.Row] { alerts.latestTable }
-    private var latestClassified: ProcessGroups.Classified { alerts.latestClassified }
+    private var latestTable: [ProcessRow] { alerts.latestTable }
+    private var latestClassified: ClassifiedProcesses { alerts.latestClassified }
     @ObservationIgnored private var throttled: Set<ProcessRef> = []
     @ObservationIgnored private var paused: Set<ProcessRef> = []
     @ObservationIgnored private var calmActions: [ProcessAction] = []
@@ -153,8 +151,6 @@ final class RemoteModel {
         stopGateway()
     }
 
-    // MARK: Gateway lifecycle
-
     static var gatewayExecutable: URL? {
         if let override = ProcessInfo.processInfo.environment["VITALS_GATEWAY_PATH"] {
             return URL(fileURLWithPath: override)
@@ -169,7 +165,7 @@ final class RemoteModel {
     }
 
     nonisolated static var dataDirectory: URL { DataHome.directory.appendingPathComponent("remote", isDirectory: true) }
-    /// Clip bytes shared with the gateway, which serves and prunes them.
+
     nonisolated static var clipsDirectory: URL { dataDirectory.appendingPathComponent("clips", isDirectory: true) }
 
     private func startGateway() {
@@ -276,8 +272,6 @@ final class RemoteModel {
         send(.log(level: level, kind: kind, data: data))
     }
 
-    // MARK: Inbound
-
     private func handle(_ message: ToApp) {
         switch message {
         case .hello:
@@ -285,7 +279,7 @@ final class RemoteModel {
             lastGuardSent = nil
             send(.hello(mac: macInfo(), keepAwake: wireKeepAwake(keepAwake)))
             send(.audio(WireAudio(volume: audio.state.volume, muted: audio.state.muted)))
-            for alert in alerts.activeForWire { send(.event(.alertRaised(at: alert.raisedAt, alert: alert))) }
+            for alert in alerts.active { send(.event(.alertRaised(at: alert.raisedAt, alert: alert))) }
             sendClipPolicy()
             sendFsPolicy()
             share.connected()
@@ -336,18 +330,16 @@ final class RemoteModel {
             }.value
             send(.result(id: id, ok: .history(series), error: nil))
         case .apps:
-            let running = RunningApps.list()
-            let emulators = await Task.detached(priority: .utility) { Emulators.list() }.value
-            send(.result(id: id, ok: .apps(WireApps(running: running, emulators: emulators)), error: nil))
+            send(.result(id: id, ok: .apps(await MacCommands.apps()), error: nil))
         case .clipboard:
-            send(.result(id: id, ok: .clipboard(SystemControl.clipboard()), error: nil))
+            send(.result(id: id, ok: .clipboard(MacCommands.clipboard()), error: nil))
         case let .setGuard(next):
             applyGuardSettings(next)
             send(.result(id: id, ok: .setGuard(next), error: nil))
         case let .clipMaterialize(clipID, kind, origin):
             let directory = Self.clipsDirectory
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try ClipDrop.materialize(id: clipID, kind: kind, origin: origin, into: directory) }
+                Result { try Transfers.materializeClip(id: clipID, kind: kind, origin: origin, into: directory) }
             }.value
             switch result {
             case let .success(made):
@@ -363,15 +355,13 @@ final class RemoteModel {
                 send(.result(id: id, ok: nil, error: Self.clipMessage(error)))
             }
         case let .fsThumbs(paths, pixels):
-            let thumbs = await FileThumbs.make(paths: paths, pixels: pixels)
+            let thumbs = await Transfers.thumbnails(paths: paths, pixels: pixels)
             send(.result(id: id, ok: .fsThumbs(thumbs), error: nil))
         case let .fsOpen(path):
-            FileThumbs.show(path)
+            Transfers.reveal(path)
             send(.result(id: id, ok: .fsOpen, error: nil))
         }
     }
-
-    // MARK: Clipboard history and drop
 
     func setBrowseEverything(_ enabled: Bool) {
         guard settings.browseEverything != enabled else { return }
@@ -396,10 +386,9 @@ final class RemoteModel {
         sendClipPolicy()
     }
 
-    /// Deletes unpinned history on the gateway; it answers with fresh `clipStats`.
     func clearClipHistory() { send(.clipClear) }
 
-    func refreshClipAccess() { clipReadsBlocked = ClipWatcher.readsBlocked }
+    func refreshClipAccess() { clipReadsBlocked = Transfers.clipboardReadsBlocked }
 
     func pushClipboard() async -> MacClip? {
         let clips = await clipWatcher.push()
@@ -408,8 +397,8 @@ final class RemoteModel {
         return clips.first
     }
 
-    func writeClipboard(_ entries: [ClipDrop.Entry]) -> Int? {
-        guard ClipDrop.write(entries) else { return nil }
+    func writeClipboard(_ entries: [ClipEntry]) -> Int? {
+        guard Transfers.writeClipboard(entries) else { return nil }
         clipWatcher.noteOwnWrite()
         return NSPasteboard.general.changeCount
     }
@@ -418,7 +407,6 @@ final class RemoteModel {
         send(.clipPolicy(ClipPolicy(enabled: settings.clipHistoryEnabled, keepDays: min(90, max(1, settings.clipKeepDays)))))
     }
 
-    /// The pasteboard poll runs only while the gateway is up and history is on; otherwise no timer exists.
     private func updateClipWatcher() {
         if gateway != nil, state == .running, settings.clipHistoryEnabled {
             clipWatcher.start()
@@ -433,16 +421,15 @@ final class RemoteModel {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
     }
 
-    /// Puts a clip a phone sent on the Mac clipboard: text as text, images from the stored bytes.
     func copyPhoneClip(_ item: PhoneClip, deviceName: String) async throws {
         let clip = item.clip
         let placement = ClipPlacement(kind: clip.kind, stored: item.stored, text: clip.text, name: clip.name, mime: clip.mime)
         let directory = Self.clipsDirectory
         let downloads = Self.downloads
         let entries = try await Task.detached(priority: .userInitiated) {
-            try ClipDrop.clipboardEntries(try ClipDrop.resolve([placement], in: directory), downloads: downloads, deviceName: deviceName)
+            try Transfers.clipboardEntries(try Transfers.resolveClips([placement], in: directory), downloads: downloads, deviceName: deviceName)
         }.value
-        guard writeClipboard(entries) != nil else { throw ClipDrop.Failure("Couldn't write to the clipboard") }
+        guard writeClipboard(entries) != nil else { throw ClipFailure("Couldn't write to the clipboard") }
     }
 
     private func placeClips(_ items: [ClipPlacement], to destination: ClipDestination, folder: String?, deviceName: String) async throws -> Int {
@@ -452,26 +439,24 @@ final class RemoteModel {
         switch destination {
         case .downloads:
             _ = try await Task.detached(priority: .userInitiated) {
-                try ClipDrop.save(try ClipDrop.resolve(items, in: directory), to: downloads, folder: folder, deviceName: deviceName)
+                try Transfers.saveClips(try Transfers.resolveClips(items, in: directory), to: downloads, folder: folder, deviceName: deviceName)
             }.value
         case .clipboard:
             let (sources, entries) = try await Task.detached(priority: .userInitiated) {
-                let sources = try ClipDrop.resolve(items, in: directory)
-                return (sources, try ClipDrop.clipboardEntries(sources, downloads: downloads, deviceName: deviceName))
+                let sources = try Transfers.resolveClips(items, in: directory)
+                return (sources, try Transfers.clipboardEntries(sources, downloads: downloads, deviceName: deviceName))
             }.value
-            guard let count = writeClipboard(entries) else { throw ClipDrop.Failure("Clipboard write failed") }
+            guard let count = writeClipboard(entries) else { throw ClipFailure("Clipboard write failed") }
             share.phoneCopied(device: deviceName, sources: sources, entries: entries, changeCount: count)
         }
-        let summary = ClipDrop.summary(items.map(\.kind), to: destination, folder: folder, deviceName: deviceName)
+        let summary = Transfers.clipSummary(items.map(\.kind), to: destination, folder: folder, deviceName: deviceName)
         NotificationManager.shared.send(title: summary.title, body: summary.body, id: "vitals.remote.clip.\(UUID().uuidString)", quiet: share.panelOpen)
         return items.count
     }
 
     private static func clipMessage(_ error: Error) -> String {
-        (error as? ClipDrop.Failure)?.message ?? error.localizedDescription
+        (error as? ClipFailure)?.message ?? error.localizedDescription
     }
-
-    // MARK: Admin (desktop only)
 
     func createPairing() async {
         adminError = nil
@@ -527,20 +512,16 @@ final class RemoteModel {
         return roots
     }
 
-    /// One page of a folder, from `offset`.
     func phoneList(_ device: String, path: String, offset: Int) async throws -> PhoneListing? {
         guard case let .fsList(listing) = try await admin(.fsList(device: device, path: path, offset: offset)) else { return nil }
         return listing
     }
 
-    /// Copies one of `device`'s files to this Mac for Quick Look and returns where. A big file
-    /// comes over in many chunks, so it waits longer than other admin calls.
     func phonePreview(_ device: String, path: String) async throws -> URL? {
         guard case let .fsPreview(local) = try await admin(.fsPreview(device: device, path: path), timeout: .seconds(600)) else { return nil }
         return URL(fileURLWithPath: local)
     }
 
-    /// Asks `device` to send `paths` to this Mac, or on to the phone `to`.
     func pullFromPhone(_ device: String, paths: [String], to: String? = nil) async throws -> Int {
         guard case let .fsPull(files) = try await admin(.fsPull(device: device, paths: paths, to: to)) else { return 0 }
         return files
@@ -576,7 +557,6 @@ final class RemoteModel {
         await setScopes(scopes, for: current)
     }
 
-    /// Replaces a device's scopes in one admin call. Dropping `terminal` ends its open terminals.
     func setScopes(_ scopes: Set<String>, for device: RemoteDevice) async {
         guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return }
         if devices[index].scopes.contains("terminal"), !scopes.contains("terminal") { send(.terminalEnd(id: nil, deviceId: device.id)) }
@@ -586,9 +566,6 @@ final class RemoteModel {
         await refreshDevices()
     }
 
-    // MARK: Wi-Fi pairing
-
-    /// Notification first; RemoteView lists the same prompts for when notifications are off.
     private func showPairPrompt(_ prompt: PairPrompt) {
         pairPrompts.removeAll { $0.id == prompt.id }
         pairPrompts.append(prompt)
@@ -626,7 +603,6 @@ final class RemoteModel {
         if allow { await refreshDevices() }
     }
 
-    /// Cancelling the calling task stops waiting and throws `CancellationError`.
     private func admin(_ op: AdminOp, timeout: Duration = .seconds(20)) async throws -> AdminResult {
         guard gateway != nil else { throw AdminFailure(message: "Remote access is off") }
         let id = UUID().uuidString
@@ -650,8 +626,6 @@ final class RemoteModel {
         waiters.values.forEach { $0.resume(throwing: AdminFailure(message: message)) }
     }
 
-    // MARK: Sampling
-
     private func updateVitalsNeeds() {
         vitals.setRemoteNeeds(topics: gateway == nil ? [] : Set(needs.topics), processTable: processTableDemand)
     }
@@ -661,7 +635,7 @@ final class RemoteModel {
         return .live
     }
 
-    private func sampled(_ table: [ProcessSampler.Row]) {
+    private func sampled(_ table: [ProcessRow]) {
         let now = Date()
         if gateway != nil, !needs.topics.isEmpty {
             sampleSeq += 1
@@ -697,15 +671,10 @@ final class RemoteModel {
         return WireProcesses(at: Int64(date.timeIntervalSince1970 * 1000), rows: Array(rows), groups: RuleEngine.wireTotals(latestClassified))
     }
 
-    /// Forwards the alerts phones understand; the gateway keeps them for replay and push.
     private func relay(_ change: RuleEngine.Change) {
         switch change {
-        case let .raised(alert) where AlertCenter.isWireAlert(alert):
-            send(.event(.alertRaised(at: Self.now(), alert: alert)))
-        case let .cleared(alert) where AlertCenter.isWireAlert(alert):
-            send(.event(.alertCleared(at: Self.now(), alert: alert)))
-        default:
-            break
+        case let .raised(alert): send(.event(.alertRaised(at: Self.now(), alert: alert)))
+        case let .cleared(alert): send(.event(.alertCleared(at: Self.now(), alert: alert)))
         }
     }
 
@@ -717,7 +686,7 @@ final class RemoteModel {
             thermal: vitals.thermalState.wireName,
             swapUsedBytes: Double(memory.swapUsed),
             groups: RuleEngine.wireTotals(latestClassified),
-            active: alerts.activeForWire,
+            active: alerts.active,
             calmApplied: !calmActions.isEmpty
         )
         if next != guardState { guardState = next }
@@ -726,8 +695,6 @@ final class RemoteModel {
             send(.guardState(next))
         }
     }
-
-    // MARK: Commands
 
     private func configureRouter() {
         router.onReceipt = { [weak self] receipt in
@@ -781,24 +748,22 @@ final class RemoteModel {
         case .undoCalm:
             return undoCalm()
         case let .clipboardSet(text):
-            let error = SystemControl.setClipboard(text)
+            let error = MacCommands.setClipboard(text)
             clipWatcher.noteOwnWrite()
             return error
         case .locate:
-            SystemControl.locate()
+            MacCommands.locate()
             NotificationManager.shared.send(title: "Here I am", body: "Vitals Remote asked this Mac to identify itself.", id: "vitals.remote.locate")
             return nil
         default:
-            return await SystemCommandExecutor.perform(command)
+            return await MacCommands.perform(command)
         }
     }
 
     private func apply(_ actions: [ProcessAction]) -> String? {
         var failures: [String] = []
         for action in actions {
-            if let failure = ProcessControl.apply(action, isProtected: { pid in
-                self.latestClassified.groupByPid[pid].map { $0 == .protected } ?? ProcessGroups.isProtectedNow(pid)
-            }) {
+            if let failure = MacCommands.apply(action, classified: latestClassified) {
                 failures.append("\(action.target.pid): \(failure.message)")
                 continue
             }
@@ -841,8 +806,6 @@ final class RemoteModel {
         return nil
     }
 
-    /// The saved keep-awake to re-arm at launch: nil when none was saved or it
-    /// already ran out. Stays tied to a process aren't saved.
     static func savedKeepAwake(_ settings: AppSettings, now: Date = Date()) -> (until: Date?, display: Bool)? {
         guard settings.keepAwakeActive else { return nil }
         let until = settings.keepAwakeUntil > 0 ? Date(timeIntervalSince1970: settings.keepAwakeUntil) : nil
@@ -870,8 +833,6 @@ final class RemoteModel {
         send(.event(.keepAwakeChanged(at: Self.now(), state: wireKeepAwake(state))))
     }
 
-    // MARK: Helpers
-
     private func wireKeepAwake(_ state: PowerControl.KeepAwake) -> WireKeepAwake {
         WireKeepAwake(
             active: state.active,
@@ -889,8 +850,8 @@ final class RemoteModel {
             os: HardwareInfo.osVersion,
             coreCount: HardwareInfo.coreCount,
             memoryBytes: Double(ProcessInfo.processInfo.physicalMemory),
-            hasBattery: vitals.battery != nil || Battery.isPresent,
-            hasFans: !vitals.fans.isEmpty || (SMC()?.fanCount ?? 0) > 0,
+            hasBattery: vitals.battery != nil || MacCommands.hasBattery,
+            hasFans: !vitals.fans.isEmpty || MacCommands.hasFans,
             vitalsVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev",
             channel: Channel.current.rawValue
         )
@@ -918,27 +879,5 @@ final class SystemCommandExecutor: CommandExecutor {
     func execute(_ command: RemoteCommand) async -> String? {
         guard let model else { return "Vitals is shutting down" }
         return await model.execute(command)
-    }
-
-    static func perform(_ command: RemoteCommand) async -> String? {
-        switch command {
-        case .displayOff: return SystemPower.displaySleep()
-        case .lock: return SystemPower.lock()
-        case .sleep: return SystemPower.send(.sleep)
-        case .restart: return SystemPower.send(.restart)
-        case .shutDown: return SystemPower.send(.shutDown)
-        case .logOut: return SystemPower.send(.logOut)
-        case let .quitApp(app): return RunningApps.quit(app)
-        case let .hideApp(app): return RunningApps.hide(app)
-        case let .forceQuitApp(app): return RunningApps.forceQuit(app)
-        case let .launchApp(bundleId): return await RunningApps.launch(bundleId: bundleId)
-        case let .stopEmulator(kind, id): return await Task.detached { Emulators.stop(kind: kind, id: id) }.value
-        case let .setVolume(level): return SystemControl.setVolume(level)
-        case let .setMuted(muted): return SystemControl.setMuted(muted)
-        case let .clipboardSet(text): return SystemControl.setClipboard(text)
-        case let .openURL(url): return SystemControl.open(url)
-        case .keepAwake, .allowSleep, .processes, .calmDown, .undoCalm, .locate:
-            return "Handled by the remote model"
-        }
     }
 }

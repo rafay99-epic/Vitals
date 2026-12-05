@@ -1,7 +1,5 @@
 import SwiftUI
 
-// MARK: - Card building blocks
-
 struct SettingsCard<Content: View>: View {
     let title: String
     let symbol: String
@@ -48,7 +46,6 @@ struct SwitchRow: View {
     }
 }
 
-/// A switch that adds/removes one reading from the menu-bar set.
 struct MenuBarMetricToggle: View {
     let metric: MenuBarMetric
     @Binding var selection: Set<MenuBarMetric>

@@ -2,67 +2,60 @@ import Foundation
 import SwiftUI
 import AppKit
 import VitalsContracts
-import VitalsMachine
 import VitalsCore
 import VitalsSnapshot
 
 @MainActor
 @Observable
 final class VitalsModel {
-    typealias Sensor = VitalsMachine.Sensor
     typealias Sample = VitalsCore.Sample
 
     private(set) var cpuSensors: [Sensor] = []
     private(set) var gpuTemp: Double?
-    /// GPU utilization and memory (nil when there's no readable GPU, e.g. a VM).
+
     private(set) var gpu: GPUSnapshot?
     private(set) var ssdTemp: Double?
     private(set) var batteryTemp: Double?
-    private(set) var fans: [SMC.Fan] = []
+    private(set) var fans: [Fan] = []
     private(set) var hasSMC = false
-    /// The full in-memory window. Views read `chartHistory`, never this.
+
     @ObservationIgnored private var history: [Sample] = []
-    /// `history` thinned for drawing: charts can't show more points than
-    /// pixels, and Swift Charts rebuild cost scales with mark count.
+
     private(set) var chartHistory: [Sample] = []
     private(set) var cpuUsage: Double = 0
-    /// Per-cluster CPU utilisation (Apple Silicon). Nil without a trusted P/E split.
+
     private(set) var cpuClusters: (performance: Double, efficiency: Double)?
-    /// Per-core utilisation. Empty without a trusted P/E split.
+
     private(set) var cpuPerCore: [CoreUsage] = []
     private(set) var memory: MemorySnapshot?
-    /// VM page-traffic rates. Nil until the second sample: a rate needs a prior reading.
+
     private(set) var memoryActivity: MemoryActivity?
     private(set) var thermalState = ProcessInfo.processInfo.thermalState
-    private(set) var topProcesses: [ProcessSampler.Process] = []
-    /// Heaviest memory consumers, from the same sweep as the CPU-ordered `topProcesses`.
-    private(set) var topMemoryProcesses: [ProcessSampler.Process] = []
+    private(set) var topProcesses: [TopProcess] = []
+
+    private(set) var topMemoryProcesses: [TopProcess] = []
     @ObservationIgnored private var previousMemorySnapshot: MemorySnapshot?
     @ObservationIgnored private var previousMemorySnapshotAt: Date?
     private(set) var battery: BatterySnapshot?
-    /// Internal SSD SMART health. Nil when SMART isn't exposed, or for the first tick or two.
+
     private(set) var diskHealth: DiskHealthSnapshot?
-    /// SoC power draw. Nil until the second sample (energy delta) and when
-    /// IOReport is unavailable.
+
     private(set) var power: PowerSnapshot?
-    /// Whole-Mac draw in watts from the SMC. Still live where IOReport stalls.
+
     private(set) var systemWatts: Double?
-    /// Network throughput plus Wi-Fi link details. Nil until the second sample:
-    /// the first reading has no prior byte counters.
+
     private(set) var network: NetworkSnapshot?
     @ObservationIgnored private var hasNetworkBaseline = false
-    /// Disk read/write throughput. Nil until the second sample, like `network`.
+
     private(set) var diskIO: DiskIOSnapshot?
     @ObservationIgnored private var hasDiskIOBaseline = false
-    /// False until the first sample lands; drives the loading state.
+
     private(set) var hasLoaded = false
-    /// True while a sample is overdue (a sensor syscall wedged). The last
-    /// readings stay on screen, and the Overview says they're paused.
+
     private(set) var sensorsStalled = false
 
     let memoryTotal = ProcessInfo.processInfo.physicalMemory
 
-    /// True when a sample arrived with no usable readings at all, e.g. a VM.
     var sensorsUnavailable: Bool {
         hasLoaded && cpuSensors.isEmpty && gpuTemp == nil && !hasSMC && memory == nil
     }
@@ -77,32 +70,27 @@ final class VitalsModel {
     }
 
     private let settings: AppSettings
-    private let sampler = SensorSampler()
+    private let sampler = Sampler()
     private let notifications = NotificationManager.shared
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var isSampling = false
-    /// The one in-flight sample. Cancelling a Swift Task does not interrupt a
-    /// blocking IOKit call, so the watchdog must not release this slot early.
+
     @ObservationIgnored private var samplingTask: Task<Void, Never>?
     @ObservationIgnored private var samplingStartedAt: Date?
-    /// Window state that gates the heavy optional reads; see `windowOnScreen`.
+
     @ObservationIgnored private var mainWindowVisible = false
     @ObservationIgnored private var mainWindowUnoccluded = true
-    /// Narrows optional reads to what the visible section needs.
+
     @ObservationIgnored private var visibleSection: NavSection = .overview
-    /// Set by the sleep/wake observers. Also guards `start()` so a settings
-    /// change made while asleep can't resume sampling before wake.
+
     @ObservationIgnored private var isAsleep = false
     @ObservationIgnored private var sleepObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var menuBarPanelVisible = false
     @ObservationIgnored private var remoteTopics: Set<String> = []
     @ObservationIgnored private var processTableDemand = ProcessTableDemand.off
     @ObservationIgnored private var processTableAt = Date.distantPast
-    @ObservationIgnored var onSampled: (([ProcessSampler.Row]) -> Void)?
+    @ObservationIgnored var onSampled: (([ProcessRow]) -> Void)?
 
-    /// Who needs the full process table. A phone watching processes gets it
-    /// every tick; Pressure Guard alone gets a fresh sweep every
-    /// `guardSweepInterval`, which its 10 s+ holds can't tell apart.
     enum ProcessTableDemand { case off, guardOnly, live }
 
     private static let guardSweepInterval: TimeInterval = 10
@@ -129,41 +117,31 @@ final class VitalsModel {
         return min(base, 1)
     }
 
-    /// Call when the main window opens/closes (ContentView appear/disappear).
     func setMainWindowVisible(_ visible: Bool) {
         mainWindowVisible = visible
         publishChartsIfVisible()
     }
 
-    /// Call when the main window becomes covered, minimized, hidden or moves
-    /// to another Space (false), and when it's back in view (true).
     func setMainWindowUnoccluded(_ unoccluded: Bool) {
         mainWindowUnoccluded = unoccluded
         publishChartsIfVisible()
     }
 
-    /// Call when the menu-bar dropdown opens/closes; its sparklines read charts.
     func setMenuBarPanelVisible(_ visible: Bool) {
         menuBarPanelVisible = visible
         publishChartsIfVisible()
     }
 
-    /// Open and actually on screen: not minimized, hidden, fully covered, or on
-    /// another Space.
     private var windowOnScreen: Bool { mainWindowVisible && mainWindowUnoccluded }
 
-    /// Call when navigation changes so optional reads follow the visible section.
     func setVisibleSection(_ section: NavSection) { visibleSection = section }
 
-    /// For tests: whether the sampling timer is armed.
     internal var isSamplingTimerActive: Bool { timer != nil }
 
-    /// Optional reads needed this tick. GPU also feeds the GPU menu-bar metric
-    /// and the dropdown's GPU row; the rest only matter with the window on screen.
-    private func currentNeeds(at now: Date) -> SensorSampler.Needs {
+    private func currentNeeds(at now: Date) -> Sampler.Needs {
         let section = windowOnScreen ? visibleSection : nil
         func showing(_ sections: NavSection...) -> Bool { section.map(sections.contains) ?? false }
-        return SensorSampler.Needs(
+        return Sampler.Needs(
             topProcesses: showing(.overview, .memory),
             gpu: showing(.overview, .gpu, .history)
                 || menuBarPanelVisible
@@ -178,18 +156,16 @@ final class VitalsModel {
         )
     }
     private static let maxChartPoints = 300
-    /// A sample overdue by this long counts as wedged. A real sample takes milliseconds.
+
     private static let sampleTimeout: TimeInterval = 5
 
-    /// At most one history row per 10 s, however fast the tick.
     private static let logInterval: TimeInterval = 10
     @ObservationIgnored private var lastLoggedAt: Date = .distantPast
 
-    /// The one alert engine (Core). Runs on every sample, Remote or not.
     @ObservationIgnored let alerts: AlertCenter
-    /// Feeds the WidgetKit widgets from this tick's readings.
+
     @ObservationIgnored private let widgetSnapshots = WidgetSnapshotWriter()
-    /// Points per widget sparkline, as the old desktop widgets drew.
+
     private static let widgetSparklinePoints = 40
 
     init(settings: AppSettings) {
@@ -199,8 +175,7 @@ final class VitalsModel {
         observeChanges(of: { settings.guardSettings }) { [weak self] next in self?.alerts.settings = next }
         observeChanges(of: { settings.effectiveRefreshInterval }) { [weak self] _ in self?.restartTimerIfAwake() }
         observeChanges(of: { settings.historyMinutes }) { [weak self] _ in self?.trimHistory() }
-        // Ask for notification permission at launch when an alert is on, and
-        // whenever one is turned on later.
+
         if settings.notifyOverheat || settings.notifyThermal { notifications.requestAuthorizationIfNeeded() }
         observeChanges(of: { settings.notifyOverheat || settings.notifyThermal }) { [weak self] enabled in
             if enabled { self?.notifications.requestAuthorizationIfNeeded() }
@@ -208,8 +183,6 @@ final class VitalsModel {
 
         alerts.onChange { [weak self] change in self?.notify(change) }
 
-        // Pause sampling across system sleep. Registered last: the closures
-        // capture self, which must be fully initialized.
         let workspace = NSWorkspace.shared.notificationCenter
         sleepObservers = [
             workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -229,7 +202,6 @@ final class VitalsModel {
         sleepObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
     }
 
-    /// Floor of 0.5 s: a corrupted UserDefaults value of 0 would divide by zero below.
     private var safeRefreshInterval: Double { max(0.5, settings.refreshInterval) }
 
     private var maxHistory: Int {
@@ -254,15 +226,11 @@ final class VitalsModel {
         start()
     }
 
-    /// Restarts only while awake and already running. The `timer != nil` guard
-    /// blocks a re-entrant call during the first `start()` (where `tick()` runs
-    /// before `self.timer` is assigned) from leaking a second timer.
     private func restartTimerIfAwake() {
         guard !isAsleep, timer != nil else { return }
         restartTimer()
     }
 
-    /// An in-flight tick may finish; no new ticks fire until `handleWake`.
     private func handleSleep() {
         guard !isAsleep else { return }
         isAsleep = true
@@ -271,8 +239,6 @@ final class VitalsModel {
         Log.notice(.sampler, "system sleeping — sampling paused")
     }
 
-    /// Samples at once and re-reads the cadence, so a power-source change made
-    /// during sleep takes effect immediately.
     private func handleWake() {
         guard isAsleep else { return }
         isAsleep = false
@@ -287,18 +253,11 @@ final class VitalsModel {
         publishChartsIfVisible()
     }
 
-    /// Charts cost ~60 MB of transient GPU memory per redraw, and a covered or
-    /// minimized window still redraws. So `chartHistory` only moves while a chart
-    /// can be seen; `history` keeps recording, and the next reveal catches up.
     private func publishChartsIfVisible() {
         guard windowOnScreen || menuBarPanelVisible else { return }
         chartHistory = history.bucketed(to: Self.maxChartPoints, span: Double(settings.historyMinutes) * 60)
     }
 
-    /// One sample at a time: a tick that finds the previous one running is dropped.
-    /// A wedged sensor syscall can't be cancelled, so an overdue sample flags
-    /// readings stale but keeps the slot until it returns, rather than stacking
-    /// blocked tasks.
     private func tick() {
         guard !isAsleep else { return }
         if isSampling {
@@ -312,7 +271,7 @@ final class VitalsModel {
         }
         isSampling = true
         samplingStartedAt = Date()
-        // May restart the timer and re-enter `tick`; `isSampling` makes that a no-op.
+
         settings.updatePowerState()
 
         let now = Date()
@@ -333,7 +292,7 @@ final class VitalsModel {
         }
     }
 
-    private func apply(_ snapshot: SensorSampler.Snapshot, sampled: SensorSampler.Needs) {
+    private func apply(_ snapshot: Sampler.Snapshot, sampled: Sampler.Needs) {
         let classified = snapshot.sensors
         assignIfChanged(&cpuSensors, to: classified.filter { $0.kind == .cpu })
         assignIfChanged(&gpuTemp, to: Self.average(of: classified, kind: .gpu))
@@ -361,16 +320,14 @@ final class VitalsModel {
         assignIfChanged(&diskHealth, to: snapshot.diskHealth)
         updateNetwork(snapshot.network)
         updateDiskIO(snapshot.diskIO)
-        // A read taken this tick replaces the value, nil included (a stalled or
-        // missing sensor); a skipped read holds the last one for display. History
-        // below logs only fresh readings, so a skip is a gap, not a stale value.
+
         if sampled.gpu { assignIfChanged(&gpu, to: snapshot.gpu) }
         if sampled.power {
             assignIfChanged(&power, to: snapshot.power)
             assignIfChanged(&systemWatts, to: snapshot.systemWatts)
         }
         assignIfChanged(&hasLoaded, to: true)
-        // Every tick, so a missing memory read only pauses the memory rules.
+
         alerts.evaluate(AlertCenter.Reading(
             pressureLevel: snapshot.memory?.pressure.level,
             swapUsed: snapshot.memory?.swapUsed,
@@ -431,7 +388,6 @@ final class VitalsModel {
         }
     }
 
-    /// This tick's readings for the widgets. `gpu` is nil unless read this tick.
     private func widgetSnapshot(gpu: GPUSnapshot?) -> WidgetSnapshot {
         let recent = history.suffix(Self.widgetSparklinePoints)
         let thermal: WidgetSnapshot.Thermal = switch thermalState {
@@ -471,11 +427,7 @@ final class VitalsModel {
         )
     }
 
-    /// Diffs VM counters against the previous tick into per-second rates. A
-    /// counter that went backwards (32-bit wrap or stat reset) reads as zero,
-    /// not a spike.
     private func updateMemoryActivity(_ memory: MemorySnapshot?) {
-        // Drop rates and baseline so a stale prior reading isn't diffed on return.
         guard let memory else {
             memoryActivity = nil
             previousMemorySnapshot = nil
@@ -502,8 +454,6 @@ final class VitalsModel {
         )
     }
 
-    /// Publishes from the second sample onward: the first has no prior counters,
-    /// so its 0 B/s rates are placeholders. A skipped read (nil) holds the last value.
     private func updateNetwork(_ snapshot: NetworkSnapshot?) {
         guard let snapshot else { return }
         if hasNetworkBaseline {
@@ -513,7 +463,6 @@ final class VitalsModel {
         }
     }
 
-    /// Same second-sample rule as `updateNetwork`.
     private func updateDiskIO(_ snapshot: DiskIOSnapshot?) {
         guard let snapshot else { return }
         if hasDiskIOBaseline {
@@ -523,14 +472,10 @@ final class VitalsModel {
         }
     }
 
-    /// Overheat: average CPU above the warning threshold for 2 minutes
-    /// straight (10-minute cooldown between alerts). Thermal pressure:
-    /// immediately, whenever macOS escalates to Serious or Critical.
     private static func overheat(_ settings: AppSettings) -> RuleEngine.Overheat {
         RuleEngine.Overheat(enabled: settings.notifyOverheat, celsius: settings.warnThreshold, label: settings.formatWithUnit(settings.warnThreshold))
     }
 
-    /// Every raised alert becomes a Mac notification; a clear removes it.
     private func notify(_ change: RuleEngine.Change) {
         switch change {
         case let .raised(alert):
@@ -573,16 +518,10 @@ final class VitalsModel {
         return values.reduce(0, +) / Double(values.count)
     }
 
-    /// Skips the write when unchanged, so views reading an often-stable value
-    /// (`thermalState`, `hasLoaded`, …) don't re-render on every tick.
     private func assignIfChanged<T: Equatable>(_ target: inout T, to newValue: T) {
         guard target != newValue else { return }
         target = newValue
     }
-
-    nonisolated static func classify(_ readings: [HIDSensors.Reading]) -> [Sensor] { Sensor.classify(readings) }
-
-    nonisolated static func kind(for name: String) -> Sensor.Kind { Sensor.kind(for: name) }
 }
 
 extension ProcessInfo.ThermalState {
@@ -606,4 +545,3 @@ extension ProcessInfo.ThermalState {
         }
     }
 }
-

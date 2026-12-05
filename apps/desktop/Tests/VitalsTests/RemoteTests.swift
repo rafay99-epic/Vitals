@@ -53,6 +53,10 @@ struct BridgeFixtureTests {
         #expect(try encoded(.result(id: "q-3", ok: nil, error: "clipboard unavailable")) == expected[11])
         #expect(try encoded(.admin(id: "a-1", op: .createPairing)) == expected[12])
         #expect(try encoded(.admin(id: "a-3", op: .setScopes(deviceId: "dev-1", scopes: ["read", "operate", "destructive"]))) == expected[13])
+        let overheat = WireAlert(id: "al-9", rule: RuleEngine.Rule.overheat.rawValue, severity: "warning",
+                                 summary: "CPU has stayed above 85 °C for over 2 minutes", raisedAt: 1_790_000_000_000,
+                                 clearedAt: nil, groups: [], plan: WireCalmPlan(actions: [], summary: ""))
+        #expect(try encoded(.event(.alertRaised(at: 1_790_000_000_000, alert: overheat))) == expected.last)
     }
 
     @Test func fullSampleMatchesTheContractFixture() throws {

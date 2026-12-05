@@ -15,10 +15,6 @@ export const dropFiles = (dataDir: string) => {
   const staged = (dropId: string, fileId: string) => join(dir, dropId, fileId);
   const part = (dropId: string, fileId: string) => join(dir, dropId, `${fileId}.part`);
 
-  /**
-   * Writes `length` bytes of the body at `start`, which sits on a part boundary. `onPart` hears each part
-   * (counted from `start`) as soon as all of it is on disk, so a body cut short keeps every whole part before the cut.
-   */
   const writePart = async (
     body: ReadableStream<Uint8Array> | null,
     path: string,
@@ -87,7 +83,6 @@ export const dropFiles = (dataDir: string) => {
       await (await open(staged(dropId, fileId), "w", 0o600)).close();
     },
     removePart: (dropId: string, fileId: string) => rm(part(dropId, fileId), { force: true }).catch(() => undefined),
-    /** Deletes one drop's folder, and only a folder directly inside `drop/`. */
     removeDrop: async (dropId: string): Promise<void> => {
       const target = resolve(dir, dropId);
       if (dirname(target) !== dir) return;
@@ -122,7 +117,6 @@ export type DropFiles = ReturnType<typeof dropFiles>;
 
 export const partCount = (size: number, partBytes: number): number => Math.max(1, Math.ceil(size / partBytes));
 
-/** One or more whole parts in a row: `start` is on a part boundary and the range ends on one or at the end of the file. */
 export type PartRange = { readonly _tag: "Empty" } | { readonly _tag: "Parts"; readonly start: number; readonly length: number };
 
 export const parseContentRange = (header: string | null, size: number, partBytes: number): PartRange | null => {

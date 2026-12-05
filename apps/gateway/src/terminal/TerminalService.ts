@@ -140,7 +140,7 @@ export const layer = Layer.effect(
     };
 
     const log = (kind: string, session: Session, data: Record<string, unknown> = {}) =>
-      activity.record({ at: Date.now(), source: "gateway", level: "info", kind, deviceId: session.deviceId, data: { id: session.id, ...data } });
+      activity.log("info", kind, { id: session.id, ...data }, session.deviceId);
 
     const flush = (session: Session) => {
       if (session.timer !== null) clearTimeout(session.timer);

@@ -21,10 +21,6 @@ const isMethod = (tag: string): tag is VitalsMethod => Object.hasOwn(RPC_SCOPES,
 
 const frameBytes = (value: unknown): number => JSON.stringify(value)?.length ?? 0;
 
-/**
- * Clip chunk traffic: one call per 512 KB, so a big file is thousands of calls. These keep no frame or
- * rpc.call rows; ClipStore writes one `clip.download` / `clip.upload` summary per transfer instead.
- */
 const BULK_METHODS: ReadonlySet<string> = new Set(["clips.read", "clips.send.chunk"]);
 
 export const loginHeader = (request: HttpServerRequest.HttpServerRequest): string | null =>
@@ -129,19 +125,19 @@ export const wsRoute = HttpRouter.add(
     const connections = yield* Connections;
     const url = HttpServerRequest.toURL(request);
     if (Option.isNone(url) || url.value.searchParams.get("v") !== String(PROTOCOL_VERSION)) {
-      activity.record({ at: Date.now(), source: "gateway", level: "warn", kind: "ws.upgrade.rejected", data: { status: 426 } });
+      activity.log("warn", "ws.upgrade.rejected", { status: 426 });
       return problem(426, "protocol_incompatible", `Update the app to protocol ${PROTOCOL_VERSION}`);
     }
     const login = loginHeader(request);
     const loopback = request.headers[LOOPBACK_HEADER] === auth.loopbackSecret;
     const identity = loopback ? null : auth.checkIdentity(login);
     if (identity !== null) {
-      activity.record({ at: Date.now(), source: "gateway", level: "warn", kind: "ws.upgrade.rejected", data: { status: 403 } });
+      activity.log("warn", "ws.upgrade.rejected", { status: 403 });
       return problem(403, identity.reason, identity.message);
     }
     const session = auth.redeemTicket(url.value.searchParams.get("ticket") ?? "");
     if (session === null) {
-      activity.record({ at: Date.now(), source: "gateway", level: "warn", kind: "ws.upgrade.rejected", data: { status: 401 } });
+      activity.log("warn", "ws.upgrade.rejected", { status: 401 });
       return problem(401, "credentials", "Ticket is missing or expired");
     }
     const connectionId = newId();

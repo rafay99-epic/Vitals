@@ -1,8 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-/// The Overview: health hero, per-subsystem tiles (each drills into its Monitor
-/// section), the multi-metric chart, power and fans, and top processes.
 struct DashboardView: View {
     @Environment(VitalsModel.self) private var model
     let drill: (NavSection) -> Void
@@ -30,7 +28,6 @@ struct DashboardView: View {
         }
     }
 
-    /// Lazy so the first frame and each resize frame only lay out on-screen cards.
     private var cards: some View {
         LazyVStack(alignment: .leading, spacing: 16) {
             UpdateBanner()

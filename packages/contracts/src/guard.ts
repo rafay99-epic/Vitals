@@ -5,15 +5,13 @@ import { ProcessAction } from "./commands.ts";
 import { GroupTotals } from "./processes.ts";
 import { MemoryPressure, ThermalState } from "./stats.ts";
 
-export const GuardRuleKind = Schema.Literals([
-  "memoryPressure",
-  "swapGrowth",
-  "cpuSaturated",
-  "agentOverload",
-  "emulatorStack",
-  "thermal",
-]);
+const GUARD_RULE_KINDS = ["memoryPressure", "swapGrowth", "cpuSaturated", "agentOverload", "emulatorStack", "thermal"] as const;
+
+export const GuardRuleKind = Schema.Literals(GUARD_RULE_KINDS);
 export type GuardRuleKind = typeof GuardRuleKind.Type;
+
+export const AlertRuleKind = Schema.Literals([...GUARD_RULE_KINDS, "overheat"]);
+export type AlertRuleKind = typeof AlertRuleKind.Type;
 
 export const Severity = Schema.Literals(["warning", "critical"]);
 export type Severity = typeof Severity.Type;
@@ -41,7 +39,7 @@ export type CalmPlan = typeof CalmPlan.Type;
 
 export const Alert = Schema.Struct({
   id: AlertId,
-  rule: GuardRuleKind,
+  rule: AlertRuleKind,
   severity: Severity,
   summary: Schema.String,
   raisedAt: EpochMs,

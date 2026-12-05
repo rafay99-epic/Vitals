@@ -1,10 +1,5 @@
 import SwiftUI
-import VitalsMachine
-
-/// Cleanup's Developer page: per-project regenerable build artifacts, deleted
-/// permanently. Display-only; every filesystem call goes through `CleanupModel`.
-
-// MARK: - Developer page
+import VitalsCore
 
 struct CleanupDeveloperPage: View {
     @Bindable var model: CleanupModel
@@ -61,8 +56,6 @@ struct CleanupDeveloperPage: View {
         return "\(names). These are permanently deleted — npm install, cargo build, or pod install regenerates them."
     }
 
-    // MARK: Hero
-
     private var hero: some View {
         PageHero(value: heroValue, subtitle: "Build artifacts and dependencies — all regenerable") {
             ScanButtons(
@@ -81,12 +74,9 @@ struct CleanupDeveloperPage: View {
         if model.devTotalBytes > 0 { return formatBytes(model.devTotalBytes) }
         if model.isDevScanning { return "Scanning…" }
         guard model.hasDevRun else { return "—" }
-        // Projects found but every artifact measured 0 bytes: show the total.
-        // "Nothing found" is only for an empty result.
+
         return model.devProjects.isEmpty ? "Nothing found" : formatBytes(model.devTotalBytes)
     }
-
-    // MARK: Idle / empty
 
     private var idlePrompt: some View {
         EmptyStateView(
@@ -122,8 +112,6 @@ struct CleanupDeveloperPage: View {
         }
     }
 
-    // MARK: Toolbar + list
-
     private var toolbar: some View {
         HStack(spacing: 10) {
             Button("Select stale (7+ days)") { model.selectStaleDev(olderThanDays: 7) }
@@ -151,13 +139,9 @@ struct CleanupDeveloperPage: View {
         }
     }
 
-    /// Which of a project's own artifacts are selected, scoped so a toggle in
-    /// one project doesn't change (and re-render) every other project's row.
-    private func selectedArtifactURLs(in project: DevJunkScanner.Project) -> Set<URL> {
+    private func selectedArtifactURLs(in project: DevProject) -> Set<URL> {
         Set(project.artifacts.map(\.url).filter(model.devSelection.contains))
     }
-
-    // MARK: Footer
 
     private var footer: some View {
         HStack(spacing: 10) {
