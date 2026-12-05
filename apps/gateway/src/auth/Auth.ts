@@ -74,8 +74,6 @@ export const layer = (initialOwner: string | null) =>
         const identity = checkIdentity(login);
         if (identity !== null) return identity;
         const lanKey = request.lanKey ?? null;
-        // The device this phone was before re-pairing. Its sockets close only once the new code is
-        // accepted: a stale or wrong code must not knock the phone's live connection off.
         const prior = lanKey === null ? null : store.lanDevice(lanKey);
         const scopes = pairedScopes(request.device.platform);
         const result = store.redeemPairing(request.code, request.device, scopes, Date.now(), lanKey);

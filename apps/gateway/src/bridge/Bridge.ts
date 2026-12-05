@@ -47,13 +47,8 @@ export class Bridge extends Context.Service<
   {
     readonly send: (message: ToApp) => Effect.Effect<void>;
     readonly messages: Stream.Stream<FromApp>;
-    /**
-     * Subscribes now rather than when a stream starts. Use it in a layer that must not miss what the
-     * Mac sends right after hello (`messages` subscribes lazily, once its fiber runs).
-     */
     readonly subscribe: Effect.Effect<PubSub.Subscription<FromApp>, never, Scope.Scope>;
     readonly identity: Effect.Effect<AppIdentity, Unavailable>;
-    /** Asks the Mac app something. Times out after 10 s unless a longer `timeout` is given. */
     readonly query: (q: Query, timeout?: Duration.Input) => Effect.Effect<QueryResult, Unavailable>;
     readonly serveAdmin: (handler: AdminHandler) => Effect.Effect<never>;
   }
@@ -187,7 +182,6 @@ export const layer = Layer.effect(
   }),
 );
 
-/** Runs a bridge query and narrows the reply to the matching result tag. */
 export const ask = <Tag extends QueryResult["_tag"]>(
   bridge: Bridge["Service"],
   q: Extract<Query, { readonly _tag: Tag }>,

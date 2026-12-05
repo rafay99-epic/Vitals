@@ -320,7 +320,6 @@ export class RemoteStore {
     return (this.statements.recentCommands.all(limit) as ReadonlyArray<CommandRow>).map(toReceipt);
   }
 
-  /** Countdowns (shut down, restart, log out) still open whose deadline passed before `before`. */
   overdueCommands(before: number): ReadonlyArray<CommandReceipt> {
     return (this.statements.overdueCommands.all(before) as ReadonlyArray<CommandRow>).map(toReceipt);
   }

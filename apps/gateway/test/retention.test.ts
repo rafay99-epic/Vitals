@@ -54,7 +54,6 @@ const seedClips = (dataDir: string) => {
     writeFileSync(clipFile(dataDir, `${id}.png`), "png");
     insert.run(id, "image", at, null, 3, pinned, `${id}.png`, "image/png");
   }
-  // Big enough to leave whole pages free once deleted, so the vacuum has something to give back.
   insert.run("clip-old-text", "text", EXPIRED, "x".repeat(200_000), 0, 0, null, null);
   db.close();
 };
@@ -106,7 +105,6 @@ describe("retention", () => {
     seedDrops(dataDir);
 
     gateway = await startGateway(dataDir, undefined, { retentionStartMs: 0 });
-    // Drops are the last store the sweep visits, so their folder going means the rest already ran.
     await waitFor(() => !existsSync(dropFolder(dataDir, "drop-old-done")), "the first sweep");
 
     const activity = new Database(join(dataDir, "activity.db"), { readonly: true });

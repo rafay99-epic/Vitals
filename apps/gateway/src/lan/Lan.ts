@@ -136,7 +136,6 @@ export const layer = Layer.effect(
     const log = (level: "info" | "warn", kind: string, data: Record<string, unknown>, deviceId: string | null = null) =>
       activity.record({ at: Date.now(), source: "gateway", level, kind, deviceId, data });
 
-    // A phone retrying, or anything else on the Wi-Fi poking the port, is logged once a minute per address and outcome.
     const turnedAway = new Map<string, number>();
     const refuse = (socket: ServerWebSocket<Conn>, why: string, data: Record<string, unknown> = {}) => {
       const now = Date.now();
@@ -286,7 +285,6 @@ export const layer = Layer.effect(
         if (phase.loopback.readyState === WebSocket.OPEN) phase.loopback.send(text);
         else phase.queue.push(text);
       } catch {
-        // In the handshake this is a phone holding another key for this Mac (it was reset, or it's a different Mac).
         refuse(socket, phase._tag === "Handshake" ? "handshake for another Mac key" : "frame did not decrypt");
         socket.data.phase = { _tag: "Closed" };
         socket.close(4400, "bad frame");
@@ -315,8 +313,6 @@ export const layer = Layer.effect(
               if (pathname === "/lan" && srv.upgrade(request, { data: { address, phase: { _tag: "Handshake" } } })) return undefined;
               return new Response(null, { status: 404 });
             },
-            // A frame Bun drops under backpressure desyncs the Noise counters, and the phone then reads every later frame as a
-            // key mismatch. Closing instead lets it reconnect cleanly.
             websocket: { message, close, idleTimeout: IDLE_TIMEOUT_SECONDS, maxPayloadLength: MAX_FRAME_BYTES + 64, perMessageDeflate: false, closeOnBackpressureLimit: true },
           });
         } catch (error) {

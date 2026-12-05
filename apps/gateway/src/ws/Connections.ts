@@ -24,9 +24,7 @@ export class Connections extends Context.Service<
     readonly connectedDevices: Effect.Effect<ReadonlySet<string>>;
     readonly changes: Effect.Effect<void>;
     readonly presence: Effect.Effect<PubSub.Subscription<Presence>, never, Scope.Scope>;
-    /** Marks that a frame just arrived from this device. Called for every inbound frame. */
     readonly heard: (deviceId: string) => void;
-    /** Milliseconds since this device last sent anything; Infinity if never. */
     readonly quietFor: (deviceId: string) => number;
   }
 >()("@vitals/gateway/Connections") {}
