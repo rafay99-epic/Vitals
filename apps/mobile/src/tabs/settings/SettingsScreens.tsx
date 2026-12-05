@@ -19,17 +19,36 @@ import type { Scope } from "@vitals/contracts";
 import { formatDateTime } from "@vitals/shared";
 import Constants from "expo-constants";
 import { useCallback, useEffect, useState } from "react";
-import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, Platform, View } from "react-native";
 
-import { LINK_COLOR, useMac } from "../lib/remote.ts";
-import { errorReports, setErrorReports } from "../lib/reporting.ts";
+import { sessions } from "@vitals/app/connection/session.ts";
+import type { LinkTone } from "@vitals/ui";
 import { holdsInBackground } from "vitals-share";
-import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSharedFolder, setSharePhotos, shareThisPhone, sharedFolders, shareFiles, sharePhotos } from "../lib/share.ts";
-import { openCheck } from "../ConnectionCheck.tsx";
-import type { SettingsStackParams } from "../navigation.ts";
-import { UnpairSheet } from "../sheets/SendSheets.tsx";
-import { useUpdateStatus } from "../UpdateSync.tsx";
-import { BackBar, BigButton, color, Group, Label, Note, Page, Row, sheet, T, Title, toast, Toggle } from "../ui/index.ts";
+
+import { openCheck } from "../../ConnectionCheck.tsx";
+import { Txt, type Tone } from "../../kit/Text.tsx";
+import { Button, Row, Screen, Section, Status } from "../../kit/parts.tsx";
+import { appearance } from "../../kit/theme.ts";
+import { useMac } from "../../lib/remote.ts";
+import { errorReports, setErrorReports } from "../../lib/reporting.ts";
+import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSharedFolder, setSharePhotos, shareThisPhone, sharedFolders, shareFiles, sharePhotos } from "../../lib/share.ts";
+import type { SettingsStackParams } from "../../navigation.ts";
+import { useUpdateStatus } from "../../UpdateSync.tsx";
+import { toast } from "../../ui/index.ts";
+
+const LINK_TONE: Record<LinkTone, Tone> = { live: "success", away: "info", quiet: "text3", warn: "warning", off: "textDisabled" };
+
+const APPEARANCE_WORD = { system: "Match phone", light: "Light", dark: "Dark" } as const;
+
+function Note({ children }: { readonly children: string }) {
+  return <View style={{ paddingVertical: 8 }}><Txt variant="footnote" tone="text3">{children}</Txt></View>;
+}
+
+const confirmUnpair = () =>
+  Alert.alert("Unpair this phone?", "You will need a new code from the Mac to connect again.", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Unpair", style: "destructive", onPress: () => void sessions.forget() },
+  ]);
 
 type Props<K extends keyof SettingsStackParams> = NativeStackScreenProps<SettingsStackParams, K>;
 
@@ -54,27 +73,25 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const mac = useMac();
   const link = useLink();
   const update = useUpdateStatus();
+  const look = useStore(appearance);
   const [permission] = usePermission();
   return (
-    <Page>
-      <Title>Settings.</Title>
-      <View style={styles.mac}>
-        <T v="heading">{mac?.name ?? "Your Mac"}</T>
-        <T v="small">{mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`}</T>
-      </View>
-      <Group>
-        <Row first label="Connection" value={link.label} valueColor={LINK_COLOR[link.tone]} onPress={() => navigation.navigate("Connection")} />
-        <Row label="Notifications" value={permission === null ? "" : PERMISSION[permission]} onPress={() => navigation.navigate("Notifications")} />
-        <Row label="Updates" value={update.word} valueColor={update.waiting ? color.yellow : color.dim} onPress={() => navigation.navigate("Updates")} />
-      </Group>
-      <Group>
-        <Row first label="This phone" value={deviceInfo().name} onPress={() => navigation.navigate("Phone")} />
-        <Row label="Help" onPress={() => navigation.navigate("Help")} />
-      </Group>
-      <Group>
-        <Row first danger label="Unpair this phone" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} onPress={() => sheet.open(UnpairSheet)} />
-      </Group>
-    </Page>
+    <Screen>
+      <Status icon="desktopTower" tone="neutral" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
+      <Section>
+        <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
+        <Row icon="bell" title="Notifications" trailing={{ kind: "value", text: permission === null ? "" : PERMISSION[permission] }} onPress={() => navigation.navigate("Notifications")} />
+        <Row icon="circleHalf" title="Appearance" trailing={{ kind: "value", text: APPEARANCE_WORD[look] }} onPress={() => navigation.navigate("Appearance")} />
+        <Row icon="downloadSimple" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
+      </Section>
+      <Section>
+        <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: deviceInfo().name }} onPress={() => navigation.navigate("Phone")} />
+        <Row icon="question" title="Help" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Help")} />
+      </Section>
+      <Section>
+        <Row icon="xCircle" title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} onPress={confirmUnpair} />
+      </Section>
+    </Screen>
   );
 }
 
@@ -92,13 +109,13 @@ function BuiltInTailscale() {
   };
   const value = { Off: "Turn on", Starting: "Starting", NeedsLogin: "Sign in", Ready: "On", Failed: "Try again" }[state._tag];
   const idle = state._tag === "Ready" || state._tag === "Starting";
-  return <Row label="Built-in Tailscale" detail={state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed"} value={value} valueColor={state._tag === "Ready" ? color.blue : color.ink} onPress={idle ? undefined : press} />;
+  return <Row title="Built-in Tailscale" detail={state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed"} trailing={{ kind: "value", text: value, tone: state._tag === "Ready" ? "info" : "text" }} onPress={idle ? undefined : press} />;
 }
 
 interface RouteRow {
   readonly detail: string;
   readonly value: string;
-  readonly color: string;
+  readonly tone: Tone;
 }
 
 /** Plain-language status for each route, from the live connection and the saved pairing. */
@@ -112,8 +129,8 @@ const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readon
   const wifiValue = route === "lan" ? "In use" : lan === undefined ? "Not on this Wi-Fi" : "Ready";
   const awayValue = route === "tailnet" ? "In use" : link.baseUrl === null ? "Not set up" : "Ready as backup";
   return {
-    wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, color: route === "lan" ? color.green : color.dim },
-    away: { detail: link.baseUrl === null ? "Reach the Mac away from home" : hostOf(link.baseUrl), value: awayValue, color: route === "tailnet" ? color.blue : color.dim },
+    wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, tone: route === "lan" ? "success" : "text3" },
+    away: { detail: link.baseUrl === null ? "Reach the Mac away from home" : hostOf(link.baseUrl), value: awayValue, tone: route === "tailnet" ? "info" : "text3" },
     latency: state._tag === "Ready" && state.latencyMs !== null ? `${String(state.latencyMs)} ms` : null,
     hasAway: link.baseUrl !== null,
   };
@@ -122,20 +139,18 @@ const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readon
 export function ConnectionScreen() {
   const { wifi, away, latency, hasAway } = useRoutes();
   return (
-    <Page>
-      <BackBar parent="Settings" />
-      <Title>Connection.</Title>
-      <Group>
-        <Row first label="Wi-Fi" detail={wifi.detail} value={wifi.value} valueColor={wifi.color} />
-        <Row label="Tailscale" detail={away.detail} value={away.value} valueColor={away.color} />
-        {latency === null ? null : <Row label="Round trip" value={latency} />}
+    <Screen>
+      <Section>
+        <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
+        <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
+        {latency === null ? null : <Row icon="clock" title="Round trip" trailing={{ kind: "value", text: latency }} />}
         {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
-      </Group>
+      </Section>
       <Note>At home Vitals uses Wi-Fi. Away, it switches to Tailscale on its own.</Note>
       {hasAway ? null : <Note>To set up away access, open Vitals on the Mac, then Remote, then Tailscale.</Note>}
-      <BigButton ghost label="Check connection" onPress={openCheck} />
-      {hasAway && !tailnetSupported ? <BigButton ghost label="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
-    </Page>
+      <Button type="secondary" label="Check connection" onPress={openCheck} />
+      {hasAway && !tailnetSupported ? <Button type="tertiary" label="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
+    </Screen>
   );
 }
 
@@ -147,21 +162,19 @@ export function NotificationsScreen() {
       refresh();
     });
   return (
-    <Page>
-      <BackBar parent="Settings" />
-      <Title>Notifications.</Title>
-      <Group>
-        <Row first label="Alerts from your Mac" detail="When memory, heat or agents need a hand" value={permission === null ? "" : PERMISSION[permission]} valueColor={permission === "granted" ? color.green : color.dim} />
-      </Group>
-      {permission === "prompt" ? <BigButton label="Turn on notifications" onPress={allow} /> : null}
+    <Screen>
+      <Section>
+        <Row icon="bell" title="Alerts from your Mac" detail="When memory, heat or agents need a hand" trailing={{ kind: "value", text: permission === null ? "" : PERMISSION[permission], tone: permission === "granted" ? "success" : "text3" }} />
+      </Section>
+      {permission === "prompt" ? <Button label="Turn on notifications" onPress={allow} /> : null}
       {permission === "denied" ? (
         <>
           <Note>Notifications are blocked for Vitals in your phone settings.</Note>
-          <BigButton ghost label="Open phone settings" onPress={() => void Linking.openSettings()} />
+          <Button type="secondary" label="Open phone settings" onPress={() => void Linking.openSettings()} />
         </>
       ) : null}
       <Note>Which problems raise an alert is set in Alerts, under Tell me when.</Note>
-    </Page>
+    </Screen>
   );
 }
 
@@ -180,22 +193,19 @@ export function PhoneScreen() {
   const remote = useRemote();
   const scopes = useScopes();
   return (
-    <Page>
-      <BackBar parent="Settings" />
-      <Title>This phone.</Title>
-      <Group>
-        <Row first label="Name" value={deviceInfo().name} />
-        <Row label="Paired" value={formatDateTime(remote.credentials.pairedAt)} />
-      </Group>
-      <Label>What it can do</Label>
-      <Group>
-        {SCOPES.map((item, index) => (
-          <Row key={item.scope} first={index === 0} label={item.label} value={scopes.includes(item.scope) ? "Allowed" : "Off"} valueColor={scopes.includes(item.scope) ? color.green : color.dim} />
+    <Screen>
+      <Section>
+        <Row title="Name" trailing={{ kind: "value", text: deviceInfo().name }} />
+        <Row title="Paired" trailing={{ kind: "value", text: formatDateTime(remote.credentials.pairedAt) }} />
+      </Section>
+      <Section title="What it can do">
+        {SCOPES.map((item) => (
+          <Row key={item.scope} title={item.label} trailing={{ kind: "value", text: scopes.includes(item.scope) ? "Allowed" : "Off", tone: scopes.includes(item.scope) ? "success" : "text3" }} />
         ))}
-      </Group>
+      </Section>
       <Note>Change this in Vitals on the Mac, under Remote.</Note>
       <ShareSettings />
-    </Page>
+    </Screen>
   );
 }
 
@@ -210,11 +220,10 @@ function ShareSettings() {
   const roots = phoneRoots();
   return (
     <>
-      <Label>What your Mac can see here</Label>
-      <Group>
-        <Row first label="Let your Mac and other phones browse" control={<Toggle value={sharing} label="Let your Mac and other phones browse" onChange={shareThisPhone} />} />
-        <Row label="All files on this phone" value={full ? "Allowed" : "Off"} valueColor={full ? color.green : color.dim} onPress={() => void askFullStorage()} />
-      </Group>
+      <Section title="What your Mac can see here">
+        <Row title="Let your Mac and other phones browse" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+        <Row title="All files on this phone" trailing={{ kind: "value", text: full ? "Allowed" : "Off", tone: full ? "success" : "text3" }} onPress={() => void askFullStorage()} />
+      </Section>
       <Note>{sharing ? `Shared ${holdsInBackground ? "until you turn this off, even with Vitals closed" : "while Vitals is open"}: ${roots.map((root) => root.label).join(", ")}.` : "Nothing on this phone is shared."}</Note>
     </>
   );
@@ -237,17 +246,16 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
   const others = folders.filter((folder) => folder.role === "other");
   return (
     <>
-      <Label>Share this iPhone</Label>
-      <Group>
-        <Row first label="Let your Mac and other phones browse" control={<Toggle value={sharing} label="Let your Mac and other phones browse" onChange={shareThisPhone} />} />
-        <Row label="Photos and screenshots" control={<Toggle value={photos} label="Share photos and screenshots" onChange={showPhotos} />} />
-        <Row label="Downloads folder" value={downloads?.name ?? "Pick"} onPress={() => pick("downloads")} />
-        <Row label="Documents folder" value={documents?.name ?? "Pick"} onPress={() => pick("documents")} />
+      <Section title="Share this iPhone">
+        <Row title="Let your Mac and other phones browse" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+        <Row title="Photos and screenshots" trailing={{ kind: "switch", on: photos, onChange: showPhotos }} />
+        <Row title="Downloads folder" trailing={{ kind: "value", text: downloads?.name ?? "Pick" }} onPress={() => pick("downloads")} />
+        <Row title="Documents folder" trailing={{ kind: "value", text: documents?.name ?? "Pick" }} onPress={() => pick("documents")} />
         {others.map((folder) => (
-          <Row key={folder.id} label={folder.name} value="Remove" valueColor={color.red} onPress={() => void removeSharedFolder(folder.id)} />
+          <Row key={folder.id} title={folder.name} trailing={{ kind: "value", text: "Remove", tone: "error" }} onPress={() => void removeSharedFolder(folder.id)} />
         ))}
-        <Row label="Add folder" detail="iCloud Drive or On My iPhone" onPress={() => pick("other")} />
-      </Group>
+        <Row icon="plus" title="Add folder" detail="iCloud Drive or On My iPhone" onPress={() => pick("other")} />
+      </Section>
       <Note>{sharing ? "Your Mac and other phones can see these only while Vitals is open here." : "Nothing on this iPhone is shared."}</Note>
     </>
   );
@@ -256,17 +264,15 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
 export function HelpScreen({ navigation }: Props<"Help">) {
   const link = useLink();
   return (
-    <Page>
-      <BackBar parent="Settings" />
-      <Title>Help.</Title>
-      <Group>
-        <Row first label="App version" value={`${Constants.expoConfig?.version ?? CLIENT_VERSION}`} />
-        <Row label="Connection" value={link.label} />
-        {isStoreBuild ? null : <Row label="Diagnostics" detail="Frame rate, calls, memory" onPress={() => navigation.navigate("Diagnostics")} />}
-      </Group>
+    <Screen>
+      <Section>
+        <Row title="App version" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
+        <Row title="Connection" trailing={{ kind: "value", text: link.label }} />
+        {isStoreBuild ? null : <Row title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
+      </Section>
       <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on the Mac, with Remote turned on.</Note>
       <ErrorReports />
-    </Page>
+    </Screen>
   );
 }
 
@@ -277,11 +283,10 @@ function ErrorReports() {
     void remote.clearLogs().then((removed) => toast.show(removed === null ? "Cleared on this phone. Connect to clear your Mac's copy." : "Cleared here and on your Mac"));
   return (
     <>
-      <Label>Errors</Label>
-      <Group>
-        <Row first label="Send error reports" control={<Toggle value={reports} label="Send error reports" onChange={setErrorReports} />} />
-        <Row danger label="Clear error logs" detail="On this phone and your Mac" onPress={clear} />
-      </Group>
+      <Section title="Errors">
+        <Row title="Send error reports" trailing={{ kind: "switch", on: reports, onChange: setErrorReports }} />
+        <Row title="Clear error logs" titleTone="error" detail="On this phone and your Mac" onPress={clear} />
+      </Section>
       <Note>Crashes and errors go to your Mac's Activity log for 30 days. With reports on, they also go to Sentry so we can fix them, with file names, folders and addresses removed.</Note>
     </>
   );
@@ -290,7 +295,3 @@ function ErrorReports() {
 export function DiagnosticsRoute({ navigation }: Props<"Diagnostics">) {
   return <Diagnostics parent="Help" onBack={() => navigation.goBack()} />;
 }
-
-const styles = StyleSheet.create({
-  mac: { marginHorizontal: 16, marginBottom: 12, padding: 16, borderRadius: 18, backgroundColor: color.s2, gap: 4 },
-});
