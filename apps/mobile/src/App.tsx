@@ -23,7 +23,6 @@ import { ClipboardSync } from "./ClipboardSync.tsx";
 import { LinkSync } from "./LinkSync.tsx";
 import { ShareSync } from "./ShareSync.tsx";
 import { CopyStrip } from "./CopyStrip.tsx";
-import { DropStrips } from "./DropTransfers.tsx";
 import { useBrowseCache } from "./lib/browseCache.ts";
 import { checkPlay } from "./lib/play.ts";
 import { checkForUpdate } from "./lib/updates.ts";
@@ -39,6 +38,7 @@ import { AlertsScreen } from "./tabs/alerts/AlertsScreen.tsx";
 import { AppsScreen } from "./screens/AppsScreen.tsx";
 import { ChannelScreen } from "./screens/ChannelScreen.tsx";
 import { FilesScreen } from "./tabs/files/FilesScreen.tsx";
+import { TransferBar } from "./tabs/files/TransferBar.tsx";
 import { FolderScreen } from "./screens/FolderScreen.tsx";
 import { RecentScreen } from "./screens/RecentScreen.tsx";
 import { TerminalScreen } from "./screens/TerminalScreen.tsx";
@@ -204,7 +204,7 @@ function Shell() {
           <>
             <PendingStrip />
             <TransferStrip />
-            <DropStrips />
+            <TransferBar />
             <CopyStrip />
           </>
         }

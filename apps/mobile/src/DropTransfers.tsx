@@ -9,7 +9,7 @@ import { StyleSheet, View } from "react-native";
 import { holdLine, liveLine, percent, queuedLabel, queuedLine, useDropLive, useOnline } from "./lib/drops.ts";
 import { askSheet } from "./sheets/FileSheets.tsx";
 import { dropSheet, queuedSheet } from "./sheets/TransferSheet.tsx";
-import { Bar, color, Icon, sheet, Strip, T, Tap, toast } from "./ui/index.ts";
+import { Bar, color, Icon, sheet, T, Tap, toast } from "./ui/index.ts";
 
 const asking = (drop: Drop, me: DeviceId): boolean => drop.state === "asking" && isIncoming(drop, me);
 
@@ -138,20 +138,6 @@ export function DropCards() {
       ))}
     </>
   );
-}
-
-function DropStrip({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
-  const live = useDropLive(drop.id);
-  const waiting = holdLine(drop, live, isOutgoing(drop, me), useOnline());
-  const where = isIncoming(drop, me) ? " from your Mac" : "";
-  return <Strip text={`${titleOf(drop, me)}${where} · ${waiting === null ? percent(live) : waiting.toLowerCase()}`} action="Files" onAction={openFiles(drop)} />;
-}
-
-export function DropStrips() {
-  const me = useRemote().credentials.deviceId;
-  return useMyDrops()
-    .filter((drop) => !asking(drop, me))
-    .map((drop) => <DropStrip key={drop.id} drop={drop} me={me} />);
 }
 
 function IncomingRow({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {

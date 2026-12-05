@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 import { Easing } from "react-native-reanimated";
 
 /** Mobile design tokens. True black, white text, yellow accent, orange and red for trouble. */
@@ -61,6 +63,6 @@ export const motion = {
 
 export const space = { gutter: 20, edge: 16 } as const;
 
-/** Height the floating dock takes from the bottom edge, before the safe-area inset. */
-export const DOCK_HEIGHT = 62;
-export const DOCK_BOTTOM = 12;
+/** Height the native tab bar takes from the bottom edge, before the safe-area inset. */
+export const DOCK_HEIGHT = Platform.OS === "ios" ? 62 : 80;
+export const DOCK_BOTTOM = Platform.OS === "ios" ? 12 : 0;
