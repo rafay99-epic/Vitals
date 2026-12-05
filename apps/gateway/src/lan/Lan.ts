@@ -47,7 +47,6 @@ export class Lan extends Context.Service<
     readonly info: LanInfo | null;
     readonly reachable: Effect.Effect<boolean>;
     readonly reachableChanges: Stream.Stream<boolean>;
-    readonly endpoints: () => ReadonlyArray<LanEndpoint>;
     readonly routes: (tailnet: string | null) => MacRoutes | null;
     readonly resolvePrompt: (id: string, allow: boolean) => boolean;
   }
@@ -121,7 +120,6 @@ export const layer = Layer.effect(
       info: null,
       reachable: Effect.succeed(false),
       reachableChanges: Stream.empty,
-      endpoints: () => [],
       routes: () => null,
       resolvePrompt: () => false,
     };
@@ -374,7 +372,6 @@ export const layer = Layer.effect(
       info: { port, key },
       reachable: SubscriptionRef.get(reachability),
       reachableChanges: SubscriptionRef.changes(reachability).pipe(Stream.changes),
-      endpoints,
       routes,
       resolvePrompt,
     });

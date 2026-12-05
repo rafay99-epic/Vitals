@@ -62,23 +62,23 @@ export const layer = (initialOwner: string | null) =>
         return null;
       };
 
-      const retire = (lanKey: string | null) => {
-        const prior = lanKey === null ? null : store.lanDevice(lanKey);
-        if (prior !== null) Effect.runSync(signal(prior.id));
+      const holderOf = (lanKey: string | null) => (lanKey === null ? null : store.lanDevice(lanKey));
+      const disconnect = (device: { readonly id: string } | null) => {
+        if (device !== null) Effect.runSync(signal(device.id));
       };
 
       const pair = (request: PairRequest, login: string | null): Paired | AuthFailure => {
         const identity = checkIdentity(login);
         if (identity !== null) return identity;
         const lanKey = request.lanKey ?? null;
-        const prior = lanKey === null ? null : store.lanDevice(lanKey);
+        const prior = holderOf(lanKey);
         const scopes = pairedScopes(request.device.platform);
         const result = store.redeemPairing(request.code, request.device, scopes, Date.now(), lanKey);
         if (typeof result === "string") {
           activity.log("warn", "pairing.rejected", { reason: result, device: request.device.name });
           return { reason: "credentials", message: `Pairing code ${result}` };
         }
-        if (prior !== null) Effect.runSync(signal(prior.id));
+        disconnect(prior);
         activity.log("info", "pairing.consumed", { device: request.device.name, platform: request.device.platform }, result.deviceId);
         return { deviceId: result.deviceId, token: result.token, scopes, expiresAt: result.expiresAt };
       };
@@ -106,8 +106,9 @@ export const layer = (initialOwner: string | null) =>
       };
 
       const pairLan = (device: DeviceInfo, lanKey: string): NewSession => {
-        retire(lanKey);
+        const prior = holderOf(lanKey);
         const created = store.createLanDevice(device, pairedScopes(device.platform), lanKey, Date.now());
+        disconnect(prior);
         activity.log("info", "pairing.lan", { device: device.name, platform: device.platform }, created.deviceId);
         return created;
       };
