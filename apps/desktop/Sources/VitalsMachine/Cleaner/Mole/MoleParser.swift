@@ -111,7 +111,8 @@ package enum MoleParser {
         var part = Part.start
         var sawDryRun = false
         var apps: [UninstallPlan.App] = []
-        var current: (name: String, size: MoleSize, brew: Bool, appPath: PlanPath?, user: [PlanPath], system: [PlanPath], notes: [String])?
+        struct Open { var name: String, size: MoleSize, brew: Bool, appPath: PlanPath?, user: [PlanPath] = [], system: [PlanPath] = [], notes: [String] = [] }
+        var current: Open?
         var removed: [PlanPath] = []
         var kept: [PlanPath] = []
         var unmatched: [String] = []
@@ -168,7 +169,7 @@ package enum MoleParser {
                 part = .files
             } else if part == .files, let match = text.wholeMatch(of: /◎ (.+?)( \[Brew\])? · (.+)/) {
                 try closeApp(line)
-                current = (String(match.1), MoleSize(String(match.3)), match.2 != nil, nil, [], [], [])
+                current = Open(name: String(match.1), size: MoleSize(String(match.3)), brew: match.2 != nil, appPath: nil)
             } else if part == .files, current != nil, let match = text.wholeMatch(of: /\ \ ✓ (.+)/) {
                 let entry = path(match.1, sized: true)
                 if current?.appPath == nil { current?.appPath = entry } else { current?.user.append(entry) }
