@@ -48,7 +48,8 @@ import { ConnectionScreen, DiagnosticsRoute, HelpScreen, NotificationsScreen, Ph
 import { UpdatesScreen } from "./screens/UpdatesScreen.tsx";
 import { TransferStrip } from "./Transfers.tsx";
 import { UpdateSync, useUpdateStatus } from "./UpdateSync.tsx";
-import { SheetHost, toast, ToastHost } from "./ui/index.ts";
+import { SheetHost } from "./kit/sheet.tsx";
+import { toast, ToastHost } from "./ui/index.ts";
 
 const navTheme = (kit: KitTheme): Theme => {
   const base = kit.scheme === "dark" ? DarkTheme : DefaultTheme;
@@ -85,7 +86,7 @@ const AlertsStack = createNativeStackNavigator<AlertsStackParams>();
 const SettingsStack = createNativeStackNavigator<SettingsStackParams>();
 const Tabs = createNativeBottomTabNavigator<TabParams>();
 
-const useStackOptions = (): { readonly native: NativeStackNavigationOptions; readonly legacy: NativeStackNavigationOptions } => {
+const useStackOptions = (): { readonly native: NativeStackNavigationOptions } => {
   const theme = useTheme();
   const native: NativeStackNavigationOptions = {
     headerShown: true,
@@ -101,32 +102,32 @@ const useStackOptions = (): { readonly native: NativeStackNavigationOptions; rea
     contentStyle: { backgroundColor: theme.bg },
     gestureEnabled: true,
   };
-  const legacy: NativeStackNavigationOptions = { headerShown: false, animation: "slide_from_right", contentStyle: { backgroundColor: theme.bg }, gestureEnabled: true };
-  return { native, legacy };
+  return { native };
 };
 
 function MacNavigator() {
-  const { native, legacy } = useStackOptions();
+  const { native } = useStackOptions();
   return (
     <MacStack.Navigator screenOptions={native}>
       <MacStack.Screen name="Mac" component={MacScreen} options={{ title: "Mac" }} />
       <MacStack.Screen name="Channel" component={ChannelScreen} options={{ headerLargeTitle: false }} />
-      <MacStack.Screen name="Apps" component={AppsScreen} options={legacy} />
-      <MacStack.Screen name="Terminal" component={TerminalScreen} options={legacy} />
+      <MacStack.Screen name="Apps" component={AppsScreen} options={{ headerLargeTitle: false, title: "Apps" }} />
+      <MacStack.Screen name="Terminal" component={TerminalScreen} options={{ headerLargeTitle: false, title: "Terminal" }} />
     </MacStack.Navigator>
   );
 }
 
 function FilesNavigator() {
-  const { native, legacy } = useStackOptions();
+  const { native } = useStackOptions();
+  const page = { ...native, headerLargeTitle: false };
   return (
-    <FilesStack.Navigator screenOptions={legacy}>
+    <FilesStack.Navigator screenOptions={page}>
       <FilesStack.Screen name="Files" component={FilesScreen} options={{ ...native, title: "Files" }} />
-      <FilesStack.Screen name="Clipboard" component={ClipboardScreen} />
+      <FilesStack.Screen name="Clipboard" component={ClipboardScreen} options={{ title: "Clipboard" }} />
       <FilesStack.Screen name="Folder" component={FolderScreen} />
       <FilesStack.Screen name="Recent" component={RecentScreen} />
       <FilesStack.Screen name="Preview" component={PreviewScreen} />
-      <FilesStack.Screen name="Transfers" component={TransfersScreen} options={{ ...native, headerLargeTitle: false, title: "Transfers" }} />
+      <FilesStack.Screen name="Transfers" component={TransfersScreen} options={{ title: "Transfers" }} />
     </FilesStack.Navigator>
   );
 }
@@ -141,7 +142,7 @@ function AlertsNavigator() {
 }
 
 function SettingsNavigator() {
-  const { native, legacy } = useStackOptions();
+  const { native } = useStackOptions();
   const page = { ...native, headerLargeTitle: false };
   return (
     <SettingsStack.Navigator screenOptions={native}>
@@ -149,10 +150,10 @@ function SettingsNavigator() {
       <SettingsStack.Screen name="Connection" component={ConnectionScreen} options={{ ...page, title: "Connection" }} />
       <SettingsStack.Screen name="Notifications" component={NotificationsScreen} options={{ ...page, title: "Notifications" }} />
       <SettingsStack.Screen name="Appearance" component={AppearanceScreen} options={{ ...page, title: "Appearance" }} />
-      <SettingsStack.Screen name="Updates" component={UpdatesScreen} options={legacy} />
+      <SettingsStack.Screen name="Updates" component={UpdatesScreen} options={{ ...page, title: "Updates" }} />
       <SettingsStack.Screen name="Phone" component={PhoneScreen} options={{ ...page, title: "This phone" }} />
       <SettingsStack.Screen name="Help" component={HelpScreen} options={{ ...page, title: "Help" }} />
-      {isStoreBuild ? null : <SettingsStack.Screen name="Diagnostics" component={DiagnosticsRoute} options={legacy} />}
+      {isStoreBuild ? null : <SettingsStack.Screen name="Diagnostics" component={DiagnosticsRoute} options={{ ...page, title: "Diagnostics" }} />}
     </SettingsStack.Navigator>
   );
 }

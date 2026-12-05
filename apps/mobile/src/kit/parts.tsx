@@ -297,3 +297,47 @@ const searchStyles = StyleSheet.create({
   field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40, borderRadius: radius.m, paddingHorizontal: 12 },
   input: { flex: 1, fontSize: 17, paddingVertical: 8 },
 });
+
+/** One quiet line of explanation under a list. Use sparingly. */
+export function Note({ children }: { readonly children: string }) {
+  return (
+    <View style={{ paddingVertical: 8 }}>
+      <Txt variant="footnote" tone="text3">{children}</Txt>
+    </View>
+  );
+}
+
+/** What a list says when it has nothing: an icon, a short title, at most one line more. */
+export function Empty({ icon, title, detail, action, onAction }: { readonly icon: IconName; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+  const theme = useTheme();
+  return (
+    <View style={{ alignItems: "center", gap: 8, paddingVertical: 40, paddingHorizontal: 24 }}>
+      <Icon name={icon} size={32} color={theme.text3} />
+      <Txt variant="headline" align="center">{title}</Txt>
+      {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center">{detail}</Txt>}
+      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type="secondary" size="md" grow={false} label={action} onPress={onAction} /></View>}
+    </View>
+  );
+}
+
+/** Text input on the theme. Multiline grows to a few lines. */
+export function TextField({ value, onChangeText, placeholder, multiline = false, autoFocus = false, keyboardType, onSubmit }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined }) {
+  const theme = useTheme();
+  return (
+    <TextInput
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor={theme.text3}
+      accessibilityLabel={placeholder}
+      multiline={multiline}
+      autoFocus={autoFocus}
+      keyboardType={keyboardType}
+      autoCapitalize="none"
+      autoCorrect={false}
+      selectionColor={theme.brand}
+      onSubmitEditing={onSubmit}
+      style={{ color: theme.text, backgroundColor: theme.surface2, borderRadius: radius.m, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 44, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
+    />
+  );
+}

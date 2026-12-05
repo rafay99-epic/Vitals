@@ -28,6 +28,7 @@ export type SettingsStackParams = {
   Connection: undefined;
   Notifications: undefined;
   Appearance: undefined;
+  AlertRules: undefined;
   Updates: undefined;
   Phone: undefined;
   Help: undefined;
