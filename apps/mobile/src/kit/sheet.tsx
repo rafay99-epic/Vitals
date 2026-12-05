@@ -1,5 +1,4 @@
 import { Store } from "@vitals/client-runtime";
-import { useStore } from "@vitals/app/state/useStore.ts";
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -26,8 +25,6 @@ export const sheet = {
   showing: (): boolean => wanted.get() !== null,
   onChange: (listener: () => void): (() => void) => wanted.subscribe(listener),
 };
-
-export const useSheetOpen = (): boolean => useStore(wanted) !== null;
 
 const DISMISS_DISTANCE = 90;
 const DISMISS_VELOCITY = 800;

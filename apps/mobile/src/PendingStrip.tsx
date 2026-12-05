@@ -5,7 +5,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
 
 import { useAccess } from "./lib/remote.ts";
-import { Strip, toast } from "./ui/index.ts";
+import { Strip, toast } from "./kit/toast.tsx";
 
 const VERB: Readonly<Record<string, string>> = {
   ShutDown: "Shutting down",
