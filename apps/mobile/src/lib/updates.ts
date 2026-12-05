@@ -5,7 +5,6 @@ import * as Network from "expo-network";
 import * as SecureStore from "expo-secure-store";
 import * as Updates from "expo-updates";
 
-import { color } from "../ui/tokens.ts";
 import { downloadsNow, notesOf, type QuickUpdates, type UpdateState } from "./updateModel.ts";
 
 /**
@@ -110,7 +109,7 @@ export const checkForUpdate = (force = false): Promise<void> => {
 
 /** Restarts into the downloaded update. Only offered when one is ready. */
 export const restartIntoUpdate = (): Promise<void> =>
-  Updates.reloadAsync({ reloadScreenOptions: { backgroundColor: color.bg, fade: true, spinner: { enabled: false } } }).catch((error: unknown) => {
+  Updates.reloadAsync({ reloadScreenOptions: { backgroundColor: "#000000", fade: true, spinner: { enabled: false } } }).catch((error: unknown) => {
     // The page then shows the reason and offers Check, instead of sitting on Ready after a reload that never happened.
     updateState.set({ _tag: "Failed", at: Date.now(), reason: reasonOf(error), step: "download" });
   });

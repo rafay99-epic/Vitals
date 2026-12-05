@@ -1,0 +1,101 @@
+import { Store } from "@vitals/client-runtime";
+import { KEYCHAIN_OPTIONS } from "@vitals/app/persistence/credentials.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
+import * as SecureStore from "expo-secure-store";
+import { useColorScheme } from "react-native";
+
+const dark = {
+  bg: "#000000",
+  surface: "#181818",
+  surface2: "#272727",
+  selected: "#313131",
+  line: "#313131",
+  line2: "#4A4A4A",
+  text: "#F5F5F5",
+  text2: "#C9C9C9",
+  text3: "#A3A3A3",
+  textDisabled: "#4A4A4A",
+  textInverted: "#000000",
+  brand: "#3DDC97",
+  brandText: "#68E4AE",
+  brandSubtle: "#175439",
+  success: "#61D398",
+  successSubtle: "#0E3420",
+  warning: "#FFD56A",
+  warningSubtle: "#423411",
+  warningBorder: "#FFE090",
+  error: "#FF748D",
+  errorSubtle: "#42141C",
+  errorBorder: "#FF748D",
+  errorAction: "#D6415C",
+  info: "#8FB1FF",
+  infoSubtle: "#1D2842",
+  inverted: "#FFFFFF",
+  knob: "#FFFFFF",
+  scrim: "rgba(0,0,0,0.6)",
+  chart: { cpu: "#5CF2A6", gpu: "#F2EC6B", memory: "#FF6B8B", temperature: "#FFB45C", fans: "#74D4FF", battery: "#C8A8FF", power: "#6F9BFF", network: "#B9C4D0" },
+} as const;
+
+type Palette = { readonly [K in keyof typeof dark]: K extends "chart" ? { readonly [C in keyof (typeof dark)["chart"]]: string } : string };
+
+const light: Palette = {
+  bg: "#FFFFFF",
+  surface: "#F5F5F5",
+  surface2: "#EBEBEB",
+  selected: "#DEDEDE",
+  line: "#DEDEDE",
+  line2: "#C9C9C9",
+  text: "#000000",
+  text2: "#4A4A4A",
+  text3: "#6B6B6B",
+  textDisabled: "#ABABAB",
+  textInverted: "#FFFFFF",
+  brand: "#33B97F",
+  brandText: "#1D6A48",
+  brandSubtle: "#C5F4E0",
+  success: "#238754",
+  successSubtle: "#D6F4E5",
+  warning: "#7A601F",
+  warningSubtle: "#FFF4D9",
+  warningBorder: "#AD892C",
+  error: "#AD344A",
+  errorSubtle: "#FFDBE2",
+  errorBorder: "#D6415C",
+  errorAction: "#D6415C",
+  info: "#4B69AD",
+  infoSubtle: "#E2EBFF",
+  inverted: "#000000",
+  knob: "#FFFFFF",
+  scrim: "rgba(0,0,0,0.35)",
+  chart: { cpu: "#0E8F57", gpu: "#8A7F00", memory: "#C2244B", temperature: "#B05E00", fans: "#0577AD", battery: "#6A3FC2", power: "#2453C7", network: "#4D5866" },
+};
+
+export type Theme = Palette & { readonly scheme: "dark" | "light" };
+
+export type Appearance = "system" | "light" | "dark";
+
+const KEY = "vitals.remote.appearance";
+
+export const appearance = new Store<Appearance>("system");
+
+void SecureStore.getItemAsync(KEY, KEYCHAIN_OPTIONS)
+  .then((value) => {
+    if (value === "light" || value === "dark" || value === "system") appearance.set(value);
+  })
+  .catch(() => undefined);
+
+export const setAppearance = (next: Appearance): void => {
+  appearance.set(next);
+  void SecureStore.setItemAsync(KEY, next, KEYCHAIN_OPTIONS).catch(() => undefined);
+};
+
+const themes = { dark: { ...dark, scheme: "dark" }, light: { ...light, scheme: "light" } } as const satisfies Record<"dark" | "light", Theme>;
+
+export const useTheme = (): Theme => {
+  const system = useColorScheme();
+  const choice = useStore(appearance);
+  const scheme = choice === "system" ? (system === "light" ? "light" : "dark") : choice;
+  return themes[scheme];
+};
+
+export const radius = { s: 8, m: 12, l: 16, xl: 24, full: 9999 } as const;

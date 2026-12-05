@@ -10,7 +10,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 import { markSeen } from "./seenCopy.ts";
 import { send } from "./remote.ts";
 

@@ -3,65 +3,63 @@ import type { FsSource } from "@vitals/app/state/files.ts";
 import type { FsEntry, FsRecentKind } from "@vitals/contracts";
 import type { Channel } from "@vitals/ui";
 
-export type HomeStackParams = {
-  Home: undefined;
+export type MacStackParams = {
+  Mac: undefined;
   Channel: { readonly channel: Channel };
+  Apps: undefined;
+  Terminal: undefined;
 };
 
-export type ControlStackParams = {
-  Control: undefined;
-  Clipboard: undefined;
+export type FilesStackParams = {
   Files: undefined;
-  /** `trail` is the folder names from the device's root down to this one. */
+  Clipboard: undefined;
   Folder: { readonly path: string; readonly source: FsSource; readonly trail: ReadonlyArray<string> };
-  /** Everything of one kind on a device, newest first. "images" is screenshots and photos together. */
   Recent: { readonly kind: FsRecentKind | "images"; readonly source: FsSource };
-  /**
-   * One file, viewed here. `parent` names the screen Back goes to. `local` is an already-cached copy (a file
-   * unpacked from a zip), which can't be transferred. `siblings` are the files it was listed with, in order,
-   * to swipe through.
-   */
   Preview: { readonly entry: FsEntry; readonly source: FsSource; readonly parent: string; readonly local?: string; readonly siblings?: ReadonlyArray<FsEntry> | undefined };
   Transfers: undefined;
-  Terminal: undefined;
+};
+
+export type AlertsStackParams = {
+  Alerts: undefined;
 };
 
 export type SettingsStackParams = {
   Settings: undefined;
   Connection: undefined;
   Notifications: undefined;
+  Appearance: undefined;
+  AlertRules: undefined;
   Updates: undefined;
   Phone: undefined;
   Help: undefined;
   Diagnostics: undefined;
 };
 
+export type HomeStackParams = MacStackParams;
+
+export type ControlStackParams = FilesStackParams & { readonly Control: undefined; readonly Terminal: undefined };
+
 export type TabParams = {
-  HomeTab: NavigatorScreenParams<HomeStackParams> | undefined;
-  Apps: undefined;
-  Control: NavigatorScreenParams<ControlStackParams> | undefined;
-  Alerts: undefined;
+  MacTab: NavigatorScreenParams<MacStackParams> | undefined;
+  FilesTab: NavigatorScreenParams<FilesStackParams> | undefined;
+  AlertsTab: NavigatorScreenParams<AlertsStackParams> | undefined;
   SettingsTab: NavigatorScreenParams<SettingsStackParams> | undefined;
 };
 
-/** Lets code outside screens (toasts, notifications) move the user to a screen. */
 export const navigationRef = createNavigationContainerRef<TabParams>();
 
-/** Opens Control > Clipboard with Control underneath, e.g. after sharing something into Vitals. */
 export const openClipboard = (): void => {
-  if (navigationRef.isReady()) navigationRef.navigate("Control", { screen: "Clipboard", initial: false });
+  if (navigationRef.isReady()) navigationRef.navigate("FilesTab", { screen: "Clipboard", initial: false });
 };
 
 export const openFiles = (): void => {
-  if (navigationRef.isReady()) navigationRef.navigate("Control", { screen: "Files", initial: false });
+  if (navigationRef.isReady()) navigationRef.navigate("FilesTab", { screen: "Files" });
 };
 
-/** Pushes a file's preview onto the Files stack, e.g. from a file's sheet. */
-export const openPreview = (params: ControlStackParams["Preview"]): void => {
+export const openPreview = (params: FilesStackParams["Preview"]): void => {
   if (navigationRef.isReady()) navigationRef.dispatch(StackActions.push("Preview", params));
 };
 
-/** Received and sent files, e.g. from a "file landed" toast. */
 export const openTransfers = (): void => {
-  if (navigationRef.isReady()) navigationRef.navigate("Control", { screen: "Transfers", initial: false });
+  if (navigationRef.isReady()) navigationRef.navigate("FilesTab", { screen: "Transfers", initial: false });
 };

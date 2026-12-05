@@ -5,59 +5,53 @@ import { CLIENT_VERSION } from "@vitals/app/state/remote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { Store } from "@vitals/client-runtime";
 import { useEffect } from "react";
-import { Linking, Modal, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Linking, Modal, Platform, Pressable, ScrollView, Share, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import type { IconName } from "./kit/Icon.tsx";
+import { Txt } from "./kit/Text.tsx";
+import { Banner, Button, Note, Row, Section } from "./kit/parts.tsx";
+import { type Theme, useTheme } from "./kit/theme.ts";
 import { connectionCheck, runCheck } from "./lib/check.ts";
 import { type CheckRun, fixFor, LABELS, type Mark, reportOf } from "./lib/checkModel.ts";
-import { BigButton, Card, color, Group, Label, Note, Page, Row, space, T, Tap, Title } from "./ui/index.ts";
 
 const open = new Store(false);
 
 /** Opens the connection check, which runs at once. */
 export const openCheck = (): void => open.set(true);
 
-const MARKS: Record<Mark, { readonly glyph: string; readonly tint: string; readonly said: string }> = {
-  ok: { glyph: "✓", tint: color.green, said: "passed" },
-  warn: { glyph: "!", tint: color.orange, said: "passed with a warning" },
-  failed: { glyph: "✕", tint: color.red, said: "failed" },
-  running: { glyph: "…", tint: color.dim, said: "running" },
-  waiting: { glyph: "–", tint: color.mute, said: "waiting" },
-  skipped: { glyph: "–", tint: color.mute, said: "not run" },
+const close = () => open.set(false);
+
+const MARKS: Record<Mark, { readonly icon: IconName; readonly tint: (theme: Theme) => string; readonly said: string }> = {
+  ok: { icon: "checkCircle", tint: (theme) => theme.success, said: "passed" },
+  warn: { icon: "warningCircle", tint: (theme) => theme.warning, said: "passed with a warning" },
+  failed: { icon: "xCircle", tint: (theme) => theme.error, said: "failed" },
+  running: { icon: "hourglassMedium", tint: (theme) => theme.text3, said: "running" },
+  waiting: { icon: "clock", tint: (theme) => theme.textDisabled, said: "waiting" },
+  skipped: { icon: "clock", tint: (theme) => theme.textDisabled, said: "not run" },
 };
 
 const EARLIER = 12;
 
 const time = (at: number): string => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-const ranFor = (run: CheckRun): string =>
-  run.finishedAt === null ? "Checking" : `Ran at ${time(run.startedAt)} · ${((run.finishedAt - run.startedAt) / 1000).toFixed(1)} s`;
+const ranFor = (run: CheckRun): string => (run.finishedAt === null ? "Checking" : `Ran at ${time(run.startedAt)} in ${((run.finishedAt - run.startedAt) / 1000).toFixed(1)} s`);
 
 function Fix({ run }: { readonly run: CheckRun }) {
   const session = useSession();
   const fix = fixFor(run);
   if (run.finishedAt === null) return null;
-  if (fix === null) {
-    return (
-      <Card tone="quiet">
-        <T v="medium">Every check passed.</T>
-      </Card>
-    );
-  }
+  if (fix === null) return <Banner icon="checkCircle" tone="success" title="Every check passed" />;
   return (
     <>
-      <Card tone="bad">
-        <T v="medium">{fix.title}</T>
-        <T v="small" style={styles.fixDetail}>
-          {fix.detail}
-        </T>
-      </Card>
-      {fix.action === "settings" ? <BigButton ghost label="Open phone settings" onPress={() => void Linking.openSettings()} /> : null}
+      <Banner icon="warningCircle" tone="error" title={fix.title} detail={fix.detail} />
+      {fix.action === "settings" ? <Button type="secondary" label="Open phone settings" onPress={() => void Linking.openSettings()} /> : null}
       {fix.action === "pair" && session.status === "paired" ? (
-        <BigButton
-          ghost
+        <Button
+          type="secondary"
           label="Pair again"
           onPress={() => {
-            open.set(false);
+            close();
             void sessions.forget();
           }}
         />
@@ -66,11 +60,13 @@ function Fix({ run }: { readonly run: CheckRun }) {
   );
 }
 
-/** The connection check from Settings › Connection and from "Why?" under a pairing error. */
+/** The connection check from Settings, Connection and from "Why?" under a pairing error. */
 export function ConnectionCheck() {
   const visible = useStore(open);
   const run = useStore(connectionCheck);
   const lines = useStore(journal);
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (visible) void runCheck();
@@ -80,60 +76,53 @@ export function ConnectionCheck() {
   const share = () => {
     if (run !== null) void Share.share({ message: reportOf(run, CLIENT_VERSION, journal.get()) });
   };
+  const sheet = Platform.OS === "ios";
   return (
-    <Modal animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => open.set(false)}>
-      <View style={styles.screen}>
-        <Page>
-          <Tap onPress={() => open.set(false)} accessibilityRole="button" hitSlop={12} style={styles.done}>
-            <T v="medium" color={color.yellow}>
-              Done
-            </T>
-          </Tap>
-          <Title>Connection check.</Title>
+    <Modal animationType="slide" presentationStyle={sheet ? "pageSheet" : "fullScreen"} statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+      <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: sheet ? 0 : insets.top }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 }}>
+          <Txt variant="title" accessibilityRole="header">Connection check</Txt>
+          <Pressable onPress={close} accessibilityRole="button" hitSlop={12}>
+            <Txt variant="label" tone="brandText">Done</Txt>
+          </Pressable>
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24, gap: 8 }}>
           <Note>{run === null ? "Checking" : ranFor(run)}</Note>
           {run === null ? null : (
-            <Group>
-              {run.steps.map((step, index) => {
+            <Section>
+              {run.steps.map((step) => {
                 const mark = MARKS[step.mark];
                 return (
                   <View key={step.id} accessible accessibilityLabel={`${LABELS[step.id]}, ${mark.said}${step.detail === null ? "" : `. ${step.detail}`}`}>
-                    <Row first={index === 0} label={LABELS[step.id]} detail={step.detail ?? undefined} value={mark.glyph} valueColor={mark.tint} />
+                    <Row
+                      icon={mark.icon}
+                      iconTone={mark.tint(theme)}
+                      title={LABELS[step.id]}
+                      titleTone={step.mark === "waiting" || step.mark === "skipped" ? "text3" : "text"}
+                      detail={step.detail ?? undefined}
+                      {...(step.mark === "running" ? { trailing: { kind: "custom", node: <ActivityIndicator color={theme.text3} /> } as const } : {})}
+                    />
                   </View>
                 );
               })}
-            </Group>
+            </Section>
           )}
           {run === null ? null : <Fix run={run} />}
-          <BigButton label="Check again" disabled={run !== null && run.finishedAt === null} onPress={() => void runCheck()} />
-          <BigButton ghost label="Share report" disabled={run === null} onPress={share} />
-          <Label right={`${String(Math.min(EARLIER, lines.length))} of ${String(lines.length)}`}>Earlier</Label>
-          <View style={styles.log}>
+          <View style={{ gap: 8, paddingTop: 8 }}>
+            <Button label="Check again" disabled={run !== null && run.finishedAt === null} onPress={() => void runCheck()} />
+            <Button type="secondary" label="Share report" disabled={run === null} onPress={share} />
+          </View>
+          <Section title="Earlier">
+            {lines.length === 0 ? <Row title="Nothing logged yet" titleTone="text3" /> : null}
             {lines
               .slice(-EARLIER)
-              .toReversed()
+              .reverse()
               .map((entry) => (
-                <View key={`${String(entry.at)}${entry.kind}${entry.text}`} style={styles.entry}>
-                  <T v="mono" style={styles.at}>
-                    {time(entry.at)}
-                  </T>
-                  <T v="mono" color={color.ink2} style={styles.text}>
-                    {`${entry.kind} ${entry.text}`}
-                  </T>
-                </View>
+                <Row key={`${String(entry.at)}${entry.kind}${entry.text}`} title={entry.kind} detail={entry.text} trailing={{ kind: "value", text: time(entry.at) }} />
               ))}
-          </View>
-        </Page>
+          </Section>
+        </ScrollView>
       </View>
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.bg },
-  done: { alignSelf: "flex-start", paddingHorizontal: space.edge, paddingVertical: 8 },
-  fixDetail: { marginTop: 4 },
-  log: { paddingHorizontal: space.gutter },
-  entry: { flexDirection: "row", gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
-  at: { width: 44 },
-  text: { flex: 1 },
-});

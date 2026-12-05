@@ -169,7 +169,7 @@ export class MacFiles {
     const known = this.thumbs.get();
     // Re-adding moves a path to the back, and batches come from the back: what's on screen now goes
     // first, top of the screen first, so each call's entries go in bottom up.
-    for (const entry of entries.toReversed()) {
+    for (const entry of [...entries].reverse()) {
       if (!hasPreview(entry) || known.has(thumbKey(entry, device))) continue;
       this.wanted.delete(entry.path);
       this.wanted.set(entry.path, entry.modifiedAt);

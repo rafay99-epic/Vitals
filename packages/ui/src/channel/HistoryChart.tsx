@@ -58,7 +58,7 @@ const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, f
     band.lineTo(x(bucket.t), y(bucket.max));
     line.lineTo(x(bucket.t), y(bucket.avg));
   });
-  buckets.toReversed().forEach((bucket) => band.lineTo(x(bucket.t), y(bucket.min)));
+  [...buckets].reverse().forEach((bucket) => band.lineTo(x(bucket.t), y(bucket.min)));
   band.close();
   const peak = buckets.reduce<Bucket | null>((best, bucket) => (best === null || bucket.max > best.max ? bucket : best), null);
   const marker = Skia.PathBuilder.Make();
