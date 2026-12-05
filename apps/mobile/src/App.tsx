@@ -142,16 +142,17 @@ function AlertsNavigator() {
 
 function SettingsNavigator() {
   const { native, legacy } = useStackOptions();
+  const page = { ...native, headerLargeTitle: false };
   return (
-    <SettingsStack.Navigator screenOptions={legacy}>
-      <SettingsStack.Screen name="Settings" component={SettingsScreen} />
-      <SettingsStack.Screen name="Connection" component={ConnectionScreen} />
-      <SettingsStack.Screen name="Notifications" component={NotificationsScreen} />
-      <SettingsStack.Screen name="Appearance" component={AppearanceScreen} options={{ ...native, headerLargeTitle: false, title: "Appearance" }} />
-      <SettingsStack.Screen name="Updates" component={UpdatesScreen} />
-      <SettingsStack.Screen name="Phone" component={PhoneScreen} />
-      <SettingsStack.Screen name="Help" component={HelpScreen} />
-      {isStoreBuild ? null : <SettingsStack.Screen name="Diagnostics" component={DiagnosticsRoute} />}
+    <SettingsStack.Navigator screenOptions={native}>
+      <SettingsStack.Screen name="Settings" component={SettingsScreen} options={{ title: "Settings" }} />
+      <SettingsStack.Screen name="Connection" component={ConnectionScreen} options={{ ...page, title: "Connection" }} />
+      <SettingsStack.Screen name="Notifications" component={NotificationsScreen} options={{ ...page, title: "Notifications" }} />
+      <SettingsStack.Screen name="Appearance" component={AppearanceScreen} options={{ ...page, title: "Appearance" }} />
+      <SettingsStack.Screen name="Updates" component={UpdatesScreen} options={legacy} />
+      <SettingsStack.Screen name="Phone" component={PhoneScreen} options={{ ...page, title: "This phone" }} />
+      <SettingsStack.Screen name="Help" component={HelpScreen} options={{ ...page, title: "Help" }} />
+      {isStoreBuild ? null : <SettingsStack.Screen name="Diagnostics" component={DiagnosticsRoute} options={legacy} />}
     </SettingsStack.Navigator>
   );
 }
