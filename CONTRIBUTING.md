@@ -92,7 +92,7 @@ These are the rules the project is built on — PRs are reviewed against them:
    **writes** to the user's system — fan control, uninstall, cleanup — must be
    guarded, confirmed, reversible where possible, and never touch `/System`,
    `com.apple.*` bundles, or Vitals itself. Changes to `AppUninstaller`,
-   `DiskCleaner`, `LeftoverScanner`, `FanController`, `FanDaemon`, and
+   `DevJunkScanner`, `Mole`, `LeftoverScanner`, `FanController`, `FanDaemon`, and
    `PrivilegedShell` get the most scrutiny and are covered by safety tests — keep
    those tests passing.
 4. **Layers that don't leak.** Services talk to hardware and know nothing about

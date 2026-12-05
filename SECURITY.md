@@ -94,8 +94,8 @@ automated safety tests. Reports involving them are especially welcome:
   privileges (`do shell script … with administrator privileges`).
 - **`AppUninstaller` / `LeftoverScanner`** — permanent deletion and Trash moves;
   system paths are allowlisted and re-validated in `systemRemovalScript`.
-- **`DiskCleaner`** — Quick vs Deep cleanup; system deletes use fixed allowlisted
-  roots and age gates in `systemCleanScript`, never arbitrary UI paths.
+- **Cleanup** — Quick runs the bundled, manifest-pinned Mole as the user; Developer
+  (`DevJunkScanner`) re-validates every build-output path before deleting it.
 - **`FanController` / `FanDaemon`** — fan RPM writes via a separate root helper.
 - **`Updater`** — release fetch, DMG download, and in-place app replacement.
 

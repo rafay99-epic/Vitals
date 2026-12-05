@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The Cleanup section: Quick (run by Mole), Deep (age-gated system files with
-/// an admin prompt) and per-project Developer junk behind one picker. Pages swap in place, so window geometry never changes.
+/// The Cleanup section: Quick (run by Mole) and per-project Developer junk behind one picker. Pages swap in place, so window geometry never changes.
 struct CleanupView: View {
     @Bindable var model: CleanupModel
     /// Persisted so the chosen page sticks across launches. A stored page that
@@ -17,9 +16,6 @@ struct CleanupView: View {
                 switch page {
                 case .quick:
                     CleanupMolePage(model: model)
-                        .transition(.opacity)
-                case .deep:
-                    CleanupClassicPage(model: model, depth: .deep)
                         .transition(.opacity)
                 case .developer:
                     CleanupDeveloperPage(model: model)
@@ -44,7 +40,7 @@ struct CleanupView: View {
             .pickerStyle(.menu)
             .labelsHidden()
             .fixedSize()
-            .disabled(model.isCleaning || model.isDevCleaning || model.isMoleCleaning)
+            .disabled(model.isDevCleaning || model.isMoleCleaning)
             Spacer()
         }
         .padding(.horizontal, 20)

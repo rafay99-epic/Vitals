@@ -162,7 +162,7 @@ Nothing is ever signed ad-hoc.
   Gatekeeper, which is why notarization is required for the tap too.
 - **No Mac App Store build.** The store requires the App Sandbox, no private APIs and no root
   escalation, which rules out sensors via private IOKit HID / SMC, `PrivilegedShell`,
-  uninstall, deep clean, the self-updater and the bundled gateway. Developer ID is the channel.
+  uninstall, the self-updater and the bundled gateway. Developer ID is the channel.
 
 ## Commands
 
@@ -205,8 +205,7 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   (temps via private IOKit HID), `SMC` (fans; key-info cached), `SensorSampler` (actor; **all
   sampling runs off the main thread**), `Battery`, `SystemStats` (`machHost` cached —
   `mach_host_self()` leaks a port right per call). `System/`: `AppInventory`, power, processes,
-  pasteboard, emulators. `Cleaner/`: `AppUninstaller`, `DiskCleaner` (Deep's system script),
-  `DevJunkScanner`, and `Mole/` (the bundled Mole runner + parsers). `Infra/`: `Log`, `Channel`,
+  pasteboard, emulators. `Cleaner/`: `AppUninstaller`, `DevJunkScanner`, and `Mole/` (the bundled Mole runner + parsers). `Infra/`: `Log`, `Channel`,
   `AppInfo`, `DataHome`, `ErrorReporting`. `Privileged/`: `PrivilegedShell`.
 - `Sources/VitalsCore/` — `Store/` (`HistoryDatabase`, `AlertLog`, `ActivityStore`),
   `Rules/` (`RuleEngine` + `AlertCenter`: the one alert engine), `Commands/` (`CommandRouter`),
@@ -339,17 +338,16 @@ mirror the app's (`WidgetFormat.swift`); change both together.
   unknown line refuses the whole plan. Recorded output in `Tests/VitalsMachineTests/Fixtures`
   locks the parsers; re-record them when bumping Mole.
 - Cleanup deletes only regenerable data (caches/logs/trash).
-- Cleanup has two depths. **Quick** is Mole's own `clean`: a preview, Protect (adds to Mole's
+- Cleanup has two pages. **Quick** is Mole's own `clean`: a preview, Protect (adds to Mole's
   whitelist at `~/.config/mole/whitelist`, shared with terminal Mole), then a clean that may
   only run on a preview under 5 minutes old. Afterwards Mole's deletion log is compared with
   the preview and anything extra is reported (`MoleCleanup`, test-locked); a preview that names
-  Vitals refuses. Mole deletes permanently and empties the Trash. **Deep** keeps what Mole
-  doesn't do: age-gated system caches, system logs, crash reports, system temp and stale GPU
-  caches behind one admin prompt — only via `DiskCleaner.systemCleanScript`, built from
-  **fixed allowlisted roots + `-mtime` age gates** (never UI paths); the script-safety test
-  locks this — plus opt-in iOS backups and recent items.
+  Vitals refuses; a stale preview refuses and rescans. Mole deletes permanently and empties the
+  Trash. **Developer** is `DevJunkScanner`: regenerable build output (`node_modules`, `target`,
+  `.next`, `DerivedData`…) per project, re-validated before each permanent delete (test-locked).
+  There is no system-level clean: the old Deep page found a few hundred MB and was removed.
 - Privileged work goes through `PrivilegedShell.runAsAdmin` (`do shell script … with
-  administrator privileges`) — the one place the app escalates (fan helper + deep clean).
+  administrator privileges`) — the one place the app escalates (uninstalling system files).
 - Never list or touch: anything under `/System`, `com.apple.*` app bundles, Vitals itself.
 - Fan control: clamp to rated RPM range, admin auth, macOS thermal safety stays under.
 
