@@ -169,6 +169,23 @@ struct HistoryDatabaseFileTests {
         #expect(db.samples(range: .all, now: now, maxPoints: 600).first?.netInBps == 1)
     }
 
+    @Test func anEmptyFileWithAVersionGetsTables() throws {
+        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
+        var raw: OpaquePointer?
+        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
+        #expect(sqlite3_exec(raw, "PRAGMA user_version=7;", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(raw)
+
+        let now = Date()
+        let db = HistoryDatabase(file: url)
+        db.waitUntilReady()
+        db.insert(HistorySample(time: now, avgTemp: 40, hottestTemp: 50, gpuTemp: nil, fanRPM: nil,
+                                cpuUsage: 10, memoryGB: 8, thermalState: "Nominal", batteryPercent: nil,
+                                gpuUsage: nil, gpuMemoryGB: nil, netInBps: 1, netOutBps: nil,
+                                diskReadBps: nil, diskWriteBps: nil, socWatts: nil, batteryWatts: nil))
+        #expect(db.samples(range: .all, now: now, maxPoints: 600).first?.netInBps == 1)
+    }
+
     @Test func aLockedFileIsKept() throws {
         let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
         var raw: OpaquePointer?

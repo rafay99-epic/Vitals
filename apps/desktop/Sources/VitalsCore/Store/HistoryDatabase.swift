@@ -81,14 +81,14 @@ package final class HistoryDatabase: @unchecked Sendable {
         try? fm.createDirectory(at: dbFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard connect() else { return }
         switch storedSchema() {
-        case .empty, .version(Self.schemaVersion):
+        case .fresh, .current:
             break
         case .unreadable:
             Log.error(.history, "history db: couldn't read the file, history is off until relaunch: \(lastErrorMessage)")
             sqlite3_close(db)
             db = nil
             return
-        case .notADatabase, .version:
+        case .replace:
             sqlite3_close(db)
             db = nil
             for suffix in ["", "-wal", "-shm"] { try? fm.removeItem(atPath: dbFile.path + suffix) }
@@ -392,9 +392,9 @@ package final class HistoryDatabase: @unchecked Sendable {
     }
 
     private enum StoredSchema {
-        case empty
-        case version(Int64)
-        case notADatabase
+        case fresh
+        case current
+        case replace
         case unreadable
     }
 
@@ -406,11 +406,16 @@ package final class HistoryDatabase: @unchecked Sendable {
         if code == SQLITE_OK { code = sqlite3_step(stmt) }
         switch code {
         case SQLITE_ROW: break
-        case SQLITE_NOTADB, SQLITE_CORRUPT: return .notADatabase
+        case SQLITE_NOTADB, SQLITE_CORRUPT: return .replace
         default: return .unreadable
         }
-        guard sqlite3_column_int64(stmt, 0) > 0 else { return .empty }
-        return readUserVersion().map(StoredSchema.version) ?? .unreadable
+        let tables = sqlite3_column_int64(stmt, 0)
+        guard let version = readUserVersion() else { return .unreadable }
+        switch (tables, version) {
+        case (0, 0): return .fresh
+        case (1..., Self.schemaVersion): return .current
+        default: return .replace
+        }
     }
 
     private var userVersion: Int64 { readUserVersion() ?? 0 }

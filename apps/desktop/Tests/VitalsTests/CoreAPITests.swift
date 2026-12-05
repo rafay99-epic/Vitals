@@ -1,4 +1,5 @@
 import Testing
+import AppKit
 import Foundation
 @testable import VitalsCore
 @testable import VitalsMachine
@@ -19,11 +20,17 @@ struct UninstallerTests {
 
 @MainActor
 struct MacCommandsTests {
-    @Test func quitRefusesAProtectedApp() async {
-        for pid in [getpid(), 1] {
-            #expect(await MacCommands.perform(.quitApp(AppRef(pid: pid))) == MacCommands.protectedApp)
-            #expect(await MacCommands.perform(.forceQuitApp(AppRef(pid: pid))) == MacCommands.protectedApp)
-        }
+    @Test func quitRefusesAProtectedApp() async throws {
+        let finder = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first)
+        let ref = AppRef(pid: finder.processIdentifier, bundleId: "com.apple.finder")
+        #expect(await MacCommands.perform(.quitApp(ref)) == RunningApps.protectedApp)
+        #expect(RunningApps.forceQuit(ref, refusing: { _ in true }) == RunningApps.protectedApp)
+    }
+
+    @Test func aGoneAppIsNoLongerRunning() async {
+        let gone = AppRef(pid: 99_999)
+        #expect(await MacCommands.perform(.quitApp(gone)) == "App is no longer running")
+        #expect(await MacCommands.perform(.forceQuitApp(gone)) == "App is no longer running")
     }
 }
 

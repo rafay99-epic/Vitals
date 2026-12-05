@@ -234,8 +234,9 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   the same `RETENTION_DAYS` the gateway uses, pinned by a fixture test): a sweep runs a minute
   after launch and every 6 hours, deletes in pages, and runs `PRAGMA incremental_vacuum`.
   Settings → History has Clear History. There is no export. **No migrations:** the schema has
-  one version (`schemaVersion`); a file from any other version (tables but no version counts) or
-  one SQLite calls damaged is deleted and recreated, and a file it can't read right now is left alone.
+  one version (`schemaVersion`); a file from any other version (tables without a version, or a version
+  without tables, counts) or a file SQLite reports as damaged is deleted and recreated, and a file it
+  can't read right now is left alone.
   `HistoryReader` / `AlertLog` are the view-facing API and delegate here.
 - **Crash and error reports** (`ErrorReporting`, Sentry `vitals-macos-prod` for Stable, `vitals-macos-nightly` for Nightly and Dev, the app's one SPM
   package): crashes, hangs, uncaught NSExceptions, and every `Log` line at notice or above (notice
