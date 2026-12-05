@@ -2,7 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { Remote } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import type { Command, GuardRuleKind, MacInfo, ProcessGroupId } from "@vitals/contracts";
+import type { AlertRuleKind, Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 import { color } from "../ui/tokens.ts";
@@ -59,13 +59,14 @@ export const send = async (remote: Remote, command: Command, done: string | null
 };
 
 /** Plain-language names for alarm rules. */
-export const ALERT_TITLE: Record<GuardRuleKind, string> = {
+export const ALERT_TITLE: Record<AlertRuleKind, string> = {
   memoryPressure: "Memory is full",
   swapGrowth: "Swap keeps growing",
   cpuSaturated: "CPU is maxed out",
   agentOverload: "Too many agents",
   emulatorStack: "Emulators fighting",
-  thermal: "Mac is running hot",
+  thermal: "Mac is throttling",
+  overheat: "Mac is running hot",
 };
 
 /** Plain-language names for process groups. */

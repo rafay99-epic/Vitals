@@ -212,9 +212,9 @@ pnpm dmg                  # desktop app + DMG (macOS only)
 - **One alert engine.** `AlertCenter` (Core) runs `RuleEngine` on every sample whether or not
   Remote is on: the Pressure Guard rules (`guardSettings`, edited from the phone too) plus a
   Mac-only `overheat` rule (Settings' warning threshold + "notify when hot"). The Mac's
-  notifications, History's alert list and the gateway relay all subscribe. `overheat` stays off
-  the wire (`RuleEngine.Rule.isWireRule`) until `GuardRuleKind` in the contracts has it; the
-  Mac's thermal toggle *is* the thermal rule's switch.
+  notifications, History's alert list and the gateway relay all subscribe. Alerts on the wire
+  use `AlertRuleKind` (the Guard rules plus `overheat`); the Mac's thermal toggle *is* the
+  thermal rule's switch.
 - **History store** (`HistoryDatabase`, Core): logged readings + fired alerts live in one
   channel-aware **SQLite** DB (`~/.vitals*/history/history.sqlite3`, WAL mode, incremental
   auto-vacuum, linked via system `libsqlite3`: `import SQLite3`, **no SPM dep**). Logging is on

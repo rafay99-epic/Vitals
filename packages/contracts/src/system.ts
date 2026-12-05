@@ -7,7 +7,7 @@ import { Alert } from "./guard.ts";
 import { MacRoutes } from "./lan.ts";
 import { ThermalState } from "./stats.ts";
 
-export const PROTOCOL_VERSION = 1 as const;
+export const PROTOCOL_VERSION = 2 as const;
 export const BRIDGE_VERSION = 1 as const;
 
 export const MacInfo = Schema.Struct({

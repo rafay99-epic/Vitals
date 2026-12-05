@@ -285,7 +285,7 @@ final class RemoteModel {
             lastGuardSent = nil
             send(.hello(mac: macInfo(), keepAwake: wireKeepAwake(keepAwake)))
             send(.audio(WireAudio(volume: audio.state.volume, muted: audio.state.muted)))
-            for alert in alerts.activeForWire { send(.event(.alertRaised(at: alert.raisedAt, alert: alert))) }
+            for alert in alerts.active { send(.event(.alertRaised(at: alert.raisedAt, alert: alert))) }
             sendClipPolicy()
             sendFsPolicy()
             share.connected()
@@ -697,15 +697,10 @@ final class RemoteModel {
         return WireProcesses(at: Int64(date.timeIntervalSince1970 * 1000), rows: Array(rows), groups: RuleEngine.wireTotals(latestClassified))
     }
 
-    /// Forwards the alerts phones understand; the gateway keeps them for replay and push.
     private func relay(_ change: RuleEngine.Change) {
         switch change {
-        case let .raised(alert) where AlertCenter.isWireAlert(alert):
-            send(.event(.alertRaised(at: Self.now(), alert: alert)))
-        case let .cleared(alert) where AlertCenter.isWireAlert(alert):
-            send(.event(.alertCleared(at: Self.now(), alert: alert)))
-        default:
-            break
+        case let .raised(alert): send(.event(.alertRaised(at: Self.now(), alert: alert)))
+        case let .cleared(alert): send(.event(.alertCleared(at: Self.now(), alert: alert)))
         }
     }
 
@@ -717,7 +712,7 @@ final class RemoteModel {
             thermal: vitals.thermalState.wireName,
             swapUsedBytes: Double(memory.swapUsed),
             groups: RuleEngine.wireTotals(latestClassified),
-            active: alerts.activeForWire,
+            active: alerts.active,
             calmApplied: !calmActions.isEmpty
         )
         if next != guardState { guardState = next }
