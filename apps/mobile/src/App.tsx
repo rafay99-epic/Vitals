@@ -44,7 +44,7 @@ import { RecentScreen } from "./screens/RecentScreen.tsx";
 import { TerminalScreen } from "./screens/TerminalScreen.tsx";
 import { TransfersScreen } from "./screens/TransfersScreen.tsx";
 import { PreviewScreen } from "./screens/PreviewScreen.tsx";
-import { ConnectionScreen, DiagnosticsRoute, HelpScreen, NotificationsScreen, PhoneScreen, SettingsScreen } from "./screens/SettingsScreens.tsx";
+import { ConnectionScreen, DiagnosticsRoute, HelpScreen, NotificationsScreen, PhoneScreen, SettingsScreen } from "./tabs/settings/SettingsScreens.tsx";
 import { UpdatesScreen } from "./screens/UpdatesScreen.tsx";
 import { TransferStrip } from "./Transfers.tsx";
 import { UpdateSync, useUpdateStatus } from "./UpdateSync.tsx";
