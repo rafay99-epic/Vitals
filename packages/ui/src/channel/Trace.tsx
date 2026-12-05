@@ -17,9 +17,18 @@ export interface TraceProps {
   readonly max?: number | null | undefined;
   readonly beats?: number | undefined;
   readonly flat?: boolean | undefined;
+  readonly palette?: TracePalette | undefined;
 }
 
-export function Trace({ channel, source, pair, height, min = 0, max = null, beats, flat = false }: TraceProps) {
+/** Overrides the channel's built-in dark-theme colors, for clients with a light mode. */
+export interface TracePalette {
+  readonly line: string;
+  readonly pair?: string | undefined;
+  readonly head: string;
+  readonly mute: string;
+}
+
+export function Trace({ channel, source, pair, height, min = 0, max = null, beats, flat = false, palette }: TraceProps) {
   const spec: ChannelSpec = channels[channel];
   const [width, setWidth] = useState(0);
   const points = useSeriesValue(source);
@@ -36,17 +45,19 @@ export function Trace({ channel, source, pair, height, min = 0, max = null, beat
     flat || !paired ? flatPath(0, 0) : wavePath("step", { values: pairPoints.get(), width, height, min, max: top.get(), beats: count }),
   );
 
-  const color = flat ? colors.mute : spec.color;
+  const color = flat ? (palette?.mute ?? colors.mute) : (palette?.line ?? spec.color);
+  const pairColor = palette?.pair ?? spec.pair ?? color;
+  const headColor = palette?.head ?? colors.ink;
   const head = !flat && !still && spec.wave !== "bars";
 
   return (
     <View style={{ height }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {width === 0 ? null : (
-        <Canvas style={{ width, height }}>
+        <Canvas key={`${color}${headColor}`} style={{ width, height }}>
           {flat ? null : <Path path={path} style="stroke" strokeWidth={5} color={color} opacity={0.16} strokeJoin="round" strokeCap="round" />}
           <Path path={path} style="stroke" strokeWidth={1.6} color={color} strokeJoin="round" strokeCap="round" />
-          {paired && !flat ? <Path path={pairPath} style="stroke" strokeWidth={1.4} color={spec.pair} strokeJoin="round" strokeCap="round" /> : null}
-          {head ? <Path path={path} style="stroke" strokeWidth={1.8} color={colors.ink} start={0.9} end={1} strokeJoin="round" strokeCap="round" /> : null}
+          {paired && !flat ? <Path path={pairPath} style="stroke" strokeWidth={1.4} color={pairColor} strokeJoin="round" strokeCap="round" /> : null}
+          {head ? <Path path={path} style="stroke" strokeWidth={1.8} color={headColor} start={0.9} end={1} strokeJoin="round" strokeCap="round" /> : null}
         </Canvas>
       )}
     </View>

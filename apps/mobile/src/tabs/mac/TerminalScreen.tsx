@@ -1,3 +1,4 @@
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { TerminalSession, TerminalSink } from "@vitals/app/state/terminal.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
@@ -6,15 +7,24 @@ import { type TerminalId, type TerminalInfo, type TerminalSize, TERMINAL_LIMITS 
 import * as Clipboard from "expo-clipboard";
 import * as SecureStore from "expo-secure-store";
 import { type ComponentRef, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Keyboard, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { callback } from "react-native-nitro-modules";
 import { type TerminalSurfaceHandle, TerminalSurface, type TerminalTheme } from "vitals-terminal";
-import { useAccess } from "../lib/remote.ts";
-import { BackBar, BigButton, color, Empty, font, Icon, Note, T, Tap, toast } from "../ui/index.ts";
+import { Icon } from "../../kit/Icon.tsx";
+import { Txt } from "../../kit/Text.tsx";
+import { Button, Empty } from "../../kit/parts.tsx";
+import { useTheme } from "../../kit/theme.ts";
+import { toast } from "../../kit/toast.tsx";
+import { useAccess } from "../../lib/remote.ts";
+import type { MacStackParams } from "../../navigation.ts";
 
+type Props = NativeStackScreenProps<MacStackParams, "Terminal">;
+
+const MONO = "GeistMono-Regular";
+const MONO_BOLD = "GeistMono-Medium";
 const FONT_SIZE = 12;
 const LINE_HEIGHT = 16;
 const CHAR_WIDTH = FONT_SIZE * 0.6;
@@ -22,7 +32,8 @@ const RESIZE_MS = 150;
 const UNLOCK_MS = 5 * 60 * 1000;
 const GATE_KEY = "vitals.remote.terminalGate";
 const GATE = { requireAuthentication: true, authenticationPrompt: "Unlock Terminal" } as const;
-const THEME: TerminalTheme = { background: color.bg, foreground: color.ink2, cursor: color.yellow, palette: [...PALETTE] };
+
+const TERMINAL: TerminalTheme = { background: "#000000", foreground: "#C9C9C9", cursor: "#3DDC97", palette: [...PALETTE] };
 
 const authenticate = async (): Promise<boolean> => {
   if (!SecureStore.canUseBiometricAuthentication()) return true;
@@ -74,30 +85,29 @@ function useTyping(session: TerminalSession | null, after: () => void) {
 }
 
 function Keys({ onKey, ctrl, onCtrl, onKeyboard }: { readonly onKey: (data: string) => void; readonly ctrl: boolean; readonly onCtrl: () => void; readonly onKeyboard: () => void }) {
+  const theme = useTheme();
   const paste = () =>
     void Clipboard.getStringAsync().then((text) => {
       if (text.length > 0) onKey(text.replace(/\r?\n/g, "\r").slice(0, TERMINAL_LIMITS.write));
     });
+  const keyStyle = { backgroundColor: theme.surface2 };
   return (
-    <View style={styles.keys}>
+    <View style={[styles.keys, { borderTopColor: theme.line, backgroundColor: theme.surface }]}>
       <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.keysRow}>
-        {KEYS.map((key) => (
-          <Pressable
-            key={key.label}
-            onPress={() => (key.data === null ? onCtrl() : onKey(key.data))}
-            accessibilityRole="button"
-            accessibilityLabel={key.label}
-            style={[styles.key, key.data === null && ctrl ? styles.keyOn : null]}
-          >
-            <Text style={[styles.keyText, key.label === "^C" ? { color: color.red } : null, key.data === null && ctrl ? { color: color.bg } : null]}>{key.label}</Text>
-          </Pressable>
-        ))}
-        <Pressable onPress={paste} accessibilityRole="button" accessibilityLabel="Paste" style={styles.key}>
-          <Text style={styles.keyText}>paste</Text>
+        {KEYS.map((key) => {
+          const on = key.data === null && ctrl;
+          return (
+            <Pressable key={key.label} onPress={() => (key.data === null ? onCtrl() : onKey(key.data))} accessibilityRole="button" accessibilityLabel={key.label} accessibilityState={key.data === null ? { selected: ctrl } : {}} style={[styles.key, on ? { backgroundColor: theme.brand } : keyStyle]}>
+              <Text style={[styles.keyText, { color: on ? "#000000" : key.label === "^C" ? theme.error : theme.text }]}>{key.label}</Text>
+            </Pressable>
+          );
+        })}
+        <Pressable onPress={paste} accessibilityRole="button" accessibilityLabel="Paste" style={[styles.key, keyStyle]}>
+          <Text style={[styles.keyText, { color: theme.text }]}>paste</Text>
         </Pressable>
       </ScrollView>
-      <Pressable onPress={onKeyboard} accessibilityRole="button" accessibilityLabel="Show or hide the keyboard" style={[styles.key, styles.keyboardKey]}>
-        <Icon name="keyboard" size={16} color={color.ink2} />
+      <Pressable onPress={onKeyboard} accessibilityRole="button" accessibilityLabel="Show or hide the keyboard" style={[styles.key, styles.keyboardKey, keyStyle]}>
+        <Icon name="keyboard" size={18} color={theme.text} />
       </Pressable>
     </View>
   );
@@ -147,7 +157,7 @@ function NativeSession({ info }: { readonly info: TerminalInfo }) {
         hybridRef={callback(setSurface)}
         style={styles.surface}
         fontSize={FONT_SIZE}
-        theme={THEME}
+        theme={TERMINAL}
         onInput={callback((data: string) => typing.send(data))}
         onResize={callback((cols: number, rows: number) => setSize((current) => (current?.cols === cols && current.rows === rows ? current : { cols, rows })))}
       />
@@ -165,19 +175,23 @@ function Ended({ session }: { readonly session: TerminalSession | null }) {
 function EndedStatus({ session }: { readonly session: TerminalSession }) {
   const status = useStore(session.status);
   if (!status.exited) return null;
-  return <T v="mono" color={color.dim} style={styles.exited}>{`Ended${status.exitCode === null ? "" : ` · code ${String(status.exitCode)}`}`}</T>;
+  return (
+    <View style={styles.exited}>
+      <Txt variant="footnote" tone="text3">{`Ended${status.exitCode === null ? "" : `, code ${String(status.exitCode)}`}`}</Txt>
+    </View>
+  );
 }
 
-const TermLine = memo(function TermLine({ line }: { readonly line: Line }) {
+const TermLine = memo(function TermLine({ line, ink }: { readonly line: Line; readonly ink: string }) {
   return (
-    <Text style={styles.line} numberOfLines={1}>
+    <Text style={[styles.line, { color: ink }]} numberOfLines={1}>
       {line.runs.map((run) => (
         <Text
           key={run.col}
           style={{
-            color: run.fg ?? color.ink2,
+            color: run.fg ?? ink,
             backgroundColor: run.bg ?? undefined,
-            fontFamily: run.bold ? font.monoMedium : font.mono,
+            fontFamily: run.bold ? MONO_BOLD : MONO,
             opacity: run.dim ? 0.6 : 1,
             fontStyle: run.italic ? "italic" : "normal",
             textDecorationLine: run.underline ? "underline" : "none",
@@ -195,7 +209,7 @@ function Lines({ screen }: { readonly screen: XtermScreen }) {
   return (
     <View style={styles.grid} accessibilityRole="text" accessibilityLabel={lines.map((line) => line.runs.map((run) => run.text).join("")).join("\n")}>
       {lines.map((line) => (
-        <TermLine key={line.key} line={line} />
+        <TermLine key={line.key} line={line} ink={TERMINAL.foreground} />
       ))}
     </View>
   );
@@ -259,6 +273,11 @@ function TextSession({ info }: { readonly info: TerminalInfo }) {
 
 const Session = TerminalSurface === null ? TextSession : NativeSession;
 
+/** A centered empty state with one primary action under it. */
+function Center({ children }: { readonly children: ReactNode }) {
+  return <View style={styles.center}>{children}</View>;
+}
+
 function Locked({ onUnlock }: { readonly onUnlock: () => void }) {
   const unlock = () =>
     void authenticate().then((ok) => {
@@ -268,32 +287,66 @@ function Locked({ onUnlock }: { readonly onUnlock: () => void }) {
     });
   useEffect(unlock, []);
   return (
-    <View style={styles.center}>
-      <View style={styles.lockRing}>
-        <Icon name="lock" size={26} color={color.yellow} />
-      </View>
-      <T v="strong">Unlock Terminal</T>
-      <T v="small" style={styles.centerText}>
-        Asked every time you come back after 5 minutes away.
-      </T>
-      <BigButton label="Unlock" onPress={unlock} />
+    <Center>
+      <Empty icon="lockSimple" title="Terminal is locked" detail="Unlock with Face ID or your passcode. Asked again after 5 minutes away." />
+      <Button label="Unlock" grow={false} onPress={unlock} />
+    </Center>
+  );
+}
+
+/** One text tab per open terminal. Tap to switch, long press to end it. */
+function Tabs({ sessions, current, onPick, onEnd }: { readonly sessions: ReadonlyArray<TerminalInfo>; readonly current: TerminalId | null; readonly onPick: (id: TerminalId) => void; readonly onEnd: (info: TerminalInfo, index: number) => void }) {
+  const theme = useTheme();
+  if (sessions.length === 0) return null;
+  return (
+    <View style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.line }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+        {sessions.map((session, index) => {
+          const on = session.id === current;
+          return (
+            <Pressable
+              key={session.id}
+              onPress={() => onPick(session.id)}
+              onLongPress={() => onEnd(session, index)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`Terminal ${String(index + 1)}`}
+              accessibilityHint="Long press to end it"
+              style={[styles.tab, { borderBottomColor: on ? theme.brand : "transparent" }]}
+            >
+              <Txt variant="label" tone={on ? "text" : "text3"}>{`${session.title} ${String(index + 1)}`}</Txt>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
 
-export function TerminalScreen() {
+/** Header options with a + that opens another terminal, shown only once Terminal is usable. */
+const newTerminalButton = (shown: boolean, onPress: () => void, color: string) => ({
+  headerRight: () =>
+    shown ? (
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="New terminal" hitSlop={12}>
+        <Icon name="plus" size={22} color={color} />
+      </Pressable>
+    ) : null,
+});
+
+export function TerminalScreen({ navigation }: Props) {
   const remote = useRemote();
   const access = useAccess();
-  const insets = useSafeAreaInsets();
+  const theme = useTheme();
   const sessions = useStore(remote.terminals.sessions);
   const [unlocked, setUnlocked] = useState(() => Date.now() - unlockedAt < UNLOCK_MS);
   const [active, setActive] = useState<TerminalId | null>(null);
   const state = useStore(remote.connection.state);
   const supported = state._tag === "Ready" && state.hello.terminal === true;
+  const open = supported && unlocked && access.terminal;
 
   useEffect(() => {
-    if (unlocked && access.terminal && supported) void remote.terminals.refresh();
-  }, [remote, unlocked, access.terminal, supported]);
+    if (open) void remote.terminals.refresh();
+  }, [remote, open]);
 
   useEffect(() => () => {
     unlockedAt = Date.now();
@@ -307,66 +360,62 @@ export function TerminalScreen() {
       else setActive(result.id);
     });
 
-  const body = !supported ? (
-    <Empty title="Update Vitals on your Mac" detail="This Mac doesn't have Terminal yet." />
-  ) : !access.terminal ? (
-    <View style={styles.center}>
-      <T v="strong">Terminal is off for this phone</T>
-      <Note>It runs commands on your Mac as you. Turn it on in Vitals on the Mac: Remote › this phone › Terminal.</Note>
-    </View>
-  ) : !unlocked ? (
-    <Locked onUnlock={() => setUnlocked(true)} />
-  ) : current === null ? (
-    <View style={styles.center}>
-      <T v="strong">No terminals open</T>
-      <BigButton label="Open a terminal" onPress={start} />
-    </View>
-  ) : (
-    <Session key={current.id} info={current} />
-  );
+  const end = (info: TerminalInfo, index: number) =>
+    Alert.alert(`End ${info.title} ${String(index + 1)}?`, "Anything running in it stops.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "End", style: "destructive", onPress: () => void remote.terminals.end(info.id) },
+    ]);
 
+  useEffect(() => {
+    navigation.setOptions(newTerminalButton(open, start, theme.text));
+  }, [navigation, open, theme, start]);
+
+  if (!supported) {
+    return (
+      <Center>
+        <Empty icon="downloadSimple" title="Update Vitals on your Mac" detail="This Mac doesn't have Terminal yet." />
+      </Center>
+    );
+  }
+  if (!access.terminal) {
+    return (
+      <Center>
+        <Empty icon="terminalWindow" title="Terminal is off for this phone" detail="It runs commands on your Mac as you. Turn it on in Vitals on the Mac, under Remote, this phone, Terminal." />
+      </Center>
+    );
+  }
+  if (!unlocked) return <Locked onUnlock={() => setUnlocked(true)} />;
+  if (current === null) {
+    return (
+      <Center>
+        <Empty icon="terminalWindow" title="No terminals open" />
+        <Button label="Open a terminal" grow={false} onPress={start} />
+      </Center>
+    );
+  }
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + 6 }]}>
-      <View style={styles.bar}>
-        <BackBar parent="Control" />
-        {unlocked && access.terminal ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            {sessions.map((session, index) => (
-              <Tap key={session.id} onPress={() => setActive(session.id)} onLongPress={() => void remote.terminals.end(session.id)} accessibilityRole="button" accessibilityLabel={`Terminal ${String(index + 1)}`} accessibilityHint="Long press to end it" style={[styles.chip, session.id === current?.id ? styles.chipOn : null]}>
-                <T v="mono" color={session.id === current?.id ? color.bg : color.dim}>{`${session.title} ${String(index + 1)}`}</T>
-              </Tap>
-            ))}
-            <Tap onPress={start} accessibilityRole="button" accessibilityLabel="New terminal" style={styles.chip}>
-              <Icon name="plus" size={14} color={color.dim} />
-            </Tap>
-          </ScrollView>
-        ) : null}
-      </View>
-      {body}
+    <View style={[styles.screen, { backgroundColor: theme.bg }]}>
+      <Tabs sessions={sessions} current={current.id} onPick={setActive} onEnd={end} />
+      <Session key={current.id} info={current} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.bg },
-  bar: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line, paddingBottom: 8 },
-  chips: { gap: 6, alignItems: "center" },
-  chip: { borderWidth: 1, borderColor: color.line2, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5, alignItems: "center", justifyContent: "center" },
-  chipOn: { backgroundColor: color.yellow, borderColor: color.yellow },
+  screen: { flex: 1 },
+  tabs: { gap: 20, paddingHorizontal: 16 },
+  tab: { paddingVertical: 10, borderBottomWidth: 2 },
   session: { flex: 1 },
   surface: { flex: 1 },
   textSurface: { flex: 1, paddingHorizontal: 8, paddingTop: 6, overflow: "hidden" },
-  grid: { flex: 1 },
-  line: { fontFamily: font.mono, fontSize: FONT_SIZE, lineHeight: LINE_HEIGHT, color: color.ink2, includeFontPadding: false },
+  grid: { flex: 1, backgroundColor: TERMINAL.background },
+  line: { fontFamily: MONO, fontSize: FONT_SIZE, lineHeight: LINE_HEIGHT, includeFontPadding: false },
   exited: { paddingHorizontal: 8, paddingVertical: 6 },
   hiddenInput: { position: "absolute", width: 1, height: 1, opacity: 0 },
-  keys: { flexDirection: "row", alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line2, backgroundColor: color.s1 },
+  keys: { flexDirection: "row", alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth },
   keysRow: { gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
-  key: { minWidth: 36, height: 34, borderRadius: 8, backgroundColor: color.s3, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
+  key: { minWidth: 40, height: 36, borderRadius: 8, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
   keyboardKey: { marginHorizontal: 8 },
-  keyOn: { backgroundColor: color.yellow },
-  keyText: { fontFamily: font.mono, fontSize: 12, color: color.ink2 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 28 },
-  centerText: { textAlign: "center" },
-  lockRing: { width: 64, height: 64, borderRadius: 32, borderWidth: 1.5, borderColor: color.yellow, alignItems: "center", justifyContent: "center" },
+  keyText: { fontFamily: MONO, fontSize: 13 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 80 },
 });

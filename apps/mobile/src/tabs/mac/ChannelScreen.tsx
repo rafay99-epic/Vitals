@@ -1,12 +1,10 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { CHANNEL_DETAILS } from "@vitals/app/features/chart/ChannelDetails.tsx";
 import { CHANNELS } from "@vitals/app/features/chart/channels.ts";
-import { History } from "@vitals/app/features/chart/History.tsx";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
 import { useLatest, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { Reading } from "@vitals/app/state/vitals.ts";
-import { type Channel, type ChannelSpec, channels, Trace } from "@vitals/ui";
+import { type Channel, channels, Trace } from "@vitals/ui";
 import { useEffect } from "react";
 import { View } from "react-native";
 
@@ -15,6 +13,9 @@ import { Row, Screen, Section } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { useMac } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
+import { CHANNEL_DETAILS } from "./ChannelDetails.tsx";
+import { channelColor, pairColor } from "./Chart.tsx";
+import { History } from "./History.tsx";
 
 type Props = NativeStackScreenProps<MacStackParams, "Channel">;
 
@@ -40,29 +41,26 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const pair = useLatest(def.pair?.reading ?? NO_PAIR);
   const signal = useSignal();
   const mac = useMac();
-  const spec: ChannelSpec = channels[channel];
   const Details = CHANNEL_DETAILS[channel];
   return (
     <Screen>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-        <Txt variant="display" tabular style={{ color: signal ? spec.color : theme.textDisabled }}>{signal ? reading.value : "--"}</Txt>
+        <Txt variant="display" tabular style={{ color: signal ? channelColor(theme, channel) : theme.textDisabled }}>{signal ? reading.value : "--"}</Txt>
         {signal && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
         {signal && def.pair !== undefined && pair.value !== "--" ? (
           <View style={{ marginLeft: 14 }}>
-            <Txt variant="bodyStrong" tabular style={{ color: spec.pair }}>{`${pair.value} ${pair.unit}`}</Txt>
+            <Txt variant="bodyStrong" tabular style={{ color: pairColor(theme, channel) ?? theme.text2 }}>{`${pair.value} ${pair.unit}`}</Txt>
             <Txt variant="caption" tone="text3">{def.pair.label}</Txt>
           </View>
         ) : null}
       </View>
       <Txt variant="footnote" tone="text3">{def.context}</Txt>
       <View style={{ paddingVertical: 8 }}>
-        <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={110} min={def.min} max={channel === "press" ? (mac?.memoryBytes ?? null) : def.max} beats={14} flat={!signal} />
+        <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={110} min={def.min} max={channel === "press" ? (mac?.memoryBytes ?? null) : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
       </View>
-      <View style={{ marginHorizontal: -16 }}>
-        <History channel={channel} />
-        <View style={{ paddingTop: 20 }}>
-          <Details />
-        </View>
+      <History channel={channel} />
+      <View style={{ paddingTop: 12 }}>
+        <Details />
       </View>
     </Screen>
   );
