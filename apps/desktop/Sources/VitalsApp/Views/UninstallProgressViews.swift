@@ -6,7 +6,7 @@ import VitalsCore
 /// Shown in place of the confirmation while the uninstall runs: the current
 /// step, a bar (or spinner for one app), and per-app results as they finish.
 struct UninstallProgressView: View {
-    let progress: AppsModel.UninstallProgress
+    let progress: UninstallProgress
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -48,7 +48,7 @@ struct UninstallProgressView: View {
         .padding(20)
     }
 
-    private func resultRow(_ result: AppsModel.AppResult) -> some View {
+    private func resultRow(_ result: UninstallResult) -> some View {
         let style = Self.rowStyle(result.outcome)
         return HStack(spacing: 8) {
             AppIconView(url: result.id, size: 18)
@@ -67,7 +67,7 @@ struct UninstallProgressView: View {
 
     /// View-layer formatting of a model `AppResult.Outcome` into icon + copy, so
     /// the model stays free of UI strings and byte formatting.
-    private static func rowStyle(_ outcome: AppsModel.AppResult.Outcome) -> (symbol: String, tint: Color, detail: String) {
+    private static func rowStyle(_ outcome: UninstallResult.Outcome) -> (symbol: String, tint: Color, detail: String) {
         switch outcome {
         case .trashed(let items, let bytes):
             return ("checkmark.circle.fill", .green, "\(items) item\(items == 1 ? "" : "s") · \(formatBytes(bytes))")

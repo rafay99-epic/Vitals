@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// Every navigable destination, one flat tier in the sidebar: Overview, then
 /// a read-only Monitor group, one row per sharing phone, and a write/maintenance

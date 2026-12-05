@@ -10,6 +10,8 @@ package typealias AppInfo = VitalsMachine.AppInfo
 package typealias DataHome = VitalsMachine.DataHome
 package typealias Log = VitalsMachine.Log
 package typealias LogLevel = VitalsMachine.LogLevel
+package typealias ErrorReporting = VitalsMachine.ErrorReporting
+package typealias CrashReporter = VitalsMachine.CrashReporter
 
 // Readings.
 package typealias HardwareInfo = VitalsMachine.HardwareInfo
@@ -43,3 +45,8 @@ package typealias DevArtifact = DevJunkScanner.Artifact
 // Sharing.
 package typealias DropItem = DropFiles.Item
 package typealias ShareFormat = VitalsMachine.ShareFormat
+
+package typealias Sampler = SensorSampler
+package typealias Sensor = VitalsMachine.Sensor
+package typealias ProcessRow = ProcessSampler.Row
+package typealias TopProcess = ProcessSampler.Process

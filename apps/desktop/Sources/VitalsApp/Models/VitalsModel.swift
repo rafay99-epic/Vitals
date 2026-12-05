@@ -2,14 +2,12 @@ import Foundation
 import SwiftUI
 import AppKit
 import VitalsContracts
-import VitalsMachine
 import VitalsCore
 import VitalsSnapshot
 
 @MainActor
 @Observable
 final class VitalsModel {
-    typealias Sensor = VitalsMachine.Sensor
     typealias Sample = VitalsCore.Sample
 
     private(set) var cpuSensors: [Sensor] = []
@@ -18,7 +16,7 @@ final class VitalsModel {
     private(set) var gpu: GPUSnapshot?
     private(set) var ssdTemp: Double?
     private(set) var batteryTemp: Double?
-    private(set) var fans: [SMC.Fan] = []
+    private(set) var fans: [Fan] = []
     private(set) var hasSMC = false
     /// The full in-memory window. Views read `chartHistory`, never this.
     @ObservationIgnored private var history: [Sample] = []
@@ -34,9 +32,9 @@ final class VitalsModel {
     /// VM page-traffic rates. Nil until the second sample: a rate needs a prior reading.
     private(set) var memoryActivity: MemoryActivity?
     private(set) var thermalState = ProcessInfo.processInfo.thermalState
-    private(set) var topProcesses: [ProcessSampler.Process] = []
+    private(set) var topProcesses: [TopProcess] = []
     /// Heaviest memory consumers, from the same sweep as the CPU-ordered `topProcesses`.
-    private(set) var topMemoryProcesses: [ProcessSampler.Process] = []
+    private(set) var topMemoryProcesses: [TopProcess] = []
     @ObservationIgnored private var previousMemorySnapshot: MemorySnapshot?
     @ObservationIgnored private var previousMemorySnapshotAt: Date?
     private(set) var battery: BatterySnapshot?
@@ -77,7 +75,7 @@ final class VitalsModel {
     }
 
     private let settings: AppSettings
-    private let sampler = SensorSampler()
+    private let sampler = Sampler()
     private let notifications = NotificationManager.shared
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var isSampling = false
@@ -98,7 +96,7 @@ final class VitalsModel {
     @ObservationIgnored private var remoteTopics: Set<String> = []
     @ObservationIgnored private var processTableDemand = ProcessTableDemand.off
     @ObservationIgnored private var processTableAt = Date.distantPast
-    @ObservationIgnored var onSampled: (([ProcessSampler.Row]) -> Void)?
+    @ObservationIgnored var onSampled: (([ProcessRow]) -> Void)?
 
     /// Who needs the full process table. A phone watching processes gets it
     /// every tick; Pressure Guard alone gets a fresh sweep every
@@ -160,10 +158,10 @@ final class VitalsModel {
 
     /// Optional reads needed this tick. GPU also feeds the GPU menu-bar metric
     /// and the dropdown's GPU row; the rest only matter with the window on screen.
-    private func currentNeeds(at now: Date) -> SensorSampler.Needs {
+    private func currentNeeds(at now: Date) -> Sampler.Needs {
         let section = windowOnScreen ? visibleSection : nil
         func showing(_ sections: NavSection...) -> Bool { section.map(sections.contains) ?? false }
-        return SensorSampler.Needs(
+        return Sampler.Needs(
             topProcesses: showing(.overview, .memory),
             gpu: showing(.overview, .gpu, .history)
                 || menuBarPanelVisible
@@ -333,7 +331,7 @@ final class VitalsModel {
         }
     }
 
-    private func apply(_ snapshot: SensorSampler.Snapshot, sampled: SensorSampler.Needs) {
+    private func apply(_ snapshot: Sampler.Snapshot, sampled: Sampler.Needs) {
         let classified = snapshot.sensors
         assignIfChanged(&cpuSensors, to: classified.filter { $0.kind == .cpu })
         assignIfChanged(&gpuTemp, to: Self.average(of: classified, kind: .gpu))
@@ -579,10 +577,6 @@ final class VitalsModel {
         guard target != newValue else { return }
         target = newValue
     }
-
-    nonisolated static func classify(_ readings: [HIDSensors.Reading]) -> [Sensor] { Sensor.classify(readings) }
-
-    nonisolated static func kind(for name: String) -> Sensor.Kind { Sensor.kind(for: name) }
 }
 
 extension ProcessInfo.ThermalState {

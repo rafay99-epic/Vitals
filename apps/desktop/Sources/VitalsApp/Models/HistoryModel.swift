@@ -1,6 +1,5 @@
 import Foundation
 import SwiftUI
-import VitalsMachine
 import VitalsCore
 
 enum HistoryMetric: String, CaseIterable, Identifiable {

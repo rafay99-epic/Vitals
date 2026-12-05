@@ -1,5 +1,5 @@
 import AppKit
-import VitalsMachine
+import VitalsCore
 
 /// "Report a problem" opens a new GitHub issue on the repo's bug form, with the
 /// version, channel, macOS and chip filled in. Nothing else leaves the Mac: no

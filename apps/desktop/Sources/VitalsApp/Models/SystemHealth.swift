@@ -1,6 +1,6 @@
 import Foundation
+import VitalsCore
 import SwiftUI
-import VitalsMachine
 
 /// The Overview's "is my Mac struggling?" read, composed from published readings:
 /// thermal state, memory pressure, hottest CPU sensor, and fan speed. Pure, so

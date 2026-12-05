@@ -199,16 +199,21 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   the same fixtures as `packages/contracts`) → `VitalsMachine` (hardware + OS access) →
   `VitalsCore` (store, alert rules, commands, cleanup plans) → `VitalsBridge` (gateway
   process, Bonjour) → `Vitals` (the SwiftUI app, at `Sources/VitalsApp`). Hardware code never
-  reaches up into the app; if a lower layer needs a type, move the type down.
+  reaches up into the app; if a lower layer needs a type, move the type down. **The app never
+  imports `VitalsMachine`** (not a dependency in Package.swift, and the `app_uses_core` SwiftLint
+  rule fails the build): it reaches the Mac through Core's API (`VitalsCore/API/`: `Exports`
+  for plain values and infra, `Power`, `Transfers`, `Probe`; `Apps/Uninstaller` +
+  `Applications`; `Cleanup/DevCleanup`, `MoleCleanup`; `Commands/MacCommands`; `Sampler`).
 - `Sources/VitalsMachine/` — hardware + system access, UI-free. `Sensors/`: `HIDSensors`
   (temps via private IOKit HID), `SMC` (fans; key-info cached), `SensorSampler` (actor; **all
   sampling runs off the main thread**), `Battery`, `SystemStats` (`machHost` cached —
   `mach_host_self()` leaks a port right per call). `System/`: `AppInventory`, power, processes,
   pasteboard, emulators. `Cleaner/`: `AppUninstaller`, `DevJunkScanner`, and `Mole/` (the bundled Mole runner + parsers). `Infra/`: `Log`, `Channel`,
   `AppInfo`, `DataHome`, `ErrorReporting`. `Privileged/`: `PrivilegedShell`.
-- `Sources/VitalsCore/` — `Store/` (`HistoryDatabase`, `AlertLog`, `ActivityStore`),
-  `Rules/` (`RuleEngine` + `AlertCenter`: the one alert engine), `Commands/` (`CommandRouter`),
-  `Cleanup/` (`MoleCleanup`, `MoleUninstall`).
+- `Sources/VitalsCore/` — `API/` (what the app may use), `Store/` (`HistoryDatabase`,
+  `AlertLog`, `ActivityStore`), `Rules/` (`RuleEngine` + `AlertCenter`: the one alert engine),
+  `Commands/` (`CommandRouter`, `MacCommands`), `Apps/` (uninstall staging and execution),
+  `Cleanup/` (`MoleCleanup`, `MoleUninstall`, `DevCleanup`), `Widgets/`.
 - **One alert engine.** `AlertCenter` (Core) runs `RuleEngine` on every sample whether or not
   Remote is on: the Pressure Guard rules (`guardSettings`, edited from the phone too) plus a
   Mac-only `overheat` rule (Settings' warning threshold + "notify when hot"). The Mac's

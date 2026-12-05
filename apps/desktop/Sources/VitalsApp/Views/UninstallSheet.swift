@@ -7,7 +7,7 @@ import VitalsCore
 /// deleted permanently, before anything happens.
 struct UninstallConfirmationSheet: View {
     @Bindable var model: AppsModel
-    let staged: AppsModel.StagedUninstall
+    let staged: StagedUninstall
 
     private var hasSystem: Bool {
         model.staged?.needsAdmin ?? staged.needsAdmin
