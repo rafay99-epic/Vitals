@@ -7,6 +7,7 @@ package typealias DropFailure = DropFiles.Failure
 package typealias ClipEntry = ClipDrop.Entry
 package typealias ClipSource = ClipDrop.Source
 package typealias ClipFailure = ClipDrop.Failure
+package typealias ClipMaterialized = ClipDrop.Materialized
 package typealias ClipboardWatcher = ClipWatcher
 
 package enum Transfers {
@@ -21,7 +22,7 @@ package enum Transfers {
         try DropFiles.place(files, staging: staging, into: folder)
     }
 
-    package static func materializeClip(id: String, kind: ClipKind, origin: String, into directory: URL) throws -> ClipDrop.Materialized {
+    package static func materializeClip(id: String, kind: ClipKind, origin: String, into directory: URL) throws -> ClipMaterialized {
         try ClipDrop.materialize(id: id, kind: kind, origin: origin, into: directory)
     }
 

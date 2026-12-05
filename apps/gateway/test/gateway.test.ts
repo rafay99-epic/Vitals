@@ -129,6 +129,7 @@ describe("pairing and auth", () => {
     const all = await read(0);
     expect(all.alerts.map((alert) => alert.id)).toEqual([second.id]);
     expect((await read(all.lastSeq)).alerts).toEqual([]);
+    expect((await read(all.lastSeq + 1000)).alerts.map((alert) => alert.id)).toEqual([second.id]);
     expect((await fetch(`${gateway.base}/api/alerts`, { headers: ownerHeaders })).status).toBe(401);
     const hello = await withClient(token, (client) => client["server.hello"]({}));
     expect(hello.alerts.map((alert) => alert.id)).toEqual([second.id]);

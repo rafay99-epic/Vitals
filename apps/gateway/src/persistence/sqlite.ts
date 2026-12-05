@@ -22,7 +22,7 @@ export const openDatabase = (path: string, schema: Schema): Database => {
 };
 
 const rebuild = (db: Database, schema: Schema): void => {
-  const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
+  const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*'").all();
   db.transaction(() => {
     for (const { name } of tables) db.run(`DROP TABLE "${name.replaceAll('"', '""')}"`);
   })();

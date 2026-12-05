@@ -250,9 +250,11 @@ package enum Uninstaller {
 }
 
 package enum Applications {
+    private static let inventory = AppInventory()
+
     @MainActor
     package static func installed() async -> [InstalledApp] {
-        var found = await AppInventory().scan()
+        var found = await inventory.scan()
         let running = RunningApps.bundleIDs()
         for index in found.indices {
             if let bundleID = found[index].bundleID { found[index].isRunning = running.contains(bundleID) }
@@ -265,6 +267,6 @@ package enum Applications {
     }
 
     package static func sizes(for urls: [URL]) -> AsyncStream<(URL, UInt64)> {
-        AppInventory().sizes(for: urls)
+        inventory.sizes(for: urls)
     }
 }

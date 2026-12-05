@@ -80,18 +80,24 @@ package final class HistoryDatabase: @unchecked Sendable {
         let fm = FileManager.default
         try? fm.createDirectory(at: dbFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard connect() else { return }
-        let version = storedVersion()
-        if version != 0 && version != Self.schemaVersion {
+        switch storedSchema() {
+        case .empty, .version(Self.schemaVersion):
+            break
+        case .unreadable:
+            Log.error(.history, "history db: couldn't read the file, history is off until relaunch: \(lastErrorMessage)")
+            sqlite3_close(db)
+            db = nil
+            return
+        case .notADatabase, .version:
             sqlite3_close(db)
             db = nil
             for suffix in ["", "-wal", "-shm"] { try? fm.removeItem(atPath: dbFile.path + suffix) }
-            Log.notice(.history, "history db: replaced a file from another schema or an unreadable file")
+            Log.notice(.history, "history db: replaced a file from another schema or a damaged file")
             guard connect() else { return }
         }
         if userVersion == 0 { exec("PRAGMA auto_vacuum=INCREMENTAL;") }
         exec("PRAGMA journal_mode=WAL;")
         exec("PRAGMA synchronous=NORMAL;")
-        exec("PRAGMA busy_timeout=3000;")
         createSchema()
         scheduleSweep(after: Self.firstSweepDelay)
     }
@@ -104,6 +110,7 @@ package final class HistoryDatabase: @unchecked Sendable {
             db = nil
             return false
         }
+        sqlite3_busy_timeout(db, 3_000)
         return true
     }
 
@@ -384,21 +391,36 @@ package final class HistoryDatabase: @unchecked Sendable {
         return sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db) > 0
     }
 
-    private func storedVersion() -> Int64? {
-        guard let db else { return nil }
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT count(*) FROM sqlite_master;", -1, &stmt, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(stmt) }
-        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
-        return userVersion
+    private enum StoredSchema {
+        case empty
+        case version(Int64)
+        case notADatabase
+        case unreadable
     }
 
-    private var userVersion: Int64 {
-        guard let db else { return 0 }
+    private func storedSchema() -> StoredSchema {
+        guard let db else { return .unreadable }
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "PRAGMA user_version;", -1, &stmt, nil) == SQLITE_OK else { return 0 }
         defer { sqlite3_finalize(stmt) }
-        return sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0
+        var code = sqlite3_prepare_v2(db, "SELECT count(*) FROM sqlite_master;", -1, &stmt, nil)
+        if code == SQLITE_OK { code = sqlite3_step(stmt) }
+        switch code {
+        case SQLITE_ROW: break
+        case SQLITE_NOTADB, SQLITE_CORRUPT: return .notADatabase
+        default: return .unreadable
+        }
+        guard sqlite3_column_int64(stmt, 0) > 0 else { return .empty }
+        return readUserVersion().map(StoredSchema.version) ?? .unreadable
+    }
+
+    private var userVersion: Int64 { readUserVersion() ?? 0 }
+
+    private func readUserVersion() -> Int64? {
+        guard let db else { return nil }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "PRAGMA user_version;", -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : nil
     }
 
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)

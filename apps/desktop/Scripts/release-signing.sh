@@ -62,7 +62,8 @@ case "${1:-}" in
     echo "Signed + notarized DMG locally: ./sign.sh nightly"
     ;;
   *)
-    sed -n '2,15p' "$0"
+    echo "usage: $0 csr" >&2
+    echo "       $0 upload <developerID.cer> <AuthKey_KEYID.p8> <issuer-id>" >&2
     exit 1
     ;;
 esac

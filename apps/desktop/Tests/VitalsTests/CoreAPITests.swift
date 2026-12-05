@@ -2,6 +2,7 @@ import Testing
 import Foundation
 @testable import VitalsCore
 @testable import VitalsMachine
+@testable import VitalsContracts
 
 @MainActor
 struct UninstallerTests {
@@ -13,6 +14,16 @@ struct UninstallerTests {
         #expect(outcome.errorMessage != nil)
         #expect(outcome.trashed.isEmpty)
         #expect(reports == 0)
+    }
+}
+
+@MainActor
+struct MacCommandsTests {
+    @Test func quitRefusesAProtectedApp() async {
+        for pid in [getpid(), 1] {
+            #expect(await MacCommands.perform(.quitApp(AppRef(pid: pid))) == MacCommands.protectedApp)
+            #expect(await MacCommands.perform(.forceQuitApp(AppRef(pid: pid))) == MacCommands.protectedApp)
+        }
     }
 }
 

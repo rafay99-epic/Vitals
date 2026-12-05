@@ -132,18 +132,19 @@ Prints every temperature sensor, fan, and memory reading once and exits.
 Sources/
   PrivateSensors/   C shim for the private IOKit/SMC symbols
   VitalsContracts/  Swift mirror of the phone wire types
+  VitalsSnapshot/   the widget snapshot type
   VitalsMachine/    hardware and OS access: sensors, processes, Mole, uninstall
   VitalsCore/       history store, alert rules, commands, cleanup plans, widget snapshot
   VitalsBridge/     gateway process and Bonjour advert
   VitalsApp/        the SwiftUI app: models, views, menu bar, settings
-  VitalsSnapshot/   the widget snapshot type
   VitalsWidgets/    the WidgetKit extension
 Resources/          Info.plist, icons, entitlements, the pinned Mole copy
 build.sh / make-dmg.sh   build the app and the installer
 ```
 
-Each layer imports only the ones above it in this list, and views import
-`VitalsCore`, never `VitalsMachine` (a SwiftLint rule enforces it).
+Each target depends only on targets above it in this list (`Package.swift`
+declares the exact set), and the app never imports `VitalsMachine`: it reaches
+the Mac through `VitalsCore` (a SwiftLint rule enforces it).
 
 ## How it works
 

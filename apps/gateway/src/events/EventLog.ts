@@ -136,10 +136,10 @@ export const layer = (db: Database) =>
         subscribe,
         lastSeq,
         openAlerts: (afterSeq) =>
-          Effect.map(lastSeq, (seq) => ({
-            lastSeq: seq,
-            alerts: [...openAlerts.values()].filter((entry) => entry.seq > afterSeq).map((entry) => entry.alert),
-          })),
+          Effect.map(lastSeq, (seq) => {
+            const from = afterSeq > seq ? 0 : afterSeq;
+            return { lastSeq: seq, alerts: [...openAlerts.values()].filter((entry) => entry.seq > from).map((entry) => entry.alert) };
+          }),
         published: Stream.fromPubSub(hub),
       });
     }),

@@ -9,7 +9,7 @@ package enum Probe {
         let readings = HIDSensors(keepUnused: true).read([.cpu, .gpu, .storage, .battery, .other])
         print("\n\(readings.count) temperature sensors:")
         for reading in readings.sorted(by: { $0.name < $1.name }) {
-            print(String(format: "  %-36s %6.2f °C", (reading.name as NSString).utf8String!, reading.celsius))
+            print(String(format: "  %@ %6.2f °C", padded(reading.name, 36), reading.celsius))
         }
 
         if let smc = SMC() {
@@ -50,8 +50,12 @@ package enum Probe {
         Thread.sleep(forTimeInterval: 1.0)
         print("\nTop processes:")
         for process in processSampler.sample(top: 5).byCPU {
-            print(String(format: "  %-30s %5.1f%%", (process.name as NSString).utf8String!, process.cpuPercent))
+            print(String(format: "  %@ %5.1f%%", padded(process.name, 30), process.cpuPercent))
         }
+    }
+
+    private static func padded(_ text: String, _ width: Int) -> String {
+        text.padding(toLength: max(width, text.count), withPad: " ", startingAt: 0)
     }
 
     private static func gigabytes(_ bytes: UInt64) -> Double { Double(bytes) / 1_073_741_824 }

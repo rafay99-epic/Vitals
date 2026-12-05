@@ -9,6 +9,8 @@ package typealias ClassifiedProcesses = ProcessGroups.Classified
 
 @MainActor
 package enum MacCommands {
+    package static let protectedApp = "App is protected"
+
     package static func perform(_ command: RemoteCommand) async -> String? {
         switch command {
         case .displayOff: return SystemPower.displaySleep()
@@ -17,9 +19,9 @@ package enum MacCommands {
         case .restart: return SystemPower.send(.restart)
         case .shutDown: return SystemPower.send(.shutDown)
         case .logOut: return SystemPower.send(.logOut)
-        case let .quitApp(app): return RunningApps.quit(app)
+        case let .quitApp(app): return ProcessGroups.isProtectedNow(app.pid) ? protectedApp : RunningApps.quit(app)
         case let .hideApp(app): return RunningApps.hide(app)
-        case let .forceQuitApp(app): return RunningApps.forceQuit(app)
+        case let .forceQuitApp(app): return ProcessGroups.isProtectedNow(app.pid) ? protectedApp : RunningApps.forceQuit(app)
         case let .launchApp(bundleId): return await RunningApps.launch(bundleId: bundleId)
         case let .stopEmulator(kind, id): return await Task.detached { Emulators.stop(kind: kind, id: id) }.value
         case let .setVolume(level): return SystemControl.setVolume(level)

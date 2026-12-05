@@ -56,7 +56,7 @@ export interface WordInput {
 }
 
 export const stateWord = ({ vitals, alerts, signal, asleep, calmed }: WordInput): Word => {
-  const alert = alerts[0];
+  const alert = alerts.find((a) => a.severity === "critical") ?? alerts[0];
   if (alert !== undefined) return { word: ALARM_WORD[alert.rule], tone: alert.severity === "critical" ? "alarmHigh" : "press" };
   if (!signal) return WORDS.noSignal;
   if (asleep) return WORDS.asleep;

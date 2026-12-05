@@ -234,7 +234,8 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   the same `RETENTION_DAYS` the gateway uses, pinned by a fixture test): a sweep runs a minute
   after launch and every 6 hours, deletes in pages, and runs `PRAGMA incremental_vacuum`.
   Settings → History has Clear History. There is no export. **No migrations:** the schema has
-  one version (`schemaVersion`); a file from any other version is deleted and recreated.
+  one version (`schemaVersion`); a file from any other version (tables but no version counts) or
+  one SQLite calls damaged is deleted and recreated, and a file it can't read right now is left alone.
   `HistoryReader` / `AlertLog` are the view-facing API and delegate here.
 - **Crash and error reports** (`ErrorReporting`, Sentry `vitals-macos-prod` for Stable, `vitals-macos-nightly` for Nightly and Dev, the app's one SPM
   package): crashes, hangs, uncaught NSExceptions, and every `Log` line at notice or above (notice
@@ -262,7 +263,9 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   `SensorsView`, `AppsView`, …); there is **no second tab/segment level** — depth
   lives inside a panel (expandable cards, inline drill-down), never tabs-in-tabs.
 - Single window (`Window` scene, not `WindowGroup`) and single instance (guard in
-  `Main.swift`).
+  `Main.swift`; it ignores `.prohibited` processes). Fan control is gone, but older builds left a
+  root KeepAlive LaunchDaemon (`<bundle id>.fand`) that launches this binary: started as root, the
+  binary deletes that plist and boots the job out, so launchd stops respawning it.
 
 ## Performance rules (each one was a shipped fix — don't regress)
 
