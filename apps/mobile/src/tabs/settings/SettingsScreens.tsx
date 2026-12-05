@@ -192,6 +192,11 @@ const SCOPES: ReadonlyArray<{ readonly scope: Scope; readonly label: string }> =
 export function PhoneScreen() {
   const remote = useRemote();
   const scopes = useScopes();
+  const autoAccept = useStore(remote.drops.autoAccept);
+  const startWithoutAsking = (on: boolean) => {
+    remote.drops.setAutoAccept(on);
+    toast.show(on ? "Files from your Mac start right away" : "Vitals asks before each transfer");
+  };
   return (
     <Screen>
       <Section>
@@ -204,6 +209,9 @@ export function PhoneScreen() {
         ))}
       </Section>
       <Note>Change this in Vitals on the Mac, under Remote.</Note>
+      <Section title="Files from your Mac">
+        <Row title="Start without asking" detail="Off: you accept each transfer" trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
+      </Section>
       <ShareSettings />
     </Screen>
   );

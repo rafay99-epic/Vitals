@@ -42,7 +42,7 @@ import { TransferBar } from "./tabs/files/TransferBar.tsx";
 import { FolderScreen } from "./screens/FolderScreen.tsx";
 import { RecentScreen } from "./screens/RecentScreen.tsx";
 import { TerminalScreen } from "./screens/TerminalScreen.tsx";
-import { TransfersScreen } from "./screens/TransfersScreen.tsx";
+import { TransfersScreen } from "./tabs/files/TransfersScreen.tsx";
 import { PreviewScreen } from "./screens/PreviewScreen.tsx";
 import { ConnectionScreen, DiagnosticsRoute, HelpScreen, NotificationsScreen, PhoneScreen, SettingsScreen } from "./tabs/settings/SettingsScreens.tsx";
 import { UpdatesScreen } from "./screens/UpdatesScreen.tsx";
@@ -126,7 +126,7 @@ function FilesNavigator() {
       <FilesStack.Screen name="Folder" component={FolderScreen} />
       <FilesStack.Screen name="Recent" component={RecentScreen} />
       <FilesStack.Screen name="Preview" component={PreviewScreen} />
-      <FilesStack.Screen name="Transfers" component={TransfersScreen} />
+      <FilesStack.Screen name="Transfers" component={TransfersScreen} options={{ ...native, headerLargeTitle: false, title: "Transfers" }} />
     </FilesStack.Navigator>
   );
 }
