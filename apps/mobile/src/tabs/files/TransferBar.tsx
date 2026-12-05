@@ -40,12 +40,12 @@ function Offer({ drop }: { readonly drop: Drop }) {
   const remote = useRemote();
   const theme = useTheme();
   return (
-    <View style={[styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityRole="alert">
+    <View style={[styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityRole="alert" accessibilityLabel={`${senderOf(drop)} wants to send ${dropLabel(drop)}`}>
       <View style={styles.top}>
         <Icon name="arrowDown" size={18} color={theme.brand} />
         <View style={styles.text}>
-          <Txt variant="label" lines={1} middle>{`${senderOf(drop)} wants to send ${dropLabel(drop)}`}</Txt>
-          <Txt variant="caption" tone="text3" tabular>{formatBytes(drop.bytes)}</Txt>
+          <Txt variant="label" lines={1} middle>{dropLabel(drop)}</Txt>
+          <Txt variant="caption" tone="text3" lines={1} tabular>{`${senderOf(drop)} · ${formatBytes(drop.bytes)}`}</Txt>
         </View>
         <Pressable onPress={() => void remote.drops.decline(drop.id)} accessibilityRole="button" hitSlop={8} style={[styles.pill, { backgroundColor: theme.surface2 }]}>
           <Txt variant="label">Decline</Txt>
