@@ -10,8 +10,8 @@ import { Txt } from "../../kit/Text.tsx";
 import { Progress } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { holdLine, isStopped, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
-import { dropSheet, queuedSheet } from "../../sheets/TransferSheet.tsx";
-import { sheet } from "../../ui/index.ts";
+import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
+import { sheet } from "../../kit/sheet.tsx";
 import { confirmCancel } from "./TransferBar.tsx";
 
 function Round({ icon, label, onPress }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void }) {

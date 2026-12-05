@@ -4,21 +4,25 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { FILES_PAGE } from "@vitals/app/state/files.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { FsEntry } from "@vitals/contracts";
-import { Fragment, useCallback, useEffect, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FRESH_MS, folderKey, folderSeen, seeFolder } from "../lib/browseCache.ts";
-import { EntryRow, Ghost, isFolder, isPicture, PhotoTile, SeenLine, SelectBar, SelectButton, type Since, useSeenFade, useSelection } from "../FsRows.tsx";
-import { pickFiles } from "../lib/clips.ts";
-import { sendDrop, sendNote } from "../lib/drops.ts";
-import { useAccess } from "../lib/remote.ts";
-import type { ControlStackParams } from "../navigation.ts";
-import { fileSheet, transferSheet } from "../sheets/FsSheets.tsx";
-import { ActionRow, BackBar, color, Empty, sheet, T, Tap, Title, toast, useDockSpace } from "../ui/index.ts";
+import { Icon } from "../../kit/Icon.tsx";
+import { Txt } from "../../kit/Text.tsx";
+import { Empty, Note, Row } from "../../kit/parts.tsx";
+import { sheet } from "../../kit/sheet.tsx";
+import { useTheme } from "../../kit/theme.ts";
+import { FRESH_MS, folderKey, folderSeen, seeFolder } from "../../lib/browseCache.ts";
+import { pickFiles } from "../../lib/clips.ts";
+import { sendDrop, sendNote } from "../../lib/drops.ts";
+import { useAccess } from "../../lib/remote.ts";
+import type { FilesStackParams } from "../../navigation.ts";
+import { toast } from "../../kit/toast.tsx";
+import { EntryLine, EntryRow, Ghost, isFolder, isPicture, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection } from "./FsRows.tsx";
+import { fileSheet, transferSheet } from "./FsSheets.tsx";
 
-type Props = NativeStackScreenProps<ControlStackParams, "Folder">;
+type Props = NativeStackScreenProps<FilesStackParams, "Folder">;
 
 /** A list line: one folder or file, or a row of three pictures. */
 type Line = { readonly _tag: "entry"; readonly entry: FsEntry } | { readonly _tag: "pictures"; readonly entries: ReadonlyArray<FsEntry> };
@@ -60,25 +64,22 @@ const keyOf = (line: Line): string => (line._tag === "entry" ? line.entry.path :
 
 const typeOf = (line: Line): Line["_tag"] => line._tag;
 
-/** The path under the title. Each part goes back to that folder; the first goes back to the device's page. */
+/** The path above a deep folder. Each part goes back to that folder; the first goes back to the device's page. */
 function Crumbs({ parts, onPick }: { readonly parts: ReadonlyArray<string>; readonly onPick: (index: number) => void }) {
+  const theme = useTheme();
   return (
     <View style={styles.crumbs}>
       {parts.map((part, index) => {
         const last = index === parts.length - 1;
         return (
           <Fragment key={parts.slice(0, index + 1).join("/")}>
-            {index > 0 ? <T v="small">›</T> : null}
+            {index > 0 ? <Icon name="caretRight" size={12} color={theme.text3} /> : null}
             {last ? (
-              <T v="small" color={color.ink}>
-                {part}
-              </T>
+              <Txt variant="footnote" lines={1}>{part}</Txt>
             ) : (
-              <Tap onPress={() => onPick(index)} accessibilityRole="button" accessibilityLabel={`Go to ${part}`} hitSlop={8}>
-                <T v="small" color={color.ink2}>
-                  {part}
-                </T>
-              </Tap>
+              <Pressable onPress={() => onPick(index)} accessibilityRole="button" accessibilityLabel={`Go to ${part}`} hitSlop={8}>
+                <Txt variant="footnote" tone="brandText" lines={1}>{part}</Txt>
+              </Pressable>
             )}
           </Fragment>
         );
@@ -89,23 +90,15 @@ function Crumbs({ parts, onPick }: { readonly parts: ReadonlyArray<string>; read
 
 function EmptyFolder({ listing, size, onRetry }: { readonly listing: Listing; readonly size: number; readonly onRetry: () => void }) {
   if (listing._tag === "loading") return <Ghost gallery={false} size={size} gap={GAP} />;
-  if (listing._tag === "failed") {
-    return (
-      <>
-        <Empty title="Can't open this folder" detail={listing.message} />
-        <ActionRow icon="restart" label="Try again" onPress={onRetry} />
-      </>
-    );
-  }
-  return <Empty title="Empty" />;
+  if (listing._tag === "failed") return <Empty icon="warningCircle" title="Can't open this folder" detail={listing.message} action="Try again" onAction={onRetry} />;
+  return <Empty icon="folderSimple" title="Empty" />;
 }
 
-/** A folder on the Mac or a phone, as deep as it goes. Select, then Transfer. */
+/** A folder on the Mac or a phone, as deep as it goes. Select in the header, then Transfer. */
 export function FolderScreen({ navigation, route }: Props) {
   const remote = useRemote();
   const access = useAccess();
-  const insets = useSafeAreaInsets();
-  const bottom = useDockSpace();
+  const theme = useTheme();
   const now = useNow(60_000);
   const { width } = useWindowDimensions();
   const { path, source, trail } = route.params;
@@ -157,6 +150,12 @@ export function FolderScreen({ navigation, route }: Props) {
   const lines = listing._tag === "loaded" ? listing.lines : [];
   const since = listing._tag === "loaded" ? listing.since : null;
   const fade = useSeenFade(since !== null);
+  const hasFiles = lines.some((line) => line._tag === "pictures" || !isFolder(line.entry));
+
+  useLayoutEffect(() => {
+    navigation.setOptions(selectHeader({ title, canSelect: hasFiles, selection, onTransfer: () => sheet.open(transferSheet([...selection.picked.values()], source, selection.stop)) }));
+  }, [navigation, title, hasFiles, selection, source]);
+
   const open = (entry: FsEntry) => {
     if (isFolder(entry)) navigation.push("Folder", { path: entry.path, source, trail: [...trail, entry.name] });
     else if (selection.selecting) selection.toggle(entry);
@@ -183,68 +182,63 @@ export function FolderScreen({ navigation, route }: Props) {
 
   const size = Math.floor((width - EDGE * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
   const crumbs = [source.name, ...trail];
-  const hasFiles = lines.some((line) => line._tag === "pictures" || !isFolder(line.entry));
 
   const header = (
-    <View style={{ paddingTop: insets.top + 6 }}>
-      <View style={styles.top}>
-        <BackBar parent={crumbs.at(-2) ?? source.name} />
-        {hasFiles ? <SelectButton selecting={selection.selecting} onPress={selection.selecting ? selection.stop : selection.start} /> : null}
-      </View>
-      <Title>{`${title}.`}</Title>
-      <Crumbs parts={crumbs} onPick={(index) => navigation.pop(crumbs.length - 1 - index)} />
+    <View>
+      {trail.length > 1 ? <Crumbs parts={crumbs} onPick={(index) => navigation.pop(crumbs.length - 1 - index)} /> : null}
       <SeenLine since={since} now={now} onRetry={retry} />
     </View>
   );
 
   const footer = (
-    <View style={{ paddingBottom: bottom + (selection.selecting ? 64 : 0) }}>
-      {listing._tag === "loaded" && listing.total > FILES_PAGE ? <T v="mono" style={styles.count}>{`${listing.total.toLocaleString()} items`}</T> : null}
-      {access.change && source.device === null && listing._tag === "loaded" && !selection.selecting ? <ActionRow icon="plus" label="Put files here" detail={`From this phone into ${title}`} onPress={() => void putHere()} /> : null}
+    <View style={styles.footer}>
+      {listing._tag === "loaded" && listing.total > FILES_PAGE ? <Note>{`${listing.total.toLocaleString()} items`}</Note> : null}
+      {access.change && source.device === null && listing._tag === "loaded" && !selection.selecting ? (
+        <Row icon="plus" iconTone={theme.brandText} title="Put files here" titleTone="brandText" detail={`From this phone into ${title}`} onPress={() => void putHere()} />
+      ) : null}
     </View>
   );
 
   return (
-    <View style={styles.screen}>
-      <LegendList
-        data={lines}
-        keyExtractor={keyOf}
-        getItemType={typeOf}
-        getFixedItemSize={(line) => (line._tag === "pictures" ? size + GAP : undefined)}
-        renderItem={({ item }) =>
-          item._tag === "entry" ? (
-            <Animated.View style={fade}>
-              <EntryRow entry={item.entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(item.entry.path)} onPress={open} onLongPress={showSheet} />
-            </Animated.View>
-          ) : (
-            <Animated.View style={[styles.gridRow, { height: size }, fade]}>
-              {item.entries.map((entry) => (
-                <PhotoTile key={entry.path} entry={entry} device={source.device} size={size} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
-              ))}
-            </Animated.View>
-          )
-        }
-        extraData={selection}
-        estimatedItemSize={52}
-        recycleItems
-        drawDistance={600}
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.6}
-        onViewableItemsChanged={onViewable}
-        ListHeaderComponent={header}
-        ListEmptyComponent={<EmptyFolder listing={listing} size={size} onRetry={retry} />}
-        ListFooterComponent={footer}
-        style={styles.screen}
-      />
-      {selection.selecting ? <SelectBar count={selection.picked.size} bottom={bottom - 24} onTransfer={() => sheet.open(transferSheet([...selection.picked.values()], source, selection.stop))} /> : null}
-    </View>
+    <LegendList
+      data={lines}
+      keyExtractor={keyOf}
+      getItemType={typeOf}
+      getFixedItemSize={(line) => (line._tag === "pictures" ? size + GAP : undefined)}
+      renderItem={({ item, index }) =>
+        item._tag === "entry" ? (
+          <Animated.View style={fade}>
+            {lines[index - 1]?._tag === "entry" ? <EntryLine /> : null}
+            <EntryRow entry={item.entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(item.entry.path)} onPress={open} onLongPress={showSheet} />
+          </Animated.View>
+        ) : (
+          <Animated.View style={[styles.gridRow, { height: size }, fade]}>
+            {item.entries.map((entry) => (
+              <PhotoTile key={entry.path} entry={entry} device={source.device} size={size} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
+            ))}
+          </Animated.View>
+        )
+      }
+      extraData={selection}
+      estimatedItemSize={56}
+      recycleItems
+      drawDistance={600}
+      onEndReached={loadMore}
+      onEndReachedThreshold={0.6}
+      onViewableItemsChanged={onViewable}
+      ListHeaderComponent={header}
+      ListEmptyComponent={<EmptyFolder listing={listing} size={size} onRetry={retry} />}
+      ListFooterComponent={footer}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={styles.content}
+      style={{ flex: 1, backgroundColor: theme.bg }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.bg },
-  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, paddingHorizontal: 20, paddingBottom: 14, marginTop: -8 },
-  count: { paddingHorizontal: 20, paddingVertical: 8 },
-  gridRow: { flexDirection: "row", gap: GAP, paddingHorizontal: EDGE, marginVertical: GAP / 2 },
+  content: { paddingHorizontal: EDGE },
+  crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingTop: 4, paddingBottom: 8 },
+  footer: { paddingTop: 8, paddingBottom: 160 },
+  gridRow: { flexDirection: "row", gap: GAP, marginVertical: GAP / 2 },
 });

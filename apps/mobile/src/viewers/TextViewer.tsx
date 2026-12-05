@@ -1,10 +1,11 @@
 import { LegendList } from "@legendapp/list/react-native";
 import type { File } from "expo-file-system";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 
 import { readText } from "../lib/preview.ts";
-import { color, Empty, T } from "../ui/index.ts";
+import { Txt } from "../kit/Text.tsx";
+import { Empty } from "../kit/parts.tsx";
 
 /** Lines per list item: enough to select a paragraph, few enough that only nearby text renders. */
 const BLOCK = 40;
@@ -32,19 +33,19 @@ export function TextViewer({ file, bottom }: { readonly file: File; readonly bot
     };
   }, [file]);
 
-  if (text._tag === "loading") return <Empty title="Opening" />;
-  if (text._tag === "failed") return <Empty title="Can't show this file" detail={text.message} />;
+  if (text._tag === "loading") return <Empty icon="hourglassMedium" title="Opening" />;
+  if (text._tag === "failed") return <Empty icon="warningCircle" title="Can't show this file" detail={text.message} />;
   return (
     <LegendList
       data={text.blocks}
       keyExtractor={keyOf}
       renderItem={({ item }) => (
-        <T v="mono" color={color.ink2} selectable style={styles.block}>
+        <Txt variant="footnote" tone="text2" selectable style={styles.block}>
           {item}
-        </T>
+        </Txt>
       )}
       estimatedItemSize={BLOCK * 16}
-      ListHeaderComponent={text.cut ? <T v="small" style={styles.cut}>Showing the first 256 KB</T> : null}
+      ListHeaderComponent={text.cut ? <Txt variant="footnote" tone="text3" style={styles.cut}>Showing the first 256 KB</Txt> : null}
       ListFooterComponent={<View style={{ height: bottom }} />}
       style={styles.list}
     />
@@ -53,6 +54,6 @@ export function TextViewer({ file, bottom }: { readonly file: File; readonly bot
 
 const styles = StyleSheet.create({
   list: { flex: 1 },
-  block: { paddingHorizontal: 16 },
+  block: { paddingHorizontal: 16, fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }) },
   cut: { paddingHorizontal: 16, paddingBottom: 10 },
 });

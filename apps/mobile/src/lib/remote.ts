@@ -4,7 +4,7 @@ import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import type { AlertRuleKind, Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
 
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 
 export interface Access {
   readonly operate: boolean;

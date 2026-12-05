@@ -1,0 +1,194 @@
+import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { deviceInfo } from "@vitals/app/lib/device.ts";
+import { type Destination, destinationsFor, type FsSource } from "@vitals/app/state/files.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
+import type { FsEntry } from "@vitals/contracts";
+import { formatBytes } from "@vitals/shared";
+import { Image } from "expo-image";
+import { type ComponentType, useEffect, useRef } from "react";
+import { StyleSheet } from "react-native";
+
+import type { IconName } from "../../kit/Icon.tsx";
+import { Txt } from "../../kit/Text.tsx";
+import { Button, List, Note, Row } from "../../kit/parts.tsx";
+import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
+import { radius, useTheme } from "../../kit/theme.ts";
+import { type Batch, pickFiles, pickPhotos } from "../../lib/clips.ts";
+import { BLOCK_NOTE, keepsGoing, macFolder, pickFolder, savedTo, sendDrop, sendNote, sendToPhone, transferFiles, useFilesBlock } from "../../lib/drops.ts";
+import { useAccess } from "../../lib/remote.ts";
+import { openPreview } from "../../navigation.ts";
+import { toast } from "../../kit/toast.tsx";
+import { useThumb, whatOf, whereOf } from "./FsRows.tsx";
+
+const folderOf = (path: string): string => path.split("/").slice(-3, -1).join(" › ");
+
+/** One file: its thumbnail, Transfer, Open (the preview here), and Open on the Mac for Mac files. */
+export const fileSheet = (entry: FsEntry, source: FsSource): ComponentType =>
+  function FileSheet() {
+    const remote = useRemote();
+    const theme = useTheme();
+    const thumb = useThumb(entry, source.device);
+    const size = entry.kind === "file" ? formatBytes(entry.size) : "Package";
+    const openOnMac = () => {
+      sheet.close();
+      void remote.files.open(entry.path).then((outcome) => toast.show(outcome.ok ? "Opened on your Mac" : outcome.message, { tone: outcome.ok ? "ok" : "bad" }));
+    };
+    return (
+      <>
+        <SheetTitle title={entry.name} detail={[size, `on ${whereOf(source)}`, folderOf(entry.path)].filter((part) => part !== "").join(" · ")} />
+        {thumb === null ? null : <Image source={thumb} contentFit="contain" style={[styles.preview, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel={entry.name} />}
+        <List>
+          <Row
+            icon="eye"
+            title="Open"
+            detail="See it here without transferring"
+            onPress={() => {
+              sheet.close();
+              openPreview({ entry, source, parent: entry.path.split("/").at(-2) ?? whereOf(source) });
+            }}
+          />
+          {source.device === null ? <Row icon="laptop" title="Open on the Mac" onPress={openOnMac} /> : null}
+        </List>
+        <SheetActions>
+          <Button label="Transfer" icon="paperPlaneTilt" onPress={() => sheet.open(transferSheet([entry], source))} />
+          <SheetCancel label="Close" />
+        </SheetActions>
+      </>
+    );
+  };
+
+const ICON: Readonly<Record<Destination["_tag"], IconName>> = { Here: "deviceMobile", Mac: "laptop", Phone: "deviceMobile" };
+
+const nameOf = (to: Destination): string => (to._tag === "Here" ? "This phone" : to._tag === "Mac" ? "Mac" : to.device.name);
+
+const detailOf = (to: Destination): string => {
+  if (to._tag === "Here") return `${deviceInfo().name} · into ${savedTo}`;
+  if (to._tag === "Mac") return `Into ${macFolder}`;
+  const into = to.device.platform === "ios" ? "Files › On My iPhone › Vitals › Received" : "Downloads › Vitals";
+  return (to.device.connected ?? to.device.online) ? `Into ${into}` : `Not connected now · into ${into}`;
+};
+
+/** One place files can go: its name, where they land there, and Send (or Here). */
+function DestinationRow({ to, disabled = false, onPress }: { readonly to: Destination; readonly disabled?: boolean; readonly onPress: () => void }) {
+  return (
+    <Row
+      icon={ICON[to._tag]}
+      title={nameOf(to)}
+      detail={detailOf(to)}
+      disabled={disabled}
+      onPress={onPress}
+      trailing={{ kind: "custom", node: <Txt variant="label" tone="brandText">{to._tag === "Here" ? "Here" : "Send"}</Txt> }}
+    />
+  );
+}
+
+/** The other phones, refreshed when a sheet that lists them opens. */
+const usePhones = () => {
+  const remote = useRemote();
+  useEffect(() => {
+    void remote.files.devices();
+  }, [remote]);
+  return useStore(remote.files.phones);
+};
+
+const keyOf = (to: Destination): string => (to._tag === "Phone" ? to.device.deviceId : to._tag);
+
+/** Where picked files on the Mac or a phone can go. Never the device they're on; copy only. `onDone` runs once a transfer starts. */
+export const transferSheet = (entries: ReadonlyArray<FsEntry>, source: FsSource, onDone?: () => void): ComponentType =>
+  function TransferSheet() {
+    const remote = useRemote();
+    const phones = usePhones();
+    const what = whatOf(entries);
+    const go = (to: Destination) => {
+      sheet.close();
+      onDone?.();
+      void transferFiles(
+        remote,
+        source,
+        entries.map((entry) => entry.path),
+        what,
+        to,
+      );
+    };
+    return (
+      <>
+        <SheetTitle title={`Transfer ${what}`} detail={`From ${whereOf(source)}. It keeps its copy.`} />
+        <List>
+          {destinationsFor(source.device, remote.credentials.deviceId, phones).map((to) => (
+            <DestinationRow key={keyOf(to)} to={to} onPress={() => go(to)} />
+          ))}
+        </List>
+        <SheetActions>
+          <SheetCancel />
+        </SheetActions>
+      </>
+    );
+  };
+
+/**
+ * Sends files picked on this phone to the Mac (Downloads › Vitals) or, through the Mac, to another phone.
+ * Also opened by sharing files into Vitals. `onDone` runs once, after the send starts or the sheet closes.
+ */
+export const sendToSheet = (batch: Batch, onDone?: () => void): ComponentType =>
+  function SendToSheet() {
+    const remote = useRemote();
+    const access = useAccess();
+    const block = useFilesBlock();
+    const phones = usePhones();
+    const me = remote.credentials.deviceId;
+    const done = useRef(false);
+    useEffect(
+      () => () => {
+        if (!done.current) onDone?.();
+      },
+      [],
+    );
+    const go = (to: Destination) => {
+      done.current = true;
+      sheet.close();
+      void (to._tag === "Phone" ? sendToPhone(remote, batch, to.device) : sendDrop(remote, batch))
+        .then((sent) => sent !== null && toast.show(sendNote(sent, batch.label, to._tag === "Phone" ? to.device.name : "your Mac")))
+        .finally(() => onDone?.());
+    };
+    const blocked = block !== null || !access.operate;
+    return (
+      <>
+        <SheetTitle title={`Send ${batch.label}`} detail={[batch.bytes > 0 ? formatBytes(batch.bytes) : null, "From this phone"].filter((part) => part !== null).join(" · ")} />
+        <List>
+          {destinationsFor(me, me, phones).map((to) => (
+            <DestinationRow key={keyOf(to)} to={to} disabled={blocked} onPress={() => go(to)} />
+          ))}
+        </List>
+        <Note>{block !== null ? BLOCK_NOTE[block] : access.operate ? keepsGoing : "This phone can only watch. Turn on control for it in Vitals on the Mac."}</Note>
+        <SheetActions>
+          <SheetCancel />
+        </SheetActions>
+      </>
+    );
+  };
+
+const pickThen = (picker: () => Promise<Batch | null>) => () => {
+  sheet.close();
+  void picker().then((batch) => batch !== null && sheet.open(sendToSheet(batch)));
+};
+
+/** "Send from this phone": pick photos, files or a folder, then where they go. */
+export function SendFromPhoneSheet() {
+  return (
+    <>
+      <SheetTitle title="Send from this phone" detail="Pick what to send, then where it goes." />
+      <List>
+        <Row icon="image" title="Photos" trailing={{ kind: "chevron" }} onPress={pickThen(pickPhotos)} />
+        <Row icon="fileText" title="Files" trailing={{ kind: "chevron" }} onPress={pickThen(pickFiles)} />
+        <Row icon="folderSimple" title="A folder" detail="Keeps its folders" trailing={{ kind: "chevron" }} onPress={pickThen(pickFolder)} />
+      </List>
+      <SheetActions>
+        <SheetCancel />
+      </SheetActions>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  preview: { height: 220, borderRadius: radius.m, marginBottom: 8 },
+});

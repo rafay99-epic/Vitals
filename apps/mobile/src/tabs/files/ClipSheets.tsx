@@ -4,31 +4,45 @@ import type { Remote } from "@vitals/app/state/remote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { type Clip, type ClipDestination, DROP_LIMITS } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
+import { Image } from "expo-image";
 import { type ComponentType, useEffect, useRef, useState } from "react";
-import { Image, Linking, StyleSheet, View } from "react-native";
+import { Linking, Platform, StyleSheet, View } from "react-native";
 
-import { type Batch, copyToPhone, imageUri, isFile, saveToFolder, saveToPhotos, sendBatch, shareClip } from "../lib/clips.ts";
-import { keepsGoing, macFolder, sendDrop, useFilesBlock } from "../lib/drops.ts";
-import { send, useAccess } from "../lib/remote.ts";
-import { ActionRow, BigButton, color, Icon, type IconName, Label, Segmented, type SegmentOption, sheet, SheetHeader, SheetNote, T, toast } from "../ui/index.ts";
+import { Icon, type IconName } from "../../kit/Icon.tsx";
+import { Txt } from "../../kit/Text.tsx";
+import { Button, List, Note, Row, Segmented } from "../../kit/parts.tsx";
+import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
+import { radius, useTheme } from "../../kit/theme.ts";
+import { type Batch, copyToPhone, imageUri, isFile, saveToFolder, saveToPhotos, sendBatch, shareClip } from "../../lib/clips.ts";
+import { keepsGoing, macFolder, sendDrop, useFilesBlock } from "../../lib/drops.ts";
+import { send, useAccess } from "../../lib/remote.ts";
+import { toast } from "../../kit/toast.tsx";
+
+/** Monospace for clipboard text, where spacing and code matter. */
+export const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
 const whoTitle = (clip: Clip, me: string): string => {
   if (clip.deviceId === null) return `${KIND_NAME[clip.kind]} from your Mac`;
   return clip.deviceId === me ? `${KIND_NAME[clip.kind]} sent from this phone` : `${KIND_NAME[clip.kind]} sent from ${clip.source ?? "another phone"}`;
 };
 
-/** Text and links show in a mono box; images show their preview. */
-function ClipHead({ clip }: { readonly clip: Clip }) {
-  const uri = imageUri(clip);
-  if (clip.kind === "image" && uri !== null) return <Image source={{ uri }} resizeMode="contain" style={styles.preview} accessibilityIgnoresInvertColors />;
-  if (clip.kind !== "text" && clip.kind !== "link") return null;
+/** Text, shown as it was copied, on a quiet fill. */
+function TextBlock({ text, lines, selectable = false }: { readonly text: string; readonly lines: number; readonly selectable?: boolean }) {
+  const theme = useTheme();
   return (
-    <View style={styles.monobox}>
-      <T v="mono" color={color.ink} selectable numberOfLines={12} style={styles.monoText}>
-        {clip.truncated ? `${clip.text ?? ""}…` : (clip.text ?? "")}
-      </T>
+    <View style={[styles.text, { backgroundColor: theme.surface2 }]}>
+      <Txt variant="footnote" lines={lines} selectable={selectable} style={{ fontFamily: MONO }}>{text}</Txt>
     </View>
   );
+}
+
+/** Text and links show as text; images show their preview. */
+function ClipHead({ clip }: { readonly clip: Clip }) {
+  const theme = useTheme();
+  const uri = imageUri(clip);
+  if (clip.kind === "image" && uri !== null) return <Image source={uri} contentFit="contain" style={[styles.preview, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel="Copied image" />;
+  if (clip.kind !== "text" && clip.kind !== "link") return null;
+  return <TextBlock text={clip.truncated ? `${clip.text ?? ""}…` : (clip.text ?? "")} lines={12} selectable />;
 }
 
 /** Runs a clip action after the sheet closes, and confirms it when it worked. */
@@ -44,6 +58,7 @@ interface ClipAction {
   readonly label: string;
   readonly detail?: string | undefined;
   readonly needsOperate?: boolean;
+  readonly danger?: boolean;
   readonly run: () => void;
 }
 
@@ -59,21 +74,21 @@ const takeActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
   return [
     ...copy,
     { icon: "link", label: "Open on this phone", run: after(() => Linking.openURL(url)) },
-    { icon: "mac", label: "Open on Mac", needsOperate: true, run: after(() => send(remote, { _tag: "OpenUrl", url }, "Opened on your Mac")) },
+    { icon: "laptop", label: "Open on Mac", needsOperate: true, run: after(() => send(remote, { _tag: "OpenUrl", url }, "Opened on your Mac")) },
   ];
 };
 
 /** Save and share: images to Photos, files to a folder, folders as a zip. */
 const keepActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
   const size = clipSize(clip) ?? undefined;
-  const share: ClipAction = { icon: "share", label: "Share", detail: "to Drive, WhatsApp, any app", run: after(() => shareClip(remote, clip)) };
+  const share: ClipAction = { icon: "export", label: "Share", detail: "To Drive, WhatsApp, any app", run: after(() => shareClip(remote, clip)) };
   switch (clip.kind) {
     case "image":
-      return [{ icon: "down", label: "Save to Photos", detail: size, run: after(() => saveToPhotos(remote, clip)) }, share];
+      return [{ icon: "downloadSimple", label: "Save to Photos", detail: size, run: after(() => saveToPhotos(remote, clip)) }, share];
     case "file":
-      return [{ icon: "down", label: "Save to this phone", detail: size === undefined ? "pick a folder" : `${size} · pick a folder`, run: after(() => saveToFolder(remote, clip)) }, share];
+      return [{ icon: "downloadSimple", label: "Save to this phone", detail: size === undefined ? "Pick a folder" : `${size} · pick a folder`, run: after(() => saveToFolder(remote, clip)) }, share];
     case "folder":
-      return [{ icon: "down", label: "Save as zip", detail: size, run: after(() => saveToFolder(remote, clip)) }, share];
+      return [{ icon: "downloadSimple", label: "Save as zip", detail: size, run: after(() => saveToFolder(remote, clip)) }, share];
     default:
       return [];
   }
@@ -83,9 +98,9 @@ const keepActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
 const historyActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => [
   ...(clip.deviceId === null
     ? []
-    : [{ icon: "mac", label: "Put on the Mac clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
+    : [{ icon: "laptop", label: "Put on the Mac clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
   {
-    icon: "pin",
+    icon: "mapPin",
     label: clip.pinned ? "Unpin" : "Pin",
     detail: clip.pinned ? "History cleanup can remove it again" : "Kept until you unpin it",
     run: after(() => remote.clips.pin(clip, !clip.pinned), clip.pinned ? "Unpinned" : "Pinned. History cleanup won't remove it."),
@@ -94,6 +109,7 @@ const historyActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> =
     icon: "trash",
     label: "Remove from history",
     detail: "Deletes it from the Mac's history too",
+    danger: true,
     run: () => {
       sheet.close();
       toast.show("Removed from history", { action: "Undo", onAction: remote.clips.remove(clip) });
@@ -109,55 +125,61 @@ export const clipSheet = (clip: Clip): ComponentType =>
   function ClipSheet() {
     const remote = useRemote();
     const access = useAccess();
+    const theme = useTheme();
     const me = remote.credentials.deviceId;
     const actions = [...takeActions(remote, clip), ...keepActions(remote, clip), ...historyActions(remote, clip)];
     return (
       <>
-        <SheetHeader title={whoTitle(clip, me)} detail={clipMeta(clip, me, Date.now())} />
+        <SheetTitle title={whoTitle(clip, me)} detail={clipMeta(clip, me, Date.now())} />
         <ClipHead clip={clip} />
-        {actions.map((action) => (
-          <ActionRow key={action.label} icon={action.icon} label={action.label} detail={action.detail} disabled={action.needsOperate === true && !access.operate} onPress={action.run} />
-        ))}
+        <List>
+          {actions.map((action) => (
+            <Row
+              key={action.label}
+              icon={action.icon}
+              iconTone={action.danger === true ? theme.error : undefined}
+              title={action.label}
+              titleTone={action.danger === true ? "error" : "text"}
+              detail={action.detail}
+              disabled={action.needsOperate === true && !access.operate}
+              onPress={action.run}
+            />
+          ))}
+        </List>
+        <SheetActions>
+          <SheetCancel label="Close" />
+        </SheetActions>
       </>
     );
   };
 
-const DESTINATIONS: ReadonlyArray<SegmentOption<ClipDestination>> = [
+const DESTINATIONS: ReadonlyArray<{ readonly value: ClipDestination; readonly label: string }> = [
   { value: "clipboard", label: "Mac clipboard" },
   { value: "downloads", label: "Downloads" },
 ];
 
 /** What is about to go: up to two image previews, a file line, or the text itself. */
 function BatchPreview({ batch }: { readonly batch: Batch }) {
+  const theme = useTheme();
   const files = batch.items.filter(isFile);
   const images = files.filter((item) => item.kind === "image").slice(0, 2);
   if (images.length > 0 && images.length === Math.min(2, batch.items.length)) {
     return (
       <View style={styles.previews}>
         {images.map((item) => (
-          <Image key={item.uri} source={{ uri: item.uri }} resizeMode="cover" style={styles.previewHalf} accessibilityIgnoresInvertColors />
+          <Image key={item.uri} source={item.uri} contentFit="cover" style={[styles.previewHalf, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel={item.name} />
         ))}
       </View>
     );
   }
   const first = batch.items[0];
-  if (first !== undefined && !isFile(first)) {
-    return (
-      <View style={styles.monobox}>
-        <T v="mono" color={color.ink} numberOfLines={8} style={styles.monoText}>
-          {first.text}
-        </T>
-      </View>
-    );
-  }
+  if (first !== undefined && !isFile(first)) return <TextBlock text={first.text} lines={8} />;
   return (
     <View style={styles.fileLine}>
-      <Icon name="file" size={18} color={color.orange} />
-      <View style={styles.fileText}>
-        <T v="strong" numberOfLines={1}>
-          {batch.label}
-        </T>
-        {batch.bytes > 0 ? <T v="small">{formatBytes(batch.bytes)}</T> : null}
+      <Icon name="fileText" size={22} color={theme.text2} />
+      <View style={styles.grow}>
+        <Txt lines={1} middle>{batch.label}</Txt>
+        {batch.bytes > 0 ? <Txt variant="footnote" tone="text3" tabular>{formatBytes(batch.bytes)}</Txt> : null}
       </View>
     </View>
   );
@@ -165,7 +187,7 @@ function BatchPreview({ batch }: { readonly batch: Batch }) {
 
 /**
  * "Send to your Mac": a preview, where it goes, and one button. Opened by the Photos, Files and
- * Folder tiles and by sharing into Vitals. Files for Downloads go through Drop when the Mac and
+ * Folder rows and by sharing into Vitals. Files for Downloads go through Drop when the Mac and
  * this app support it; the Mac clipboard takes up to 50 MB. `onDone` runs once, after the send
  * ends or the sheet closes.
  */
@@ -194,23 +216,30 @@ export const sendSheet = (batch: Batch, onDone?: () => void): ComponentType =>
     const foot = drop ? keepsGoing : `${route} If the connection drops, it picks up where it stopped.`;
     return (
       <>
-        <SheetHeader title="Send to your Mac" detail={[batch.label, batch.bytes > 0 ? formatBytes(batch.bytes) : null, batch.from].filter((part) => part !== null).join(" · ")} />
+        <SheetTitle title="Send to your Mac" detail={[batch.label, batch.bytes > 0 ? formatBytes(batch.bytes) : null, batch.from].filter((part) => part !== null).join(" · ")} />
         <BatchPreview batch={batch} />
-        <Label>Put it on</Label>
-        <Segmented options={DESTINATIONS} value={to} onChange={setTo} disabled={!access.operate || !fits} />
-        {fits ? null : <SheetNote>{`Too big for the clipboard. It goes to ${macFolder} on your Mac.`}</SheetNote>}
-        <BigButton label="Send to Mac" disabled={!access.operate} onPress={go} />
-        <SheetNote>{access.operate ? foot : "This phone can only watch. Turn on control for it in Vitals on the Mac."}</SheetNote>
+        {access.operate && fits ? (
+          <View style={styles.choose}>
+            <Txt variant="label" tone="text2">Put it on</Txt>
+            <Segmented options={DESTINATIONS} value={to} onChange={setTo} />
+          </View>
+        ) : null}
+        {fits ? null : <Note>{`Too big for the clipboard. It goes to ${macFolder} on your Mac.`}</Note>}
+        <Note>{access.operate ? foot : "This phone can only watch. Turn on control for it in Vitals on the Mac."}</Note>
+        <SheetActions>
+          <Button label="Send to Mac" icon="paperPlaneTilt" disabled={!access.operate} onPress={go} />
+          <SheetCancel />
+        </SheetActions>
       </>
     );
   };
 
 const styles = StyleSheet.create({
-  monobox: { marginHorizontal: 16, marginBottom: 12, backgroundColor: color.bg, borderWidth: 1, borderColor: color.line2, borderRadius: 14, padding: 12 },
-  monoText: { lineHeight: 18 },
-  preview: { height: 180, marginHorizontal: 16, marginBottom: 12, borderRadius: 14, backgroundColor: color.bg },
-  previews: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginBottom: 12 },
-  previewHalf: { flex: 1, height: 140, borderRadius: 14, backgroundColor: color.bg },
-  fileLine: { flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 16, marginBottom: 12, backgroundColor: color.s3, borderRadius: 14, padding: 14 },
-  fileText: { flex: 1, gap: 2 },
+  text: { borderRadius: radius.m, padding: 12, marginBottom: 8 },
+  preview: { height: 180, borderRadius: radius.m, marginBottom: 8 },
+  previews: { flexDirection: "row", gap: 8, marginBottom: 8 },
+  previewHalf: { flex: 1, height: 140, borderRadius: radius.m },
+  fileLine: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8 },
+  grow: { flex: 1, gap: 2 },
+  choose: { gap: 8, paddingTop: 8 },
 });

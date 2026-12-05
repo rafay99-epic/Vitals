@@ -14,9 +14,10 @@ import { batchOf, copyToPhone, isFile, nameFromUri, type Picked, textItem } from
 import { macFolder, openSaved, placeArrivals, relayedTo, savedTo } from "./lib/drops.ts";
 import { checkPhoneCopy, phoneCopy, sendClipboardNow } from "./lib/phoneCopies.ts";
 import { openClipboard, openFiles, openTransfers } from "./navigation.ts";
-import { sendSheet } from "./sheets/ClipSheets.tsx";
-import { sendToSheet } from "./sheets/FsSheets.tsx";
-import { sheet, toast } from "./ui/index.ts";
+import { sendSheet } from "./tabs/files/ClipSheets.tsx";
+import { sendToSheet } from "./tabs/files/FsSheets.tsx";
+import { sheet } from "./kit/sheet.tsx";
+import { toast } from "./kit/toast.tsx";
 
 const SHORT = 26;
 const ANSWER_WAIT_MS = 30_000;

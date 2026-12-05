@@ -6,7 +6,7 @@ import { openFile } from "@vitals/tailnet/drop";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import { Inflate, strFromU8 } from "fflate";
 
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 import { SHEET_BYTES, type Workbook, workbookOf } from "./sheet.ts";
 import { dataStart, findDirectory, LOCAL_HEADER, readDirectory, ZIP_TAIL, type ZipEntry } from "./zip.ts";
 
