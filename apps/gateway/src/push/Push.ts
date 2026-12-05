@@ -55,7 +55,7 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
         const loaded = loadApnsKey(config.dataDir);
         if (loaded._tag === "Ready") apns = loaded.key;
         if (loaded._tag === "Invalid" && loaded.reason !== lastProblem) {
-          activityLog.record({ at: Date.now(), source: "gateway", level: "warn", kind: "push.key", commandId: null, deviceId: null, data: { reason: loaded.reason } });
+          activityLog.log("warn", "push.key", { reason: loaded.reason });
         }
         lastProblem = loaded._tag === "Invalid" ? loaded.reason : null;
         return apns;
@@ -91,7 +91,7 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
         void transport(request, token).then((result) => {
           if (result.status === 200) return settled(true);
           if (isDeadToken(result)) forget.run(request.target.token);
-          activityLog.record({ at: Date.now(), source: "gateway", level: "warn", kind: "push.failed", commandId: null, deviceId, data: { status: result.status, reason: result.reason, type: request.pushType } });
+          activityLog.log("warn", "push.failed", { status: result.status, reason: result.reason, type: request.pushType }, deviceId);
           settled(false);
         });
       };

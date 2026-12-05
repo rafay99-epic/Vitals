@@ -123,14 +123,7 @@ const alerts = HttpRouter.add(
       const after = Number.isSafeInteger(raw) && raw >= 0 ? raw : 0;
       const open = yield* events.openAlerts(after);
       const activity = yield* ActivityLog;
-      activity.record({
-        at: Date.now(),
-        source: "gateway",
-        level: "debug",
-        kind: "alerts.polled",
-        deviceId: info.deviceId,
-        data: { after, lastSeq: open.lastSeq, alerts: open.alerts.length },
-      });
+      activity.log("debug", "alerts.polled", { after, lastSeq: open.lastSeq, alerts: open.alerts.length }, info.deviceId);
       return json(open);
     }),
   ),

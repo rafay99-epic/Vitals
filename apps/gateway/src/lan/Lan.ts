@@ -133,8 +133,6 @@ export const layer = Layer.effect(
     const prompts = new Map<string, Prompt>();
     const recent: Array<number> = [];
 
-    const log = (level: "info" | "warn", kind: string, data: Record<string, unknown>, deviceId: string | null = null) =>
-      activity.record({ at: Date.now(), source: "gateway", level, kind, deviceId, data });
 
     const turnedAway = new Map<string, number>();
     const refuse = (socket: ServerWebSocket<Conn>, why: string, data: Record<string, unknown> = {}) => {
@@ -143,7 +141,7 @@ export const layer = Layer.effect(
       if ((turnedAway.get(seen) ?? 0) > now - 60_000) return;
       if (turnedAway.size > 256) turnedAway.clear();
       turnedAway.set(seen, now);
-      log("warn", "lan.refused", { address: socket.data.address, why, ...data });
+      activity.log("warn", "lan.refused", { address: socket.data.address, why, ...data });
     };
 
     const tell = (message: Parameters<typeof bridge.send>[0]) => {
@@ -189,7 +187,7 @@ export const layer = Layer.effect(
       const prompt = prompts.get(id);
       if (prompt === undefined) return false;
       if (!allow) {
-        log("info", "pairing.lan.denied", { device: prompt.device.name });
+        activity.log("info", "pairing.lan.denied", { device: prompt.device.name });
         return endPrompt(id, { t: "denied" });
       }
       const created = auth.pairLan(prompt.device, prompt.lanKey);
@@ -268,7 +266,7 @@ export const layer = Layer.effect(
       const timer = setTimeout(() => endPrompt(id, { t: "expired" }), PAIR_REQUEST_TTL_MS);
       prompts.set(id, { socket, transport, device: open.value.device, lanKey, timer });
       socket.data.phase = { _tag: "Waiting", promptId: id };
-      log("info", "pairing.lan.prompt", { device: open.value.device.name, address: socket.data.address });
+      activity.log("info", "pairing.lan.prompt", { device: open.value.device.name, address: socket.data.address });
       tell({
         t: "pairPrompt",
         prompt: { id, device: open.value.device, code: matchCode(transport.handshakeHash), address: socket.data.address, expiresAt },
@@ -316,7 +314,7 @@ export const layer = Layer.effect(
             websocket: { message, close, idleTimeout: IDLE_TIMEOUT_SECONDS, maxPayloadLength: MAX_FRAME_BYTES + 64, perMessageDeflate: false, closeOnBackpressureLimit: true },
           });
         } catch (error) {
-          log("warn", "lan.listen.failed", { port, error: String(error) });
+          activity.log("warn", "lan.listen.failed", { port, error: String(error) });
           return null;
         }
       }),
@@ -324,14 +322,14 @@ export const layer = Layer.effect(
     );
 
     if (server === null) return Lan.of(off);
-    log("info", "lan.listening", { port });
+    activity.log("info", "lan.listening", { port });
 
     const tlsPort = port + DROP_LAN_TLS_OFFSET;
     const secure = yield* Effect.acquireRelease(
       Effect.sync(() => {
         const identity = loadTlsIdentity(config.dataDir);
         if ("error" in identity) {
-          log("warn", "drop.tls.failed", { port: tlsPort, error: identity.error });
+          activity.log("warn", "drop.tls.failed", { port: tlsPort, error: identity.error });
           return null;
         }
         try {
@@ -351,7 +349,7 @@ export const layer = Layer.effect(
           });
           return { listener, pin: identity.pin };
         } catch (error) {
-          log("warn", "drop.tls.failed", { port: tlsPort, error: String(error) });
+          activity.log("warn", "drop.tls.failed", { port: tlsPort, error: String(error) });
           return null;
         }
       }),
@@ -359,7 +357,7 @@ export const layer = Layer.effect(
     );
     if (secure !== null) {
       tls = { port: tlsPort, pin: secure.pin };
-      log("info", "drop.tls.listening", { port: tlsPort });
+      activity.log("info", "drop.tls.listening", { port: tlsPort });
     }
 
     const selfTest = Effect.promise(async () => {
