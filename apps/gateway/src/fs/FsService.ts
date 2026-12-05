@@ -249,7 +249,7 @@ export const layer = Layer.effect(
     const recents = new Map<FsRecentKind, { readonly at: number; readonly entries: ReadonlyArray<FsEntry> }>();
 
     const log = (kind: string, caller: DropCaller, data: Record<string, unknown>) =>
-      activity.record({ at: Date.now(), source: "gateway", level: "info", kind, deviceId: caller.deviceId, data });
+      activity.log("info", kind, data, caller.deviceId);
 
     const folderRoots = async (): Promise<Array<FsRoot>> => {
       const found = await Promise.all(

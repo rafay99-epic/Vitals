@@ -172,7 +172,7 @@ export const layer = (database: Database) =>
       const keepDays = () => Math.min(policy?.keepDays ?? RETENTION_DAYS, RETENTION_DAYS);
 
       const strays = yield* Effect.promise(() => files.prepare(db.storedNames(), STRAY_GRACE_MS));
-      if (strays > 0) activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "clip.strays", data: { removed: strays } });
+      if (strays > 0) activity.log("info", "clip.strays", { removed: strays });
 
       const note = (caller: ClipCaller, kind: string, data: Record<string, unknown>, durationMs: number | null = null) =>
         activity.record({
@@ -253,7 +253,7 @@ export const layer = (database: Database) =>
           const stored = mac.stored;
           const file = stored === null ? null : yield* Effect.promise(() => files.inspect(stored));
           if (stored !== null && file === null) {
-            activity.record({ at: Date.now(), source: "gateway", level: "warn", kind: "clip.missing", data: { kind: mac.kind } });
+            activity.log("warn", "clip.missing", { kind: mac.kind });
             return;
           }
           const clip: ClipRecord = { ...mac, deviceId: null, pinned: false, pushed, bytes: file?.bytes ?? mac.bytes, sha256: file?.sha256 ?? null };

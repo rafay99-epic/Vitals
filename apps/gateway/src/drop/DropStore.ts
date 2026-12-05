@@ -213,8 +213,6 @@ export const layer = (database: Database) =>
       let macName = "Mac";
       let macReady = false;
 
-      const log = (level: "info" | "warn" | "error", kind: string, data: Record<string, unknown>, deviceId: string | null = null) =>
-        activity.record({ at: Date.now(), source: "gateway", level, kind, deviceId, data });
 
       const tell = (message: ToApp) => {
         if (macReady) Effect.runSync(bridge.send(message));
@@ -373,7 +371,7 @@ export const layer = (database: Database) =>
       );
 
       const strays = yield* Effect.promise(() => files.prepare(new Set(drops.keys())));
-      if (strays > 0) log("info", "drop.strays", { removed: strays });
+      if (strays > 0) activity.log("info", "drop.strays", { removed: strays });
       for (const drop of drops.values()) {
         if (drop.incoming || ended(drop)) continue;
         if (drop.state === "asking") drop.state = "waiting";
@@ -403,7 +401,7 @@ export const layer = (database: Database) =>
           for (const deviceId of new Set(to)) {
             const device = store.device(deviceId);
             if (device === null || device.revokedAt !== null) {
-              log("warn", "drop.send.unknown", {}, deviceId);
+              activity.log("warn", "drop.send.unknown", {}, deviceId);
               continue;
             }
             const refusal =
@@ -489,7 +487,7 @@ export const layer = (database: Database) =>
       };
 
       const guarded = (effect: Effect.Effect<void>) =>
-        effect.pipe(Effect.catchCause((cause) => Effect.sync(() => log("error", "drop.failed", { cause: Cause.pretty(cause).slice(0, 500) }))));
+        effect.pipe(Effect.catchCause((cause) => Effect.sync(() => activity.log("error", "drop.failed", { cause: Cause.pretty(cause).slice(0, 500) }))));
 
       const inbox = yield* bridge.subscribe;
       yield* Stream.fromSubscription(inbox).pipe(
@@ -842,7 +840,7 @@ export const layer = (database: Database) =>
 
       const handle = async (request: Request, route: DropRoute): Promise<Response> => {
         const response = await serve(request, route).catch((error: unknown) => {
-          log("error", "drop.http.failed", { method: request.method, error: String(error).slice(0, 300) });
+          activity.log("error", "drop.http.failed", { method: request.method, error: String(error).slice(0, 300) });
           return problem(500, "internal", "Something went wrong on the Mac");
         });
         if (request.method === "PUT" && !response.ok) {

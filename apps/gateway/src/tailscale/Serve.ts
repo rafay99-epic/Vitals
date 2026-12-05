@@ -74,8 +74,6 @@ export const layer = Layer.effect(
     });
     let consent: string | null = null;
 
-    const log = (level: "info" | "warn" | "error", kind: string, data: Record<string, unknown>) =>
-      activity.record({ at: Date.now(), source: "gateway", level, kind, data });
 
     const binary =
       config.tailscaleBin ??
@@ -96,11 +94,11 @@ export const layer = Layer.effect(
         const result = yield* Effect.promise(() => serveOn(runner, config.servePort, config.port));
         if (result.code !== 0) {
           consent = consentUrl(result.stderr) ?? consent;
-          log("error", "tailscale.serve.error", { consent: consent !== null });
+          activity.log("error", "tailscale.serve.error", { consent: consent !== null });
           return yield* Effect.fail(result.stderr);
         }
         consent = null;
-        log("info", "tailscale.serve.up", { port: config.servePort });
+        activity.log("info", "tailscale.serve.up", { port: config.servePort });
         return true;
       }).pipe(
         Effect.retry({ schedule: Schedule.exponential("500 millis"), times: 4, while: () => consent === null }),
@@ -139,13 +137,13 @@ export const layer = Layer.effect(
     if (config.manageServe && run !== null) {
       yield* Effect.addFinalizer(() =>
         Effect.promise(() => serveOff(run, config.servePort)).pipe(
-          Effect.tap(() => Effect.sync(() => log("info", "tailscale.serve.down", { port: config.servePort }))),
+          Effect.tap(() => Effect.sync(() => activity.log("info", "tailscale.serve.down", { port: config.servePort }))),
         ),
       );
     }
 
     const safeRefresh = refresh.pipe(
-      Effect.catchCause((cause) => Effect.sync(() => log("error", "tailscale.refresh.failed", { cause: String(cause).slice(0, 400) }))),
+      Effect.catchCause((cause) => Effect.sync(() => activity.log("error", "tailscale.refresh.failed", { cause: String(cause).slice(0, 400) }))),
     );
     yield* safeRefresh.pipe(
       Effect.andThen(Ref.get(current)),

@@ -24,13 +24,7 @@ export const layer = (remoteDb: Database) =>
         prune.pipe(
           Effect.catchCause((cause) =>
             Effect.sync(() =>
-              activity.record({
-                at: Date.now(),
-                source: "gateway",
-                level: "error",
-                kind: "retention.failed",
-                data: { store, cause: Cause.pretty(cause).slice(0, 500) },
-              }),
+              activity.log("error", "retention.failed", { store, cause: Cause.pretty(cause).slice(0, 500) }),
             ),
           ),
         );

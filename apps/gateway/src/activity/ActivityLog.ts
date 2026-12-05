@@ -223,6 +223,7 @@ export class ActivityLog extends Context.Service<
   ActivityLog,
   {
     readonly record: (event: ActivityEvent) => void;
+    readonly log: (level: ActivityLevel, kind: string, data?: Readonly<Record<string, unknown>>, deviceId?: string | null) => void;
     readonly frame: (frame: FrameRecord) => void;
     readonly tally: (frame: FrameRecord) => void;
     readonly connectionOpened: (open: ConnectionOpen) => void;
@@ -249,11 +250,13 @@ export const layer = (db: Database) =>
         Effect.forkScoped,
       );
       yield* Effect.addFinalizer(() => flush);
+      const record = (event: ActivityEvent) => {
+        reportActivity(event);
+        writer.record(event);
+      };
       return ActivityLog.of({
-        record: (event) => {
-          reportActivity(event);
-          writer.record(event);
-        },
+        record,
+        log: (level, kind, data = {}, deviceId = null) => record({ at: Date.now(), source: "gateway", level, kind, deviceId, data }),
         frame: (frame) => writer.frame(frame),
         tally: (frame) => writer.tally(frame),
         connectionOpened: (open) => writer.connectionOpened(open),

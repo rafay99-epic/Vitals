@@ -53,13 +53,11 @@ export const layer = (initialOwner: string | null) =>
       let epoch = 0;
       const versionOf = (deviceId: string) => `${epoch}:${versions.get(deviceId) ?? 0}`;
 
-      const log = (level: "info" | "warn", kind: string, data: Record<string, unknown>, deviceId: string | null = null) =>
-        activity.record({ at: Date.now(), source: "gateway", level, kind, deviceId, data });
 
       const checkIdentity = (login: string | null): AuthFailure | null => {
         if (owner === null) return { reason: "identity", message: "Owner login is not known yet" };
         if (login !== owner) {
-          log("warn", "auth.identity.mismatch", { login });
+          activity.log("warn", "auth.identity.mismatch", { login });
           return { reason: "identity", message: "This tailnet identity is not allowed" };
         }
         return null;
@@ -78,11 +76,11 @@ export const layer = (initialOwner: string | null) =>
         const scopes = pairedScopes(request.device.platform);
         const result = store.redeemPairing(request.code, request.device, scopes, Date.now(), lanKey);
         if (typeof result === "string") {
-          log("warn", "pairing.rejected", { reason: result, device: request.device.name });
+          activity.log("warn", "pairing.rejected", { reason: result, device: request.device.name });
           return { reason: "credentials", message: `Pairing code ${result}` };
         }
         if (prior !== null) Effect.runSync(signal(prior.id));
-        log("info", "pairing.consumed", { device: request.device.name, platform: request.device.platform }, result.deviceId);
+        activity.log("info", "pairing.consumed", { device: request.device.name, platform: request.device.platform }, result.deviceId);
         return { deviceId: result.deviceId, token: result.token, scopes, expiresAt: result.expiresAt };
       };
 
@@ -96,7 +94,7 @@ export const layer = (initialOwner: string | null) =>
       const issueTicket = (bearer: string) => {
         const now = Date.now();
         if (store.findSession(bearer, now) === null) {
-          log("warn", "session.rejected", {});
+          activity.log("warn", "session.rejected", {});
           return { reason: "credentials" as const, message: "Session is not valid" };
         }
         return mint((at) => store.findSession(bearer, at), now);
@@ -111,7 +109,7 @@ export const layer = (initialOwner: string | null) =>
       const pairLan = (device: DeviceInfo, lanKey: string): NewSession => {
         retire(lanKey);
         const created = store.createLanDevice(device, pairedScopes(device.platform), lanKey, Date.now());
-        log("info", "pairing.lan", { device: device.name, platform: device.platform }, created.deviceId);
+        activity.log("info", "pairing.lan", { device: device.name, platform: device.platform }, created.deviceId);
         return created;
       };
 
@@ -160,7 +158,7 @@ export const layer = (initialOwner: string | null) =>
           owner = login;
           if (!changed) return;
           epoch += 1;
-          log("warn", "auth.owner.changed", { login });
+          activity.log("warn", "auth.owner.changed", { login });
           const waiting = [...invalidations.values()];
           invalidations.clear();
           for (const waiter of waiting) yield* Deferred.succeed(waiter, undefined);
@@ -169,7 +167,7 @@ export const layer = (initialOwner: string | null) =>
       const revoke = (deviceId: string) =>
         Effect.gen(function* () {
           const changed = store.revokeDevice(deviceId, Date.now());
-          if (changed) log("info", "session.revoked", {}, deviceId);
+          if (changed) activity.log("info", "session.revoked", {}, deviceId);
           yield* signal(deviceId);
           return changed;
         });
@@ -178,7 +176,7 @@ export const layer = (initialOwner: string | null) =>
         Effect.gen(function* () {
           const match = store.findSession(token, Date.now());
           if (match === null) return false;
-          log("info", "device.unpaired", {}, match.device.id);
+          activity.log("info", "device.unpaired", {}, match.device.id);
           return yield* revoke(match.device.id);
         });
 
@@ -196,7 +194,7 @@ export const layer = (initialOwner: string | null) =>
       const setScopes = (deviceId: string, scopes: ReadonlyArray<Scope>) =>
         Effect.gen(function* () {
           const changed = store.setScopes(deviceId, scopes);
-          if (changed) log("info", "desktop.scope.changed", { scopes }, deviceId);
+          if (changed) activity.log("info", "desktop.scope.changed", { scopes }, deviceId);
           yield* signal(deviceId);
           return changed;
         });
