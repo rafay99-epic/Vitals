@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The sidebar header's update button: a download icon when an update is
 /// available or downloaded (one click installs), a spinner while downloading or

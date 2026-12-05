@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import VitalsMachine
 import VitalsCore
 
 // MARK: - Updates card
@@ -143,13 +142,7 @@ struct LoggingCard: View {
     }
 
     private var logSizeText: String {
-        // Include WAL/SHM sidecars: recent rows sit in -wal until a checkpoint.
-        let fm = FileManager.default
-        let base = DataHome.historyDatabaseFile.path
-        let paths = [base, base + "-wal", base + "-shm"]
-        let total = paths.reduce(UInt64(0)) { sum, path in
-            sum + ((try? fm.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0)
-        }
+        let total = HistoryDatabase.fileBytes
         guard total > 0 else { return "no data yet" }
         return "currently " + ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
     }

@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 // MARK: - Live progress
 
@@ -89,7 +89,7 @@ struct UninstallProgressView: View {
 /// Replaces the progress view once the run completes, so the flow stays one
 /// sheet (confirm, run, done).
 struct UninstallSummaryView: View {
-    let outcome: AppUninstaller.Outcome
+    let outcome: UninstallOutcome
     let onDone: () -> Void
 
     private var clean: Bool {

@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 // Overview surfaces: health hero, tile grid, top processes. A tile with no
 // data yet omits its sparkline rather than drawing a fake line, and absent

@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// A fraction-filled bar in the card language, used by the GPU and CPU meters.
 func utilizationBar(fraction: Double, tint: Color) -> some View {

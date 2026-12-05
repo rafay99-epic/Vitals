@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import VitalsMachine
 import VitalsCore
 
 /// The History section: a timeline of logged readings over the last hour, day,

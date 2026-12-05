@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
+import VitalsCore
 import UniformTypeIdentifiers
 import VitalsContracts
-import VitalsMachine
 
 struct SendFilesSheet: View {
     @Environment(ShareModel.self) private var share
@@ -51,7 +51,7 @@ struct SendFilesSheet: View {
         Binding(get: { share.draft?.to ?? [] }, set: { share.draft?.to = $0 })
     }
 
-    private func dropZone(_ items: [DropFiles.Item]) -> some View {
+    private func dropZone(_ items: [DropItem]) -> some View {
         VStack(spacing: 8) {
             if items.isEmpty {
                 Image(systemName: "tray.and.arrow.up")

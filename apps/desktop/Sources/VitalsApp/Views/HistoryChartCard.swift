@@ -1,5 +1,4 @@
 import SwiftUI
-import VitalsMachine
 import VitalsCore
 
 // MARK: - Chart

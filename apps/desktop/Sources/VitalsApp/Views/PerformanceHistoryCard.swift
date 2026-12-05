@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import Charts
-import VitalsMachine
 
 /// The Overview's one live chart, with a metric switcher. Only the selected
 /// series renders.

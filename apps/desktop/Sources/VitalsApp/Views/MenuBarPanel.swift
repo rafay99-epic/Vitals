@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The menu bar dropdown: live readings and sparklines, in the main window's
 /// design language.

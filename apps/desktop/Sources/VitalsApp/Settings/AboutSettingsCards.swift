@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import AppKit
-import VitalsMachine
 
 // MARK: - About
 

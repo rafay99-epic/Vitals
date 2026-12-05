@@ -57,6 +57,15 @@ package final class HistoryDatabase: @unchecked Sendable {
     /// uses (`packages/contracts`, pinned by a fixture test). 30 days at one row
     /// per 10 s is about 260k rows.
     package static let retentionDays = 30
+
+    /// Bytes on disk, counting the WAL and SHM sidecars (recent rows sit in
+    /// `-wal` until a checkpoint). Zero when nothing has been logged yet.
+    package static var fileBytes: UInt64 {
+        let base = DataHome.historyDatabaseFile.path
+        return [base, base + "-wal", base + "-shm"].reduce(0) { sum, path in
+            sum + ((try? FileManager.default.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0)
+        }
+    }
     private static let retention = TimeInterval(retentionDays * 86_400)
     /// The sweep runs this long after launch, then every `sweepInterval`.
     private static let firstSweepDelay: TimeInterval = 60

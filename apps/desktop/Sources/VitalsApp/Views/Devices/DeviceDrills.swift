@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import VitalsContracts
-import VitalsMachine
 
 /// "‹ Pixel": back up one level. Escape does the same.
 struct Crumb: View {

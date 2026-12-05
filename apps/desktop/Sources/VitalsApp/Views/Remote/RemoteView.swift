@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import VitalsContracts
-import VitalsMachine
 import VitalsBridge
 
 struct RemoteView: View {

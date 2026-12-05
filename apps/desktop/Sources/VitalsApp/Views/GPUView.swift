@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The GPU section: utilization (renderer/tiler), the unified-memory working
 /// set, and power rails. Apple Silicon exposes no GPU-specific temperature (the
