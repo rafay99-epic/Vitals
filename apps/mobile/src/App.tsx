@@ -3,18 +3,13 @@ import { DarkTheme, DefaultTheme, type LinkingOptions, NavigationContainer, type
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { sessions } from "@vitals/app/connection/session.ts";
 import { useRemote, useSession } from "@vitals/app/connection/useRemote.ts";
-import { OnboardingScreen } from "@vitals/app/features/onboarding/OnboardingScreen.tsx";
-import { FindMacScreen } from "@vitals/app/features/pairing/FindMacScreen.tsx";
-import { PairScreen } from "@vitals/app/features/pairing/PairScreen.tsx";
-import { WelcomeFlow } from "@vitals/app/features/pairing/WelcomeFlow.tsx";
 import { hideSplash } from "@vitals/app/lib/splash.ts";
 import { isStoreBuild } from "@vitals/app/lib/variant.ts";
 import { finishOnboarding, onboarded } from "@vitals/app/persistence/onboarding.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { discoverySupported } from "@vitals/discovery";
 import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -22,34 +17,38 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ClipboardSync } from "./ClipboardSync.tsx";
 import { LinkSync } from "./LinkSync.tsx";
 import { ShareSync } from "./ShareSync.tsx";
-import { CopyStrip } from "./CopyStrip.tsx";
+import { CopyStrip } from "./tabs/files/CopyStrip.tsx";
 import { useBrowseCache } from "./lib/browseCache.ts";
 import { checkPlay } from "./lib/play.ts";
 import { checkForUpdate } from "./lib/updates.ts";
 import { type AlertsStackParams, type FilesStackParams, type MacStackParams, navigationRef, type SettingsStackParams, type TabParams } from "./navigation.ts";
 import { type Theme as KitTheme, useTheme } from "./kit/theme.ts";
+import { AlertRulesScreen } from "./tabs/settings/AlertRulesScreen.tsx";
 import { AppearanceScreen } from "./tabs/settings/AppearanceScreen.tsx";
 import { MacScreen } from "./tabs/mac/MacScreen.tsx";
-import { ConnectionCheck, openCheck } from "./ConnectionCheck.tsx";
+import { ConnectionCheck } from "./ConnectionCheck.tsx";
+import { PairedFlow } from "./onboarding/PairedFlow.tsx";
+import { PairFlow } from "./onboarding/PairFlow.tsx";
+import { WelcomeScreen } from "./onboarding/WelcomeScreen.tsx";
 import { PairOffer } from "./PairOffer.tsx";
 import { PendingStrip } from "./PendingStrip.tsx";
-import { ClipboardScreen } from "./screens/ClipboardScreen.tsx";
+import { ClipboardScreen } from "./tabs/files/ClipboardScreen.tsx";
 import { AlertsScreen } from "./tabs/alerts/AlertsScreen.tsx";
-import { AppsScreen } from "./screens/AppsScreen.tsx";
+import { AppsScreen } from "./tabs/mac/AppsScreen.tsx";
 import { ChannelScreen } from "./tabs/mac/ChannelScreen.tsx";
 import { FilesScreen } from "./tabs/files/FilesScreen.tsx";
 import { TransferBar } from "./tabs/files/TransferBar.tsx";
-import { FolderScreen } from "./screens/FolderScreen.tsx";
-import { RecentScreen } from "./screens/RecentScreen.tsx";
-import { TerminalScreen } from "./screens/TerminalScreen.tsx";
+import { FolderScreen } from "./tabs/files/FolderScreen.tsx";
+import { RecentScreen } from "./tabs/files/RecentScreen.tsx";
+import { TerminalScreen } from "./tabs/mac/TerminalScreen.tsx";
 import { TransfersScreen } from "./tabs/files/TransfersScreen.tsx";
-import { PreviewScreen } from "./screens/PreviewScreen.tsx";
+import { PreviewScreen } from "./tabs/files/PreviewScreen.tsx";
 import { ConnectionScreen, DiagnosticsRoute, HelpScreen, NotificationsScreen, PhoneScreen, SettingsScreen } from "./tabs/settings/SettingsScreens.tsx";
-import { UpdatesScreen } from "./screens/UpdatesScreen.tsx";
-import { TransferStrip } from "./Transfers.tsx";
+import { UpdatesScreen } from "./tabs/settings/UpdatesScreen.tsx";
+import { TransferStrip } from "./tabs/files/Transfers.tsx";
 import { UpdateSync, useUpdateStatus } from "./UpdateSync.tsx";
 import { SheetHost } from "./kit/sheet.tsx";
-import { toast, ToastHost } from "./ui/index.ts";
+import { toast, ToastHost } from "./kit/toast.tsx";
 
 const navTheme = (kit: KitTheme): Theme => {
   const base = kit.scheme === "dark" ? DarkTheme : DefaultTheme;
@@ -75,7 +74,7 @@ const linking: LinkingOptions<TabParams> = {
       MacTab: { path: "mac", screens: { Mac: "", Channel: "reading/:channel", Apps: "apps", Terminal: "terminal" } },
       FilesTab: { path: "files", screens: { Files: "", Clipboard: "clipboard", Transfers: "transfers" } },
       AlertsTab: { path: "alerts", screens: { Alerts: "" } },
-      SettingsTab: { path: "settings", screens: { Settings: "", Connection: "connection", Notifications: "notifications", Appearance: "appearance", Updates: "updates", Phone: "phone", Help: "help", ...(isStoreBuild ? {} : { Diagnostics: "diagnostics" }) } },
+      SettingsTab: { path: "settings", screens: { Settings: "", Connection: "connection", Notifications: "notifications", Appearance: "appearance", AlertRules: "alert-rules", Updates: "updates", Phone: "phone", Help: "help", ...(isStoreBuild ? {} : { Diagnostics: "diagnostics" }) } },
     },
   },
 };
@@ -150,6 +149,7 @@ function SettingsNavigator() {
       <SettingsStack.Screen name="Connection" component={ConnectionScreen} options={{ ...page, title: "Connection" }} />
       <SettingsStack.Screen name="Notifications" component={NotificationsScreen} options={{ ...page, title: "Notifications" }} />
       <SettingsStack.Screen name="Appearance" component={AppearanceScreen} options={{ ...page, title: "Appearance" }} />
+      <SettingsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ ...page, title: "Alert rules" }} />
       <SettingsStack.Screen name="Updates" component={UpdatesScreen} options={{ ...page, title: "Updates" }} />
       <SettingsStack.Screen name="Phone" component={PhoneScreen} options={{ ...page, title: "This phone" }} />
       <SettingsStack.Screen name="Help" component={HelpScreen} options={{ ...page, title: "Help" }} />
@@ -221,10 +221,8 @@ function Shell() {
 
 function Unpaired() {
   const ready = useStore(onboarded);
-  const [scan, setScan] = useState(!discoverySupported);
   if (ready === null) return <View style={styles.fill} />;
-  if (!ready) return <OnboardingScreen />;
-  return scan ? <PairScreen onFind={discoverySupported ? () => setScan(false) : undefined} /> : <FindMacScreen onScan={() => setScan(true)} onWhy={openCheck} />;
+  return ready ? <PairFlow /> : <WelcomeScreen />;
 }
 
 function Root() {
@@ -236,7 +234,7 @@ function Root() {
   }, [session.status]);
   if (session.status === "loading") return <View style={styles.fill} />;
   if (session.status === "unpaired") return <Unpaired />;
-  return welcome ? <WelcomeFlow /> : <Shell />;
+  return welcome ? <PairedFlow /> : <Shell />;
 }
 
 /** Background update checks on launch and on coming back. Nothing here blocks the app; UpdateSync asks. */
