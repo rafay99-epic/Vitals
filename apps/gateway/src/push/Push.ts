@@ -13,21 +13,15 @@ import { EventLog } from "../events/EventLog.ts";
 import { Store } from "../persistence/Store.ts";
 import { type ApnsKey, type ApnsRequest, type ApnsTransport, activityPush, activityStateOf, alertPush, http2Transport, isDeadToken, loadApnsKey, offerPush, providerToken, sentPush } from "./apns.ts";
 
-/** Live Activity updates go out at most this often while a drop moves; state changes go at once. */
 const ACTIVITY_EVERY_MS = 5_000;
 const TOKEN_EVERY_S = 40 * 60;
 const KEY_LOOK_EVERY_MS = 60_000;
 const END_TRIES = 3;
 const END_RETRY_MS = 30_000;
-/** Finished sends remembered so a repeated "done" never pushes twice. */
 const SENT_KEPT = 1_000;
 
 const decodeTarget = Schema.decodeUnknownOption(PushTargetSchema);
 
-/**
- * Pushes from this Mac through Apple, with the owner's key installed on the Mac (see loadApnsKey). Without a key it
- * keeps tokens and sends nothing, and phones fall back to their own notifications and Live Activity updates.
- */
 export class Push extends Context.Service<
   Push,
   {
@@ -52,7 +46,6 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
       const events = yield* EventLog;
       const drops = yield* DropStore;
       const activityLog = yield* ActivityLog;
-      // The key is looked for again (at most once a minute) until one loads, so installing it needs no restart.
       let apns: ApnsKey | null = null;
       let lookedAt = 0;
       let lastProblem: string | null = null;
@@ -92,7 +85,6 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
         return bearer.value;
       };
 
-      /** Hands one push to Apple without holding up the stream it came from; `settled` hears whether Apple took it. */
       const dispatch = (request: ApnsRequest, deviceId: string, settled: (accepted: boolean) => void = () => {}): void => {
         const token = bearerNow();
         if (token === null) return settled(false);
@@ -108,10 +100,6 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
 
       const inFlight = new Set<string>();
 
-      /**
-       * Pushes a notification once per key: `seen` holds keys pushed or on their way, a refused push frees its key to
-       * try again, and only answered keys are forgotten when the set grows past SENT_KEPT.
-       */
       const notifyOnce = (seen: Set<string>, key: string, deviceId: string, payload: ApnsRequest["payload"], collapseId: string) => {
         const target = targetFor(deviceId);
         if (target === null || seen.has(key)) return;
@@ -143,7 +131,6 @@ export const layer = (db: Database, transport: ApnsTransport = http2Transport())
 
       const retries = new Set<ReturnType<typeof setTimeout>>();
 
-      /** The last Live Activity update for a drop; a refused one is tried again a few times, or the Lock Screen stays stuck until it goes stale. */
       const sendEnd = (request: ApnsRequest, deviceId: string, attempt = 1) =>
         dispatch(request, deviceId, (accepted) => {
           if (accepted || attempt >= END_TRIES || !live(deviceId)) return;

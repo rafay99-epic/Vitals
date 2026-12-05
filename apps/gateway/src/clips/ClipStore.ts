@@ -46,7 +46,6 @@ import { type ClipRecord, ClipDb, expired, isTextKind } from "./ClipDb.ts";
 import { hashFile } from "../hash.ts";
 import { clipFiles, extensionFor } from "./ClipFiles.ts";
 
-/** Who is calling, for ownership checks and the activity log. */
 export interface ClipCaller {
   readonly deviceId: DeviceId;
   readonly name: string;
@@ -67,7 +66,6 @@ export class ClipStore extends Context.Service<
     readonly finish: (caller: ClipCaller, input: ClipSendFinish) => Effect.Effect<Clip, CommandRejected>;
     readonly put: (caller: ClipCaller, input: ClipsPutInput) => Effect.Effect<ClipsPutResult, ClipError>;
     readonly fromDevice: (deviceId: DeviceId) => Effect.Effect<ReadonlyArray<{ readonly clip: Clip; readonly stored: ClipFileName | null }>>;
-    /** Drops unpinned clips past their age or over the caps, with their files. Run by `Retention`. */
     readonly prune: Effect.Effect<void>;
   }
 >()("@vitals/gateway/ClipStore") {}
@@ -76,7 +74,6 @@ const DAY_MS = 86_400_000;
 const IDLE_MS = 10 * 60_000;
 const STRAY_GRACE_MS = 60_000;
 const MAX_UPLOADS = { device: 4, total: 16 } as const;
-/** JSON bytes in the first watch frame, under the 1 MB frame cap with room for the RPC envelope. */
 const SNAPSHOT_BUDGET = 900 * 1024;
 const MATERIALIZE_TIMEOUT = "10 minutes";
 const PUT_TIMEOUT = "2 minutes";
@@ -97,7 +94,6 @@ interface Upload {
   readonly path: string;
   readonly startedAt: number;
   readonly chunks: Set<number>;
-  /** Open while chunks may still arrive; null once closed so a reused descriptor is never written. */
   fd: number | null;
   received: number;
   touchedAt: number;
@@ -111,19 +107,16 @@ interface Download {
   touchedAt: number;
 }
 
-/** Bytes behind a clip, read one chunk at a time. */
 interface Content {
   readonly total: number;
   readonly slice: (start: number, end: number) => Promise<Uint8Array>;
 }
 
-/** Cuts text to the preview length without leaving half a surrogate pair. */
 const preview = (text: string): string => {
   const cut = text.slice(0, CLIP_LIMITS.previewText);
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 };
 
-/** What phones see. Long text is cut to a preview so events stay small; `clips.read` has the rest. */
 const toWire = (record: ClipRecord): Clip => {
   const clip: Clip = {
     id: record.id,
@@ -145,7 +138,6 @@ const toWire = (record: ClipRecord): Clip => {
   return { ...clip, text: preview(text), truncated: true, bytes: record.stored === null ? Buffer.byteLength(text) : record.bytes };
 };
 
-/** A Downloads subfolder name the Mac can use as is: no separators, control characters, or leading dots. */
 const safeFolder = (folder: string | null): string | null => {
   const printable = [...(folder ?? "")].map((char) => (char < " " || "/\\:".includes(char) ? "-" : char)).join("");
   const cleaned = printable.replace(/^[.\s]+/, "").trim();
@@ -157,7 +149,6 @@ const closeUpload = (upload: Upload): void => {
   try {
     closeSync(upload.fd);
   } catch {
-    // Already closed; nothing to release.
   }
   upload.fd = null;
 };
@@ -177,9 +168,7 @@ export const layer = (database: Database) =>
       const uploads = new Map<string, Upload>();
       const downloads = new Map<string, Download>();
       const materializing = new Map<string, Deferred.Deferred<ClipRecord, Unavailable>>();
-      /** Unknown until the Mac sends it after hello. Until then Mac clips stay hidden and clips keep RETENTION_DAYS. */
       let policy: ClipPolicy | null = null;
-      /** The Mac's setting, never past the shared retention. */
       const keepDays = () => Math.min(policy?.keepDays ?? RETENTION_DAYS, RETENTION_DAYS);
 
       const strays = yield* Effect.promise(() => files.prepare(db.storedNames(), STRAY_GRACE_MS));
@@ -197,7 +186,6 @@ export const layer = (database: Database) =>
           data,
         });
 
-      /** One summary row per transfer, instead of a frame row per chunk. */
       const transfer = (
         kind: "clip.download" | "clip.upload",
         from: { readonly caller: ClipCaller; readonly startedAt: number },
@@ -221,7 +209,6 @@ export const layer = (database: Database) =>
       const announce = (tag: "Added" | "Updated", clip: ClipRecord) =>
         visible(clip) ? Effect.asVoid(PubSub.publish(hub, { _tag: tag, clip: toWire(clip) })) : Effect.void;
 
-      /** Newest clips that fit the frame budget. Thumbnails are dropped first, then older clips. */
       const snapshot = (): ClipEvent => {
         const enabled = historyOn();
         const clips: Array<Clip> = [];
@@ -258,11 +245,9 @@ export const layer = (database: Database) =>
           yield* prune;
         });
 
-      /** A copy on the Mac. A repeat of an earlier clip bumps that one instead of adding a twin. */
       const addMacClip = (mac: MacClip) =>
         Effect.gen(function* () {
           const pushed = mac.pushed === true;
-          // History is off: keep only what was pushed, and never delete a file an existing row still points at.
           if (!historyOn() && !pushed) return yield* discard(mac.stored !== null && db.storedNames().has(mac.stored) ? null : mac.stored);
           if (db.get(mac.id) !== null) return;
           const stored = mac.stored;
@@ -275,7 +260,6 @@ export const layer = (database: Database) =>
           const twin = db.findDuplicate(clip);
           if (twin === null) return yield* store(clip);
           if (clip.stored !== twin.stored) yield* discard(clip.stored);
-          // A file or folder may have changed since it was cloned or zipped, so the next download redoes it.
           const stale = twin.origin !== null && twin.stored !== null;
           if (stale) yield* discard(twin.stored);
           const at = Math.max(twin.at, clip.at);
@@ -305,7 +289,6 @@ export const layer = (database: Database) =>
           ),
         );
 
-      // Subscribed while the layer builds: the Mac sends its policy right after hello.
       const inbox = yield* bridge.subscribe;
       yield* Stream.fromSubscription(inbox).pipe(
         Stream.runForEach((message) => {
@@ -361,7 +344,6 @@ export const layer = (database: Database) =>
           return Effect.succeed(clip);
         });
 
-      /** Records where the Mac put a cloned file or zipped folder. */
       const adopt = (id: ClipId, result: { readonly stored: ClipFileName; readonly files: number | null }) =>
         Effect.gen(function* () {
           const bytes = yield* Effect.promise(() => files.size(result.stored));
@@ -379,10 +361,6 @@ export const layer = (database: Database) =>
           return ready;
         });
 
-      /**
-       * Asks the Mac to clone a copied file or zip a copied folder into `clips/`. Concurrent callers
-       * share one request, and it runs in the service scope so a reader hanging up doesn't cancel it.
-       */
       const materialize = (clip: ClipRecord) =>
         Effect.suspend((): Effect.Effect<ClipRecord, Unavailable> => {
           const running = materializing.get(clip.id);
@@ -500,7 +478,6 @@ export const layer = (database: Database) =>
           return { uploadId: makeUploadId(newId()), clip: toWire(clip) };
         });
 
-      /** Opens an upload. Checks and registration happen in one synchronous step so limits can't be raced. */
       const openUpload = (caller: ClipCaller, meta: ClipSendBegin) =>
         Effect.suspend((): Effect.Effect<ClipSendBegun, CommandRejected> => {
           if (meta.bytes === 0) return Effect.fail(rejected("That file is empty"));
@@ -536,7 +513,6 @@ export const layer = (database: Database) =>
         return upload;
       };
 
-      /** Writes one chunk at its offset. Chunks may arrive in any order; a repeat is harmless. */
       const chunk = (caller: ClipCaller, { uploadId, offset, data }: ClipSendChunk) =>
         Effect.suspend((): Effect.Effect<{ readonly received: number }, CommandRejected> => {
           const upload = owned(caller, uploadId);

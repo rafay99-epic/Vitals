@@ -21,10 +21,6 @@ const isMethod = (tag: string): tag is VitalsMethod => Object.hasOwn(RPC_SCOPES,
 
 const frameBytes = (value: unknown): number => JSON.stringify(value)?.length ?? 0;
 
-/**
- * Clip chunk traffic: one call per 512 KB, so a big file is thousands of calls. These keep no frame or
- * rpc.call rows; ClipStore writes one `clip.download` / `clip.upload` summary per transfer instead.
- */
 const BULK_METHODS: ReadonlySet<string> = new Set(["clips.read", "clips.send.chunk"]);
 
 export const loginHeader = (request: HttpServerRequest.HttpServerRequest): string | null =>

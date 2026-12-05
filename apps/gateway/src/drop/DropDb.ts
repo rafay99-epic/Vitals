@@ -41,7 +41,6 @@ export interface DropRecord {
   readonly dest: string | null;
   readonly relay: DeviceId | null;
   readonly source: string | null;
-  /** The key the device offered it under, so a retried offer finds it after a restart too. */
   readonly offerKey: string | null;
   state: DropState;
   route: DropRoute | null;

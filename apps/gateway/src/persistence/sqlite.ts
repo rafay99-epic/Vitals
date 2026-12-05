@@ -13,11 +13,6 @@ const PRAGMAS = [
   "PRAGMA checkpoint_fullfsync = ON",
 ];
 
-/**
- * Opens a database at exactly `schema.version`. A file at any other version (an older build, or
- * none) is emptied and rebuilt in place, so the Mac app's read-only handle on activity.db keeps
- * pointing at the live file.
- */
 export const openDatabase = (path: string, schema: Schema): Database => {
   const db = new Database(path, { create: true, strict: true });
   for (const pragma of PRAGMAS) db.run(pragma);

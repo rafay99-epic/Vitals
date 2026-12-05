@@ -33,7 +33,6 @@ import { wsRoute } from "./ws/route.ts";
 
 export interface AppDependencies {
   readonly transport: Layer.Layer<Bridge.BridgeTransportService>;
-  /** Apple's push API; tests pass a fake. */
   readonly apns?: ApnsTransport;
 }
 

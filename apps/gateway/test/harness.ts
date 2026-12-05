@@ -71,7 +71,6 @@ export class FakeApp {
   readonly holdCommands = new Set<string>();
   invalidReplies = false;
   silentQueries = false;
-  /** Answers queries the fake doesn't know; return null to fall through to the defaults. */
   answer: ((q: Query) => QueryResult | Promise<QueryResult> | null) | null = null;
   private readonly queue = Effect.runSync(Queue.unbounded<string>());
 
@@ -279,7 +278,6 @@ export const makeClient = RpcClient.make(VitalsRpc);
 
 export type Gateway = Awaited<ReturnType<typeof startGateway>>;
 
-/** Runs `body` against a fresh RPC connection as the device holding `token`. */
 export const withClient = async <A>(
   gateway: Gateway,
   token: string,

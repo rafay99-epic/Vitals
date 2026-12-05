@@ -28,7 +28,6 @@ const rawSocket = (url: string) => {
   return socket;
 };
 
-/** Wraps a socket constructor so a test can see, and close, every socket the runtime opened. */
 const tracked = (make: (url: string) => WebSocket) => {
   const sockets: Array<WebSocket> = [];
   return {
