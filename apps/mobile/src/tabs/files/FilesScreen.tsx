@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FlatList, View } from "react-native";
 
 import { TransferRows } from "./TransferRows.tsx";
-import { EntryRow, isFolder, KIND_TITLE, PhotoTile } from "../../FsRows.tsx";
+import { EntryRow, isFolder, KIND_TITLE, PhotoTile } from "./FsRows.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { Button, Row, Screen, SearchField, Section, Segmented, Status } from "../../kit/parts.tsx";
@@ -18,8 +18,8 @@ import { BLOCK_NOTE, useFilesBlock } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
 import { askFullStorage, shareFiles, shareThisPhone, useLimitedStorage } from "../../lib/share.ts";
 import type { FilesStackParams } from "../../navigation.ts";
-import { fileSheet, SendFromPhoneSheet } from "../../sheets/FsSheets.tsx";
-import { sheet } from "../../ui/index.ts";
+import { fileSheet, SendFromPhoneSheet } from "./FsSheets.tsx";
+import { sheet } from "../../kit/sheet.tsx";
 import { clipAge } from "@vitals/app/features/clips/format.ts";
 
 type Nav = NativeStackNavigationProp<FilesStackParams>;

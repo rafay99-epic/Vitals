@@ -11,8 +11,8 @@ import { Txt } from "../../kit/Text.tsx";
 import { Hairline, Row } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { type FileKind, fileKind, KIND_NAME, transfersNote } from "../../lib/drops.ts";
-import { receivedSheet, sentSheet } from "../../sheets/FileSheets.tsx";
-import { sheet } from "../../ui/index.ts";
+import { receivedSheet, sentSheet } from "./FileSheets.tsx";
+import { sheet } from "../../kit/sheet.tsx";
 import { TransferRows } from "./TransferRows.tsx";
 
 const KIND_ICON: Readonly<Record<FileKind, IconName>> = { apk: "appWindow", video: "monitorPlay", image: "image", doc: "fileText" };

@@ -4,19 +4,19 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { type KindPage, mergeNewest } from "@vitals/app/state/files.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { FsEntry, FsRecentKind } from "@vitals/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FRESH_MS, RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../lib/browseCache.ts";
-import { EntryRow, Ghost, isGallery, KIND_TITLE, PhotoTile, SeenLine, SelectBar, SelectButton, type Since, useSeenFade, useSelection, whereOf } from "../FsRows.tsx";
-import type { ControlStackParams } from "../navigation.ts";
-import { fileSheet, transferSheet } from "../sheets/FsSheets.tsx";
-import { ActionRow, BackBar, color, Empty, sheet, T, Title, useDockSpace } from "../ui/index.ts";
+import { Empty } from "../../kit/parts.tsx";
+import { sheet } from "../../kit/sheet.tsx";
+import { useTheme } from "../../kit/theme.ts";
+import { FRESH_MS, RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
+import type { FilesStackParams } from "../../navigation.ts";
+import { EntryLine, EntryRow, Ghost, isGallery, KIND_TITLE, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection, whereOf } from "./FsRows.tsx";
+import { fileSheet, transferSheet } from "./FsSheets.tsx";
 
-type Props = NativeStackScreenProps<ControlStackParams, "Recent">;
-
+type Props = NativeStackScreenProps<FilesStackParams, "Recent">;
 
 type Paged =
   | { readonly _tag: "loading" }
@@ -38,11 +38,10 @@ const EDGE = 16;
 const rowsOf = (entries: ReadonlyArray<FsEntry>, size: number): ReadonlyArray<ReadonlyArray<FsEntry>> =>
   Array.from({ length: Math.ceil(entries.length / size) }, (_, index) => entries.slice(index * size, (index + 1) * size));
 
-/** Everything of one kind on a device, newest first and paged: a grid for pictures, a list for files. Select, then Transfer. */
+/** Everything of one kind on a device, newest first and paged: a grid for pictures, a list for files. Select in the header, then Transfer. */
 export function RecentScreen({ navigation, route }: Props) {
   const remote = useRemote();
-  const insets = useSafeAreaInsets();
-  const bottom = useDockSpace();
+  const theme = useTheme();
   const now = useNow(60_000);
   const { width } = useWindowDimensions();
   const { kind, source } = route.params;
@@ -101,7 +100,14 @@ export function RecentScreen({ navigation, route }: Props) {
   const entries = paged._tag === "loaded" ? mergeNewest(paged.pages).entries : [];
   const since = paged._tag === "loaded" ? paged.since : null;
   const fade = useSeenFade(since !== null);
-  const open = (entry: FsEntry) => (selection.selecting ? selection.toggle(entry) : navigation.push("Preview", { entry, source, parent: KIND_TITLE[kind], siblings: entries }));
+  const title = KIND_TITLE[kind];
+  const canSelect = entries.length > 0;
+
+  useLayoutEffect(() => {
+    navigation.setOptions(selectHeader({ title, canSelect, selection, onTransfer: () => sheet.open(transferSheet([...selection.picked.values()], source, selection.stop)) }));
+  }, [navigation, title, canSelect, selection, source]);
+
+  const open = (entry: FsEntry) => (selection.selecting ? selection.toggle(entry) : navigation.push("Preview", { entry, source, parent: title, siblings: entries }));
   const showSheet = (entry: FsEntry) => sheet.open(fileSheet(entry, source));
 
   const onViewable = useCallback(
@@ -110,73 +116,54 @@ export function RecentScreen({ navigation, route }: Props) {
   );
 
   const rows = rowsOf(entries, gallery ? COLUMNS : 1);
-
-  const header = (
-    <View style={{ paddingTop: insets.top + 6 }}>
-      <View style={styles.top}>
-        <BackBar parent={source.name} />
-        {entries.length > 0 ? <SelectButton selecting={selection.selecting} onPress={selection.selecting ? selection.stop : selection.start} /> : null}
-      </View>
-      <Title>{`${KIND_TITLE[kind]}.`}</Title>
-      <T v="small" style={styles.sub}>{`On ${whereOf(source)} · newest first`}</T>
-      <SeenLine since={since} now={now} onRetry={retry} />
-    </View>
-  );
-
   const size = Math.floor((width - EDGE * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
   const empty = {
     loading: <Ghost gallery={gallery} size={size} gap={GAP} />,
-    failed: (
-      <>
-        <Empty title={`Can't see ${whereOf(source)}`} detail={paged._tag === "failed" ? paged.message : undefined} />
-        <ActionRow icon="restart" label="Try again" onPress={retry} />
-      </>
-    ),
-    loaded: <Empty title="Nothing yet" />,
+    failed: <Empty icon="warningCircle" title={`Can't see ${whereOf(source)}`} detail={paged._tag === "failed" ? paged.message : undefined} action="Try again" onAction={retry} />,
+    loaded: <Empty icon={gallery ? "image" : "fileText"} title="Nothing yet" />,
   }[paged._tag];
 
   return (
-    <View style={styles.screen}>
-      <LegendList
-        key={gallery ? "grid" : "list"}
-        data={rows}
-        keyExtractor={(row) => row[0]?.path ?? ""}
-        renderItem={({ item }) =>
-          gallery ? (
-            <Animated.View style={[styles.gridRow, { height: size }, fade]}>
-              {item.map((entry) => (
-                <PhotoTile key={entry.path} entry={entry} device={source.device} size={size} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
-              ))}
-            </Animated.View>
-          ) : (
-            <Animated.View style={fade}>
-              {item.map((entry) => (
-                <EntryRow key={entry.path} entry={entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
-              ))}
-            </Animated.View>
-          )
-        }
-        extraData={selection}
-        getFixedItemSize={() => (gallery ? size + GAP : undefined)}
-        estimatedItemSize={gallery ? size + GAP : 52}
-        recycleItems
-        drawDistance={800}
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.6}
-        onViewableItemsChanged={onViewable}
-        ListHeaderComponent={header}
-        ListEmptyComponent={empty}
-        ListFooterComponent={<View style={{ height: bottom + (selection.selecting ? 64 : 0) }} />}
-        style={styles.screen}
-      />
-      {selection.selecting ? <SelectBar count={selection.picked.size} bottom={bottom - 24} onTransfer={() => sheet.open(transferSheet([...selection.picked.values()], source, selection.stop))} /> : null}
-    </View>
+    <LegendList
+      key={gallery ? "grid" : "list"}
+      data={rows}
+      keyExtractor={(row) => row[0]?.path ?? ""}
+      renderItem={({ item, index }) =>
+        gallery ? (
+          <Animated.View style={[styles.gridRow, { height: size }, fade]}>
+            {item.map((entry) => (
+              <PhotoTile key={entry.path} entry={entry} device={source.device} size={size} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
+            ))}
+          </Animated.View>
+        ) : (
+          <Animated.View style={fade}>
+            {index > 0 ? <EntryLine /> : null}
+            {item.map((entry) => (
+              <EntryRow key={entry.path} entry={entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
+            ))}
+          </Animated.View>
+        )
+      }
+      extraData={selection}
+      getFixedItemSize={() => (gallery ? size + GAP : undefined)}
+      estimatedItemSize={gallery ? size + GAP : 56}
+      recycleItems
+      drawDistance={800}
+      onEndReached={loadMore}
+      onEndReachedThreshold={0.6}
+      onViewableItemsChanged={onViewable}
+      ListHeaderComponent={<SeenLine since={since} now={now} onRetry={retry} />}
+      ListEmptyComponent={empty}
+      ListFooterComponent={<View style={styles.footer} />}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={styles.content}
+      style={{ flex: 1, backgroundColor: theme.bg }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.bg },
-  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sub: { paddingHorizontal: 20, paddingBottom: 12, marginTop: -8 },
-  gridRow: { flexDirection: "row", gap: GAP, paddingHorizontal: EDGE, marginBottom: GAP },
+  content: { paddingHorizontal: EDGE, paddingTop: 8 },
+  footer: { height: 160 },
+  gridRow: { flexDirection: "row", gap: GAP, marginBottom: GAP },
 });

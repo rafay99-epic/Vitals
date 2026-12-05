@@ -12,7 +12,7 @@ import * as Sharing from "expo-sharing";
 import { useCallback } from "react";
 import { Platform } from "react-native";
 
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 import { type Batch, batchOf, isFile, type PickedFile } from "./clips.ts";
 
 export { canInstallApps };
