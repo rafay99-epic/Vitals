@@ -80,13 +80,15 @@ package final class HistoryDatabase: @unchecked Sendable {
         let fm = FileManager.default
         try? fm.createDirectory(at: dbFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard connect() else { return }
-        if userVersion != 0 && userVersion != Self.schemaVersion {
+        let version = storedVersion()
+        if version != 0 && version != Self.schemaVersion {
             sqlite3_close(db)
             db = nil
             for suffix in ["", "-wal", "-shm"] { try? fm.removeItem(atPath: dbFile.path + suffix) }
-            Log.notice(.history, "history db: replaced a file from an older schema")
+            Log.notice(.history, "history db: replaced a file from another schema or an unreadable file")
             guard connect() else { return }
         }
+        if userVersion == 0 { exec("PRAGMA auto_vacuum=INCREMENTAL;") }
         exec("PRAGMA journal_mode=WAL;")
         exec("PRAGMA synchronous=NORMAL;")
         exec("PRAGMA busy_timeout=3000;")
@@ -115,7 +117,6 @@ package final class HistoryDatabase: @unchecked Sendable {
 
     private func createSchema() {
         guard userVersion == 0 else { return }
-        exec("PRAGMA auto_vacuum=INCREMENTAL;")
         exec("""
         CREATE TABLE samples (
             id             INTEGER PRIMARY KEY,
@@ -381,6 +382,15 @@ package final class HistoryDatabase: @unchecked Sendable {
         bindOptional(stmt, 16, s.socWatts)
         bindOptional(stmt, 17, s.batteryWatts)
         return sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db) > 0
+    }
+
+    private func storedVersion() -> Int64? {
+        guard let db else { return nil }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT count(*) FROM sqlite_master;", -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return userVersion
     }
 
     private var userVersion: Int64 {

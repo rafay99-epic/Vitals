@@ -3,7 +3,7 @@ set -euo pipefail
 REPO="${VITALS_REPO:-rafay99-epic/Vitals}"
 DIR="$HOME/.vitals-signing"
 KEY="$DIR/developer-id.key"
-OPENSSL=/usr/bin/openssl  # LibreSSL: writes a .p12 that `security import` reads
+OPENSSL=/usr/bin/openssl
 
 case "${1:-}" in
   csr)

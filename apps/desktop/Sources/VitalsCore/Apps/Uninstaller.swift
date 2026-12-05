@@ -148,6 +148,10 @@ package enum Uninstaller {
 
     @MainActor
     package static func run(_ staged: StagedUninstall, progress report: @MainActor (UninstallProgress) -> Void) async -> UninstallOutcome {
+        guard isAllowed(staged) else {
+            Log.error(.uninstall, "refusing to uninstall a protected application")
+            return UninstallOutcome(errorMessage: "Vitals won't remove a protected application.")
+        }
         var progress = UninstallProgress(completedApps: 0, totalApps: staged.apps.count, phase: .quitting(staged.apps.first?.name ?? ""))
         func set(_ phase: UninstallProgress.Phase) {
             progress.phase = phase

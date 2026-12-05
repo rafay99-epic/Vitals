@@ -1,5 +1,3 @@
-// Renders the DMG installer background (660x400 points @2x) — run by
-// make-dmg.sh, not part of the app.
 import AppKit
 
 let outputPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "dmg-background.png"
@@ -12,7 +10,7 @@ guard let rep = NSBitmapImageRep(
     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
 ) else { fatalError("could not create bitmap") }
-// Point size half the pixel size → 144 dpi, so Finder renders it Retina-crisp.
+
 rep.size = NSSize(width: width, height: height)
 
 NSGraphicsContext.saveGraphicsState()
@@ -45,8 +43,6 @@ drawCentered(
     centerX: 330, y: 312
 )
 
-// Arrow between the two icon positions (icons sit at y 205 from the top,
-// which is y 195 from the bottom in this coordinate space).
 let arrowColor = NSColor(calibratedWhite: 0.62, alpha: 1)
 arrowColor.setStroke()
 arrowColor.setFill()
