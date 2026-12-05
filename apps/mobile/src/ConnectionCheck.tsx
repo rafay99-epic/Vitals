@@ -116,7 +116,7 @@ export function ConnectionCheck() {
             {lines.length === 0 ? <Row title="Nothing logged yet" titleTone="text3" /> : null}
             {lines
               .slice(-EARLIER)
-              .toReversed()
+              .reverse()
               .map((entry) => (
                 <Row key={`${String(entry.at)}${entry.kind}${entry.text}`} title={entry.kind} detail={entry.text} trailing={{ kind: "value", text: time(entry.at) }} />
               ))}
