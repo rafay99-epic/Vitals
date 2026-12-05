@@ -30,17 +30,21 @@ type Props = {
   readonly align?: TextStyle["textAlign"];
   readonly tabular?: boolean;
   readonly style?: TextStyle;
+  readonly accessibilityRole?: "header" | "text";
+  readonly selectable?: boolean;
 };
 
 const toneColor = (theme: Theme, tone: Tone): string => theme[tone];
 
-export function Txt({ children, variant = "body", tone = "text", lines, middle = false, align, tabular = false, style }: Props) {
+export function Txt({ children, variant = "body", tone = "text", lines, middle = false, align, tabular = false, style, accessibilityRole, selectable }: Props) {
   const theme = useTheme();
   return (
     <Text
       numberOfLines={lines}
       ellipsizeMode={middle ? "middle" : "tail"}
       maxFontSizeMultiplier={1.4}
+      accessibilityRole={accessibilityRole}
+      selectable={selectable}
       style={[variants[variant], { color: toneColor(theme, tone), textAlign: align, fontVariant: tabular ? ["tabular-nums"] : undefined }, style]}
     >
       {children}
