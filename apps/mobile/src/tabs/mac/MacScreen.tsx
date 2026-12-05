@@ -4,7 +4,7 @@ import { sessions } from "@vitals/app/connection/session.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { CHANNELS, LIVE_TOPICS } from "@vitals/app/features/chart/channels.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
-import { isBroken, LinkState } from "@vitals/app/features/chart/LinkState.tsx";
+import { isBroken, LinkState } from "./LinkState.tsx";
 import { GRACE_SECONDS } from "@vitals/app/features/orders/labels.ts";
 import { secondsLeft } from "@vitals/app/state/countdown.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
@@ -22,9 +22,9 @@ import { type Theme, useTheme } from "../../kit/theme.ts";
 import { useMacReset } from "../../lib/macReset.ts";
 import { ALERT_TITLE, send, useAccess, useMac } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
-import { UpdateNeeded } from "../../screens/UpdatesScreen.tsx";
-import { LinkSheet } from "../../sheets/SendSheets.tsx";
-import { sheet } from "../../ui/index.ts";
+import { UpdateNeeded } from "../settings/UpdatesScreen.tsx";
+import { LinkSheet } from "../files/SendSheets.tsx";
+import { sheet } from "../../kit/sheet.tsx";
 
 type Props = NativeStackScreenProps<MacStackParams, "Mac">;
 
