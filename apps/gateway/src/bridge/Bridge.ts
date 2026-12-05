@@ -71,7 +71,6 @@ export const layer = Layer.effect(
     const identity = yield* Ref.make<AppIdentity | null>(null);
     const pending = new Map<string, Deferred.Deferred<QueryResult, Unavailable>>();
 
-
     const send = (message: ToApp) => Effect.sync(() => transport.write(encodeLine(message)));
 
     const handle = (message: FromApp) =>

@@ -154,6 +154,16 @@ describe("pairing and auth", () => {
 });
 
 describe("rpc over websocket", () => {
+  test("the status sent to the Mac counts connected clients", async () => {
+    gateway = await startGateway();
+    const { token } = await pairDevice(gateway);
+    const counts = () => gateway?.app.received.flatMap((message) => (message.t === "status" ? [message.status.clients] : [])) ?? [];
+    await withClient(token, (client) => client["server.hello"]({}));
+    await Bun.sleep(100);
+    expect(counts()).toContain(1);
+    expect(counts().at(-1)).toBe(0);
+  });
+
   test("hello reports the Mac and live samples flow with only requested topics", async () => {
     gateway = await startGateway();
     const { token } = await pairDevice(gateway);

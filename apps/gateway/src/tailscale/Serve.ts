@@ -74,7 +74,6 @@ export const layer = Layer.effect(
     });
     let consent: string | null = null;
 
-
     const binary =
       config.tailscaleBin ??
       (yield* Effect.promise(() => findBinary(async (path) => Bun.file(path).exists())));
@@ -158,7 +157,11 @@ export const layer = Layer.effect(
       Effect.repeat(Schedule.spaced(ADDRESS_CHECK)),
       Effect.forkScoped,
     );
-    yield* connections.changes.pipe(Effect.andThen(safeRefresh), Effect.forever, Effect.forkScoped);
+    const recount = Effect.gen(function* () {
+      const clients = yield* connections.count;
+      yield* publish({ ...(yield* Ref.get(current)), clients });
+    }).pipe(Semaphore.withPermit(lock));
+    yield* connections.changes.pipe(Effect.andThen(recount), Effect.forever, Effect.forkScoped);
     yield* lan.reachableChanges.pipe(Stream.drop(1), Stream.runForEach(() => safeRefresh), Effect.forkScoped);
 
     return Serve.of({ status: Ref.get(current) });
