@@ -1,5 +1,5 @@
 import type { ConnectionState } from "@vitals/client-runtime";
-import type { Alert, GuardRuleKind, LiveSample } from "@vitals/contracts";
+import type { Alert, AlertRuleKind, LiveSample } from "@vitals/contracts";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 export interface Word {
@@ -19,13 +19,14 @@ const WORDS = {
   calmed: { word: "Calmed.", tone: "pulse" },
 } as const satisfies Record<string, Word>;
 
-const ALARM_WORD: Record<GuardRuleKind, string> = {
+const ALARM_WORD: Record<AlertRuleKind, string> = {
   memoryPressure: "Pressure high.",
   swapGrowth: "Swap climbing.",
   cpuSaturated: "Racing.",
   agentOverload: "Agents crowding.",
   emulatorStack: "Emulators fighting.",
   thermal: "Fever.",
+  overheat: "Running hot.",
 };
 
 const FAN_HARD = 0.8;

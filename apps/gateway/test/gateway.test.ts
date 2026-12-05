@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { CommandId, EventId } from "@vitals/contracts";
+import { CommandId, EventId, PROTOCOL_VERSION } from "@vitals/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -148,7 +148,7 @@ describe("pairing and auth", () => {
     gateway = await startGateway();
     const wrongVersion = await fetch(`${gateway.base}/ws?v=999`, { headers: ownerHeaders });
     expect(wrongVersion.status).toBe(426);
-    const noTicket = await fetch(`${gateway.base}/ws?v=1`, { headers: ownerHeaders });
+    const noTicket = await fetch(`${gateway.base}/ws?v=${String(PROTOCOL_VERSION)}`, { headers: ownerHeaders });
     expect(noTicket.status).toBe(401);
   });
 });
@@ -254,7 +254,7 @@ describe("rpc over websocket", () => {
     const { token } = await pairDevice(gateway);
     const open = async (payload: string) => {
       const ticket = await ticketFor(gateway?.base ?? "", token);
-      const socket = new WebSocket(`${gateway?.base.replace("http", "ws")}/ws?v=1&ticket=${ticket}&client=fuzz`, {
+      const socket = new WebSocket(`${gateway?.base.replace("http", "ws")}/ws?v=${String(PROTOCOL_VERSION)}&ticket=${ticket}&client=fuzz`, {
         headers: ownerHeaders,
       });
       await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
@@ -267,7 +267,7 @@ describe("rpc over websocket", () => {
     await open(JSON.stringify({ _tag: "Request", id: "1", tag: "no.such.method", payload: {}, headers: [] }));
     expect((await fetch(`${gateway.base}/api/health`)).status).toBe(200);
     const hello = await withClient(token, (client) => client["server.hello"]({}));
-    expect(hello.protocol).toBe(1);
+    expect(hello.protocol).toBe(PROTOCOL_VERSION);
   });
 
   test("revoking a device closes its live socket", async () => {

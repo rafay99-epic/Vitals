@@ -71,13 +71,6 @@ struct OverheatRuleTests {
         #expect(rules == ["overheat"])
     }
 
-    @Test func overheatStaysOffTheWire() {
-        let overheat = WireAlert(id: "a", rule: "overheat", severity: "warning", summary: "", raisedAt: 0, clearedAt: nil, groups: [], plan: WireCalmPlan(actions: [], summary: ""))
-        let thermal = WireAlert(id: "b", rule: "thermal", severity: "warning", summary: "", raisedAt: 0, clearedAt: nil, groups: [], plan: WireCalmPlan(actions: [], summary: ""))
-        #expect(!AlertCenter.isWireAlert(overheat))
-        #expect(AlertCenter.isWireAlert(thermal))
-    }
-
     @Test func settingOneRuleLeavesTheOthers() {
         let next = RuleEngine.defaultSettings.setting(.thermal, enabled: false)
         #expect(next.rule(.thermal)?.enabled == false)

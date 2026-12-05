@@ -8,13 +8,7 @@ import VitalsMachine
 /// `AlertCenter` runs it and fans its changes out to every surface.
 package struct RuleEngine {
     package enum Rule: String, CaseIterable, Sendable {
-        case memoryPressure, swapGrowth, cpuSaturated, agentOverload, emulatorStack, thermal
-        /// Mac-only for now: the phone contract (`GuardRuleKind`) has no such kind,
-        /// so `isWireRule` keeps it off the bridge.
-        case overheat
-
-        /// Whether phones understand this rule (it appears in `GuardRuleKind`).
-        package var isWireRule: Bool { self != .overheat }
+        case memoryPressure, swapGrowth, cpuSaturated, agentOverload, emulatorStack, thermal, overheat
     }
 
     /// The overheat rule's settings live with the Mac's own preferences

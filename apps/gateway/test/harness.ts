@@ -14,6 +14,7 @@ import {
   FromApp as FromAppSchema,
   ToApp as ToAppSchema,
   VitalsRpc,
+  PROTOCOL_VERSION,
 } from "@vitals/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -266,7 +267,7 @@ export const clientLayer = (base: string, ticket: string) =>
   Layer.effect(RpcClient.Protocol, RpcClient.makeProtocolSocket({ retryTransientErrors: false })).pipe(
     Layer.provide(
       Layer.mergeAll(
-        Socket.layerWebSocket(`${base.replace("http", "ws")}/ws?v=1&ticket=${ticket}&client=test`, {
+        Socket.layerWebSocket(`${base.replace("http", "ws")}/ws?v=${String(PROTOCOL_VERSION)}&ticket=${ticket}&client=test`, {
           headers: { "tailscale-user-login": OWNER },
         }).pipe(Layer.provide(bunWebSocketConstructor)),
         RpcSerialization.layerJson,

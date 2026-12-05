@@ -58,15 +58,9 @@ package final class AlertCenter {
     /// Open alerts, every rule.
     package var active: [WireAlert] { engine.active }
 
-    /// Open alerts phones understand (see `RuleEngine.Rule.isWireRule`).
-    package var activeForWire: [WireAlert] { active.filter(Self.isWireAlert) }
-
     /// The agent/emulator rules need a process sweep; nothing else does.
     package var needsProcessTable: Bool { engine.settings.enabled }
 
-    package nonisolated static func isWireAlert(_ alert: WireAlert) -> Bool {
-        RuleEngine.Rule(rawValue: alert.rule)?.isWireRule ?? false
-    }
 
     /// Called for every raise and clear, on the main actor.
     package func onChange(_ observer: @escaping (RuleEngine.Change) -> Void) {
