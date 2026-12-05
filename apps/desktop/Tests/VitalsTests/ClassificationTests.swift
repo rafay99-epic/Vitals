@@ -9,8 +9,8 @@ import Testing
 /// categorized sensors the whole UI is built on.
 @MainActor
 struct ClassificationTests {
-    private func classify(_ names: [String]) -> [VitalsModel.Sensor] {
-        VitalsModel.classify(names.map { HIDSensors.Reading(name: $0, celsius: 40) })
+    private func classify(_ names: [String]) -> [Sensor] {
+        Sensor.classify(names.map { HIDSensors.Reading(name: $0, celsius: 40) })
     }
 
     @Test func dieSensorsMapToBankLabels() {

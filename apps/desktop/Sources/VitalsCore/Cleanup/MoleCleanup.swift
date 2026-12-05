@@ -56,6 +56,14 @@ package struct MoleCleanup: Sendable {
 
     package init(mole: Mole) { self.mole = mole }
 
+    package static func bundled() throws -> MoleCleanup { MoleCleanup(mole: try Mole.bundled()) }
+
+    package var version: String { mole.mole.version }
+
+    package static func protectedPaths() -> Set<String> { Set(MoleWhitelist.paths()) }
+
+    package static func protect(_ path: String) throws { try MoleWhitelist.add(path) }
+
     package func preview(at now: Date = Date()) async throws -> Preview {
         let plan = try await mole.cleanPlan()
         if let path = Self.vitalsPath(in: plan) { throw Refusal.touchesVitals(path) }

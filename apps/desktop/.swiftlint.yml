@@ -13,9 +13,9 @@ disabled_rules:
   - todo
 
 custom_rules:
-  views_use_core:
-    name: "Views reach hardware through Core"
-    included: "Sources/VitalsApp/(Views/|Settings/.*Cards\\.swift)"
-    regex: "^import VitalsMachine$"
-    message: "Views import VitalsCore, never VitalsMachine. Add the value type to VitalsCore/API/Exports.swift or move the call into a model."
+  app_uses_core:
+    name: "The app reaches hardware through Core"
+    included: "Sources/VitalsApp/"
+    regex: "^import (VitalsMachine|PrivateSensors)$"
+    message: "The app imports VitalsCore, never VitalsMachine. Add the value to VitalsCore/API or move the work into a Core API."
     severity: error

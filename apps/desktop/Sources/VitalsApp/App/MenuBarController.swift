@@ -1,6 +1,6 @@
 import AppKit
+import VitalsCore
 import SwiftUI
-import VitalsMachine
 
 /// Owns the status item and its `MenuBarPanel` popover. Keep the label static:
 /// macOS re-snapshots a status item on the CPU for every frame it changes, so
@@ -224,13 +224,13 @@ final class StatusDropTarget: NSObject, NSWindowDelegate, NSDraggingDestination 
     }
 
     func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard !DropFiles.fileURLs(from: sender.draggingPasteboard).isEmpty else { return [] }
+        guard !Transfers.fileURLs(from: sender.draggingPasteboard).isEmpty else { return [] }
         button?.highlight(true)
         return .copy
     }
 
     func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        DropFiles.fileURLs(from: sender.draggingPasteboard).isEmpty ? [] : .copy
+        Transfers.fileURLs(from: sender.draggingPasteboard).isEmpty ? [] : .copy
     }
 
     func draggingExited(_ sender: NSDraggingInfo?) {
@@ -239,7 +239,7 @@ final class StatusDropTarget: NSObject, NSWindowDelegate, NSDraggingDestination 
 
     func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         button?.highlight(false)
-        let urls = DropFiles.fileURLs(from: sender.draggingPasteboard)
+        let urls = Transfers.fileURLs(from: sender.draggingPasteboard)
         guard !urls.isEmpty else { return false }
         onDrop(urls)
         return true
@@ -255,7 +255,7 @@ final class ShareServices: NSObject {
     }
 
     @objc func sendToPhone(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>?) {
-        let urls = DropFiles.fileURLs(from: pboard)
+        let urls = Transfers.fileURLs(from: pboard)
         guard !urls.isEmpty else {
             error?.pointee = "Choose files or folders to send."
             return

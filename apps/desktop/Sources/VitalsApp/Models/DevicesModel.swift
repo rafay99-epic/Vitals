@@ -1,8 +1,8 @@
 import AppKit
+import VitalsCore
 import Foundation
 import ImageIO
 import VitalsContracts
-import VitalsMachine
 
 /// What each phone's page in the sidebar's Devices group shows: its newest files by kind,
 /// its folders, what it sent to the clipboard, and thumbnails. Cached per device, so pages
@@ -404,6 +404,6 @@ final class DevicesModel {
     private static func device(of key: String) -> String { String(key.prefix { $0 != "\u{0}" }) }
 
     private static func message(_ error: Error) -> String {
-        (error as? RemoteModel.AdminFailure)?.message ?? (error as? ClipDrop.Failure)?.message ?? "That phone didn't answer"
+        (error as? RemoteModel.AdminFailure)?.message ?? (error as? ClipFailure)?.message ?? "That phone didn't answer"
     }
 }

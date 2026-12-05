@@ -1,6 +1,6 @@
 import Foundation
+import VitalsCore
 import UserNotifications
-import VitalsMachine
 
 /// Wrapper around UNUserNotificationCenter. No-ops outside an app bundle
 /// (`--probe`, `swift run`), where the notification center is unavailable.

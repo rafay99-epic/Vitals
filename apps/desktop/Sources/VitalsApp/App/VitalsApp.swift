@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import AppKit
-import VitalsMachine
 
 struct VitalsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate

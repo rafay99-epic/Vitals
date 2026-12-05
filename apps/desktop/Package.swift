@@ -45,7 +45,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Vitals",
-            dependencies: ["VitalsBridge", "VitalsCore", "VitalsMachine", "VitalsContracts", .product(name: "Sentry", package: "sentry-cocoa")],
+            dependencies: ["VitalsBridge", "VitalsCore", "VitalsContracts", "VitalsSnapshot"],
             path: "Sources/VitalsApp",
             swiftSettings: swift5
         ),

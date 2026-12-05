@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import ServiceManagement
 import VitalsContracts
-import VitalsMachine
 import VitalsCore
 
 enum TemperatureUnit: String, CaseIterable, Identifiable {
@@ -87,7 +86,7 @@ final class AppSettings {
     /// floors it at 10 s regardless. See `PowerThrottle`.
     var reduceOnBattery: Bool { didSet { defaults.set(reduceOnBattery, forKey: "reduceOnBattery") } }
     /// Refreshed once per tick by `updatePowerState`.
-    private(set) var isOnBattery: Bool = PowerState.isOnBattery()
+    private(set) var isOnBattery: Bool = Power.isOnBattery()
     private(set) var isLowPowerMode: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
     /// Stored as a comma-joined list of raw values ("" = icon only).
     var menuBarMetrics: Set<MenuBarMetric> {
@@ -307,7 +306,7 @@ final class AppSettings {
     /// Called once per tick. Writes only on a real transition, so observers of
     /// the cadence don't re-run every tick.
     func updatePowerState() {
-        let onBattery = PowerState.isOnBattery()
+        let onBattery = Power.isOnBattery()
         let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         if isOnBattery != onBattery { isOnBattery = onBattery }
         if isLowPowerMode != lowPower { isLowPowerMode = lowPower }

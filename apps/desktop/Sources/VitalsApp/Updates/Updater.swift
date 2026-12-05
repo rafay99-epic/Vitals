@@ -1,7 +1,7 @@
 import Foundation
+import VitalsCore
 import AppKit
 import Observation
-import VitalsMachine
 
 /// Checks GitHub Releases for newer builds, downloads the DMG, and swaps the
 /// installed app. The repository is public, so requests are unauthenticated.

@@ -39,6 +39,25 @@ package enum AppUninstaller {
             .first { !$0.isTerminated }
     }
 
+    @MainActor
+    package static func quit(bundleID: String?) async {
+        guard let running = runningApplication(bundleID: bundleID) else { return }
+        running.terminate()
+        var exited = false
+        for _ in 0..<20 {
+            if running.isTerminated { exited = true; break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        if !exited {
+            running.forceTerminate()
+            for _ in 0..<5 {
+                if running.isTerminated { exited = true; break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        if exited { try? await Task.sleep(for: .milliseconds(250)) }
+    }
+
     /// Whether the user can't trash an app bundle because it's root-owned (pkg
     /// install) or its parent isn't writable. Such bundles go through the admin
     /// path instead.
