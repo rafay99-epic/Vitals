@@ -1,0 +1,155 @@
+import { sessions } from "@vitals/app/connection/session.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
+import { PAIR_REQUEST_TTL_MS } from "@vitals/contracts";
+import { discoverySupported, type LocalNetworkPermission, requestLocalNetwork } from "@vitals/discovery";
+import { useEffect, useState } from "react";
+import { AppState, Linking, Platform } from "react-native";
+
+import type { IconName } from "../kit/Icon.tsx";
+import { Button, List, Row } from "../kit/parts.tsx";
+import { openCheck } from "../ConnectionCheck.tsx";
+import { CheckCodeScreen } from "./CheckCodeScreen.tsx";
+import { EnterCodeScreen } from "./EnterCodeScreen.tsx";
+import { failureOf } from "./failure.ts";
+import { FindScreen } from "./FindScreen.tsx";
+import { clearPairingError } from "./link.ts";
+import { Headline, Outcome, Page } from "./Page.tsx";
+import { ScanScreen } from "./ScanScreen.tsx";
+
+type Step = "find" | "help" | "scan" | "enter";
+
+const ios = Platform.OS === "ios";
+
+const WAIT_MINUTES = Math.round(PAIR_REQUEST_TTL_MS / 60_000);
+
+const CODE_PROBLEMS: Record<"expired" | "used" | "invalid", { readonly icon: IconName; readonly title: string; readonly body: string }> = {
+  expired: { icon: "clock", title: "The code expired", body: "Pairing codes work for a few minutes. On your Mac, choose Pair new device for a fresh one." },
+  used: { icon: "clock", title: "That code was already used", body: "Each code pairs one phone. On your Mac, choose Pair new device for a fresh one." },
+  invalid: { icon: "warningCircle", title: "That code didn't work", body: "Check the letters, or scan the code on your Mac again." },
+};
+
+/**
+ * iPhone only: whether Vitals may see devices on this Wi-Fi. Asked once, and again on coming back
+ * to the app, since that's when the user may have changed it in Settings. Android has no such
+ * permission, so it never reads as denied there.
+ */
+const useLocalNetwork = (): LocalNetworkPermission | null => {
+  const [permission, setPermission] = useState<LocalNetworkPermission | null>(null);
+  useEffect(() => {
+    if (!ios) return;
+    const ask = () => void requestLocalNetwork().then(setPermission);
+    ask();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") ask();
+    });
+    return () => subscription.remove();
+  }, []);
+  return permission;
+};
+
+/** The checklist behind "Can't see your Mac?". */
+function CantFind({ onScan, onBack }: { readonly onScan: () => void; readonly onBack: () => void }) {
+  return (
+    <Page
+      onBack={onBack}
+      footer={
+        <>
+          <Button label="Scan QR code instead" onPress={onScan} />
+          <Button type="tertiary" label="Try again" onPress={onBack} />
+        </>
+      }
+    >
+      <Headline title="Can't find your Mac?" />
+      <List>
+        <Row icon="laptop" title="Open Vitals on the Mac" detail="Remote must be turned on" />
+        <Row icon="wifiHigh" title="Use the same Wi-Fi" detail="Guest networks often block devices" />
+        <Row icon="shieldCheck" title="Allow Local Network on the Mac" detail="macOS asks once. Check System Settings, Privacy & Security" />
+        <Row icon="broadcast" title="Or use Tailscale" detail="Scan the QR code on the Mac, and pairing works across networks" />
+      </List>
+    </Page>
+  );
+}
+
+/**
+ * Everything before the phone is paired, after the welcome page: find the Mac on this Wi-Fi and
+ * compare the code, or scan the QR, or type the code; plus each way that can fail.
+ */
+export function PairFlow() {
+  const [step, setStep] = useState<Step>(discoverySupported ? "find" : "scan");
+  const pairing = useStore(sessions.pairing);
+  const permission = useLocalNetwork();
+  const wait = pairing.nearby ?? null;
+  const failure = failureOf(pairing.error);
+  const message = failure.kind === "other" ? failure.message : null;
+  const go = (next: Step) => {
+    clearPairingError();
+    setStep(next);
+  };
+  const toFind = discoverySupported ? () => go("find") : undefined;
+
+  if (wait !== null) return <CheckCodeScreen wait={wait} />;
+
+  if (failure.kind === "unanswered") {
+    return (
+      <Outcome
+        icon="clock"
+        tone="warning"
+        title="The code expired"
+        body={`Your Mac didn't get an answer within ${String(WAIT_MINUTES)} minutes, or someone clicked Don't Allow. Nothing was paired.`}
+        onBack={() => go("find")}
+        footer={
+          <>
+            <Button label="Try again" onPress={() => go("find")} />
+            <Button type="tertiary" label="Nothing showed up on my Mac" onPress={() => go("help")} />
+          </>
+        }
+      />
+    );
+  }
+
+  if (failure.kind === "code") {
+    const problem = CODE_PROBLEMS[failure.reason];
+    return (
+      <Outcome
+        icon={problem.icon}
+        tone="warning"
+        title={problem.title}
+        body={problem.body}
+        onBack={() => go(step)}
+        footer={
+          <>
+            <Button label="Scan a new code" onPress={() => go("scan")} />
+            <Button type="tertiary" label="Type the code" onPress={() => go("enter")} />
+          </>
+        }
+      />
+    );
+  }
+
+  switch (step) {
+    case "scan":
+      return <ScanScreen busy={pairing.busy} error={message} onEnter={() => go("enter")} onBack={toFind} />;
+    case "enter":
+      return <EnterCodeScreen busy={pairing.busy} error={message} onBack={() => go(discoverySupported ? "find" : "scan")} />;
+    case "help":
+      return <CantFind onScan={() => go("scan")} onBack={() => go("find")} />;
+    case "find":
+      if (ios && permission === "denied") {
+        return (
+          <Outcome
+            icon="wifiSlash"
+            tone="warning"
+            title="Let Vitals find your Mac"
+            body="iPhone blocks apps from seeing devices on your Wi-Fi until you allow it. Turn on Local Network for Vitals in Settings."
+            footer={
+              <>
+                <Button label="Open Settings" onPress={() => void Linking.openSettings()} />
+                <Button type="tertiary" label="Scan QR code instead" onPress={() => go("scan")} />
+              </>
+            }
+          />
+        );
+      }
+      return <FindScreen busy={pairing.busy} error={message} onScan={() => go("scan")} onHelp={() => go("help")} onWhy={openCheck} />;
+  }
+}
