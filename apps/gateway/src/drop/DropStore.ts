@@ -213,7 +213,6 @@ export const layer = (database: Database) =>
       let macName = "Mac";
       let macReady = false;
 
-
       const tell = (message: ToApp) => {
         if (macReady) Effect.runSync(bridge.send(message));
       };

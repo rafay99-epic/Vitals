@@ -53,7 +53,6 @@ export const layer = (initialOwner: string | null) =>
       let epoch = 0;
       const versionOf = (deviceId: string) => `${epoch}:${versions.get(deviceId) ?? 0}`;
 
-
       const checkIdentity = (login: string | null): AuthFailure | null => {
         if (owner === null) return { reason: "identity", message: "Owner login is not known yet" };
         if (login !== owner) {

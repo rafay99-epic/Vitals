@@ -133,7 +133,6 @@ export const layer = Layer.effect(
     const prompts = new Map<string, Prompt>();
     const recent: Array<number> = [];
 
-
     const turnedAway = new Map<string, number>();
     const refuse = (socket: ServerWebSocket<Conn>, why: string, data: Record<string, unknown> = {}) => {
       const now = Date.now();
