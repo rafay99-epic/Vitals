@@ -9,15 +9,12 @@ enum Main {
 
         if arguments.contains("--probe") {
             runProbe()
-        } else if arguments.contains("--fan-daemon") {
-            FanHelperRetirement.runAsHelper()
         } else {
-            // Single instance: a second launch activates the running app. A
-            // retiring fan helper (activationPolicy .prohibited) doesn't count.
+            // Single instance: a second launch activates the running app.
             let myPID = NSRunningApplication.current.processIdentifier
             if let bundleID = Bundle.main.bundleIdentifier,
                let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-                   .first(where: { $0.processIdentifier != myPID && $0.activationPolicy != .prohibited }) {
+                   .first(where: { $0.processIdentifier != myPID }) {
                 other.activate(options: [.activateAllWindows])
                 exit(0)
             }

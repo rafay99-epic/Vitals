@@ -9,7 +9,7 @@ import SQLite3
 
 /// Locks the SQLite history store: rows round-trip with their optionals intact,
 /// range queries filter by time, duplicate timestamps are ignored, alerts
-/// persist, and older schemas migrate in place.
+/// persist, and a file from an older schema is replaced.
 struct HistoryDatabaseTests {
     private func tempFile() -> URL {
         FileManager.default.temporaryDirectory
@@ -96,104 +96,6 @@ struct HistoryDatabaseTests {
         #expect(db.recentAlerts(limit: 10).count == 2)
     }
 
-    /// The schema's first migration: a database created by v1 (no network
-    /// columns, `user_version=1`) must gain the columns in place — old rows keep
-    /// their data and read back honest nil network rates, new rows carry values.
-    @Test func migratesV1DatabaseInPlace() throws {
-        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
-        let now = Date()
-
-        // Build a genuine v1 file by hand: the exact pre-network schema, one row,
-        // stamped user_version=1 — what every existing install has on disk.
-        var raw: OpaquePointer?
-        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
-        let oldTs = Int64(now.addingTimeInterval(-60).timeIntervalSince1970 * 1000)
-        let v1 = """
-        CREATE TABLE samples (
-            id            INTEGER PRIMARY KEY,
-            ts            INTEGER NOT NULL UNIQUE,
-            avg_cpu       REAL NOT NULL,
-            hottest_cpu   REAL NOT NULL,
-            gpu_temp      REAL,
-            fan_rpm       REAL,
-            cpu_usage     REAL NOT NULL,
-            memory_gb     REAL NOT NULL,
-            thermal_state TEXT NOT NULL,
-            battery_pct   REAL,
-            gpu_usage     REAL,
-            gpu_mem_gb    REAL
-        );
-        INSERT INTO samples (ts, avg_cpu, hottest_cpu, cpu_usage, memory_gb, thermal_state)
-            VALUES (\(oldTs), 45.5, 52.0, 12.3, 10.4, 'Nominal');
-        PRAGMA user_version=1;
-        """
-        #expect(sqlite3_exec(raw, v1, nil, nil, nil) == SQLITE_OK)
-        sqlite3_close(raw)
-
-        let db = HistoryDatabase(file: url)
-        db.waitUntilReady()
-        db.insert(sample(20, now: now, netIn: 125_000, netOut: 34_000))
-
-        let rows = db.samples(range: .all, now: now, maxPoints: 600)
-        #expect(rows.count == 2)                       // the v1 row survived
-        #expect(rows.first?.avgTemp == 45.5)
-        #expect(rows.first?.netInBps == nil)           // pre-migration row: honest nil
-        #expect(rows.last?.netInBps == 125_000)        // post-migration row: logged
-        #expect(rows.last?.netOutBps == 34_000)
-    }
-
-    /// The schema's second migration: a database created by v2 (network
-    /// columns present, but no disk columns, `user_version=2`) must gain the
-    /// disk columns in place — old rows keep their data and read back honest
-    /// nil disk rates, new rows carry values.
-    @Test func migratesV2DatabaseInPlace() throws {
-        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
-        let now = Date()
-
-        // Build a genuine v2 file by hand: the exact pre-disk schema, one row,
-        // stamped user_version=2 — what every network-era install has on disk.
-        var raw: OpaquePointer?
-        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
-        let oldTs = Int64(now.addingTimeInterval(-60).timeIntervalSince1970 * 1000)
-        let v2 = """
-        CREATE TABLE samples (
-            id            INTEGER PRIMARY KEY,
-            ts            INTEGER NOT NULL UNIQUE,
-            avg_cpu       REAL NOT NULL,
-            hottest_cpu   REAL NOT NULL,
-            gpu_temp      REAL,
-            fan_rpm       REAL,
-            cpu_usage     REAL NOT NULL,
-            memory_gb     REAL NOT NULL,
-            thermal_state TEXT NOT NULL,
-            battery_pct   REAL,
-            gpu_usage     REAL,
-            gpu_mem_gb    REAL,
-            net_in_bps    REAL,
-            net_out_bps   REAL
-        );
-        INSERT INTO samples (ts, avg_cpu, hottest_cpu, cpu_usage, memory_gb, thermal_state, net_in_bps, net_out_bps)
-            VALUES (\(oldTs), 45.5, 52.0, 12.3, 10.4, 'Nominal', 125000, 34000);
-        PRAGMA user_version=2;
-        """
-        #expect(sqlite3_exec(raw, v2, nil, nil, nil) == SQLITE_OK)
-        sqlite3_close(raw)
-
-        let db = HistoryDatabase(file: url)
-        db.waitUntilReady()
-        db.insert(sample(20, now: now, netIn: 125_000, netOut: 34_000,
-                         diskRead: 52_000_000, diskWrite: 9_500_000))
-
-        let rows = db.samples(range: .all, now: now, maxPoints: 600)
-        #expect(rows.count == 2)                       // the v2 row survived
-        #expect(rows.first?.avgTemp == 45.5)
-        #expect(rows.first?.netInBps == 125_000)       // pre-migration row kept its network reading
-        #expect(rows.first?.diskReadBps == nil)        // pre-migration row: honest nil
-        #expect(rows.first?.diskWriteBps == nil)
-        #expect(rows.last?.diskReadBps == 52_000_000)  // post-migration row: logged
-        #expect(rows.last?.diskWriteBps == 9_500_000)
-    }
-
     // MARK: v4 power columns, v5 drops app_energy
 
     @Test func roundTripsPowerColumns() throws {
@@ -207,46 +109,19 @@ struct HistoryDatabaseTests {
         #expect(r.batteryWatts == -8.5)
     }
 
-    /// An older database created at schema v3 (no soc_watts/battery_watts, no
-    /// app_energy table) must migrate cleanly on open and then accept v4 rows.
-    @Test func migratesV3DatabaseToCurrent() throws {
+    @Test func replacesAFileFromAnOlderSchema() throws {
         let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
-        let now = Date()   // real now, so the retention prune at open keeps these rows
-
-        // Build a minimal v3 `samples` table by hand (a recent row so it survives prune).
         var raw: OpaquePointer?
         #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
-        let oldTs = Int64(now.addingTimeInterval(-60).timeIntervalSince1970 * 1000)
-        let v3 = """
-        CREATE TABLE samples (
-          id INTEGER PRIMARY KEY, ts INTEGER NOT NULL UNIQUE,
-          avg_cpu REAL NOT NULL, hottest_cpu REAL NOT NULL, gpu_temp REAL, fan_rpm REAL,
-          cpu_usage REAL NOT NULL, memory_gb REAL NOT NULL, thermal_state TEXT NOT NULL,
-          battery_pct REAL, gpu_usage REAL, gpu_mem_gb REAL,
-          net_in_bps REAL, net_out_bps REAL, disk_read_bps REAL, disk_write_bps REAL);
-        INSERT INTO samples (ts, avg_cpu, hottest_cpu, cpu_usage, memory_gb, thermal_state)
-          VALUES (\(oldTs), 40, 50, 10, 8, 'Nominal');
-        CREATE TABLE app_energy (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, name TEXT NOT NULL);
-        PRAGMA user_version=3;
-        """
-        #expect(sqlite3_exec(raw, v3, nil, nil, nil) == SQLITE_OK)
+        #expect(sqlite3_exec(raw, "CREATE TABLE samples (id INTEGER PRIMARY KEY, ts INTEGER); PRAGMA user_version=6;", nil, nil, nil) == SQLITE_OK)
         sqlite3_close(raw)
 
-        // Open with the current code → migration adds the new columns, drops app_energy.
+        let now = Date()
         let db = HistoryDatabase(file: url)
-        db.insert(sample(0, now: now, socWatts: 12.0, batteryWatts: -5.0))
         db.waitUntilReady()
-
+        db.insert(sample(20, now: now, netIn: 125_000, netOut: 34_000))
         let rows = db.samples(range: .all, now: now, maxPoints: 600)
-        #expect(rows.count == 2)                                // old row survived, new row added
-        #expect(rows.contains { $0.socWatts == 12.0 })          // v4 column readable
-
-        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
-        defer { sqlite3_close(raw) }
-        var stmt: OpaquePointer?
-        #expect(sqlite3_prepare_v2(raw, "SELECT count(*) FROM sqlite_master WHERE name = 'app_energy';", -1, &stmt, nil) == SQLITE_OK)
-        defer { sqlite3_finalize(stmt) }
-        #expect(sqlite3_step(stmt) == SQLITE_ROW)
-        #expect(sqlite3_column_int(stmt, 0) == 0)               // removed feature's table is gone
+        #expect(rows.count == 1)
+        #expect(rows.first?.netInBps == 125_000)
     }
 }

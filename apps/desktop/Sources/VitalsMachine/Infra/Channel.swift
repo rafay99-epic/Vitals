@@ -13,8 +13,8 @@ package enum Channel: String {
         return raw.flatMap(Channel.init(rawValue:)) ?? .stable
     }()
 
-    /// Matches `CFBundleName` and the `.app` on disk. `FanHelperRetirement` and
-    /// `Updater.bundleInImage` derive paths from this, so it must match `build.sh`.
+    /// Matches `CFBundleName` and the `.app` on disk.
+    /// `Updater.bundleInImage` derives paths from this, so it must match `build.sh`.
     package var displayName: String {
         switch self {
         case .stable:  return "Vitals"

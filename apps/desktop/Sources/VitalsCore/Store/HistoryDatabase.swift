@@ -88,26 +88,35 @@ package final class HistoryDatabase: @unchecked Sendable {
 
     // MARK: Setup
 
+    private static let schemaVersion: Int64 = 7
+
     private func open() {
         let fm = FileManager.default
         try? fm.createDirectory(at: dbFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-
-        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
-        guard sqlite3_open_v2(dbFile.path, &db, flags, nil) == SQLITE_OK else {
-            Log.error(.history, "couldn't open history database: \(lastErrorMessage)")
-            if let db { sqlite3_close(db) }
+        guard connect() else { return }
+        if userVersion != 0 && userVersion != Self.schemaVersion {
+            sqlite3_close(db)
             db = nil
-            return
+            for suffix in ["", "-wal", "-shm"] { try? fm.removeItem(atPath: dbFile.path + suffix) }
+            Log.notice(.history, "history db: replaced a file from an older schema")
+            guard connect() else { return }
         }
-
-        // WAL keeps a reader (the History view) and the writer (the tick) from
-        // blocking each other; NORMAL sync is the right durability/speed trade for
-        // best-effort telemetry; busy_timeout avoids spurious "database is locked".
         exec("PRAGMA journal_mode=WAL;")
         exec("PRAGMA synchronous=NORMAL;")
         exec("PRAGMA busy_timeout=3000;")
         createSchema()
         scheduleSweep(after: Self.firstSweepDelay)
+    }
+
+    private func connect() -> Bool {
+        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
+        guard sqlite3_open_v2(dbFile.path, &db, flags, nil) == SQLITE_OK else {
+            Log.error(.history, "couldn't open history database: \(lastErrorMessage)")
+            if let db { sqlite3_close(db) }
+            db = nil
+            return false
+        }
+        return true
     }
 
     private func scheduleSweep(after delay: TimeInterval) {
@@ -119,84 +128,40 @@ package final class HistoryDatabase: @unchecked Sendable {
     }
 
     private func createSchema() {
-        // `ts` is epoch milliseconds. `id` is the implicit rowid (monotonic), used
-        // for even down-sampling. `ts UNIQUE` dedups (INSERT OR IGNORE) and indexes
-        // it for range scans.
+        guard userVersion == 0 else { return }
+        exec("PRAGMA auto_vacuum=INCREMENTAL;")
         exec("""
-        CREATE TABLE IF NOT EXISTS samples (
-            id            INTEGER PRIMARY KEY,
-            ts            INTEGER NOT NULL UNIQUE,
-            avg_cpu       REAL NOT NULL,
-            hottest_cpu   REAL NOT NULL,
-            gpu_temp      REAL,
-            fan_rpm       REAL,
-            cpu_usage     REAL NOT NULL,
-            memory_gb     REAL NOT NULL,
-            thermal_state TEXT NOT NULL,
-            battery_pct   REAL,
-            gpu_usage     REAL,
-            gpu_mem_gb    REAL,
-            net_in_bps    REAL,
-            net_out_bps   REAL,
+        CREATE TABLE samples (
+            id             INTEGER PRIMARY KEY,
+            ts             INTEGER NOT NULL UNIQUE,
+            avg_cpu        REAL NOT NULL,
+            hottest_cpu    REAL NOT NULL,
+            gpu_temp       REAL,
+            fan_rpm        REAL,
+            cpu_usage      REAL NOT NULL,
+            memory_gb      REAL NOT NULL,
+            thermal_state  TEXT NOT NULL,
+            battery_pct    REAL,
+            gpu_usage      REAL,
+            gpu_mem_gb     REAL,
+            net_in_bps     REAL,
+            net_out_bps    REAL,
             disk_read_bps  REAL,
             disk_write_bps REAL,
             soc_watts      REAL,
             battery_watts  REAL
         );
         """)
-        // Older files lack newer columns and CREATE TABLE IF NOT EXISTS won't add
-        // them. Column *presence* is the gate, not `user_version`, so a crash
-        // mid-migration can't wedge the file and re-running is a no-op.
-        addSampleColumnIfMissing("net_in_bps")
-        addSampleColumnIfMissing("net_out_bps")
-        addSampleColumnIfMissing("disk_read_bps")
-        addSampleColumnIfMissing("disk_write_bps")
-        addSampleColumnIfMissing("soc_watts")
-        addSampleColumnIfMissing("battery_watts")
-        // A fired alert is identified by when + what. Distinct alerts differ in ts
-        // (the cooldown spaces repeats), so INSERT OR IGNORE loses none.
         exec("""
-        CREATE TABLE IF NOT EXISTS alerts (
+        CREATE TABLE alerts (
             id      INTEGER PRIMARY KEY,
             ts      INTEGER NOT NULL,
             message TEXT NOT NULL,
             UNIQUE(ts, message)
         );
         """)
-        exec("CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(ts);")
-        // v5: per-app energy logging was removed. Drop its table once and
-        // VACUUM so the file actually shrinks (a DROP alone keeps the pages).
-        if userVersion < 5 {
-            exec("DROP TABLE IF EXISTS app_energy;")
-            exec("VACUUM;")
-        }
-        // v6: 30-day retention and incremental auto-vacuum, so pruning gives
-        // space back. Switching vacuum mode needs one full VACUUM; dropping the
-        // rows past retention first makes it fast.
-        if userVersion < 6 {
-            prune(now: Date(), vacuum: false)
-            exec("PRAGMA auto_vacuum=INCREMENTAL;")
-            // Without a successful VACUUM the mode switch doesn't stick, so retry next launch.
-            guard exec("VACUUM;") else { exec("PRAGMA user_version=5;"); return }
-        }
-        exec("PRAGMA user_version=6;")
-    }
-
-    /// Adds a `REAL` column to `samples` if missing. SQLite's ALTER TABLE has no
-    /// IF NOT EXISTS, so existence comes from `table_info`. `column` is always a
-    /// constant name, never input.
-    private func addSampleColumnIfMissing(_ column: String) {
-        guard let db else { return }
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "PRAGMA table_info(samples);", -1, &stmt, nil) == SQLITE_OK else { return }
-        var exists = false
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            if text(stmt, 1) == column { exists = true; break }
-        }
-        sqlite3_finalize(stmt)
-        guard !exists else { return }
-        exec("ALTER TABLE samples ADD COLUMN \(column) REAL;")
-        Log.notice(.history, "history db: added \(column) column")
+        exec("CREATE INDEX idx_alerts_ts ON alerts(ts);")
+        exec("PRAGMA user_version=\(Self.schemaVersion);")
     }
 
     // MARK: Writes
