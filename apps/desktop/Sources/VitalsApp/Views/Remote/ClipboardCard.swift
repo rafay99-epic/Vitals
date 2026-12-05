@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import VitalsContracts
-import VitalsMachine
 
 /// Clipboard history for phones: the on/off switch, retention, what's stored, and a clear button.
 struct ClipboardCard: View {

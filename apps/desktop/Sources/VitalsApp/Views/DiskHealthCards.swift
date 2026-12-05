@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// Wear severity to gauge colour, shared by the Disk Health cards and the
 /// Overview drive tile. A flagged drive shows orange/red, not green.

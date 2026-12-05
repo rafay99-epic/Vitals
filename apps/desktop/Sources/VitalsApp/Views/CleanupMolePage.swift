@@ -1,6 +1,5 @@
 import SwiftUI
 import VitalsCore
-import VitalsMachine
 
 /// Quick clean, run by the bundled Mole. Mole has no item picking: a run removes
 /// everything it previewed except protected paths, so each row offers Protect

@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 // MARK: - Deferred mounting
 

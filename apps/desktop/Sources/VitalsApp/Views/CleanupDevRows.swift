@@ -1,10 +1,10 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 // MARK: Developer rows
 
 struct DevProjectRow: View {
-    let project: DevJunkScanner.Project
+    let project: DevProject
     let selected: Bool
     let isScanning: Bool
     let selectedArtifacts: Set<URL>
@@ -102,7 +102,7 @@ struct DevProjectRow: View {
 }
 
 private struct DevArtifactRow: View {
-    let artifact: DevJunkScanner.Artifact
+    let artifact: DevArtifact
     let selected: Bool
     let isScanning: Bool
     let toggle: () -> Void

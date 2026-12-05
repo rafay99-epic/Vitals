@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The Temps & Fans section: every temperature Vitals can read, plus the fans.
 /// SSD *health* lives in Disk Health; only the drive temperature belongs here.

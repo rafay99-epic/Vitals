@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The CPU section: Performance vs Efficiency cluster load, per-core
 /// utilisation, per-core die temperatures, and the CPU power rail. Without a

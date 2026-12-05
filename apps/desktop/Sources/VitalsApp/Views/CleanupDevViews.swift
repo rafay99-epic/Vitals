@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// Cleanup's Developer page: per-project regenerable build artifacts, deleted
 /// permanently. Display-only; every filesystem call goes through `CleanupModel`.
@@ -153,7 +153,7 @@ struct CleanupDeveloperPage: View {
 
     /// Which of a project's own artifacts are selected, scoped so a toggle in
     /// one project doesn't change (and re-render) every other project's row.
-    private func selectedArtifactURLs(in project: DevJunkScanner.Project) -> Set<URL> {
+    private func selectedArtifactURLs(in project: DevProject) -> Set<URL> {
         Set(project.artifacts.map(\.url).filter(model.devSelection.contains))
     }
 

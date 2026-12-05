@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The Applications section: every uninstallable app, multi-selectable, with a
 /// leftover-aware uninstall.

@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The Network section: summed download/upload, the throughput chart, the
 /// per-interface breakdown (active first), and the Wi-Fi association.

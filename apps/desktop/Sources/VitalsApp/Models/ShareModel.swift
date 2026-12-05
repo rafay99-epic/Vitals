@@ -279,7 +279,7 @@ final class ShareModel {
     }
 
     static func label(_ drop: Drop) -> String {
-        DropFiles.label(DropFiles.topLevelNames(drop.files.map { ($0.name, $0.path) }))
+        ShareFormat.label(ShareFormat.topLevelNames(drop.files.map { ($0.name, $0.path) }))
     }
 
     // MARK: Actions

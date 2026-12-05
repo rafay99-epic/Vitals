@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import UserNotifications
-import VitalsMachine
 
 // MARK: - General cards
 

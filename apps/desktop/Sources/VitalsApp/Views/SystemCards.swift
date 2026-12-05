@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// Top CPU consumers, as bare content for a card to wrap.
 struct TopProcessesContent: View {
@@ -62,7 +62,7 @@ struct FanCard: View {
         }
     }
 
-    private func fanRow(_ fan: SMC.Fan) -> some View {
+    private func fanRow(_ fan: Fan) -> some View {
         HStack(spacing: 16) {
             Gauge(value: gaugeValue(fan), in: 0...1) {
                 EmptyView()
@@ -90,7 +90,7 @@ struct FanCard: View {
         }
     }
 
-    private func gaugeValue(_ fan: SMC.Fan) -> Double {
+    private func gaugeValue(_ fan: Fan) -> Double {
         guard fan.maxRPM > 0 else { return 0 }
         return min(max(fan.rpm / fan.maxRPM, 0), 1)
     }

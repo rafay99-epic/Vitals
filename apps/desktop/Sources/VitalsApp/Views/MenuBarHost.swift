@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import AppKit
-import VitalsMachine
 
 /// The menu-bar status item's label. `.fixedSize()` pins it to its ideal width
 /// so `MenuBarController` can size the item without truncating. Static on

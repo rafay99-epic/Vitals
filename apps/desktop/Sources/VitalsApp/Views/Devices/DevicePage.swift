@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import VitalsContracts
-import VitalsMachine
 
 /// One phone's page under Devices in the sidebar: a tile per kind of file, its newest images,
 /// its folders, then what it sent to the clipboard. Tiles, "See all" and folders drill in

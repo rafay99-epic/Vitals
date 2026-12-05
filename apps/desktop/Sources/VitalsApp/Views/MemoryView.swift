@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The Memory section: the `MemoryCard` hero, then usage over time, the full
 /// composition, live VM page traffic, and the top memory consumers.

@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The Overview: health hero, per-subsystem tiles (each drills into its Monitor
 /// section), the multi-metric chart, power and fans, and top processes.

@@ -1,5 +1,5 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
 /// The Battery section: capacity vs design, cycles, condition, charge trend,
 /// adapter negotiation, and the pack's electrical readings (AppleSmartBattery).
