@@ -1,22 +1,16 @@
-import { useFocusEffect } from "@react-navigation/native";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { RULES } from "@vitals/app/features/alarms/rules.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
-import type { Alert, GuardSettings, GuardState, MemoryPressure, ThermalState } from "@vitals/contracts";
+import type { Alert, GroupTotals, MemoryPressure, ProcessGroupId, ThermalState } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
-import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 
+import type { IconName } from "../../kit/Icon.tsx";
 import { Txt, type Tone } from "../../kit/Text.tsx";
-import { Banner, Button, Grid, Row, Screen, Section, Status } from "../../kit/parts.tsx";
+import { Banner, Button, Grid, Note, Row, Screen, Section, Status } from "../../kit/parts.tsx";
 import { ALERT_TITLE, send, useAccess } from "../../lib/remote.ts";
-import { toast } from "../../ui/index.ts";
-
-type Edit = (settings: GuardSettings) => GuardSettings;
-
-const calm = (remote: ReturnType<typeof useRemote>, alert: Alert) =>
-  void send(remote, { _tag: "CalmDown", alertId: alert.id }, "Calming the Mac", { command: { _tag: "UndoCalm" }, done: "Back to normal priority" });
+import { navigationRef } from "../../navigation.ts";
+import { useGuard } from "./guard.ts";
 
 const PRESSURE: Record<MemoryPressure, { readonly word: string; readonly tone: Tone }> = {
   normal: { word: "Normal", tone: "text" },
@@ -31,15 +25,36 @@ const HEAT: Record<ThermalState, { readonly word: string; readonly tone: Tone }>
   critical: { word: "Too hot", tone: "error" },
 };
 
-function AlertItem({ alert, calmed, canAct }: { readonly alert: Alert; readonly calmed: boolean; readonly canAct: boolean }) {
+const GROUP: Record<ProcessGroupId, { readonly name: string; readonly icon: IconName }> = {
+  agents: { name: "Agents", icon: "sparkle" },
+  emulators: { name: "Emulators", icon: "deviceMobile" },
+  devServers: { name: "Dev servers", icon: "terminalWindow" },
+  browsers: { name: "Browsers", icon: "appWindow" },
+  other: { name: "Other apps", icon: "gridFour" },
+  protected: { name: "System", icon: "shieldCheck" },
+};
+
+const UNDO = { command: { _tag: "UndoCalm" }, done: "Back to normal priority" } as const;
+
+const calm = (remote: ReturnType<typeof useRemote>, alert: Alert) => void send(remote, { _tag: "CalmDown", alertId: alert.id }, "Calmed. Nothing was closed.", UNDO);
+
+const stepIcon = (step: string): IconName => (step.toLowerCase().startsWith("pause") ? "pause" : "arrowDown");
+
+/** The Mac's own calm plan, one step per row, so it's clear what the button does before pressing it. */
+function CalmPlan({ alert, canAct }: { readonly alert: Alert; readonly canAct: boolean }) {
   const remote = useRemote();
-  const critical = alert.severity === "critical";
+  const steps = alert.plan.actions.length === 0 ? [] : alert.plan.summary.split(", ").map((step) => step.charAt(0).toUpperCase() + step.slice(1));
+  if (steps.length === 0) return <Note>Nothing here Vitals can calm. Close something on the Mac to free it up.</Note>;
   return (
-    <View style={{ gap: 12, paddingVertical: 8 }}>
-      <Status icon="warningCircle" tone={critical ? "error" : "warning"} title={ALERT_TITLE[alert.rule]} detail={`${alert.summary}. Since ${formatClock(alert.raisedAt)}.`} />
-      <Txt variant="footnote" tone="text3">Calming lowers the priority of what is crowding the Mac. Nothing gets closed.</Txt>
-      {canAct ? <Button label={calmed ? "Calm again" : "Calm it down"} onPress={() => calm(remote, alert)} /> : null}
-    </View>
+    <>
+      <Section title="Calm it down">
+        {steps.map((step) => (
+          <Row key={step} icon={stepIcon(step)} title={step} />
+        ))}
+        <Row icon="arrowCounterClockwise" title="Nothing is closed" detail="Undo puts everything back" />
+      </Section>
+      {canAct ? <View style={{ paddingTop: 8 }}><Button label="Calm it down" onPress={() => calm(remote, alert)} /></View> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note>}
+    </>
   );
 }
 
@@ -52,37 +67,28 @@ function Stat({ label, value, tone = "text" }: { readonly label: string; readonl
   );
 }
 
-function Rules({ guard, locked, onChange }: { readonly guard: GuardState | null; readonly locked: boolean; readonly onChange: (edit: Edit) => void }) {
-  if (guard === null) return <Section title="Tell me when"><Row title="Reading the rules" detail="They load once the Mac is connected." /></Section>;
-  const settings = guard.settings;
+const usage = (group: GroupTotals): string => {
+  const memory = bytes(group.memoryBytes, 1);
+  return `${String(Math.round(group.cpuPercent))}% CPU · ${memory.value} ${memory.unit}`;
+};
+
+function Usage({ groups }: { readonly groups: ReadonlyArray<GroupTotals> }) {
+  const shown = groups.filter((group) => group.count > 0).toSorted((a, b) => b.cpuPercent - a.cpuPercent);
+  if (shown.length === 0) return null;
   return (
-    <Section title="Tell me when">
-      <Row
-        icon="bellRinging"
-        title="Watch this Mac"
-        detail={settings.enabled ? "Alerts are on" : "Off: no alerts, no calming"}
-        disabled={locked}
-        trailing={{ kind: "switch", on: settings.enabled, onChange: (enabled) => onChange((latest) => ({ ...latest, enabled })) }}
-      />
-      {settings.rules.map((rule) => (
-        <Row
-          key={rule.kind}
-          title={ALERT_TITLE[rule.kind]}
-          detail={RULES[rule.kind].detail(rule)}
-          disabled={locked || !settings.enabled}
-          trailing={{ kind: "switch", on: rule.enabled, onChange: (enabled) => onChange((latest) => ({ ...latest, rules: latest.rules.map((item) => (item.kind === rule.kind ? { ...item, enabled } : item)) })) }}
-        />
+    <Section title="Using the Mac">
+      {shown.map((group) => (
+        <Row key={group.group} icon={GROUP[group.group].icon} title={GROUP[group.group].name} detail={`${String(group.count)} running`} trailing={{ kind: "value", text: usage(group) }} />
       ))}
-      <Row title={ALERT_TITLE.overheat} detail="Threshold and switch live in Vitals on the Mac" trailing={{ kind: "value", text: "Set on Mac" }} />
     </Section>
   );
 }
 
 function Earlier() {
   const entries = useStore(useRemote().events.log).filter((entry) => entry.clearedAt !== null);
+  if (entries.length === 0) return null;
   return (
     <Section title="Earlier">
-      {entries.length === 0 ? <Row title="Nothing yet" detail="Alerts that clear while the app is open show here." /> : null}
       {entries.slice(0, 8).map((entry) => (
         <Row key={entry.id} title={entry.summary} trailing={{ kind: "value", text: `${formatClock(entry.raisedAt)} to ${formatClock(entry.clearedAt ?? entry.raisedAt)}` }} />
       ))}
@@ -90,79 +96,59 @@ function Earlier() {
   );
 }
 
+const openRules = () => {
+  if (navigationRef.isReady()) navigationRef.navigate("SettingsTab", { screen: "AlertRules", initial: false });
+};
+
+/** What's wrong on the Mac now and the one fix, then what's using it, then what happened earlier. Rules live in Settings. */
 export function AlertsScreen() {
   const remote = useRemote();
   const access = useAccess();
   const events = useStore(remote.events.alerts);
-  const calmedRecently = useStore(remote.events.calmed);
-  const ready = useStore(remote.connection.state)._tag === "Ready";
-  const [watched, setWatched] = useState<GuardState | null>(null);
-  // Edits wait for a snapshot taken since this screen last gained focus, so they never build on stale rules.
-  const [fresh, setFresh] = useState(false);
-  const confirmed = useRef<GuardSettings | null>(null);
-  const queue = useRef<Promise<void> | null>(null);
-  const guard = ready ? watched : null;
-
-  const receive = useCallback((next: GuardState) => {
-    confirmed.current = next.settings;
-    setWatched(next);
-    setFresh(true);
-  }, []);
-  useFocusEffect(
-    useCallback(() => {
-      setFresh(false);
-      return remote.connection.watch((client) => client["guard.watch"]({}), receive);
-    }, [remote, receive]),
-  );
-
-  const revert = () => setWatched((current) => (current === null || confirmed.current === null ? current : { ...current, settings: confirmed.current }));
-  const save = async (edit: Edit) => {
-    const base = confirmed.current;
-    if (base === null) return;
-    const result = await remote.connection.call((client) => client["guard.update"](edit(base)));
-    if (!result.ok) {
-      toast.show(result.error.message, { tone: "bad" });
-      revert();
-      return;
-    }
-    confirmed.current = result.value;
-    setWatched((current) => (current === null ? current : { ...current, settings: result.value }));
-  };
-  // Shows the change at once so a quick second tap toggles back, then saves in order against what the Mac confirmed.
-  const update = (edit: Edit) => {
-    setWatched((current) => (current === null ? current : { ...current, settings: edit(current.settings) }));
-    queue.current = (queue.current ?? Promise.resolve()).then(() => save(edit)).catch(() => {
-      toast.show("The rule did not change. Try again.", { tone: "bad" });
-      revert();
-    });
-  };
-
+  const guard = useGuard().state;
   const open = guard?.active ?? events;
-  const calmed = guard?.calmApplied === true || calmedRecently;
+  const top = open.find((alert) => alert.severity === "critical") ?? open[0];
+  const others = open.filter((alert) => alert !== top);
   const swap = bytes(guard?.swapUsedBytes);
+  const watching = guard?.settings.enabled !== false;
 
   return (
     <Screen>
-      {open.map((alert) => (
-        <AlertItem key={alert.id} alert={alert} calmed={calmed} canAct={access.operate} />
-      ))}
+      {top === undefined ? (
+        <Status icon="checkCircle" tone="success" title="All clear" detail={watching ? "You get a notification when your Mac needs a hand" : "Alerts are off in Settings"} />
+      ) : (
+        <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} title={ALERT_TITLE[top.rule]} detail={`${top.summary} · since ${formatClock(top.raisedAt)}`} />
+      )}
       {guard?.calmApplied === true ? (
         <Banner
           icon="checkCircle"
           tone="success"
           title="Calmed"
-          detail="Agents run at low priority and idle emulators are paused."
-          {...(access.operate ? { action: "Undo", onAction: () => void send(remote, { _tag: "UndoCalm" }, "Back to normal priority") } : {})}
+          detail="Agents run at low priority and idle emulators are paused"
+          {...(access.operate ? { action: "Undo", onAction: () => void send(remote, UNDO.command, UNDO.done) } : {})}
         />
-      ) : null}
-      {open.length === 0 && guard?.calmApplied !== true ? <Status icon="checkCircle" tone="success" title="No alerts right now" detail="You get a notification when your Mac needs a hand." /> : null}
-      <Grid columns={3}>
-        <Stat label="Memory" value={guard === null ? "--" : PRESSURE[guard.pressure].word} tone={guard === null ? "text" : PRESSURE[guard.pressure].tone} />
-        <Stat label="Swap" value={swap.unit === "" ? swap.value : `${swap.value} ${swap.unit}`} />
-        <Stat label="Heat" value={guard === null ? "--" : HEAT[guard.thermal].word} tone={guard === null ? "text" : HEAT[guard.thermal].tone} />
-      </Grid>
-      <Rules guard={guard} locked={!access.operate || !fresh} onChange={update} />
+      ) : top === undefined ? null : (
+        <CalmPlan alert={top} canAct={access.operate} />
+      )}
+      {others.length === 0 ? null : (
+        <Section title="Also">
+          {others.map((alert) => (
+            <Row key={alert.id} icon="warningCircle" title={ALERT_TITLE[alert.rule]} detail={alert.summary} trailing={{ kind: "value", text: formatClock(alert.raisedAt) }} />
+          ))}
+        </Section>
+      )}
+      <Section title="Right now">
+        <Grid columns={3}>
+          <Stat label="Memory" value={guard === null ? "--" : PRESSURE[guard.pressure].word} tone={guard === null ? "text" : PRESSURE[guard.pressure].tone} />
+          <Stat label="Swap" value={swap.unit === "" ? swap.value : `${swap.value} ${swap.unit}`} />
+          <Stat label="Heat" value={guard === null ? "--" : HEAT[guard.thermal].word} tone={guard === null ? "text" : HEAT[guard.thermal].tone} />
+        </Grid>
+      </Section>
+      <Usage groups={guard?.groups ?? []} />
       <Earlier />
+      <Section>
+        <Row icon="slidersHorizontal" title="Alert rules" trailing={{ kind: "value", text: watching ? "On" : "Off" }} onPress={openRules} />
+      </Section>
     </Screen>
   );
 }

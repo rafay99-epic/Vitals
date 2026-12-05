@@ -13,6 +13,7 @@ export function Screen({ children, bottomInset = 120, padded = true }: { readonl
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset, gap: 8 }}
     >
       {children}
@@ -43,13 +44,16 @@ export function Section({ title, action, onAction, children }: { readonly title?
   );
 }
 
-export function List({ children, inset = 36 }: { readonly children: ReactNode; readonly inset?: number }) {
+const hasIcon = (child: ReactNode): boolean => isValidElement(child) && typeof child.props === "object" && child.props !== null && "icon" in child.props && child.props.icon !== undefined;
+
+/** Hairlines between children: indented past the icon when the row below has one, full width when it doesn't. */
+export function List({ children, inset }: { readonly children: ReactNode; readonly inset?: number }) {
   const items = Children.toArray(children).filter((child) => isValidElement(child));
   return (
     <View>
       {items.map((child, index) => (
         <Fragment key={isValidElement(child) && child.key !== null ? child.key : index}>
-          {index > 0 ? <Hairline inset={inset} /> : null}
+          {index > 0 ? <Hairline inset={inset ?? (hasIcon(child) ? 36 : 0)} /> : null}
           {child}
         </Fragment>
       ))}
@@ -71,6 +75,7 @@ export function Row({
   trailing = NO_TRAILING,
   onPress,
   disabled = false,
+  accessibilityLabel,
 }: {
   readonly icon?: IconName | undefined;
   readonly iconTone?: string | undefined;
@@ -81,6 +86,7 @@ export function Row({
   readonly trailing?: Trailing;
   readonly onPress?: (() => void) | undefined;
   readonly disabled?: boolean;
+  readonly accessibilityLabel?: string | undefined;
 }) {
   const theme = useTheme();
   const body = (
@@ -101,7 +107,7 @@ export function Row({
   );
   if (onPress === undefined || disabled) return body;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ backgroundColor: pressed ? theme.surface : "transparent", marginHorizontal: -16, paddingHorizontal: 16 })}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => ({ backgroundColor: pressed ? theme.surface : "transparent", marginHorizontal: -16, paddingHorizontal: 16 })}>
       {body}
     </Pressable>
   );
