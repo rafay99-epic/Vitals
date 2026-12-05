@@ -36,7 +36,7 @@ import { PendingStrip } from "./PendingStrip.tsx";
 import { ClipboardScreen } from "./screens/ClipboardScreen.tsx";
 import { AlertsScreen } from "./tabs/alerts/AlertsScreen.tsx";
 import { AppsScreen } from "./screens/AppsScreen.tsx";
-import { ChannelScreen } from "./screens/ChannelScreen.tsx";
+import { ChannelScreen } from "./tabs/mac/ChannelScreen.tsx";
 import { FilesScreen } from "./tabs/files/FilesScreen.tsx";
 import { TransferBar } from "./tabs/files/TransferBar.tsx";
 import { FolderScreen } from "./screens/FolderScreen.tsx";
@@ -110,7 +110,7 @@ function MacNavigator() {
   return (
     <MacStack.Navigator screenOptions={native}>
       <MacStack.Screen name="Mac" component={MacScreen} options={{ title: "Mac" }} />
-      <MacStack.Screen name="Channel" component={ChannelScreen} options={legacy} />
+      <MacStack.Screen name="Channel" component={ChannelScreen} options={{ headerLargeTitle: false }} />
       <MacStack.Screen name="Apps" component={AppsScreen} options={legacy} />
       <MacStack.Screen name="Terminal" component={TerminalScreen} options={legacy} />
     </MacStack.Navigator>
