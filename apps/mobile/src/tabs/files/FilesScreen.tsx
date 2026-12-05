@@ -4,21 +4,25 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { type FsSource, type KindPage, mergeNewest, type Outcome, type RecentPage } from "@vitals/app/state/files.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
-import type { DeviceId, FsDevice, FsEntry, FsRecentKind, FsRoot } from "@vitals/contracts";
+import type { DeviceId, FsDevice, FsEntry, FsRecentKind, FsPlace, FsRoot } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, View } from "react-native";
 
-import { DropCards } from "../DropTransfers.tsx";
-import { EntryRow, isFolder, KindTile, PhotoTile, RootRow } from "../FsRows.tsx";
-import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../lib/browseCache.ts";
-import { BLOCK_NOTE, useFilesBlock } from "../lib/drops.ts";
-import { useAccess } from "../lib/remote.ts";
-import { askFullStorage, shareFiles, shareThisPhone, useLimitedStorage } from "../lib/share.ts";
-import type { ControlStackParams } from "../navigation.ts";
-import { fileSheet, SendFromPhoneSheet } from "../sheets/FsSheets.tsx";
-import { BackBar, color, Empty, Group, Page, Row, SearchField, Segmented, type SegmentOption, sheet, space, T, Tap, Title, Toggle } from "../ui/index.ts";
+import { DropCards } from "../../DropTransfers.tsx";
+import { EntryRow, isFolder, KIND_TITLE, PhotoTile } from "../../FsRows.tsx";
+import type { IconName } from "../../kit/Icon.tsx";
+import { Txt } from "../../kit/Text.tsx";
+import { Button, Row, Screen, SearchField, Section, Segmented, Status } from "../../kit/parts.tsx";
+import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
+import { BLOCK_NOTE, useFilesBlock } from "../../lib/drops.ts";
+import { useAccess } from "../../lib/remote.ts";
+import { askFullStorage, shareFiles, shareThisPhone, useLimitedStorage } from "../../lib/share.ts";
+import type { FilesStackParams } from "../../navigation.ts";
+import { fileSheet, SendFromPhoneSheet } from "../../sheets/FsSheets.tsx";
+import { sheet } from "../../ui/index.ts";
+import { clipAge } from "@vitals/app/features/clips/format.ts";
 
-type Nav = NativeStackNavigationProp<ControlStackParams>;
+type Nav = NativeStackNavigationProp<FilesStackParams>;
 
 type Loaded<A> = { readonly _tag: "loading" } | { readonly _tag: "failed"; readonly message: string } | { readonly _tag: "loaded"; readonly value: A };
 
@@ -33,28 +37,10 @@ const SEARCH_DELAY_MS = 250;
 
 const MAC: FsSource = { device: null, name: "Mac" };
 
-/** A section title with "See all" on the right. */
-function Head({ title, onSeeAll }: { readonly title: string; readonly onSeeAll?: (() => void) | undefined }) {
-  return (
-    <View style={styles.head}>
-      <T v="label">{title}</T>
-      {onSeeAll === undefined ? null : (
-        <Tap onPress={onSeeAll} accessibilityRole="button" accessibilityLabel={`See all ${title}`} hitSlop={10}>
-          <T v="label" color={color.yellow}>
-            See all
-          </T>
-        </Tap>
-      )}
-    </View>
-  );
-}
+const KIND_ICON: Readonly<Record<FsRecentKind, IconName>> = { screenshots: "image", photos: "camera", downloads: "downloadSimple", documents: "fileText" };
 
 function Quiet({ children }: { readonly children: string }) {
-  return (
-    <T v="small" style={styles.quiet}>
-      {children}
-    </T>
-  );
+  return <Row title={children} titleTone="text3" />;
 }
 
 const pageOf = (recents: Loaded<RecentPage>): RecentPage => (recents._tag === "loaded" ? recents.value : { entries: [], more: false });
@@ -94,7 +80,7 @@ function MacFolders({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<Fs
 
   return (
     <>
-      <SearchField placeholder="Search your Mac" value={query} onChangeText={type} accessibilityLabel="Search your Mac" />
+      <SearchField placeholder="Search your Mac" value={query} onChangeText={type} />
       {searching ? (
         found === null ? (
           <Quiet>Searching</Quiet>
@@ -110,11 +96,13 @@ function MacFolders({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<Fs
   );
 }
 
+const PLACE_ICON: Readonly<Record<FsPlace, IconName>> = { home: "folderSimple", desktop: "desktopTower", documents: "fileText", downloads: "downloadSimple", movies: "monitorPlay", music: "speakerHigh", pictures: "image", disk: "hardDrives", volume: "hardDrives", photos: "camera", storage: "deviceMobile", folder: "folderSimple" };
+
 function Roots({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<FsRoot>>; readonly onRoot: (root: FsRoot) => void }) {
   if (roots._tag === "loading") return <Quiet>Loading</Quiet>;
   if (roots._tag === "failed") return <Quiet>{roots.message}</Quiet>;
   if (roots.value.length === 0) return <Quiet>Nothing shared</Quiet>;
-  return roots.value.map((root) => <RootRow key={root.path} root={root} onPress={onRoot} />);
+  return roots.value.map((root) => <Row key={root.path} icon={PLACE_ICON[root.place]} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} />);
 }
 
 /**
@@ -159,11 +147,12 @@ function DeviceTab({ source, limited }: { readonly source: FsSource; readonly li
   const openRoot = (root: FsRoot) => navigation.push("Folder", { path: root.path, source, trail: [root.label] });
 
   return (
-    <View>
-      {limited ? <Empty title={`${source.name} needs All files access`} detail="Until then it shares only Downloads › Vitals. Open Vitals on it and tap Turn it on." /> : <Recents source={source} recents={recents} />}
-      <Head title="Folders" />
-      {source.device === null ? <MacFolders roots={roots} onRoot={openRoot} /> : <Roots roots={roots} onRoot={openRoot} />}
-    </View>
+    <>
+      {limited ? <Status icon="lockSimple" tone="neutral" title={`${source.name} needs All files access`} detail="Until then it shares only Downloads › Vitals. Open Vitals on it and tap Turn it on." /> : <Recents source={source} recents={recents} />}
+      <Section title="Folders">
+        {source.device === null ? <MacFolders roots={roots} onRoot={openRoot} /> : <Roots roots={roots} onRoot={openRoot} />}
+      </Section>
+    </>
   );
 }
 
@@ -190,40 +179,31 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
   const now = useNow(60_000);
   const failures = KINDS.map((kind) => recents[kind]).filter((item) => item._tag === "failed");
   const shared = failures.length === KINDS.length && failures.every((item) => item.message === failures[0]?.message) ? failures[0] : undefined;
-  if (shared !== undefined) return <Empty title={`Can't see ${source.device === null ? "your Mac" : source.name}'s recent files`} detail={shared.message} />;
+  if (shared !== undefined) return <Status icon="eye" tone="neutral" title={`Can't see ${source.device === null ? "your Mac" : source.name}'s recent files`} detail={shared.message} />;
   const pictures = recents.screenshots._tag === "loading" && recents.photos._tag === "loading" ? null : mergeNewest([pageOf(recents.screenshots), pageOf(recents.photos)]).entries.slice(0, STRIP);
   const openFile = (entry: FsEntry) => navigation.push("Preview", { entry, source, parent: "Files", siblings: pictures ?? undefined });
   const showSheet = (entry: FsEntry) => sheet.open(fileSheet(entry, source));
+  const seeAll = pictures === null || pictures.length === 0 ? undefined : () => navigation.push("Recent", { kind: "images", source });
   return (
     <>
-      <View style={styles.tiles}>
-        {KINDS.map((kind) => (
-          <KindTile
-            key={kind}
-            kind={kind}
-            newest={pageOf(recents[kind]).entries[0] ?? null}
-            line={lineOf(recents[kind])}
-            device={source.device}
-            now={now}
-            onPress={() => navigation.push("Recent", { kind, source })}
+      <Section title="Recent">
+        {KINDS.map((kind) => {
+          const newest = pageOf(recents[kind]).entries[0];
+          return <Row key={kind} icon={KIND_ICON[kind]} title={KIND_TITLE[kind]} trailing={{ kind: "value", text: lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now)) }} onPress={() => navigation.push("Recent", { kind, source })} />;
+        })}
+      </Section>
+      <Section title="Newest images" {...(seeAll === undefined ? {} : { action: "See all", onAction: seeAll })}>
+        {pictures === null ? <Quiet>Loading</Quiet> : pictures.length === 0 ? <Quiet>Nothing yet</Quiet> : (
+          <FlatList
+            horizontal
+            data={pictures}
+            keyExtractor={(entry) => entry.path}
+            renderItem={({ item }) => <PhotoTile entry={item} device={source.device} size={THUMB} onPress={openFile} onLongPress={showSheet} />}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
           />
-        ))}
-      </View>
-      <Head title="Newest images" onSeeAll={pictures === null || pictures.length === 0 ? undefined : () => navigation.push("Recent", { kind: "images", source })} />
-      {pictures === null ? (
-        <Quiet>Loading</Quiet>
-      ) : pictures.length === 0 ? (
-        <Quiet>Nothing yet</Quiet>
-      ) : (
-        <FlatList
-          horizontal
-          data={pictures}
-          keyExtractor={(entry) => entry.path}
-          renderItem={({ item }) => <PhotoTile entry={item} device={source.device} size={THUMB} onPress={openFile} onLongPress={showSheet} />}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.strip}
-        />
-      )}
+        )}
+      </Section>
     </>
   );
 }
@@ -240,31 +220,32 @@ const blockedTab = (phone: FsDevice | null, browse: boolean, macFs: boolean | nu
   return { title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on This phone is shared, in Files." };
 };
 
-/** This phone's own sharing switch, and sending from it. */
-function ThisPhone() {
+/** Sending from this phone, the one action Files leads with. */
+function SendButton() {
   const access = useAccess();
-  const sharing = useStore(shareFiles);
-  const limited = useLimitedStorage();
   const block = useFilesBlock();
+  const note = block !== null ? BLOCK_NOTE[block] : access.operate ? null : "This phone can only watch. Turn on control for it in Vitals on the Mac.";
   return (
-    <Group>
-      <Row
-        first
-        label={sharing ? "This phone is shared" : "This phone isn't shared"}
-        detail={sharing ? undefined : "Turn it on so your Mac and other phones can see its files."}
-        control={<Toggle value={sharing} label="Share this phone" onChange={shareThisPhone} />}
-      />
-      {sharing && limited ? <Row label="All files on this phone" detail="Only Downloads › Vitals is shared now" value="Off" onPress={() => void askFullStorage()} /> : null}
-      <Row
-        label="Send from this phone"
-        detail={block !== null ? BLOCK_NOTE[block] : access.operate ? undefined : "This phone can only watch. Turn on control for it in Vitals on the Mac."}
-        onPress={block === null && access.operate ? () => sheet.open(SendFromPhoneSheet) : undefined}
-      />
-    </Group>
+    <View style={{ gap: 8, paddingTop: 8 }}>
+      <Button icon="paperPlaneTilt" label="Send to Mac" disabled={note !== null} onPress={() => sheet.open(SendFromPhoneSheet)} />
+      {note === null ? null : <Txt variant="footnote" tone="text3" align="center">{note}</Txt>}
+    </View>
   );
 }
 
-/** Files: this phone's sharing on top, then a tab per other device (the Mac, then each phone), then Transfers. */
+/** This phone's own sharing switch. */
+function ThisPhone() {
+  const sharing = useStore(shareFiles);
+  const limited = useLimitedStorage();
+  return (
+    <Section title="This phone">
+      <Row icon="deviceMobile" title="Share this phone" detail={sharing ? "Your Mac and other phones can see its files" : "Off: nothing here is shared"} trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+      {sharing && limited ? <Row title="All files on this phone" detail="Only Downloads › Vitals is shared now" trailing={{ kind: "value", text: "Off" }} onPress={() => void askFullStorage()} /> : null}
+    </Section>
+  );
+}
+
+/** Files: send on top, offers waiting, then a tab per other device (the Mac, then each phone), Transfers and this phone's sharing. */
 export function FilesScreen() {
   const remote = useRemote();
   const access = useAccess();
@@ -285,31 +266,21 @@ export function FilesScreen() {
 
   const others = phones.filter((device) => device.deviceId !== me);
   const phone = others.find((device) => device.deviceId === picked) ?? null;
-  const tabs: ReadonlyArray<SegmentOption<DeviceId | "mac">> = [{ value: "mac", label: "Mac" }, ...others.map((device) => ({ value: device.deviceId, label: device.name }))];
+  const tabs: ReadonlyArray<{ readonly value: DeviceId | "mac"; readonly label: string }> = [{ value: "mac", label: "Mac" }, ...others.map((device) => ({ value: device.deviceId, label: device.name }))];
   const blocked = blockedTab(phone, access.browse, ready ? state.hello.fs === true : null);
   const source: FsSource = phone === null ? MAC : { device: phone.deviceId, name: phone.name };
 
   return (
-    <Page>
-      <BackBar parent="Control" />
-      <Title>Files.</Title>
-      <ThisPhone />
+    <Screen>
+      <SendButton />
       <DropCards />
-      <Segmented options={tabs} value={phone?.deviceId ?? "mac"} onChange={setPicked} />
-      {blocked === null ? <DeviceTab key={source.device ?? "mac"} source={source} limited={phone?.limited === true} /> : <Empty title={blocked.title} detail={blocked.detail} />}
-      <View style={styles.transfers}>
-        <Group>
-          <Row first label="Transfers" detail={`${String(received.length)} received · ${String(sent.length)} sent`} onPress={() => navigation.navigate("Transfers")} />
-        </Group>
-      </View>
-    </Page>
+      <Section>
+        <Row icon="arrowUp" title="Transfers" trailing={{ kind: "value", text: `${String(received.length)} in · ${String(sent.length)} out` }} onPress={() => navigation.navigate("Transfers")} />
+        <Row icon="clipboardText" title="Clipboard" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Clipboard")} />
+      </Section>
+      {tabs.length > 1 ? <Segmented options={tabs} value={phone?.deviceId ?? "mac"} onChange={setPicked} /> : null}
+      {blocked === null ? <DeviceTab key={source.device ?? "mac"} source={source} limited={phone?.limited === true} /> : <Status icon="lockSimple" tone="neutral" title={blocked.title} {...(blocked.detail === undefined ? {} : { detail: blocked.detail })} />}
+      <ThisPhone />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  head: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: space.gutter, paddingTop: 18, paddingBottom: 8 },
-  quiet: { paddingHorizontal: space.gutter, paddingBottom: 6 },
-  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 9, paddingHorizontal: space.edge },
-  strip: { gap: 8, paddingHorizontal: space.edge },
-  transfers: { paddingTop: 18 },
-});
