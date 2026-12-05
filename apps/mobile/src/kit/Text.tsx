@@ -1,0 +1,49 @@
+import type { ReactNode } from "react";
+import { Platform, Text, type TextStyle } from "react-native";
+
+import { type Theme, useTheme } from "./theme.ts";
+
+const variants = {
+  hero: { fontSize: 36, lineHeight: 40, fontWeight: "700" },
+  display: { fontSize: 48, lineHeight: 52, fontWeight: "600" },
+  value: { fontSize: 30, lineHeight: 36, fontWeight: "700" },
+  title: { fontSize: 20, lineHeight: 26, fontWeight: "600" },
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
+  body: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "400" },
+  bodyStrong: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "600" },
+  callout: { fontSize: 15, lineHeight: 20, fontWeight: "400" },
+  label: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
+  footnote: { fontSize: 13, lineHeight: 18, fontWeight: "400" },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: "500" },
+} as const satisfies Record<string, TextStyle>;
+
+export type Variant = keyof typeof variants;
+
+export type Tone = "text" | "text2" | "text3" | "textInverted" | "brandText" | "success" | "warning" | "error" | "info" | "textDisabled";
+
+type Props = {
+  readonly children: ReactNode;
+  readonly variant?: Variant;
+  readonly tone?: Tone;
+  readonly lines?: number;
+  readonly middle?: boolean;
+  readonly align?: TextStyle["textAlign"];
+  readonly tabular?: boolean;
+  readonly style?: TextStyle;
+};
+
+const toneColor = (theme: Theme, tone: Tone): string => theme[tone];
+
+export function Txt({ children, variant = "body", tone = "text", lines, middle = false, align, tabular = false, style }: Props) {
+  const theme = useTheme();
+  return (
+    <Text
+      numberOfLines={lines}
+      ellipsizeMode={middle ? "middle" : "tail"}
+      maxFontSizeMultiplier={1.4}
+      style={[variants[variant], { color: toneColor(theme, tone), textAlign: align, fontVariant: tabular ? ["tabular-nums"] : undefined }, style]}
+    >
+      {children}
+    </Text>
+  );
+}
