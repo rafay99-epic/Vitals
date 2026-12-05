@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { REMOTE_SCHEMA } from "../src/persistence/schema.ts";
+import { ACTIVITY_SCHEMA, REMOTE_SCHEMA } from "../src/persistence/schema.ts";
 import { openDatabase } from "../src/persistence/sqlite.ts";
 
 const withPath = (body: (path: string) => void) => {
@@ -44,4 +44,21 @@ test("a database at the current version keeps its rows", () =>
     const again = openDatabase(path, REMOTE_SCHEMA);
     expect(again.query("SELECT id FROM devices").all()).toEqual([{ id: "phone" }]);
     again.close();
+  }));
+
+test("activity.db rebuilds in place while a read-only reader holds it open", () =>
+  withPath((path) => {
+    const old = new Database(path, { create: true, strict: true });
+    old.run("PRAGMA journal_mode=WAL");
+    old.run("CREATE TABLE events (seq INTEGER PRIMARY KEY)");
+    old.run("INSERT INTO events VALUES (500)");
+    old.close();
+    const reader = new Database(path, { readonly: true });
+    expect(reader.query("SELECT seq FROM events").all()).toEqual([{ seq: 500 }]);
+
+    const db = openDatabase(path, ACTIVITY_SCHEMA);
+    expect(db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version).toBe(ACTIVITY_SCHEMA.version);
+    expect(reader.query("SELECT count(*) AS n FROM events").get()).toEqual({ n: 0 });
+    reader.close();
+    db.close();
   }));
