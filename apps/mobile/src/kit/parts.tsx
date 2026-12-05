@@ -180,7 +180,7 @@ export type ButtonType = "primary" | "secondary" | "tertiary" | "error" | "warni
 
 const buttonColors = (theme: Theme, type: ButtonType, pressed: boolean): { readonly bg: string; readonly fg: string } => {
   switch (type) {
-    case "primary": return { bg: pressed ? theme.brandText : theme.brand, fg: theme.textInverted };
+    case "primary": return { bg: pressed ? theme.brandSubtle : theme.brand, fg: "#000000" };
     case "secondary": return { bg: pressed ? theme.selected : theme.surface2, fg: theme.text };
     case "tertiary": return { bg: pressed ? theme.surface : "transparent", fg: theme.brandText };
     case "error": return { bg: pressed ? theme.errorSubtle : theme.errorSubtle, fg: theme.error };

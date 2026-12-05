@@ -1,7 +1,8 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { dropLabel, isEnded, isIncoming, isOutgoing } from "@vitals/app/state/drops.ts";
+import { dropLabel, isEnded, isIncoming, isOutgoing, senderOf } from "@vitals/app/state/drops.ts";
 import { useSelect } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, Drop } from "@vitals/contracts";
+import { formatBytes } from "@vitals/shared";
 import { useCallback } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 
@@ -24,11 +25,37 @@ export const confirmCancel = (drop: Drop, cancel: () => void) =>
 export function TransferBar() {
   const remote = useRemote();
   const me = remote.credentials.deviceId;
-  const mine = useCallback((all: ReadonlyArray<Drop>) => all.filter((drop) => !isEnded(drop) && drop.state !== "asking" && (isIncoming(drop, me) || isOutgoing(drop, me))), [me]);
+  const mine = useCallback((all: ReadonlyArray<Drop>) => all.filter((drop) => !isEnded(drop) && (isIncoming(drop, me) || isOutgoing(drop, me))), [me]);
   const drops = useSelect(remote.drops.drops, mine);
-  const drop = drops[0];
+  const offer = drops.find((drop) => drop.state === "asking" && isIncoming(drop, me));
+  if (offer !== undefined) return <Offer drop={offer} />;
+  const running = drops.filter((drop) => drop.state !== "asking");
+  const drop = running[0];
   if (drop === undefined) return null;
-  return <Bar drop={drop} more={drops.length - 1} me={me} />;
+  return <Bar drop={drop} more={running.length - 1} me={me} />;
+}
+
+/** An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. */
+function Offer({ drop }: { readonly drop: Drop }) {
+  const remote = useRemote();
+  const theme = useTheme();
+  return (
+    <View style={[styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityRole="alert">
+      <View style={styles.top}>
+        <Icon name="arrowDown" size={18} color={theme.brand} />
+        <View style={styles.text}>
+          <Txt variant="label" lines={1} middle>{`${senderOf(drop)} wants to send ${dropLabel(drop)}`}</Txt>
+          <Txt variant="caption" tone="text3" tabular>{formatBytes(drop.bytes)}</Txt>
+        </View>
+        <Pressable onPress={() => void remote.drops.decline(drop.id)} accessibilityRole="button" hitSlop={8} style={[styles.pill, { backgroundColor: theme.surface2 }]}>
+          <Txt variant="label">Decline</Txt>
+        </Pressable>
+        <Pressable onPress={() => void remote.drops.accept(drop.id)} accessibilityRole="button" hitSlop={8} style={[styles.pill, { backgroundColor: theme.brand }]}>
+          <Txt variant="label" style={{ color: "#000000" }}>Accept</Txt>
+        </Pressable>
+      </View>
+    </View>
+  );
 }
 
 function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; readonly me: DeviceId }) {
@@ -65,5 +92,6 @@ const styles = StyleSheet.create({
   bar: { marginHorizontal: 12, padding: 12, gap: 10, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
   top: { flexDirection: "row", alignItems: "center", gap: 10 },
   text: { flex: 1, gap: 1 },
+  pill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   button: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
 });

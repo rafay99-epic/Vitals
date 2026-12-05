@@ -15,7 +15,6 @@ import { macFolder, openSaved, placeArrivals, relayedTo, savedTo } from "./lib/d
 import { checkPhoneCopy, phoneCopy, sendClipboardNow } from "./lib/phoneCopies.ts";
 import { openClipboard, openFiles, openTransfers } from "./navigation.ts";
 import { sendSheet } from "./sheets/ClipSheets.tsx";
-import { askSheet } from "./sheets/FileSheets.tsx";
 import { sendToSheet } from "./sheets/FsSheets.tsx";
 import { sheet, toast } from "./ui/index.ts";
 
@@ -186,7 +185,6 @@ function useDropNews() {
     [remote],
   );
   useEffect(() => {
-    const asked = new Set<string>();
     const posted = new Set<string>();
     return remote.drops.drops.subscribe(() => {
       const waiting = remote.drops.drops.get().filter((drop) => remote.drops.needsAnswer(drop));
@@ -202,10 +200,6 @@ function useDropNews() {
         posted.delete(id);
         void dismissTransfer(id).catch(() => undefined);
       }
-      const fresh = waiting.find((drop) => !asked.has(drop.id));
-      if (fresh === undefined) return;
-      asked.add(fresh.id);
-      sheet.open(askSheet(fresh));
     });
   }, [remote]);
   useEffect(
