@@ -57,30 +57,24 @@ const accentOf = (theme: Theme, accent: Accent): string => (accent === "info" ? 
 const fansOf = (sample: LiveSample | null): boolean | null => (sample?.fans === undefined ? null : sample.fans.length > 0);
 const batteryOf = (sample: LiveSample | null): boolean | null => (sample?.battery === undefined ? null : sample.battery !== null);
 
-const statusTone = (tone: WordTone): StatusTone => {
-  switch (tone) {
-    case "alarmHigh": return "error";
-    case "alarmMedium": return "warning";
-    case "alarmLow": return "info";
-    case "dim":
-    case "mute": return "neutral";
-    default: return "success";
-  }
+const statusTone = (alerts: ReadonlyArray<{ readonly severity: string }>, tone: WordTone): StatusTone => {
+  if (alerts.some((alert) => alert.severity === "critical")) return "error";
+  if (alerts.length > 0 || tone === "alarmMedium") return "warning";
+  if (tone === "alarmHigh") return "error";
+  return "success";
 };
 
-function LiveTile({ def, max, onOpen }: { readonly def: TileDef; readonly max: number | null; readonly onOpen: (channel: Channel) => void }) {
+function LiveTile({ def, onOpen }: { readonly def: TileDef; readonly onOpen: (channel: Channel) => void }) {
   const theme = useTheme();
   const reading = useLatest(CHANNELS[def.channel].reading);
   const signal = useSignal();
   const shown = signal && reading.value !== "--";
-  const note = def.channel === "press" && max !== null ? `of ${bytes(max, 0).value} ${bytes(max, 0).unit}` : undefined;
   return (
     <Tile
       icon={def.icon}
       label={def.label}
       value={shown ? reading.value : "--"}
       unit={shown && reading.unit !== "" ? reading.unit : undefined}
-      note={note}
       accent={signal ? accentOf(theme, def.accent) : theme.textDisabled}
       onPress={() => onOpen(def.channel)}
     />
@@ -214,6 +208,7 @@ export function MacScreen({ navigation }: Props) {
   const link = useLink();
   const signal = useSignal();
   const access = useAccess();
+  const alerts = useStore(remote.events.alerts);
   const fans = useLatest(fansOf) ?? mac?.hasFans !== false;
   const battery = useLatest(batteryOf) ?? mac?.hasBattery !== false;
   const title = mac?.name ?? "Mac";
@@ -225,12 +220,12 @@ export function MacScreen({ navigation }: Props) {
   const detail = mac === null ? link.label : `${mac.chip} · ${link.label}`;
   return (
     <Screen>
-      <Status icon="desktopTower" tone={signal ? statusTone(word.tone) : "neutral"} title={signal ? word.word.replace(/\.$/, "") : "No signal yet"} detail={detail} />
+      <Status icon="desktopTower" tone={signal ? statusTone(alerts, word.tone) : "neutral"} title={signal ? word.word.replace(/\.$/, "") : "No signal yet"} detail={detail} />
       <Attention />
       <Section title="Live">
         <Grid>
           {tiles.map((tile) => (
-            <LiveTile key={tile.channel} def={tile} max={tile.channel === "press" ? (mac?.memoryBytes ?? null) : null} onOpen={open} />
+            <LiveTile key={tile.channel} def={tile} onOpen={open} />
           ))}
         </Grid>
       </Section>

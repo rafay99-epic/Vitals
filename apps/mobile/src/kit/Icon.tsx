@@ -19,7 +19,7 @@ export const Icon = memo(function Icon({ name, size = 22, color }: Props) {
   const path = pathFor(name);
   if (path === null) return null;
   return (
-    <Canvas style={{ width: size, height: size }} pointerEvents="none">
+    <Canvas key={color} style={{ width: size, height: size }} pointerEvents="none">
       <Path path={path} color={color} transform={[{ scale: size / 256 }]} />
     </Canvas>
   );
