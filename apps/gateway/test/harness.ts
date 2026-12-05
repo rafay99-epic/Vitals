@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import {
   Alert,
+  BRIDGE_VERSION,
   type CommandReceipt,
   type FromApp,
   type LiveSample,
@@ -88,7 +89,7 @@ export class FakeApp {
     this.received.push(message);
     switch (message.t) {
       case "hello":
-        this.emit({ t: "hello", v: 1, mac: MAC, keepAwake: { active: false, display: false, until: null, whileProcess: null } });
+        this.emit({ t: "hello", v: BRIDGE_VERSION, mac: MAC, keepAwake: { active: false, display: false, until: null, whileProcess: null } });
         break;
       case "cmd": {
         const base: CommandReceipt = {

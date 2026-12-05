@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { BRIDGE_VERSION } from "@vitals/contracts";
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -65,7 +66,7 @@ const makeServices = (config: GatewayConfigShape, deps: AppDependencies) => {
   const ready = Layer.effectDiscard(
     Effect.gen(function* () {
       const bridge = yield* Bridge.Bridge;
-      yield* bridge.send({ t: "hello", v: 1 });
+      yield* bridge.send({ t: "hello", v: BRIDGE_VERSION });
     }),
   );
   return Layer.mergeAll(Admin.layer, ready, Retention.layer(remoteDb)).pipe(Layer.provideMerge(services));

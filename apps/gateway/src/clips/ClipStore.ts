@@ -215,11 +215,12 @@ export const layer = (database: Database) =>
         let used = 0;
         for (const record of db.recent(CLIP_LIMITS.snapshot, enabled)) {
           const full = toWire(record);
-          const bare = { ...full, thumb: null };
-          const fits = [full, bare].find((clip) => used + Buffer.byteLength(JSON.stringify(clip)) + 1 <= SNAPSHOT_BUDGET);
+          const fits = [full, { ...full, thumb: null }]
+            .map((clip) => ({ clip, bytes: Buffer.byteLength(JSON.stringify(clip)) + 1 }))
+            .find(({ bytes }) => used + bytes <= SNAPSHOT_BUDGET);
           if (fits === undefined) break;
-          clips.push(fits);
-          used += Buffer.byteLength(JSON.stringify(fits)) + 1;
+          clips.push(fits.clip);
+          used += fits.bytes;
         }
         return { _tag: "Snapshot", enabled, keepDays: policy === null ? null : keepDays(), clips };
       };
