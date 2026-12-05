@@ -10,6 +10,7 @@ enum Main {
         if arguments.contains("--probe") {
             Probe.run()
         } else {
+            guard getuid() != 0 else { exit(0) }
             let myPID = NSRunningApplication.current.processIdentifier
             if let bundleID = Bundle.main.bundleIdentifier,
                let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)

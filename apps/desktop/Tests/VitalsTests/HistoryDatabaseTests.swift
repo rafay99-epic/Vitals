@@ -120,3 +120,34 @@ struct HistoryDatabaseTests {
         #expect(rows.first?.netInBps == 125_000)
     }
 }
+
+struct HistoryDatabaseFileTests {
+    private func tempFile() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("vitals-history-\(UUID().uuidString).sqlite3")
+    }
+
+    private func pragma(_ name: String, at url: URL) -> Int64 {
+        var raw: OpaquePointer?
+        guard sqlite3_open(url.path, &raw) == SQLITE_OK else { return -1 }
+        defer { sqlite3_close(raw) }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(raw, "PRAGMA \(name);", -1, &stmt, nil) == SQLITE_OK else { return -1 }
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : -1
+    }
+
+    @Test func aNewFileVacuumsIncrementally() {
+        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
+        let db = HistoryDatabase(file: url)
+        db.waitUntilReady()
+        #expect(pragma("auto_vacuum", at: url) == 2)
+    }
+
+    @Test func anUnreadableFileIsReplaced() throws {
+        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
+        try Data("not a database".utf8).write(to: url)
+        let db = HistoryDatabase(file: url)
+        db.waitUntilReady()
+        #expect(pragma("user_version", at: url) == 7)
+    }
+}

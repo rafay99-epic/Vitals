@@ -22,15 +22,6 @@ package final class SMC {
         }
     }
 
-    package struct SMCError: LocalizedError {
-        package let message: String
-        package var errorDescription: String? { message }
-
-        package init(message: String) {
-            self.message = message
-        }
-    }
-
     private let connection: io_connect_t
 
     private var keyInfoCache: [UInt32: SMCKeyInfoData] = [:]

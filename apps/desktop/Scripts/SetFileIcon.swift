@@ -1,8 +1,3 @@
-// Gives a file a custom Finder icon — run by make-dmg.sh so Vitals.dmg shows the
-// app icon in Downloads/Finder instead of the generic disk-image icon.
-// The icon lives in the file's resource fork (an extended attribute), so it
-// doesn't change the signed disk-image data.
-//   swift Scripts/SetFileIcon.swift <file> <icon.icns|png>
 import Cocoa
 
 guard CommandLine.arguments.count == 3 else {

@@ -26,7 +26,7 @@ export CODESIGN_KEYCHAIN="$(mktemp -d)/sign.keychain-db"
 KC_PW="$(openssl rand -base64 24)"
 trap 'security delete-keychain "$CODESIGN_KEYCHAIN" 2>/dev/null; rm -rf "${CODESIGN_KEYCHAIN:h}"' EXIT
 security create-keychain -p "$KC_PW" "$CODESIGN_KEYCHAIN"
-security set-keychain-settings -lut 21600 "$CODESIGN_KEYCHAIN"  # no 5-minute idle lock mid-build
+security set-keychain-settings -lut 21600 "$CODESIGN_KEYCHAIN"
 security unlock-keychain -p "$KC_PW" "$CODESIGN_KEYCHAIN"
 security import "$DIR/developer-id.p12" -k "$CODESIGN_KEYCHAIN" -P "$(<"$DIR/p12-password.txt")" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$CODESIGN_KEYCHAIN" >/dev/null
