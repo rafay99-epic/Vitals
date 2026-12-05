@@ -1,6 +1,5 @@
 export * from "./blocks.tsx";
 export * from "./controls.tsx";
-export { Dock, type DockTab } from "./Dock.tsx";
 export { Hold } from "./Hold.tsx";
 export { Icon, type IconName, StaticIcon } from "./Icon.tsx";
 export { sheet, SheetCancel, SheetHeader, SheetHost, SheetNote } from "./Sheet.tsx";
