@@ -64,7 +64,7 @@ package enum LogLevel: Int, CaseIterable, Comparable, Codable, Identifiable {
 /// One `os.Logger` per category (subsystem = bundle id), so Console.app and
 /// `log stream` can filter by area.
 package enum LogCategory: String, CaseIterable, Identifiable, Codable {
-    case app, sensors, smc, fan, sampler, updater, history
+    case app, sensors, smc, sampler, updater, history
     case cleanup, uninstall, settings, net, remote
 
     package var id: String { rawValue }
@@ -74,7 +74,6 @@ package enum LogCategory: String, CaseIterable, Identifiable, Codable {
         case .app:        return "App"
         case .sensors:    return "Sensors"
         case .smc:        return "SMC"
-        case .fan:        return "Fan"
         case .sampler:    return "Sampler"
         case .updater:    return "Updater"
         case .history:    return "History"

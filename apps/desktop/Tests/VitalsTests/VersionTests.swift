@@ -36,17 +36,3 @@ struct VersionTests {
         #expect(Updater.isVersion("1.2-beta", newerThan: "1.1"))
     }
 }
-
-/// Older builds' root fan helper decodes this file every few seconds. If the
-/// shape drifts, it can't read the "all automatic" hand-back and a fan could
-/// stay pinned at a manual speed.
-struct FanHelperRetirementTests {
-    @Test func autoStateMatchesTheOldHelperContract() throws {
-        let data = try FanHelperRetirement.autoState(for: [0, 1])
-        let rows = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
-        #expect(rows.count == 2)
-        #expect(rows.map { $0["fan"] as? Int } == [0, 1])
-        #expect(rows.allSatisfy { $0["mode"] as? String == "auto" })
-        #expect(rows.allSatisfy { $0["rpm"] as? Double == 0 })
-    }
-}

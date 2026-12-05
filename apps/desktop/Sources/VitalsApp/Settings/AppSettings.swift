@@ -263,14 +263,8 @@ final class AppSettings {
         shareLastPhone = defaults.string(forKey: "shareLastPhone") ?? ""
         let shortcutKey = defaults.integer(forKey: "clipShortcutKey")
         clipShortcut = shortcutKey < 0 ? nil : Shortcut(keyCode: shortcutKey, modifiers: defaults.integer(forKey: "clipShortcutModifiers"))
-        var loadedGuard = defaults.data(forKey: "guardSettings")
+        guardSettings = defaults.data(forKey: "guardSettings")
             .flatMap { try? JSONDecoder().decode(GuardSettings.self, from: $0) } ?? RuleEngine.defaultSettings
-        // The old standalone thermal toggle folds into the thermal rule once.
-        if defaults.object(forKey: "notifyThermal") != nil {
-            if !defaults.bool(forKey: "notifyThermal") { loadedGuard = loadedGuard.setting(.thermal, enabled: false) }
-            defaults.removeObject(forKey: "notifyThermal")
-        }
-        guardSettings = loadedGuard
 
         // SMAppService.status is an XPC round-trip; loaded async to keep it off the launch path.
         launchAtLogin = false

@@ -2,9 +2,7 @@ import Foundation
 import IOKit
 import PrivateSensors
 
-/// Client for the System Management Controller. Reads fan state for any user;
-/// the one write (`setFanAutomatic`) needs root and only runs from the retired
-/// fan helper (`FanHelperRetirement`).
+/// Read-only client for the System Management Controller (fan state).
 package final class SMC {
     package struct Fan: Identifiable, Equatable {
         package let id: Int
@@ -89,12 +87,6 @@ package final class SMC {
         }
     }
 
-    /// Returns the fan to macOS automatic control. Requires root.
-    package func setFanAutomatic(_ fan: Int) {
-        try? write("F\(fan)Md", value: 0)  // auto
-        try? write("Ftst", value: 0)       // clear the diagnostic unlock
-    }
-
     // MARK: - Key access
 
     /// Nil if the key is missing or its type isn't decoded.
@@ -124,33 +116,6 @@ package final class SMC {
         }
         keyInfoCache[keyCode] = info.keyInfo
         return info.keyInfo
-    }
-
-    /// Encodes `value` for the key's native type and writes it. Requires root.
-    private func write(_ key: String, value: Double) throws {
-        guard let keyCode = Self.fourCC(key) else {
-            throw SMCError(message: "invalid SMC key \(key)")
-        }
-        guard let info = keyInfo(for: keyCode) else {
-            throw SMCError(message: "SMC key \(key) not available on this Mac")
-        }
-
-        let bytes = try Self.encode(value, type: info.dataType, size: Int(info.dataSize), key: key)
-        var input = SMCParamStruct()
-        input.key = keyCode
-        input.keyInfo = info
-        input.data8 = UInt8(VITALS_SMC_CMD_WRITE_KEY)
-        withUnsafeMutableBytes(of: &input.bytes) { buffer in
-            for (index, byte) in bytes.enumerated() { buffer[index] = byte }
-        }
-
-        let result = call(&input)
-        if result.status == kIOReturnNotPrivileged {
-            throw SMCError(message: "writing \(key) requires administrator rights")
-        }
-        guard result.status == kIOReturnSuccess, let output = result.output, output.result == 0 else {
-            throw SMCError(message: "SMC rejected write to \(key) (result \(result.output?.result ?? 255))")
-        }
     }
 
     private func call(_ input: inout SMCParamStruct) -> (status: kern_return_t, output: SMCParamStruct?) {
@@ -191,20 +156,6 @@ package final class SMC {
             return Double(UInt16(bytes[0]) << 8 | UInt16(bytes[1])) / 4.0
         default:
             return nil
-        }
-    }
-
-    private static func encode(_ value: Double, type: UInt32, size: Int, key: String) throws -> [UInt8] {
-        switch string(fromFourCC: type) {
-        case "flt ":
-            return withUnsafeBytes(of: Float32(value)) { Array($0) }
-        case "ui8 ":
-            return [UInt8(min(max(value, 0), 255))]
-        case "fpe2":
-            let raw = UInt16(min(max(value, 0), 16383)) << 2
-            return [UInt8(raw >> 8), UInt8(raw & 0xff)]
-        default:
-            throw SMCError(message: "unsupported data type for SMC key \(key)")
         }
     }
 

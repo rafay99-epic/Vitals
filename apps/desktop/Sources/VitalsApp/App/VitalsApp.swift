@@ -44,7 +44,6 @@ struct VitalsApp: App {
         Task.detached(priority: .utility) {
             // Surface a crash / unclean exit from the previous run, off the launch path.
             CrashReporter.reportPreviousRunIfNeeded()
-            FanHelperRetirement.releaseFans()
         }
     }
 

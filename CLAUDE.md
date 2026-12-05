@@ -13,7 +13,7 @@ License: **GPL-3.0**.
    smooth, or invent values. A fan at 0 rpm says so. Empty states say "Empty" or
    "Nothing found", never a fabricated number. This applies to website mock data too.
 3. **Read freely, write carefully** — reading sensors is liberal; anything that writes
-   (fan control, uninstall, cleanup) gets maximum caution, confirmation, and reversibility.
+   (uninstall, cleanup) gets maximum caution, confirmation, and reversibility.
 4. **Layers that don't leak** — Services talk to hardware and know nothing about UI.
    Models (@MainActor ObservableObject) poll and publish. Views only display.
 5. **One system, not two** — when a surface (a card, a meter, a grid, a parser) shows up
@@ -102,9 +102,8 @@ Apple native design language below.
 - Everything channel-specific derives at runtime from the bundle via named `Channel`
   properties, not hardcoded `isDev` checks: `Channel.current` (reads the `VitalsChannel`
   Info.plist key), `displayName` / `badge` / `assetName` / `dataDirSuffix` / `isPrerelease`
-  / `updatesEnabled` / `ordersByBuildNumber`; plus `FanControl.label` / `supportDir` (so
-  each channel's fan helper + `/Library/Application Support/<displayName>` are isolated)
-  and `Updater.installPath` (= `Bundle.main.bundlePath`).
+  / `updatesEnabled` / `ordersByBuildNumber`; plus `Updater.installPath`
+  (= `Bundle.main.bundlePath`).
 - **Two release feeds (Dev publishes nothing).** Stable → `ci.yml` (push to `main`)
   publishes a normal release (`Vitals.dmg`, marked latest, ordered by version). Nightly →
   `nightly.yml` (push to the `nightly` branch) refreshes a **single rolling `nightly`
@@ -217,21 +216,16 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   the wire (`RuleEngine.Rule.isWireRule`) until `GuardRuleKind` in the contracts has it; the
   Mac's thermal toggle *is* the thermal rule's switch.
 - **History store** (`HistoryDatabase`, Core): logged readings + fired alerts live in one
-  channel-aware **SQLite** DB (`~/.vitals*/history/history.sqlite3`, WAL mode, linked via
-  system `libsqlite3` — `import SQLite3`, **no SPM dep**), replacing the old append-only
-  CSV. Logging is **on by default** (SQLite makes it cheap); a one-time, persisted
-  `loggingDefaultedOnV2` flip in `AppSettings` enables it for users who predate the change,
-  then respects a later explicit opt-out. One connection on a serial queue: writes
-  (`append`, `recordAlert`) are fire-and-forget so the main-thread tick never blocks on disk;
-  reads (`samples`, `recentAlerts`) run off-main. **Everything keeps 30 days**
-  (`HistoryDatabase.retentionDays`, the same `RETENTION_DAYS` the gateway uses, pinned by a
-  fixture test): a sweep runs a minute after launch and every 6 hours, deletes in pages, and runs
-  `PRAGMA incremental_vacuum`. Settings → History has Clear History. There is no export. On first launch it imports the
-  legacy `history.csv` (+ rotated previous) and `alerts.log` — idempotent (`INSERT OR IGNORE`
-  on `ts UNIQUE` / `alerts UNIQUE(ts,message)`) — retiring each to `*.imported` **only once
-  data is safely in the table** (never deletes the only copy after a failed read/import), then
-  auto-deletes those backups after a **2-day grace**. `HistoryReader` / `AlertLog` are the
-  view-facing API and delegate here (one storage seam).
+  channel-aware **SQLite** DB (`~/.vitals*/history/history.sqlite3`, WAL mode, incremental
+  auto-vacuum, linked via system `libsqlite3`: `import SQLite3`, **no SPM dep**). Logging is on
+  by default. One connection on a serial queue: writes (`append`, `recordAlert`) are
+  fire-and-forget so the main-thread tick never blocks on disk; reads (`samples`,
+  `recentAlerts`) run off-main. **Everything keeps 30 days** (`HistoryDatabase.retentionDays`,
+  the same `RETENTION_DAYS` the gateway uses, pinned by a fixture test): a sweep runs a minute
+  after launch and every 6 hours, deletes in pages, and runs `PRAGMA incremental_vacuum`.
+  Settings → History has Clear History. There is no export. **No migrations:** the schema has
+  one version (`schemaVersion`); a file from any other version is deleted and recreated.
+  `HistoryReader` / `AlertLog` are the view-facing API and delegate here.
 - **Crash and error reports** (`ErrorReporting`, Sentry `vitals-macos-prod` for Stable, `vitals-macos-nightly` for Nightly and Dev, the app's one SPM
   package): crashes, hangs, uncaught NSExceptions, and every `Log` line at notice or above (notice
   as a Sentry log, error/fault also as an event, once per source line per launch). It ignores the
@@ -258,7 +252,7 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   `SensorsView`, `AppsView`, …); there is **no second tab/segment level** — depth
   lives inside a panel (expandable cards, inline drill-down), never tabs-in-tabs.
 - Single window (`Window` scene, not `WindowGroup`) and single instance (guard in
-  `Main.swift`; the fan daemon's `.prohibited` activation policy excludes it).
+  `Main.swift`).
 
 ## Performance rules (each one was a shipped fix — don't regress)
 
@@ -349,7 +343,6 @@ mirror the app's (`WidgetFormat.swift`); change both together.
 - Privileged work goes through `PrivilegedShell.runAsAdmin` (`do shell script … with
   administrator privileges`) — the one place the app escalates (uninstalling system files).
 - Never list or touch: anything under `/System`, `com.apple.*` app bundles, Vitals itself.
-- Fan control: clamp to rated RPM range, admin auth, macOS thermal safety stays under.
 
 ## Remote (gateway, phone and web clients)
 
