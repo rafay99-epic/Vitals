@@ -39,6 +39,7 @@ export const useGuard = (): Guard => {
       const unsubscribe = remote.connection.state.subscribe(() => {
         if (remote.connection.state.get()._tag === "Ready") return;
         confirmed.current = null;
+        setWatched(null);
         setFresh(false);
       });
       const unwatch = remote.connection.watch((client) => client["guard.watch"]({}), receive);

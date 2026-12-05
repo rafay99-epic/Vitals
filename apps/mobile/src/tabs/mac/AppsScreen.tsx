@@ -39,6 +39,13 @@ type Item =
 const weight = (row: ProcessRow | null, sortBy: SortBy): number => (row === null ? -1 : sortBy === "cpu" ? row.cpuPercent : row.memoryBytes);
 
 /**
+ * The Emulators group. A listed emulator stands in for its engine processes (qemu, launchd_sim), which would
+ * otherwise show a second time; those processes are listed only when the Mac lists no emulators.
+ */
+const emulatorItems = (loose: ReadonlyArray<Item>, processes: ReadonlyArray<Item>, listed: number): ReadonlyArray<Item> =>
+  listed === 0 ? processes : [...loose, ...processes.filter((item) => item.kind === "process" && item.emulator !== null)];
+
+/**
  * Groups every open app and process. Open apps are listed once, as apps, not again as processes.
  * Emulators the Mac can't tie to a process are listed under Emulators on their own, so they can still be stopped.
  */
@@ -61,7 +68,7 @@ const itemsOf = (snapshot: ProcessesSnapshot | null, apps: AppsSnapshot | null, 
     const processes = rows
       .filter((row) => row.group === group.key && !appPids.has(row.pid))
       .map((row): Item => ({ kind: "process", key: `${String(row.pid)}-${String(row.startTimeMs)}`, name: row.name, row, emulator: emulators.get(row.pid) ?? null }));
-    result.set(group.key, group.key === "emulators" ? [...loose, ...processes] : processes);
+    result.set(group.key, group.key === "emulators" ? emulatorItems(loose, processes, apps?.emulators.length ?? 0) : processes);
   }
   return result;
 };

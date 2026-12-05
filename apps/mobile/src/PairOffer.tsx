@@ -29,6 +29,7 @@ function Replaces() {
  */
 export function PairOffer() {
   const offer = useStore(sessions.offer);
+  const { busy } = useStore(sessions.pairing);
   const session = useSession();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -40,7 +41,7 @@ export function PairOffer() {
       <View accessibilityViewIsModal style={[styles.panel, { backgroundColor: theme.surface, paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
         {session.status === "paired" ? <Replaces /> : <SheetTitle title="Pair with this Mac?" detail={`The link points to ${hostOf(offer.baseUrl)}.`} />}
         <SheetActions>
-          <Button label="Pair" onPress={() => sessions.acceptOffer()} />
+          <Button label="Pair" busy={busy} onPress={() => sessions.acceptOffer()} />
           <SheetCancel onPress={decline} />
         </SheetActions>
       </View>

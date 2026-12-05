@@ -31,6 +31,7 @@ export function Page({ children, footer, onBack, center = false }: { readonly ch
   useHardwareBack(onBack);
   // On the footer, not the outer view: KeyboardAvoidingView sets its own bottom padding and would drop this one.
   const bottom = { paddingBottom: Math.max(insets.bottom, 16) };
+  const contentBottom = { paddingBottom: styles.content.paddingBottom + bottom.paddingBottom };
   return (
     <KeyboardAvoidingView behavior={ios ? "padding" : undefined} style={[styles.fill, { backgroundColor: theme.bg, paddingTop: insets.top }]}>
       <View style={styles.bar}>
@@ -40,7 +41,7 @@ export function Page({ children, footer, onBack, center = false }: { readonly ch
           </Pressable>
         )}
       </View>
-      <ScrollView style={styles.fill} contentContainerStyle={[styles.content, center ? styles.center : null, footer === undefined ? bottom : null]} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
+      <ScrollView style={styles.fill} contentContainerStyle={[styles.content, center ? styles.center : null, footer === undefined ? contentBottom : null]} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
         {children}
       </ScrollView>
       {footer === undefined ? null : <View style={[styles.footer, bottom]}>{footer}</View>}
