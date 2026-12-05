@@ -14,7 +14,7 @@ export function LinkState({ state, who }: { readonly state: BrokenLink; readonly
       <Screen>
         <Status icon="xCircle" tone="error" title="Removed on the Mac" detail={`${who} no longer knows this phone.`} />
         <Button label="Pair again" onPress={() => void sessions.forget()} />
-        <Note>Pairing again clears this phone's session and alerts.</Note>
+        <Note>Pairing again clears this phone's session.</Note>
       </Screen>
     );
   }

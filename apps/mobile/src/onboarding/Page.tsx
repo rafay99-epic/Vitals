@@ -29,8 +29,10 @@ export function Page({ children, footer, onBack, center = false }: { readonly ch
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   useHardwareBack(onBack);
+  // On the footer, not the outer view: KeyboardAvoidingView sets its own bottom padding and would drop this one.
+  const bottom = { paddingBottom: Math.max(insets.bottom, 16) };
   return (
-    <KeyboardAvoidingView behavior={ios ? "padding" : undefined} style={[styles.fill, { backgroundColor: theme.bg, paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) }]}>
+    <KeyboardAvoidingView behavior={ios ? "padding" : undefined} style={[styles.fill, { backgroundColor: theme.bg, paddingTop: insets.top }]}>
       <View style={styles.bar}>
         {onBack === undefined ? null : (
           <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={({ pressed }) => [styles.back, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
@@ -38,10 +40,10 @@ export function Page({ children, footer, onBack, center = false }: { readonly ch
           </Pressable>
         )}
       </View>
-      <ScrollView style={styles.fill} contentContainerStyle={[styles.content, center ? styles.center : null]} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
+      <ScrollView style={styles.fill} contentContainerStyle={[styles.content, center ? styles.center : null, footer === undefined ? bottom : null]} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
         {children}
       </ScrollView>
-      {footer === undefined ? null : <View style={styles.footer}>{footer}</View>}
+      {footer === undefined ? null : <View style={[styles.footer, bottom]}>{footer}</View>}
     </KeyboardAvoidingView>
   );
 }

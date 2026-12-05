@@ -9,9 +9,9 @@ import { useTheme } from "../../kit/theme.ts";
 import { HistoryChart } from "./Chart.tsx";
 
 const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> = [
-  { value: "1h", label: "1 hour" },
-  { value: "24h", label: "24 hours" },
-  { value: "7d", label: "7 days" },
+  { value: "1h", label: "1 h" },
+  { value: "24h", label: "24 h" },
+  { value: "7d", label: "7 d" },
 ];
 
 /** The logged history of one reading, for a range picked above it. */

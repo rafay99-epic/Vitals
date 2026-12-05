@@ -40,7 +40,7 @@ function Stats({ items }: { readonly items: ReadonlyArray<Stat> }) {
   return (
     <Grid>
       {items.map((item) => (
-        <View key={item.key} style={{ paddingVertical: 8, gap: 2 }} accessible accessibilityLabel={`${item.key}, ${item.value} ${item.unit ?? ""}`}>
+        <View key={item.key} style={{ paddingVertical: 8, gap: 2 }} accessible accessibilityLabel={item.value === "--" ? `${item.key}, no signal` : `${item.key}, ${item.value} ${item.unit ?? ""}`}>
           <Txt variant="caption" tone="text3">{item.key}</Txt>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
             <Txt variant="headline" tone={item.tone ?? "text"} tabular lines={1}>{item.value}</Txt>
@@ -157,10 +157,11 @@ function TempDetail() {
 
 function RespDetail() {
   const fans = useLatest(fansOf);
-  if (fans !== null && fans.length === 0) return <Empty icon="fan" title="This Mac is fanless" detail="Temperature still reports thermal pressure." />;
+  if (fans === null) return null;
+  if (fans.length === 0) return <Empty icon="fan" title="This Mac is fanless" detail="Temperature still reports thermal pressure." />;
   return (
     <Section title="Fans">
-      {(fans ?? []).map((fan) => (
+      {fans.map((fan) => (
         <Row key={fan.id} icon="fan" title={`Fan ${String(fan.id + 1)}`} detail={`${String(Math.round(fan.minRpm))} to ${String(Math.round(fan.maxRpm))} rpm`} trailing={{ kind: "value", text: formatRpm(fan.rpm) }} />
       ))}
     </Section>

@@ -37,17 +37,19 @@ export function EnterCodeScreen({ busy, error, onBack }: { readonly busy: boolea
       <View style={styles.fields}>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Mac address</Txt>
-          <TextField value={address} onChangeText={setAddress} placeholder="https://your-mac.tailnet.ts.net" keyboardType="url" />
+          <TextField value={address} onChangeText={setAddress} placeholder="https://your-mac.tailnet.ts.net" label="Mac address" keyboardType="url" />
         </View>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>
-          <TextField value={code} onChangeText={(value) => setCode(normalizeCode(value).slice(0, PAIRING_CODE_LENGTH))} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} onSubmit={submit} />
+          <TextField value={code} onChangeText={(value) => setCode(normalizeCode(value).slice(0, PAIRING_CODE_LENGTH))} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} label="Code" onSubmit={submit} />
         </View>
-        {shown === null ? null : (
-          <Txt variant="footnote" tone="error" accessibilityRole="text">
-            {shown}
-          </Txt>
-        )}
+        <View accessibilityLiveRegion="polite">
+          {shown === null ? null : (
+            <Txt variant="footnote" tone="error" accessibilityRole="text">
+              {shown}
+            </Txt>
+          )}
+        </View>
       </View>
     </Page>
   );

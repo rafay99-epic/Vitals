@@ -19,7 +19,7 @@ import { History } from "./History.tsx";
 
 type Props = NativeStackScreenProps<MacStackParams, "Channel">;
 
-const isChannel = (value: string): value is Channel => value in CHANNELS;
+const isChannel = (value: string): value is Channel => Object.keys(CHANNELS).includes(value);
 
 const NO_PAIR = (): Reading => ({ value: "", unit: "" });
 
@@ -42,12 +42,16 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const signal = useSignal();
   const mac = useMac();
   const Details = CHANNEL_DETAILS[channel];
+  const shown = signal && reading.value !== "--";
+  const label = channels[channel].label;
+  const showPair = signal && def.pair !== undefined && pair.value !== "--";
+  const spoken = shown ? `${label}, ${reading.value} ${reading.unit}${showPair && def.pair !== undefined ? `, ${def.pair.label} ${pair.value} ${pair.unit}` : ""}` : `${label}, no signal`;
   return (
     <Screen>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }} accessible accessibilityLabel={spoken}>
         <Txt variant="display" tabular style={{ color: signal ? channelColor(theme, channel) : theme.textDisabled }}>{signal ? reading.value : "--"}</Txt>
         {signal && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
-        {signal && def.pair !== undefined && pair.value !== "--" ? (
+        {showPair && def.pair !== undefined ? (
           <View style={{ marginLeft: 14 }}>
             <Txt variant="bodyStrong" tabular style={{ color: pairColor(theme, channel) ?? theme.text2 }}>{`${pair.value} ${pair.unit}`}</Txt>
             <Txt variant="caption" tone="text3">{def.pair.label}</Txt>

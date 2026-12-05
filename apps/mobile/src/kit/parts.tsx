@@ -89,8 +89,9 @@ export function Row({
   readonly accessibilityLabel?: string | undefined;
 }) {
   const theme = useTheme();
-  const body = (
-    <View style={[styles.row, { opacity: disabled ? 0.4 : 1 }]}>
+  const dim = { opacity: disabled ? 0.4 : 1 };
+  const main = (
+    <>
       {icon === undefined ? null : <Icon name={icon} size={22} color={iconTone ?? theme.text2} />}
       <View style={{ flex: 1, gap: 2 }}>
         <Txt tone={titleTone} lines={1} middle>{title}</Txt>
@@ -99,23 +100,42 @@ export function Row({
       {trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
       {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular>{trailing.text}</Txt> : null}
       {trailing.kind === "value" && onPress !== undefined && !disabled ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
-      {trailing.kind === "switch" ? (
-        <Switch value={trailing.on} onValueChange={trailing.onChange} disabled={disabled} trackColor={{ true: theme.brand, false: theme.surface2 }} thumbColor={ios ? theme.knob : trailing.on ? theme.textInverted : theme.text3} ios_backgroundColor={theme.surface2} />
-      ) : null}
       {trailing.kind === "custom" ? trailing.node : null}
-    </View>
+    </>
   );
-  if (onPress === undefined || disabled) return body;
+  // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
+  const control =
+    trailing.kind === "switch" ? (
+      <Switch value={trailing.on} onValueChange={trailing.onChange} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.brand, false: theme.surface2 }} thumbColor={ios ? theme.knob : trailing.on ? theme.textInverted : theme.text3} ios_backgroundColor={theme.surface2} />
+    ) : null;
+  if (onPress === undefined) {
+    return (
+      <View style={[styles.row, dim]}>
+        {main}
+        {control}
+      </View>
+    );
+  }
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => ({ backgroundColor: pressed ? theme.surface : "transparent", marginHorizontal: -16, paddingHorizontal: 16 })}>
-      {body}
-    </Pressable>
+    <View style={[styles.pressRow, dim, control === null ? null : { paddingRight: 16 }]}>
+      <Pressable
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled }}
+        style={({ pressed }) => [styles.row, { flex: 1, paddingHorizontal: 16, backgroundColor: pressed ? theme.surface : "transparent" }]}
+      >
+        {main}
+      </Pressable>
+      {control}
+    </View>
   );
 }
 
 export function Tile({ icon, label, value, unit, note, noteTone = "text3", accent, onPress }: { readonly icon: IconName; readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly note?: string | undefined; readonly noteTone?: Tone; readonly accent: string; readonly onPress?: (() => void) | undefined }) {
   return (
-    <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={`${label} ${value} ${unit ?? ""}`} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}>
+    <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}>
       <View style={styles.tileHead}>
         <Icon name={icon} size={16} color={accent} />
         <Txt variant="caption" tone="text2">{label}</Txt>
@@ -265,6 +285,7 @@ export function Choice({ label, detail, on, onPress }: { readonly label: string;
 const styles = StyleSheet.create({
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 8, paddingBottom: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 10 },
+  pressRow: { flexDirection: "row", alignItems: "center", marginHorizontal: -16 },
   tile: { paddingVertical: 12, gap: 6 },
   tileHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   valueRow: { flexDirection: "row", alignItems: "baseline", gap: 4 },
@@ -326,8 +347,8 @@ export function Empty({ icon, title, detail, action, onAction }: { readonly icon
   );
 }
 
-/** Text input on the theme. Multiline grows to a few lines. */
-export function TextField({ value, onChangeText, placeholder, multiline = false, autoFocus = false, keyboardType, onSubmit }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined }) {
+/** Text input on the theme. Multiline grows to a few lines. `label` is what screen readers call it when a visible label sits above; the placeholder otherwise. */
+export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined }) {
   const theme = useTheme();
   return (
     <TextInput
@@ -335,7 +356,7 @@ export function TextField({ value, onChangeText, placeholder, multiline = false,
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor={theme.text3}
-      accessibilityLabel={placeholder}
+      accessibilityLabel={label ?? placeholder}
       multiline={multiline}
       autoFocus={autoFocus}
       keyboardType={keyboardType}

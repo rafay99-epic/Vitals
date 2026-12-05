@@ -30,6 +30,7 @@ function Running({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
   const online = useOnline();
   const outgoing = isOutgoing(drop, me);
   const paused = drop.state === "paused";
+  const canPause = online && (drop.state === "running" || paused);
   const stopped = isStopped(drop, live, online);
   const failed = live?.failed === true;
   return (
@@ -40,7 +41,7 @@ function Running({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
           <Txt variant="label" lines={1} middle>{`${outgoing ? "Sending" : "Getting"} ${dropLabel(drop)}`}</Txt>
           <Txt variant="footnote" tone={failed ? "error" : stopped ? "warning" : "text3"} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online))}</Txt>
         </View>
-        {failed ? <Round icon="arrowClockwise" label="Try again" onPress={() => remote.drops.retry(drop.id)} /> : <Round icon={paused ? "play" : "pause"} label={paused ? "Resume" : "Pause"} onPress={() => void remote.drops.pause(drop.id, !paused)} />}
+        {failed ? <Round icon="arrowClockwise" label="Try again" onPress={() => remote.drops.retry(drop.id)} /> : canPause ? <Round icon={paused ? "play" : "pause"} label={paused ? "Resume" : "Pause"} onPress={() => void remote.drops.pause(drop.id, !paused)} /> : null}
         <Round icon="x" label="Stop" onPress={() => confirmCancel(drop, () => void remote.drops.cancel(drop.id))} />
       </View>
       <Progress value={live === null || live.total === 0 ? 0 : live.done / live.total} tone={failed ? theme.error : stopped ? theme.warning : theme.brand} />

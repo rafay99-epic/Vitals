@@ -58,14 +58,15 @@ export const sentSheet = (drop: SentDrop): ComponentType =>
     const theme = useTheme();
     const remove = () => {
       sheet.close();
-      toast.show("Removed from the list. It stays on your Mac.", { action: "Undo", onAction: remote.drops.forgetSent(drop.id) });
+      toast.show("Removed from the list. It stays where it landed.", { action: "Undo", onAction: remote.drops.forgetSent(drop.id) });
     };
     const what = drop.files === 1 ? KIND_NAME[fileKind(drop.label, drop.mime)] : `${String(drop.files)} files`;
+    // Sends can land in a Mac folder or on another phone, and the list doesn't keep which, so it only says it was sent.
     return (
       <>
-        <SheetTitle title={drop.label} detail={[what, formatBytes(drop.bytes), "in Downloads › Vitals on your Mac", clipAge(drop.at, Date.now())].join(" · ")} />
+        <SheetTitle title={drop.label} detail={[what, formatBytes(drop.bytes), "Sent", clipAge(drop.at, Date.now())].join(" · ")} />
         <List>
-          <Row icon="trash" iconTone={theme.error} title="Remove from this list" titleTone="error" detail="It stays on your Mac" onPress={remove} />
+          <Row icon="trash" iconTone={theme.error} title="Remove from this list" titleTone="error" detail="It stays where it landed" onPress={remove} />
         </List>
         <SheetActions>
           <SheetCancel label="Close" />

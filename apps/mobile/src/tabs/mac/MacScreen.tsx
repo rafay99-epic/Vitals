@@ -13,7 +13,7 @@ import { bytes, fixed, type Reading } from "@vitals/app/state/vitals.ts";
 import { type Command, type KeepAwakeState, type LiveSample, PROTOCOL_VERSION } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Alert } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
@@ -57,6 +57,9 @@ const accentOf = (theme: Theme, accent: Accent): string => (accent === "info" ? 
 const fansOf = (sample: LiveSample | null): boolean | null => (sample?.fans === undefined ? null : sample.fans.length > 0);
 const batteryOf = (sample: LiveSample | null): boolean | null => (sample?.battery === undefined ? null : sample.battery !== null);
 
+/** What a screen reader hears: the reading shown, or no signal when it shows `--`. */
+const readingLabel = (name: string, text: string): string => (text === "--" ? `${name}, no signal` : `${name}, ${text}`);
+
 const statusTone = (alerts: ReadonlyArray<{ readonly severity: string }>, tone: WordTone): StatusTone => {
   if (alerts.some((alert) => alert.severity === "critical")) return "error";
   if (alerts.length > 0 || tone === "alarmMedium") return "warning";
@@ -85,7 +88,7 @@ function Mini({ def, onOpen }: { readonly def: MiniDef; readonly onOpen: (channe
   const reading = useLatest(def.reading);
   const signal = useSignal();
   const text = signal && reading.value !== "--" ? `${reading.value}${reading.unit === "" ? "" : ` ${reading.unit}`}` : "--";
-  return <Row title={def.label} trailing={{ kind: "value", text }} onPress={() => onOpen(def.channel)} />;
+  return <Row title={def.label} trailing={{ kind: "value", text }} accessibilityLabel={readingLabel(def.label, text)} onPress={() => onOpen(def.channel)} />;
 }
 
 const HOUR = 3_600_000;
@@ -98,9 +101,11 @@ const AWAKE: ReadonlyArray<{ readonly value: Awake; readonly label: string }> = 
   { value: "4h", label: "4 hours" },
 ];
 
-const awakeOf = (state: KeepAwakeState | null): Awake => {
+/** Which option matches what the Mac reports. A pick the Mac accepted holds; otherwise the nearest choice. */
+const awakeOf = (state: KeepAwakeState | null, chosen: Awake | null): Awake => {
   if (state?.active !== true) return "off";
   if (state.until === null) return "4h";
+  if (chosen !== null && chosen !== "off") return chosen;
   return state.until - Date.now() <= 2.5 * HOUR ? "1h" : "4h";
 };
 
@@ -108,22 +113,23 @@ function KeepAwake() {
   const remote = useRemote();
   const access = useAccess();
   const state = useStore(remote.events.keepAwake);
+  const [chosen, setChosen] = useState<Awake | null>(null);
   const screen = state?.active === true && state.display;
   const choose = (next: Awake) => {
     if (!access.operate) return;
-    if (next === "off") return void send(remote, { _tag: "AllowSleep" }, "Your Mac can sleep again");
+    if (next === "off") return void send(remote, { _tag: "AllowSleep" }, "Your Mac can sleep again").then((ok) => ok && setChosen(null));
     const until = Date.now() + (next === "1h" ? HOUR : 4 * HOUR);
-    void send(remote, { _tag: "KeepAwake", until, display: screen, whileProcess: null }, `Keeping your Mac awake for ${next === "1h" ? "1 hour" : "4 hours"}`);
+    void send(remote, { _tag: "KeepAwake", until, display: screen, whileProcess: null }, `Keeping your Mac awake for ${next === "1h" ? "1 hour" : "4 hours"}`).then((ok) => ok && setChosen(next));
   };
   const keepScreen = (display: boolean) => {
     if (state?.active !== true) return;
-    void send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: null }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
+    void send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
   };
   const detail = state?.active !== true ? "Sleeps on its own" : state.until === null ? "Until you stop it" : `Until ${formatClock(state.until)}`;
   return (
     <Section title="Keep awake">
       <Row icon="coffee" title="Keep awake" detail={detail} />
-      <Segmented options={AWAKE} value={awakeOf(state)} onChange={choose} />
+      <Segmented options={AWAKE} value={awakeOf(state, chosen)} onChange={choose} />
       <Row icon="monitorPlay" title="Keep the screen on" disabled={!access.operate || state?.active !== true} trailing={{ kind: "switch", on: screen, onChange: keepScreen }} />
     </Section>
   );
@@ -154,16 +160,16 @@ function Control() {
   return (
     <>
       <Section title="Control">
-        <Row icon={muted ? "speakerSlash" : "speakerHigh"} title="Mute" disabled={!access.operate || audio?.muted === null} trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }} />
+        <Row icon={muted ? "speakerSlash" : "speakerHigh"} title="Mute" disabled={!access.operate || (audio?.muted ?? null) === null} trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }} />
         <Row icon="mapPin" title="Find my Mac" detail="Plays a sound" disabled={!access.operate} onPress={() => void send(remote, { _tag: "Locate" }, "Playing a sound on your Mac")} />
         <Row icon="link" title="Open a link" disabled={!access.operate} trailing={{ kind: "chevron" }} onPress={() => sheet.open(LinkSheet)} />
         <Row icon="appWindow" title="Apps" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
         <Row icon="terminalWindow" title="Terminal" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
       </Section>
       <Section title="Power">
-        <Row icon="arrowClockwise" title="Restart" disabled={!access.operate} onPress={() => confirm("Restart")} />
-        <Row icon="power" iconTone={theme.error} title="Shut down" titleTone="error" disabled={!access.operate} onPress={() => confirm("ShutDown")} />
-        <Row icon="lockSimple" title="Log out" disabled={!access.operate} onPress={() => confirm("LogOut")} />
+        <Row icon="arrowClockwise" title="Restart" disabled={!access.destructive} onPress={() => confirm("Restart")} />
+        <Row icon="power" iconTone={theme.error} title="Shut down" titleTone="error" disabled={!access.destructive} onPress={() => confirm("ShutDown")} />
+        <Row icon="lockSimple" title="Log out" disabled={!access.destructive} onPress={() => confirm("LogOut")} />
       </Section>
     </>
   );

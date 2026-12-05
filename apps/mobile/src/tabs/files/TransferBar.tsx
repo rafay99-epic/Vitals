@@ -29,7 +29,7 @@ export function TransferBar() {
   const drops = useSelect(remote.drops.drops, mine);
   const offer = drops.find((drop) => drop.state === "asking" && isIncoming(drop, me));
   if (offer !== undefined) return <Offer drop={offer} />;
-  const running = drops.filter((drop) => drop.state !== "asking");
+  const running = drops.filter((drop) => !(drop.state === "asking" && isIncoming(drop, me)));
   const drop = running[0];
   if (drop === undefined) return null;
   return <Bar drop={drop} more={running.length - 1} me={me} />;
@@ -65,6 +65,7 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
   const online = useOnline();
   const outgoing = isOutgoing(drop, me);
   const paused = drop.state === "paused";
+  const canPause = online && (drop.state === "running" || paused);
   const stopped = isStopped(drop, live, online);
   const title = `${outgoing ? "Sending" : "Getting"} ${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`;
   const value = live === null || live.total === 0 ? 0 : live.done / live.total;
@@ -76,9 +77,11 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
           <Txt variant="label" lines={1} middle>{title}</Txt>
           <Txt variant="caption" tone={stopped ? "warning" : "text3"} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online))}</Txt>
         </View>
-        <Pressable onPress={() => void remote.drops.pause(drop.id, !paused)} accessibilityRole="button" accessibilityLabel={paused ? "Resume" : "Pause"} hitSlop={8} style={[styles.button, { backgroundColor: theme.surface2 }]}>
-          <Icon name={paused ? "play" : "pause"} size={16} color={theme.text} />
-        </Pressable>
+        {canPause ? (
+          <Pressable onPress={() => void remote.drops.pause(drop.id, !paused)} accessibilityRole="button" accessibilityLabel={paused ? "Resume" : "Pause"} hitSlop={8} style={[styles.button, { backgroundColor: theme.surface2 }]}>
+            <Icon name={paused ? "play" : "pause"} size={16} color={theme.text} />
+          </Pressable>
+        ) : null}
         <Pressable onPress={() => confirmCancel(drop, () => void remote.drops.cancel(drop.id))} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={8} style={[styles.button, { backgroundColor: theme.surface2 }]}>
           <Icon name="x" size={16} color={theme.text} />
         </Pressable>

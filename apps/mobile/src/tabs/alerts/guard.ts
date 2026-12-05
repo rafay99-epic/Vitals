@@ -16,7 +16,8 @@ export type Guard = {
 
 /**
  * Watches the Mac's guard while the screen is focused. Edits show at once and save in order against what the
- * Mac last confirmed, and wait for a snapshot taken since focus so they never build on stale rules.
+ * Mac last confirmed, and wait for a snapshot taken since focus, and since the last reconnect, so they never
+ * build on stale rules.
  */
 export const useGuard = (): Guard => {
   const remote = useRemote();
@@ -34,7 +35,17 @@ export const useGuard = (): Guard => {
   useFocusEffect(
     useCallback(() => {
       setFresh(false);
-      return remote.connection.watch((client) => client["guard.watch"]({}), receive);
+      // A dropped connection may have missed changes made on the Mac: wait for the next session's snapshot.
+      const unsubscribe = remote.connection.state.subscribe(() => {
+        if (remote.connection.state.get()._tag === "Ready") return;
+        confirmed.current = null;
+        setFresh(false);
+      });
+      const unwatch = remote.connection.watch((client) => client["guard.watch"]({}), receive);
+      return () => {
+        unsubscribe();
+        unwatch();
+      };
     }, [remote, receive]),
   );
 

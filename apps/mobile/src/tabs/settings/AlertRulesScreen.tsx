@@ -7,37 +7,37 @@ import { Txt } from "../../kit/Text.tsx";
 import { ALERT_TITLE, useAccess } from "../../lib/remote.ts";
 import { type Edit, useGuard } from "../alerts/guard.ts";
 
-type Option = { readonly value: number; readonly label: string };
+/** A setting's preset values and how each reads. A value the Mac holds that isn't a preset is shown as it is, never rounded to one. */
+type Scale = { readonly values: ReadonlyArray<number>; readonly label: (value: number) => string };
 
-const LIMITS: Record<GuardRuleKind, { readonly question: string; readonly options: ReadonlyArray<Option> }> = {
-  memoryPressure: { question: "When memory is", options: [{ value: 1, label: "Tight" }, { value: 2, label: "Full" }] },
-  swapGrowth: { question: "When swap is above", options: [2, 4, 8, 16].map((gb) => ({ value: gb, label: `${String(gb)} GB and growing` })) },
-  cpuSaturated: { question: "When CPU is above", options: [80, 90, 95].map((percent) => ({ value: percent, label: `${String(percent)}%` })) },
-  agentOverload: { question: "When this many agents run", options: [4, 8, 12, 16].map((count) => ({ value: count, label: `${String(count)} or more` })) },
-  emulatorStack: { question: "When this many emulators run under pressure", options: [2, 3, 4].map((count) => ({ value: count, label: `${String(count)} or more` })) },
-  thermal: { question: "When the Mac is", options: [{ value: 2, label: "Hot" }, { value: 3, label: "Too hot" }] },
+const named = (names: Readonly<Record<number, string>>) => (value: number): string => names[value] ?? `Level ${String(value)}`;
+const orMore = (value: number): string => `${String(value)} or more`;
+
+const plural = (count: number, unit: string): string => `${String(count)} ${unit}${count === 1 ? "" : "s"}`;
+const duration = (seconds: number): string => {
+  if (seconds === 0) return "At once";
+  if (seconds % 3600 === 0) return plural(seconds / 3600, "hour");
+  if (seconds % 60 === 0) return plural(seconds / 60, "minute");
+  return plural(seconds, "second");
 };
 
-const HOLDS: ReadonlyArray<Option> = [
-  { value: 0, label: "At once" },
-  { value: 30, label: "30 seconds" },
-  { value: 60, label: "1 minute" },
-  { value: 120, label: "2 minutes" },
-  { value: 300, label: "5 minutes" },
-];
+const LIMITS: Record<GuardRuleKind, { readonly question: string; readonly scale: Scale }> = {
+  memoryPressure: { question: "When memory is", scale: { values: [1, 2], label: named({ 1: "Tight", 2: "Full" }) } },
+  swapGrowth: { question: "When swap is above", scale: { values: [2, 4, 8, 16], label: (gb) => `${String(gb)} GB and growing` } },
+  cpuSaturated: { question: "When CPU is above", scale: { values: [80, 90, 95], label: (percent) => `${String(percent)}%` } },
+  agentOverload: { question: "When this many agents run", scale: { values: [4, 6, 8, 12, 16], label: orMore } },
+  emulatorStack: { question: "When this many emulators run under pressure", scale: { values: [2, 3, 4], label: orMore } },
+  thermal: { question: "When the Mac is", scale: { values: [2, 3], label: named({ 1: "Warm", 2: "Hot", 3: "Too hot" }) } },
+};
 
-const REMIND: ReadonlyArray<Option> = [
-  { value: 900, label: "15 minutes" },
-  { value: 1800, label: "30 minutes" },
-  { value: 3600, label: "1 hour" },
-  { value: 10800, label: "3 hours" },
-];
+const HOLDS: Scale = { values: [0, 30, 60, 120, 300], label: duration };
 
-const nearest = (options: ReadonlyArray<Option>, value: number): Option => options.reduce((best, option) => (Math.abs(option.value - value) < Math.abs(best.value - value) ? option : best), options[0] ?? { value, label: String(value) });
+const REMIND: Scale = { values: [900, 1800, 3600, 10800], label: duration };
 
-const labelOf = (options: ReadonlyArray<Option>, value: number): string => options.find((option) => option.value === value)?.label ?? nearest(options, value).label;
+/** The presets, plus the current value in order when it isn't one. */
+const choices = (scale: Scale, current: number): ReadonlyArray<number> => (scale.values.includes(current) ? scale.values : [...scale.values, current].sort((a, b) => a - b));
 
-const summary = (rule: GuardRule): string => `${LIMITS[rule.kind].question.replace(/^When /, "")} ${labelOf(LIMITS[rule.kind].options, rule.threshold).toLowerCase()}, ${labelOf(HOLDS, rule.holdSeconds).toLowerCase()}`;
+const summary = (rule: GuardRule): string => `${LIMITS[rule.kind].question.replace(/^When /, "")} ${LIMITS[rule.kind].scale.label(rule.threshold).toLowerCase()}, ${duration(rule.holdSeconds).toLowerCase()}`;
 
 const withRule = (kind: GuardRuleKind, change: Partial<GuardRule>): Edit => (settings) => ({ ...settings, rules: settings.rules.map((rule) => (rule.kind === kind ? { ...rule, ...change } : rule)) });
 
@@ -54,14 +54,14 @@ const ruleSheet = (kind: GuardRuleKind, update: (edit: Edit) => void, initial: G
         <SheetTitle title={ALERT_TITLE[kind]} />
         <Txt variant="label" tone="text2">{LIMITS[kind].question}</Txt>
         <List inset={0}>
-          {LIMITS[kind].options.map((option) => (
-            <Choice key={option.value} label={option.label} on={nearest(LIMITS[kind].options, rule.threshold).value === option.value} onPress={() => pick({ threshold: option.value })} />
+          {choices(LIMITS[kind].scale, rule.threshold).map((value) => (
+            <Choice key={value} label={LIMITS[kind].scale.label(value)} on={rule.threshold === value} onPress={() => pick({ threshold: value })} />
           ))}
         </List>
         <Txt variant="label" tone="text2">For at least</Txt>
         <List inset={0}>
-          {HOLDS.map((option) => (
-            <Choice key={option.value} label={option.label} on={nearest(HOLDS, rule.holdSeconds).value === option.value} onPress={() => pick({ holdSeconds: option.value })} />
+          {choices(HOLDS, rule.holdSeconds).map((value) => (
+            <Choice key={value} label={HOLDS.label(value)} on={rule.holdSeconds === value} onPress={() => pick({ holdSeconds: value })} />
           ))}
         </List>
         <SheetActions>
@@ -77,13 +77,13 @@ const remindSheet = (update: (edit: Edit) => void, current: number) =>
       <>
         <SheetTitle title="Remind again after" detail="How long an alert stays quiet before it can fire again" />
         <List inset={0}>
-          {REMIND.map((option) => (
+          {choices(REMIND, current).map((value) => (
             <Choice
-              key={option.value}
-              label={option.label}
-              on={nearest(REMIND, current).value === option.value}
+              key={value}
+              label={REMIND.label(value)}
+              on={current === value}
               onPress={() => {
-                update((settings) => ({ ...settings, cooldownSeconds: option.value }));
+                update((settings) => ({ ...settings, cooldownSeconds: value }));
                 sheet.close();
               }}
             />
@@ -136,7 +136,7 @@ export function AlertRulesScreen() {
         <Row title={ALERT_TITLE.overheat} detail="Limit and switch live in Vitals on the Mac" trailing={{ kind: "value", text: "On Mac" }} />
       </Section>
       <Section>
-        <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: labelOf(REMIND, settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
+        <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
       </Section>
       {access.operate ? <Note>Tap a rule to change its limit. Rules are saved on the Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac to change rules.</Note>}
     </Screen>

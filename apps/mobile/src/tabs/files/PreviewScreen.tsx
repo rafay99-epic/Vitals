@@ -168,10 +168,12 @@ export function PreviewScreen({ navigation, route }: Props) {
   }, [fetching, remote, entry, source]);
 
   const transfer = local === undefined ? () => sheet.open(transferSheet([entry], source)) : null;
+  // Reads only the ready file and whether it's fetching, so progress ticks don't rebuild the header.
+  const readyFile = copy._tag === "ready" ? copy.file : null;
   const openElsewhere = () => {
-    if (copy._tag === "ready") return void openWith(copy.file);
+    if (readyFile !== null) return void openWith(readyFile);
     openAfter.current = true;
-    if (copy._tag !== "fetching") setCopy({ _tag: "fetching", done: 0, total: entry.size });
+    if (!fetching) setCopy({ _tag: "fetching", done: 0, total: entry.size });
   };
   const openUnpacked = (inner: FsEntry, unpacked: File) => navigation.push("Preview", { entry: inner, source, parent: entry.name, local: unpacked.uri });
 

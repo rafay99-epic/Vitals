@@ -219,7 +219,12 @@ const sendToOldMac = async (remote: Remote, batch: Batch): Promise<boolean> => {
     toast.show("Update Vitals on your Mac to send photos and files", { tone: "bad" });
     return false;
   }
-  return send(remote, { _tag: "ClipboardSet", text: texts.map((item) => item.text).join("\n") }, "On your Mac's clipboard");
+  const text = texts.map((item) => item.text).join("\n");
+  if (text.length > 100_000) {
+    toast.show("Too long for this Mac. Update Vitals on your Mac to send it.", { tone: "bad" });
+    return false;
+  }
+  return send(remote, { _tag: "ClipboardSet", text }, "On your Mac's clipboard");
 };
 
 /** Sends a batch to the Mac and says where it landed, or `done` when given. Progress shows in the transfer strip. */

@@ -8,7 +8,7 @@ import type { IconName } from "../../kit/Icon.tsx";
 import { Banner, Empty, Row, SearchField, Section, Segmented } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { appSheet, processSheet, usage } from "./ProcessSheets.tsx";
+import { appSheet, EMULATOR_KIND, emulatorSheet, processSheet, usage } from "./ProcessSheets.tsx";
 
 type GroupKey = "apps" | ProcessGroupId;
 type SortBy = "cpu" | "memory";
@@ -33,11 +33,15 @@ const APPS_EVERY_MS = 10_000;
 
 type Item =
   | { readonly kind: "app"; readonly key: string; readonly name: string; readonly app: RunningApp; readonly row: ProcessRow | null }
-  | { readonly kind: "process"; readonly key: string; readonly name: string; readonly row: ProcessRow; readonly emulator: Emulator | null };
+  | { readonly kind: "process"; readonly key: string; readonly name: string; readonly row: ProcessRow; readonly emulator: Emulator | null }
+  | { readonly kind: "emulator"; readonly key: string; readonly name: string; readonly emulator: Emulator; readonly row: null };
 
 const weight = (row: ProcessRow | null, sortBy: SortBy): number => (row === null ? -1 : sortBy === "cpu" ? row.cpuPercent : row.memoryBytes);
 
-/** Groups every open app and process. Open apps are listed once, as apps, not again as processes. */
+/**
+ * Groups every open app and process. Open apps are listed once, as apps, not again as processes.
+ * Emulators the Mac can't tie to a process are listed under Emulators on their own, so they can still be stopped.
+ */
 const itemsOf = (snapshot: ProcessesSnapshot | null, apps: AppsSnapshot | null, sortBy: SortBy): ReadonlyMap<GroupKey, ReadonlyArray<Item>> => {
   const rows = snapshot?.rows ?? [];
   const byPid = new Map(rows.map((row) => [row.pid, row]));
@@ -48,23 +52,30 @@ const itemsOf = (snapshot: ProcessesSnapshot | null, apps: AppsSnapshot | null, 
     .map((app): Item => ({ kind: "app", key: `app-${String(app.pid)}`, name: app.name, app, row: byPid.get(app.pid) ?? null }))
     .sort((left, right) => weight(right.row, sortBy) - weight(left.row, sortBy));
   result.set("apps", open);
+  const matched = new Set(rows.map((row) => row.pid));
+  const loose = (apps?.emulators ?? [])
+    .filter((emulator) => emulator.pid === null || !matched.has(emulator.pid))
+    .map((emulator): Item => ({ kind: "emulator", key: `emulator-${emulator.kind}-${emulator.id}`, name: emulator.name, emulator, row: null }));
   for (const group of GROUPS) {
     if (group.key === "apps") continue;
-    result.set(
-      group.key,
-      rows
-        .filter((row) => row.group === group.key && !appPids.has(row.pid))
-        .map((row): Item => ({ kind: "process", key: `${String(row.pid)}-${String(row.startTimeMs)}`, name: row.name, row, emulator: emulators.get(row.pid) ?? null })),
-    );
+    const processes = rows
+      .filter((row) => row.group === group.key && !appPids.has(row.pid))
+      .map((row): Item => ({ kind: "process", key: `${String(row.pid)}-${String(row.startTimeMs)}`, name: row.name, row, emulator: emulators.get(row.pid) ?? null }));
+    result.set(group.key, group.key === "emulators" ? [...loose, ...processes] : processes);
   }
   return result;
 };
 
 function ItemRow({ item, icon }: { readonly item: Item; readonly icon: IconName }) {
   const row = item.row;
-  const tags = [row?.paused === true ? "Paused" : null, row?.throttled === true ? "Slowed" : null, item.kind === "app" && item.app.active ? "In front" : null].filter((tag) => tag !== null);
-  const detail = [row === null ? "Open" : usage(row), ...tags].join(" · ");
-  const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row) : processSheet(item.row, item.emulator));
+  const tags = [
+    item.kind === "app" && row?.group === "protected" ? "System" : null,
+    row?.paused === true ? "Paused" : null,
+    row?.throttled === true ? "Slowed" : null,
+    item.kind === "app" && item.app.active ? "In front" : null,
+  ].filter((tag) => tag !== null);
+  const detail = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : usage(row), ...tags].join(" · ");
+  const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row) : item.kind === "emulator" ? emulatorSheet(item.emulator) : processSheet(item.row, item.emulator));
   return <Row icon={icon} title={item.name} detail={detail} detailTone={row?.paused === true ? "warning" : "text3"} onPress={open} />;
 }
 
@@ -82,12 +93,18 @@ export function AppsScreen() {
   useFocusEffect(
     useCallback(() => {
       let live = true;
-      const load = () =>
+      let loading = false;
+      // One call at a time: a slow answer can't land after, and overwrite, a newer one.
+      const load = () => {
+        if (loading) return;
+        loading = true;
         void remote.connection.call((client) => client["apps.list"]({})).then((result) => {
+          loading = false;
           if (!live) return;
           if (result.ok) setApps(result.value);
           setAppsFailed(!result.ok);
         });
+      };
       load();
       const timer = setInterval(load, APPS_EVERY_MS);
       return () => {

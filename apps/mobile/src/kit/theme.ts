@@ -2,7 +2,7 @@ import { Store } from "@vitals/client-runtime";
 import { KEYCHAIN_OPTIONS } from "@vitals/app/persistence/credentials.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import * as SecureStore from "expo-secure-store";
-import { useColorScheme } from "react-native";
+import { Appearance as SystemAppearance, type ColorSchemeName, useColorScheme } from "react-native";
 
 const dark = {
   bg: "#000000",
@@ -77,25 +77,31 @@ export type Appearance = "system" | "light" | "dark";
 const KEY = "vitals.remote.appearance";
 
 export const appearance = new Store<Appearance>("system");
+let chosen = false;
 
 void SecureStore.getItemAsync(KEY, KEYCHAIN_OPTIONS)
   .then((value) => {
-    if (value === "light" || value === "dark" || value === "system") appearance.set(value);
+    if (!chosen && (value === "light" || value === "dark" || value === "system")) appearance.set(value);
   })
   .catch(() => undefined);
 
 export const setAppearance = (next: Appearance): void => {
+  chosen = true;
   appearance.set(next);
   void SecureStore.setItemAsync(KEY, next, KEYCHAIN_OPTIONS).catch(() => undefined);
 };
 
 const themes = { dark: { ...dark, scheme: "dark" }, light: { ...light, scheme: "light" } } as const satisfies Record<"dark" | "light", Theme>;
 
+const schemeOf = (choice: Appearance, system: ColorSchemeName | null | undefined): "dark" | "light" => (choice === "system" ? (system === "light" ? "light" : "dark") : choice);
+
 export const useTheme = (): Theme => {
   const system = useColorScheme();
   const choice = useStore(appearance);
-  const scheme = choice === "system" ? (system === "light" ? "light" : "dark") : choice;
-  return themes[scheme];
+  return themes[schemeOf(choice, system)];
 };
+
+/** The theme right now, outside React: for native surfaces such as the reload screen. */
+export const currentTheme = (): Theme => themes[schemeOf(appearance.get(), SystemAppearance.getColorScheme())];
 
 export const radius = { s: 8, m: 12, l: 16, xl: 24, full: 9999 } as const;

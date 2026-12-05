@@ -11,10 +11,11 @@ import { Progress } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 
-/** Text-only sends finish in one call, so they get no progress. */
-const visible = (moving: Moving): boolean => moving.direction === "down" || moving.transfer.progress.get().total > 0;
+/** Text-only sends finish in one call, so they get no progress, unless they're waiting for the Mac. */
+const visible = (moving: Moving, progress: TransferProgress): boolean => moving.direction === "down" || progress.total > 0 || progress.phase === "waiting";
 
 const cancel = (moving: Moving) => {
+  if (moving.transfer.stopped) return;
   moving.transfer.cancel();
   toast.show(moving.direction === "up" ? "Stopped. Nothing was left on the Mac." : "Stopped. Nothing was saved.");
 };
@@ -29,18 +30,21 @@ const confirmStop = (moving: Moving) =>
 /** The Mac may clone or zip a file before the first chunk, which can take a while for big folders. */
 const preparing = (moving: Moving, progress: TransferProgress): boolean => moving.direction === "down" && progress.done === 0 && progress.phase === "running";
 
-/** "3.1 of 7.9 MB", "Preparing on your Mac", or "Waiting for your Mac" while the connection is down. */
+/** "3.1 of 7.9 MB", "Preparing on your Mac", "Placing on your Mac" once uploaded, or "Waiting for your Mac" while the connection is down. */
 const amountLine = (moving: Moving, progress: TransferProgress): string => {
   if (progress.phase === "waiting") return "Waiting for your Mac";
+  if (moving.direction === "up" && progress.phase === "done") return "Placing on your Mac";
   if (preparing(moving, progress)) return "Preparing on your Mac";
   return formatAmount(progress.done, progress.total);
 };
 
-/** Name, how far, the route while it moves, a bar and Stop. `floating` sits in the strip above the tabs. */
+/** Name, how far, the route while it moves, a bar and Stop while it can still stop. `floating` sits in the strip above the tabs. */
 function Moved({ moving, floating }: { readonly moving: Moving; readonly floating: boolean }) {
   const theme = useTheme();
   const progress = useStore(moving.transfer.progress);
   const state = useStore(useRemote().connection.state);
+  if (!visible(moving, progress)) return null;
+  const canStop = progress.phase === "running" || progress.phase === "waiting";
   const route = state._tag === "Ready" ? (state.route === "lan" ? "Wi-Fi" : "Tailscale") : null;
   const amount = amountLine(moving, progress);
   const live = route !== null && progress.phase === "running" && !preparing(moving, progress);
@@ -54,9 +58,11 @@ function Moved({ moving, floating }: { readonly moving: Moving; readonly floatin
           <Txt variant="label" lines={1} middle>{moving.transfer.label}</Txt>
           <Txt variant={floating ? "caption" : "footnote"} tone={waiting ? "warning" : "text3"} lines={1} tabular>{live ? `${amount} · ${route}` : amount}</Txt>
         </View>
-        <Pressable onPress={() => confirmStop(moving)} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={8} style={[styles.round, { backgroundColor: theme.surface2 }]}>
-          <Icon name="x" size={16} color={theme.text} />
-        </Pressable>
+        {canStop ? (
+          <Pressable onPress={() => confirmStop(moving)} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={8} style={[styles.round, { backgroundColor: theme.surface2 }]}>
+            <Icon name="x" size={16} color={theme.text} />
+          </Pressable>
+        ) : null}
       </View>
       <Progress value={fraction(progress)} tone={tint} />
     </View>
@@ -66,12 +72,12 @@ function Moved({ moving, floating }: { readonly moving: Moving; readonly floatin
 /** Live progress above the tabs for every clipboard download and upload, each with Stop. */
 export function TransferStrip() {
   const moving = useStore(useRemote().clips.moving);
-  return moving.filter(visible).map((item) => <Moved key={item.id} moving={item} floating />);
+  return moving.map((item) => <Moved key={item.id} moving={item} floating />);
 }
 
 /** The same transfers as rows on the Clipboard screen. */
 export function TransferCard() {
-  const moving = useStore(useRemote().clips.moving).filter(visible);
+  const moving = useStore(useRemote().clips.moving);
   return moving.map((item) => <Moved key={item.id} moving={item} floating={false} />);
 }
 

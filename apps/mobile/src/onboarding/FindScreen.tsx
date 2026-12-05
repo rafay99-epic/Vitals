@@ -9,6 +9,7 @@ import { ActivityIndicator, View } from "react-native";
 import { Txt } from "../kit/Text.tsx";
 import { Banner, Button, List, Row } from "../kit/parts.tsx";
 import { useTheme } from "../kit/theme.ts";
+import { pairingBusy } from "./link.ts";
 import { Headline, Page } from "./Page.tsx";
 
 const nameOf = (mac: FoundMac): string => mac.txt["n"] ?? mac.name;
@@ -21,6 +22,7 @@ const sameChannel = (mac: FoundMac): boolean => (mac.txt["c"] === "dev") === (ch
 const pairable = (macs: ReadonlyArray<FoundMac>): ReadonlyArray<FoundMac> => macs.filter((mac) => macKeyOf(mac) !== null && sameChannel(mac));
 
 const pick = (mac: FoundMac) => {
+  if (pairingBusy()) return;
   haptics.select();
   void sessions.pairNearby(mac).then((paired) => (paired ? haptics.success() : haptics.error()));
 };
@@ -49,7 +51,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
         <Txt variant="label" tone="text2">On this Wi-Fi</Txt>
         <List>
           {macs.map((mac) => (
-            <Row key={mac.name} icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} />
+            <Row key={mac.name} icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
           ))}
           <Row
             icon="wifiHigh"

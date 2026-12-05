@@ -1,6 +1,6 @@
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { nearby, nearbyEndpoints } from "@vitals/app/connection/nearby.ts";
+import { localNetwork, nearby, nearbyEndpoints } from "@vitals/app/connection/nearby.ts";
 import { startTunnel, tailnetSupported, tunnel } from "@vitals/app/connection/tunnel.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { deviceInfo } from "@vitals/app/lib/device.ts";
@@ -122,8 +122,10 @@ const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readon
   const link = useStore(remote.link);
   const state = useStore(remote.connection.state);
   useStore(nearby);
+  // Off a local network the connection skips Wi-Fi, so the saved address alone doesn't make it ready.
+  const onLocal = useStore(localNetwork);
   const route = state._tag === "Ready" ? state.route : null;
-  const lan = nearbyEndpoints(link.macKey)[0] ?? link.lan?.[0];
+  const lan = nearbyEndpoints(link.macKey)[0] ?? (onLocal ? link.lan?.[0] : undefined);
   const wifiValue = route === "lan" ? "In use" : lan === undefined ? "Not on this Wi-Fi" : "Ready";
   const awayValue = route === "tailnet" ? "In use" : link.baseUrl === null ? "Not set up" : "Ready as backup";
   return {
@@ -155,6 +157,16 @@ export function ConnectionScreen() {
 
 export function NotificationsScreen() {
   const [permission, refresh] = usePermission();
+  // Back from the phone's Settings: read the permission again, and start the background watch once it's allowed.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]);
+  useEffect(() => {
+    if (permission === "granted") void startAlertWatch();
+  }, [permission]);
   const allow = () =>
     void requestNotifications().then(async (granted) => {
       if (granted) await startAlertWatch();
@@ -204,7 +216,7 @@ export function PhoneScreen() {
       </Section>
       <Note>Change this in Vitals on the Mac, under Remote.</Note>
       <Section title="Files from your Mac">
-        <Row icon="downloadSimple" title="Start without asking" detail="Off: you accept each transfer" trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
+        <Row icon="downloadSimple" title="Start without asking" detail={autoAccept ? "On: files start right away" : "Off: you accept each transfer"} trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
       </Section>
       <ShareSettings />
     </Screen>

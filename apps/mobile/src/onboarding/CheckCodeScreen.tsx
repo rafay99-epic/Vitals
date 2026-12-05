@@ -43,7 +43,7 @@ export function CheckCodeScreen({ wait }: { readonly wait: NearbyWait }) {
   const cancel = () => sessions.cancelPairNearby();
   return (
     <Page onBack={cancel} footer={<Button type="tertiary" label={wait.code === null ? "Cancel" : "The numbers don't match"} onPress={cancel} />}>
-      <Headline step="Step 2 of 3" title="Check your Mac" detail={`${wait.name} shows a notification with this code. Click Allow there if the numbers match.`} />
+      <Headline step="Step 2 of 3" title="Check your Mac" detail={wait.code === null ? `Connecting to ${wait.name}. A code shows here in a moment.` : `${wait.name} shows a notification with this code. Click Allow there if the numbers match.`} />
       {wait.code === null ? null : <Digits code={wait.code} />}
       <Waiting wait={wait} />
     </Page>

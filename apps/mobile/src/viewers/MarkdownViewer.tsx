@@ -162,7 +162,7 @@ function Block({ token }: { readonly token: MarkedToken }) {
       return <View style={[styles.rule, { backgroundColor: theme.line }]} />;
     case "html":
       return (
-        <Txt variant="footnote" selectable style={styles.mono}>
+        <Txt variant="footnote" tone="text3" selectable style={styles.mono}>
           {token.text.trim()}
         </Txt>
       );

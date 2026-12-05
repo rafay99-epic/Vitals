@@ -114,7 +114,9 @@ export function AlertsScreen() {
 
   return (
     <Screen>
-      {top === undefined ? (
+      {top === undefined && guard === null ? (
+        <Status icon="clock" tone="neutral" title="Waiting for your Mac" detail="Alerts show once it answers" />
+      ) : top === undefined ? (
         <Status icon="checkCircle" tone="success" title="All clear" detail={watching ? "You get a notification when your Mac needs a hand" : "Alerts are off in Settings"} />
       ) : (
         <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} title={ALERT_TITLE[top.rule]} detail={`${top.summary} · since ${formatClock(top.raisedAt)}`} />
@@ -124,7 +126,7 @@ export function AlertsScreen() {
           icon="checkCircle"
           tone="success"
           title="Calmed"
-          detail="Agents run at low priority and idle emulators are paused"
+          detail="Nothing was closed. Undo puts it all back"
           {...(access.operate ? { action: "Undo", onAction: () => void send(remote, UNDO.command, UNDO.done) } : {})}
         />
       ) : top === undefined ? null : (

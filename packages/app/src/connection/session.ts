@@ -203,14 +203,14 @@ class SessionManager {
 
   async pairNearby(mac: FoundMac): Promise<boolean> {
     const key = macKeyOf(mac);
+    const name = mac.txt["n"] ?? mac.name;
+    this.pairing.set({ busy: true, error: null, nearby: { name, code: null, expiresAt: null } });
     const device = await this.deviceKey();
     if (key === null || device === null) {
       this.pairing.set({ busy: false, error: "This phone cannot keep a Wi-Fi key. Pair with the QR instead.", nearby: null });
       return false;
     }
-    const name = mac.txt["n"] ?? mac.name;
     note("pair", `Wi-Fi pairing with ${name} at ${mac.host}:${String(mac.port)}`);
-    this.pairing.set({ busy: true, error: null, nearby: { name, code: null, expiresAt: null } });
     const attempt = pairOverLan({
       host: mac.host,
       port: mac.port,

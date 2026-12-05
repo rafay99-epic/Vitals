@@ -227,7 +227,7 @@ function SendButton() {
   const note = block !== null ? BLOCK_NOTE[block] : access.operate ? null : "This phone can only watch. Turn on control for it in Vitals on the Mac.";
   return (
     <View style={{ gap: 8, paddingTop: 8 }}>
-      <Button icon="paperPlaneTilt" label="Send to Mac" disabled={note !== null} onPress={() => sheet.open(SendFromPhoneSheet)} />
+      <Button icon="paperPlaneTilt" label="Send files" disabled={note !== null} onPress={() => sheet.open(SendFromPhoneSheet)} />
       {note === null ? null : <Txt variant="footnote" tone="text3" align="center">{note}</Txt>}
     </View>
   );

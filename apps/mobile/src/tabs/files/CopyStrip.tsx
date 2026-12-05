@@ -9,6 +9,7 @@ import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { phoneCopy, sendPastedImage, sendText } from "../../lib/phoneCopies.ts";
+import { useAccess } from "../../lib/remote.ts";
 
 const DONE = "On your Mac's clipboard. Paste with ⌘V.";
 const IN_MS = 240;
@@ -21,7 +22,8 @@ export function CopyStrip() {
   const remote = useRemote();
   const theme = useTheme();
   const copy = useStore(phoneCopy);
-  if (copy === null || (copy._tag === "Unread" && !Clipboard.isPasteButtonAvailable)) return null;
+  const access = useAccess();
+  if (!access.operate || copy === null || (copy._tag === "Unread" && !Clipboard.isPasteButtonAvailable)) return null;
   const title = copy._tag === "Unread" ? "You copied something" : isLink(copy.text) ? "You copied a link" : "You copied text";
   const detail = copy._tag === "Unread" ? "Paste it to send it to your Mac" : preview(copy.text);
   return (

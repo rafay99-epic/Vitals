@@ -19,6 +19,8 @@ export const usage = (row: ProcessRow): string => {
   return `${row.cpuPercent.toFixed(0)}% CPU · ${memory.value} ${memory.unit}`;
 };
 
+export const EMULATOR_KIND: Record<Emulator["kind"], string> = { ios: "iOS Simulator", android: "Android emulator" };
+
 const WATCH_ONLY = "This phone can only watch. Turn on control for it in Vitals on the Mac.";
 
 type Run = (command: Command, done: string, undo?: { readonly command: Command; readonly done: string }) => void;
@@ -97,7 +99,34 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null) {
   };
 }
 
-/** Actions for an open app: hide is a tap, quit and force quit ask first. */
+/** Stops an emulator the Mac lists without a matching process. */
+export function emulatorSheet(emulator: Emulator) {
+  return function EmulatorSheet() {
+    const remote = useRemote();
+    const access = useAccess();
+    const theme = useTheme();
+    return (
+      <>
+        <SheetTitle title={emulator.name} detail={EMULATOR_KIND[emulator.kind]} />
+        {access.destructive ? null : <Note>Stopping emulators is off for this phone.</Note>}
+        <List>
+          {access.destructive ? (
+            <Row
+              icon="stop"
+              iconTone={theme.error}
+              title="Stop emulator"
+              titleTone="error"
+              onPress={() => confirm(`Stop ${emulator.name}?`, "Anything unsaved in it is lost.", "Stop", () => void send(remote, { _tag: "StopEmulator", kind: emulator.kind, id: emulator.id }, `Stopping ${emulator.name}`))}
+            />
+          ) : null}
+        </List>
+        <SheetCancel label="Done" />
+      </>
+    );
+  };
+}
+
+/** Actions for an open app: hide is a tap, quit and force quit ask first. Apps macOS needs never offer either. */
 export function appSheet(app: RunningApp, row: ProcessRow | null) {
   return function AppSheet() {
     const remote = useRemote();
@@ -105,17 +134,19 @@ export function appSheet(app: RunningApp, row: ProcessRow | null) {
     const theme = useTheme();
     const run = useRun();
     const ref = { pid: app.pid, bundleId: app.bundleId };
+    const isProtected = row?.group === "protected";
     const detail = [app.active ? "In front" : app.hidden ? "Hidden" : "Open", row === null ? null : usage(row)].filter((part) => part !== null).join(" · ");
     return (
       <>
         <SheetTitle title={app.name} detail={detail} />
+        {isProtected ? <Note>macOS needs this one. Vitals does not quit it.</Note> : null}
         {access.operate ? null : <Note>{WATCH_ONLY}</Note>}
         <List>
           {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running out of sight" onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
-          {access.operate ? (
+          {access.operate && !isProtected ? (
             <Row icon="xCircle" iconTone={theme.error} title="Quit" titleTone="error" onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => void send(remote, { _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
           ) : null}
-          {access.destructive ? (
+          {access.destructive && !isProtected ? (
             <Row icon="power" iconTone={theme.error} title="Force quit" titleTone="error" onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => void send(remote, { _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
           ) : null}
         </List>
