@@ -35,7 +35,7 @@ import { ConnectionCheck, openCheck } from "./ConnectionCheck.tsx";
 import { PairOffer } from "./PairOffer.tsx";
 import { PendingStrip } from "./PendingStrip.tsx";
 import { ClipboardScreen } from "./screens/ClipboardScreen.tsx";
-import { AlertsScreen } from "./screens/AlertsScreen.tsx";
+import { AlertsScreen } from "./tabs/alerts/AlertsScreen.tsx";
 import { AppsScreen } from "./screens/AppsScreen.tsx";
 import { ChannelScreen } from "./screens/ChannelScreen.tsx";
 import { FilesScreen } from "./screens/FilesScreen.tsx";
@@ -132,10 +132,10 @@ function FilesNavigator() {
 }
 
 function AlertsNavigator() {
-  const { legacy } = useStackOptions();
+  const { native } = useStackOptions();
   return (
-    <AlertsStack.Navigator screenOptions={legacy}>
-      <AlertsStack.Screen name="Alerts" component={AlertsScreen} />
+    <AlertsStack.Navigator screenOptions={native}>
+      <AlertsStack.Screen name="Alerts" component={AlertsScreen} options={{ title: "Alerts" }} />
     </AlertsStack.Navigator>
   );
 }
