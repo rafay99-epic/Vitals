@@ -2,17 +2,9 @@ import Foundation
 import VitalsContracts
 import VitalsMachine
 
-/// Runs the one `RuleEngine` on every sample, whether or not Remote is on, and
-/// fans each raise/clear out to whoever subscribed: the Mac's notifications,
-/// History's alert list (recorded here), and the gateway relay.
-///
-/// It also owns the latest process table and its grouping, because the
-/// agent/emulator rules and the phone's process list read the same sweep.
 @MainActor
 package final class AlertCenter {
-    /// One sample's worth of rule inputs, minus the process table (held here).
     package struct Reading: Sendable {
-        /// nil when this tick had no memory reading.
         package let pressureLevel: Int?
         package let swapUsed: UInt64?
         package let memoryTotal: UInt64?
@@ -39,7 +31,6 @@ package final class AlertCenter {
     private var classifyGeneration = 0
     private let record: (WireAlert) -> Void
 
-    /// `record` stores a raised alert for History; tests pass a no-op.
     package init(settings: GuardSettings, overheat: RuleEngine.Overheat, record: @escaping (WireAlert) -> Void = AlertCenter.recordInHistory) {
         engine = RuleEngine(settings: settings, overheat: overheat)
         self.record = record
@@ -55,26 +46,18 @@ package final class AlertCenter {
         set { engine.overheat = newValue }
     }
 
-    /// Open alerts, every rule.
     package var active: [WireAlert] { engine.active }
 
-    /// The agent/emulator rules need a process sweep; nothing else does.
     package var needsProcessTable: Bool { engine.settings.enabled }
 
-
-    /// Called for every raise and clear, on the main actor.
     package func onChange(_ observer: @escaping (RuleEngine.Change) -> Void) {
         changeObservers.append(observer)
     }
 
-    /// Called after a new process table has been grouped.
     package func onClassified(_ observer: @escaping () -> Void) {
         classifiedObservers.append(observer)
     }
 
-    /// Groups a fresh process table off the main actor. Grouping walks every
-    /// process's parent chain; a newer table supersedes a slower, older result,
-    /// and the table and its grouping are always swapped in together.
     package func ingest(table: [ProcessSampler.Row]) {
         guard !table.isEmpty else { return }
         classifyGeneration += 1
@@ -88,7 +71,6 @@ package final class AlertCenter {
         }
     }
 
-    /// Evaluates every rule against one sample and publishes the changes.
     package func evaluate(_ reading: Reading, at now: Date = Date()) {
         let changes = engine.evaluate(RuleEngine.Inputs(
             now: now,

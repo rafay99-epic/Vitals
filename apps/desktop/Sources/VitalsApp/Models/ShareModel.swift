@@ -79,8 +79,6 @@ final class ShareModel {
         registerHotKey()
     }
 
-    // MARK: Settings
-
     nonisolated static var defaultFolder: URL {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
@@ -131,8 +129,6 @@ final class ShareModel {
         _ = remote?.bridge(.dropPolicy(Self.policy(settings)))
     }
 
-    // MARK: Phones
-
     var phones: [RemoteDevice] {
         (remote?.devices ?? []).filter { $0.revokedAt == nil && $0.platform != "web" && $0.scopes.contains("files") }
     }
@@ -148,8 +144,6 @@ final class ShareModel {
         if phones.contains(where: { $0.id == lastPhone }) { return [lastPhone] }
         return phones.first.map { [$0.id] } ?? []
     }
-
-    // MARK: Bridge
 
     func connected() {
         sendPolicy()
@@ -282,8 +276,6 @@ final class ShareModel {
         ShareFormat.label(ShareFormat.topLevelNames(drop.files.map { ($0.name, $0.path) }))
     }
 
-    // MARK: Actions
-
     func decide(_ id: String, accept: Bool) {
         NotificationManager.shared.remove(id: NotificationManager.shareNotificationId(NotificationManager.Category.shareAsk, id))
         _ = remote?.bridge(.dropDecision(id: id, accept: accept))
@@ -324,8 +316,6 @@ final class ShareModel {
         }
     }
 
-    // MARK: Receiving
-
     func receivedFiles(id: String, from: DropPeer, files: [ReceivedDropFile], dest: String?) {
         let staging = RemoteModel.dataDirectory.appendingPathComponent("drop", isDirectory: true)
         let folder = dest.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? folder
@@ -354,8 +344,6 @@ final class ShareModel {
             }
         }
     }
-
-    // MARK: Sending
 
     func offer(_ urls: [URL], from origin: Origin) {
         guard !urls.isEmpty else { return }
@@ -453,8 +441,6 @@ final class ShareModel {
         return true
     }
 
-    // MARK: Clipboard
-
     func sendClipboard() {
         guard let remote, remote.state == .running else {
             note("Remote access is off", "Turn it on in Remote to send your clipboard.")
@@ -500,8 +486,6 @@ final class ShareModel {
         guard let copy = phoneCopy, let count = remote?.writeClipboard(copy.entries) else { return }
         phoneCopy?.changeCount = count
     }
-
-    // MARK: Panel
 
     var asks: [Drop] { drops.filter { $0.state == .asking && !$0.isOutgoing } }
     var active: [Drop] { drops.filter(\.state.isActive) }

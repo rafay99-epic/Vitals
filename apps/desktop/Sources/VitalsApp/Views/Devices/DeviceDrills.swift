@@ -2,7 +2,6 @@ import SwiftUI
 import VitalsCore
 import VitalsContracts
 
-/// "‹ Pixel": back up one level. Escape does the same.
 struct Crumb: View {
     let title: String
     let back: () -> Void
@@ -16,9 +15,6 @@ struct Crumb: View {
     }
 }
 
-/// Every item of some kinds, newest first: a six-column grid of thumbnails or a list.
-/// Select items, then Transfer sends them to this Mac or another phone; double-click or Space
-/// previews them.
 struct RecentDrill: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice
@@ -66,13 +62,11 @@ struct RecentDrill: View {
     }
 }
 
-/// Preview, Deselect and Transfer for a drill's selection. Transfer offers this Mac and every
-/// other phone, never the one the files are on.
 struct TransferControls: View {
     @Environment(DevicesModel.self) private var pages
     @Environment(RemoteModel.self) private var remote
     let phone: PhoneDevice
-    /// The drill's items in order, so a preview or transfer keeps it.
+
     let items: [DevicesModel.Item]
     @Binding var selection: Set<String>
 
@@ -109,8 +103,6 @@ struct TransferControls: View {
     }
 }
 
-/// Selectable thumbnails in the fixed six-column grid. `end` runs when the last one comes on
-/// screen, to load the next page.
 struct ThumbPicker: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice
@@ -134,7 +126,6 @@ struct ThumbPicker: View {
     }
 }
 
-/// Click selects, double-click previews. Equal cells skip their body when the grid redraws.
 private struct ThumbCell: View, Equatable {
     let device: String
     let item: DevicesModel.Item
@@ -159,7 +150,6 @@ private struct ThumbCell: View, Equatable {
     }
 }
 
-/// Selectable file rows in one card. `end` runs when the last one comes on screen.
 struct EntryPicker: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice
@@ -187,7 +177,6 @@ struct EntryPicker: View {
     }
 }
 
-/// Click selects, double-click previews.
 private struct EntryCell: View, Equatable {
     let item: DevicesModel.Item
     let selected: Bool
@@ -215,7 +204,6 @@ private struct EntryCell: View, Equatable {
     }
 }
 
-/// Everything this phone sent to the clipboard, newest first. Copy puts one on the Mac clipboard.
 struct ClipsDrill: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice

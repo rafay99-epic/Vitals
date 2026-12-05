@@ -2,8 +2,6 @@ import SwiftUI
 import WidgetKit
 import VitalsSnapshot
 
-/// The extension's entry point: every Vitals widget, for the desktop and
-/// Notification Center.
 @main
 struct VitalsWidgets: WidgetBundle {
     var body: some Widget {
@@ -20,8 +18,6 @@ struct VitalsWidgets: WidgetBundle {
     }
 }
 
-/// One widget per kind. WidgetKit needs a distinct type with a plain `init()`
-/// for each, so they share this body.
 protocol VitalsWidget: Widget {
     static var kind: WidgetKindID { get }
 }
@@ -48,7 +44,6 @@ struct NetworkWidget: VitalsWidget { static let kind = WidgetKindID.network }
 struct DiskWidget: VitalsWidget { static let kind = WidgetKindID.disk }
 struct StorageWidget: VitalsWidget { static let kind = WidgetKindID.storage }
 
-/// The card for a live snapshot, or a notice when there's nothing current.
 struct WidgetRoot: View {
     let kind: WidgetKindID
     let state: WidgetState
@@ -87,7 +82,6 @@ struct WidgetRoot: View {
 }
 
 extension WidgetKindID {
-    /// Name in the widget gallery.
     var title: String {
         switch self {
         case .cpu: "CPU Temperature"
@@ -103,7 +97,6 @@ extension WidgetKindID {
         }
     }
 
-    /// Header label inside the card.
     var shortTitle: String {
         switch self {
         case .cpu: "CPU"
@@ -125,7 +118,6 @@ extension WidgetKindID {
         }
     }
 
-    /// One line in the widget gallery.
     var summary: String {
         switch self {
         case .cpu: "Average CPU temperature."

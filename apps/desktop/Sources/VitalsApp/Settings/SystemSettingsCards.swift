@@ -2,8 +2,6 @@ import SwiftUI
 import AppKit
 import VitalsCore
 
-// MARK: - Updates card
-
 struct SoftwareUpdatesCard: View {
     @Environment(AppSettings.self) private var settings
     @Environment(Updater.self) private var updater
@@ -92,8 +90,6 @@ struct SoftwareUpdatesCard: View {
     }
 }
 
-// MARK: - Data cards
-
 struct LoggingCard: View {
     @Environment(AppSettings.self) private var settings
     @State private var refresh = 0
@@ -158,8 +154,6 @@ struct LoggingCard: View {
         }
     }
 }
-
-// MARK: - Developer cards
 
 struct DiagnosticLoggingCard: View {
     @Environment(AppSettings.self) private var settings

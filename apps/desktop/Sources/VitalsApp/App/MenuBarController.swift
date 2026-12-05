@@ -2,9 +2,6 @@ import AppKit
 import VitalsCore
 import SwiftUI
 
-/// Owns the status item and its `MenuBarPanel` popover. Keep the label static:
-/// macOS re-snapshots a status item on the CPU for every frame it changes, so
-/// any repeating animation burns CPU even with every window closed.
 @MainActor
 final class MenuBarController: NSObject, NSPopoverDelegate {
     private let model: VitalsModel
@@ -30,8 +27,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         share.presentPicker = { [weak self] batch in self?.showPicker(batch) ?? false }
 
         observeChanges(of: { settings.showMenuBar }) { [weak self] in self?.setVisible($0) }
-        // Install only after launch finishes: an NSStatusItem created while
-        // NSApplicationMain is still registering gets a zero-height window.
+
         if NSApp?.isRunning == true {
             setVisible(settings.showMenuBar)
         } else {
@@ -68,8 +64,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             .environment(share)
 
         let host = MenuBarHostingView(rootView: AnyView(label))
-        // The label's unconstrained ideal width, independent of the button's
-        // current width, so a value that gains a digit can widen the item.
+
         host.sizingOptions = [.intrinsicContentSize]
         host.translatesAutoresizingMaskIntoConstraints = false
         host.onIntrinsicSizeChange = { [weak self, weak item, weak host] in
@@ -121,15 +116,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         detached = window
     }
 
-    /// Headroom so sub-pixel rounding on fractional-scaled displays can't shave
-    /// the trailing glyph and trip a truncation ellipsis.
     private static let widthSlack: CGFloat = 2
 
-    /// Deferred to the next runloop so it never resizes the button mid-layout.
     private func resize(item: NSStatusItem, toFit host: NSView) {
         DispatchQueue.main.async {
             let ideal = host.intrinsicContentSize.width
-            guard ideal > 0 else { return }          // not laid out yet
+            guard ideal > 0 else { return }
             let target = (ideal + Self.widthSlack).rounded(.up)
             if abs(item.length - target) > 0.5 { item.length = target }
         }
@@ -157,7 +149,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         picker?.performClose(nil)
         if let popover, popover.isShown { return }
         let popover = NSPopover()
-        popover.behavior = .transient // dismiss on click outside / Esc
+        popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: panelView())
         self.popover = popover
@@ -198,9 +190,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 }
 
-/// Returns nil from `hitTest` so clicks fall through to the status-item button.
 final class MenuBarHostingView: NSHostingView<AnyView> {
-    /// Fires when the label's ideal size changes so the item can re-fit.
     var onIntrinsicSizeChange: (() -> Void)?
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -264,7 +254,6 @@ final class ShareServices: NSObject {
     }
 }
 
-/// Keeps the app alive when all windows are closed.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var openFiles: (([URL]) -> Void)? {
         didSet { if let openFiles, !pendingFiles.isEmpty { openFiles(pendingFiles); pendingFiles = [] } }
@@ -293,8 +282,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let open = Self.openFiles { open(files) } else { Self.pendingFiles += files }
     }
 
-    /// Records a clean shutdown so the next launch can tell a graceful quit from
-    /// a crash or a kill (see `CrashReporter`).
     func applicationWillTerminate(_ notification: Notification) {
         CrashReporter.markCleanShutdown()
     }

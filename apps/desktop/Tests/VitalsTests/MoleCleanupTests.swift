@@ -3,9 +3,6 @@ import Foundation
 @testable import VitalsCore
 @testable import VitalsMachine
 
-/// Locks the Mole safety rules that replaced the old cleaner's: a plan that
-/// names Vitals refuses, anything removed outside the preview is reported, and
-/// an uninstall plan never hands back the bundle itself, Vitals or /System.
 struct MoleCleanupTests {
     private func plan(_ paths: [String]) -> CleanPlan {
         CleanPlan(
@@ -90,7 +87,7 @@ struct MoleCleanupTests {
         )
         let bundle = URL(fileURLWithPath: "/Applications/Foo.app")
         #expect(MoleUninstall.kept(from: plan, excluding: bundle, bundleID: nil).map(\.path) == ["/Users/test/Library/Preferences/com.foo.plist"])
-        // Vitals deletes the app's own preferences itself, so they're never shown as kept.
+
         #expect(MoleUninstall.kept(from: plan, excluding: bundle, bundleID: "com.foo").isEmpty)
         #expect(MoleUninstall.leftovers(from: plan, excluding: bundle).isEmpty)
     }

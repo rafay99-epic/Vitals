@@ -1,9 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-/// Phones that tried to reach this Mac in the last day: the ones the gateway turned away on Wi-Fi,
-/// and the latest connection each paired phone opened. Read straight from the gateway's activity log,
-/// so it shows what happened even while the Remote window was closed.
 struct AttemptsCard: View {
     @Environment(RemoteModel.self) private var remote
     @State private var attempts = ActivityStore.Attempts()
@@ -71,7 +68,6 @@ struct AttemptsCard: View {
         [refusal.address, refusal.client].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// The gateway's reason, in words that say what to do.
     private func detail(_ refusal: ActivityStore.Refusal) -> String {
         let since = "since \(refusal.first.formatted(date: .omitted, time: .shortened))"
         switch refusal.why {

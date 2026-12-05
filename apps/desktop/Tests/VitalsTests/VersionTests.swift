@@ -6,9 +6,6 @@ import Foundation
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// `Updater.isVersion(_:newerThan:)` decides whether the auto-updater
-/// offers a release — a wrong answer here means missed updates or an
-/// update loop.
 struct VersionTests {
     @Test func newerMinorIsNewer() {
         #expect(Updater.isVersion("0.11", newerThan: "0.10"))
@@ -23,7 +20,6 @@ struct VersionTests {
     }
 
     @Test func comparesNumericallyNotLexicographically() {
-        // "0.10" > "0.9" numerically, but "0.10" < "0.9" as strings.
         #expect(Updater.isVersion("0.10", newerThan: "0.9"))
     }
 

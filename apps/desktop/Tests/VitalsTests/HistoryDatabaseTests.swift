@@ -7,9 +7,6 @@ import SQLite3
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// Locks the SQLite history store: rows round-trip with their optionals intact,
-/// range queries filter by time, duplicate timestamps are ignored, alerts
-/// persist, and a file from an older schema is replaced.
 struct HistoryDatabaseTests {
     private func tempFile() -> URL {
         FileManager.default.temporaryDirectory
@@ -42,7 +39,7 @@ struct HistoryDatabaseTests {
         #expect(rows.count == 1)
         let r = try #require(rows.first)
         #expect(r.avgTemp == 45.5)
-        #expect(r.gpuTemp == nil)          // NULL column → nil, not 0
+        #expect(r.gpuTemp == nil)
         #expect(r.fanRPM == 1200)
         #expect(r.batteryPercent == 87)
         #expect(r.thermalState == "Nominal")
@@ -50,7 +47,7 @@ struct HistoryDatabaseTests {
         #expect(r.netOutBps == 34_000)
         #expect(r.diskReadBps == 52_000_000)
         #expect(r.diskWriteBps == 9_500_000)
-        // Stored as epoch millis — round-trips to ms precision.
+
         #expect(abs(r.time.timeIntervalSince1970 - now.addingTimeInterval(-20).timeIntervalSince1970) < 0.001)
     }
 
@@ -58,8 +55,8 @@ struct HistoryDatabaseTests {
         let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
         let db = HistoryDatabase(file: url)
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        db.insert(sample(30, now: now))         // within the hour
-        db.insert(sample(7200, now: now))       // two hours ago — outside the hour
+        db.insert(sample(30, now: now))
+        db.insert(sample(7200, now: now))
 
         #expect(db.samples(range: .hour, now: now, maxPoints: 600).count == 1)
         #expect(db.samples(range: .all, now: now, maxPoints: 600).count == 2)
@@ -71,7 +68,7 @@ struct HistoryDatabaseTests {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let s = sample(10, now: now)
         db.insert(s)
-        db.insert(s)   // same ts → INSERT OR IGNORE drops it
+        db.insert(s)
         #expect(db.samples(range: .all, now: now, maxPoints: 600).count == 1)
     }
 
@@ -80,7 +77,7 @@ struct HistoryDatabaseTests {
         let db = HistoryDatabase(file: url)
         let t = Date(timeIntervalSince1970: 1_700_000_000)
         db.recordAlert(message: "CPU 92°C — above your 90°C alert.", at: t)
-        // Serial queue: this sync read runs after the async write.
+
         let recent = db.recentAlerts(limit: 10)
         #expect(recent.count == 1)
         #expect(recent.first?.message == "CPU 92°C — above your 90°C alert.")
@@ -91,12 +88,10 @@ struct HistoryDatabaseTests {
         let db = HistoryDatabase(file: url)
         let t = Date(timeIntervalSince1970: 1_700_000_000)
         db.recordAlert(message: "same", at: t)
-        db.recordAlert(message: "same", at: t)        // identical (ts, message) → ignored
-        db.recordAlert(message: "different", at: t)   // same ts, new message → kept
+        db.recordAlert(message: "same", at: t)
+        db.recordAlert(message: "different", at: t)
         #expect(db.recentAlerts(limit: 10).count == 2)
     }
-
-    // MARK: v4 power columns, v5 drops app_energy
 
     @Test func roundTripsPowerColumns() throws {
         let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }

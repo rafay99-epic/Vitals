@@ -1,10 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-// MARK: - Confirmation sheet
-
-/// Shows exactly what will be removed, and whether it goes to the Trash or is
-/// deleted permanently, before anything happens.
 struct UninstallConfirmationSheet: View {
     @Bindable var model: AppsModel
     let staged: StagedUninstall
@@ -23,8 +19,7 @@ struct UninstallConfirmationSheet: View {
                 confirmation
             }
         }
-        // Fixed width + shared min height so the sheet doesn't resize between the
-        // confirm / progress / summary states.
+
         .frame(width: 560)
         .frame(minHeight: 340, alignment: .top)
         .animation(.easeInOut(duration: 0.2), value: model.uninstallProgress == nil)
@@ -100,7 +95,6 @@ struct UninstallConfirmationSheet: View {
     }
 
     private var currentTotal: UInt64 {
-        // Read live from the model so unchecking items updates the total.
         model.staged?.totalBytes ?? staged.totalBytes
     }
 
@@ -136,7 +130,6 @@ struct UninstallConfirmationSheet: View {
             }
             if let kept = staged.kept[app.id], !kept.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    // Homebrew's --zap removes a cask's own data on top of Mole's plan.
                     Text(staged.casks[app.id] == nil ? "Kept on disk (personal data)" : "Personal data (Homebrew's zap may remove some of it)")
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)

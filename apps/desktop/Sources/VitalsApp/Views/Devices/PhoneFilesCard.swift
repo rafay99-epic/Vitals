@@ -1,7 +1,6 @@
 import SwiftUI
 import VitalsContracts
 
-/// A phone's shared folders. Opening one drills in on the device page.
 struct PhoneFilesCard: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice
@@ -21,13 +20,10 @@ struct PhoneFilesCard: View {
     }
 }
 
-/// One folder on a phone, with its path: folders first, then images in the fixed grid, then
-/// files. Loads a page at a time as the end comes on screen. Select, then Transfer; double-click
-/// or Space previews.
 struct FolderDrill: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice
-    /// Never empty: the device page shows the roots.
+
     let trail: [PhoneRoot]
     @Binding var selection: Set<String>
     let open: ([PhoneRoot]) -> Void
@@ -95,7 +91,6 @@ struct FolderDrill: View {
         return "\(total) \(total == 1 ? "item" : "items") on \(phone.name)"
     }
 
-    /// "Pixel 9 › Download › Camera": every part but the last jumps back to it.
     private var path: some View {
         HStack(spacing: 4) {
             Button(phone.name) { open([]) }
@@ -115,7 +110,6 @@ struct FolderDrill: View {
     }
 }
 
-/// Folder rows with a chevron. The whole row opens it. `end` runs when the last one comes on screen.
 private struct FolderRows: View {
     let folders: [PhoneRoot]
     let open: (PhoneRoot) -> Void

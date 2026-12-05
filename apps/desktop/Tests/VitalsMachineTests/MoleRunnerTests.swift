@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import VitalsMachine
 
-/// The vendored copy in Resources/Mole.
 private let vendored = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appendingPathComponent("Resources/Mole")
@@ -13,7 +12,6 @@ private func scratch() throws -> URL {
     return url
 }
 
-/// A private copy of the vendored Mole that a test may tamper with.
 private func moleCopy() throws -> URL {
     let copy = try scratch().appendingPathComponent("Mole")
     try FileManager.default.copyItem(at: vendored, to: copy)
@@ -117,7 +115,6 @@ private func moleCopy() throws -> URL {
         )
         #expect(env == MoleOutput(exitCode: 0, stdout: "HOME=/Users/test\nPATH=\(Mole.path)\n", stderr: ""))
 
-        // No TTY, and `cat` returns at once because stdin is /dev/null.
         let shell = try await GroupProcess.run(
             executable: "/bin/sh",
             arguments: ["-c", "[ -t 0 ] && echo tty; cat; pwd; echo err >&2; exit 3"],
@@ -177,8 +174,6 @@ private func moleCopy() throws -> URL {
         await #expect(throws: MoleError.invalidAppName("")) { try await mole.uninstallPlan(for: []) }
     }
 
-    /// End to end through the real vendored Mole, read-only: `history --json`
-    /// over an empty home has no logs to read and writes nothing.
     @Test func realMoleHistoryOverAnEmptyHome() async throws {
         let home = try scratch()
         let mole = Mole(try MoleManifest.verify(vendored), home: home.path, user: NSUserName(), timeout: .seconds(60))

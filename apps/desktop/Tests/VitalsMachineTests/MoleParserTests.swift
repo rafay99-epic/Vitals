@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import VitalsMachine
 
-/// Fixtures are real Mole 1.75.0 output recorded on a Mac, with the home folder
-/// renamed to /Users/test and personal rows dropped (see Fixtures/).
 func fixture(_ name: String) throws -> String {
     let url = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures"))
     return try String(contentsOf: url, encoding: .utf8)
@@ -50,7 +48,7 @@ private func sized(_ path: String, _ size: String? = nil) -> PlanPath {
                     item("\(home)/.zcompdump", "53KB"),
                 ]),
             ],
-            // Mole's own totals for the full (untrimmed) run.
+
             summary: .init(potential: MoleSize("3.03GB"), items: 528, categories: 4)
         ))
         #expect(plan.sections[0].items[3].size.bytes == 854_400_000)
@@ -74,9 +72,9 @@ private func sized(_ path: String, _ size: String? = nil) -> PlanPath {
     @Test func rowsOutsideASectionOrWithAnAmbiguousSplitFail() {
         let header = "# Mole Cleanup Preview - 2026-12-04 23:27:33\n"
         #expect(throws: MoleError.self) { try MoleParser.cleanPlan(header + "/x  # 1KB\n") }
-        // Two splits both leave a valid comment: ambiguous, so no item.
+
         #expect(MoleParser.cleanItem("/x  # 1KB, counted under /y  # 2KB") == nil)
-        // Only one split is valid: the path keeps its "  # ".
+
         #expect(MoleParser.cleanItem("/x  # 1KB  # 2KB")?.path == "/x  # 1KB")
         #expect(MoleParser.cleanItem("relative  # 1KB") == nil)
     }
@@ -194,9 +192,9 @@ private func sized(_ path: String, _ size: String? = nil) -> PlanPath {
         #expect(brew.path == "/Applications/Hammerspoon.app")
         #expect(apps[1].homebrewCask == nil)
         #expect(apps[2].path == "/Users/test/Applications/Claude Code URL Handler.app")
-        #expect(apps[3].bundleID == nil) // Mole printed "unknown"
-        #expect(apps[4].uninstallName == "\u{200E}WhatsApp") // Mole keeps the invisible mark
-        #expect(apps.allSatisfy { $0.size == nil }) // "--" when piped
+        #expect(apps[3].bundleID == nil)
+        #expect(apps[4].uninstallName == "\u{200E}WhatsApp")
+        #expect(apps.allSatisfy { $0.size == nil })
     }
 
     @Test func history() throws {
@@ -217,7 +215,7 @@ private func sized(_ path: String, _ size: String? = nil) -> PlanPath {
         ])
         #expect(history.deletions.map(\.removed) == [false, true, true, true])
         #expect(history.deletions.map(\.sizeKB) == [nil, 3700, 854_400, 102])
-        #expect(history.deletions[1].date == Date(timeIntervalSince1970: 1_796_364_001)) // 11:00:01 +0500
+        #expect(history.deletions[1].date == Date(timeIntervalSince1970: 1_796_364_001))
     }
 
     @Test func malformedJSONIsATypedError() {

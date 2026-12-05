@@ -1,9 +1,6 @@
 import Foundation
 import VitalsMachine
 
-/// One row of logged history. Mirrors `HistoryDatabase.Entry`. Optionals are
-/// readings that weren't available when the row was written (a missing
-/// subsystem, or a column added after the row was logged).
 package struct HistorySample: Identifiable, Codable {
     package let time: Date
     package let avgTemp: Double
@@ -16,12 +13,12 @@ package struct HistorySample: Identifiable, Codable {
     package let batteryPercent: Double?
     package let gpuUsage: Double?
     package let gpuMemoryGB: Double?
-    package let netInBps: Double?    // network download, bytes/s
-    package let netOutBps: Double?   // network upload, bytes/s
-    package let diskReadBps: Double?  // disk read, bytes/s
-    package let diskWriteBps: Double? // disk write, bytes/s
-    package let socWatts: Double?     // system-on-chip package watts
-    package let batteryWatts: Double? // battery load watts (signed)
+    package let netInBps: Double?
+    package let netOutBps: Double?
+    package let diskReadBps: Double?
+    package let diskWriteBps: Double?
+    package let socWatts: Double?
+    package let batteryWatts: Double?
     package var id: Date { time }
 
     package init(time: Date, avgTemp: Double, hottestTemp: Double, gpuTemp: Double? = nil, fanRPM: Double? = nil, cpuUsage: Double, memoryGB: Double, thermalState: String, batteryPercent: Double? = nil, gpuUsage: Double? = nil, gpuMemoryGB: Double? = nil, netInBps: Double? = nil, netOutBps: Double? = nil, diskReadBps: Double? = nil, diskWriteBps: Double? = nil, socWatts: Double? = nil, batteryWatts: Double? = nil) {
@@ -45,7 +42,6 @@ package struct HistorySample: Identifiable, Codable {
     }
 }
 
-/// Time windows the History tab can zoom to.
 package enum HistoryRange: String, CaseIterable, Identifiable {
     case hour, day, week, all
     package var id: String { rawValue }
@@ -59,7 +55,6 @@ package enum HistoryRange: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Window length, or nil for "everything logged".
     package var seconds: TimeInterval? {
         switch self {
         case .hour: return 3600
@@ -70,11 +65,7 @@ package enum HistoryRange: String, CaseIterable, Identifiable {
     }
 }
 
-/// Reads logged history back for the History section. Blocking (a SQLite range
-/// query), so always call it off the main thread.
 package enum HistoryReader {
-    /// Samples within `range`, oldest→newest. The database thins coarsely; this
-    /// applies the exact down-sample to `maxPoints` (keeping first + last).
     package static func load(range: HistoryRange, now: Date, maxPoints: Int = 600) -> [HistorySample] {
         let raw = HistoryDatabase.shared.samples(range: range, now: now, maxPoints: maxPoints)
         return raw.thinned(to: maxPoints)
@@ -82,9 +73,6 @@ package enum HistoryReader {
 }
 
 extension Array {
-    /// Evenly thins to at most `maxCount` elements, keeping the first and last.
-    /// Mark count drives Swift Charts' rebuild cost. Steps by more than one index,
-    /// so no element (or id) repeats.
     package func thinned(to maxCount: Int) -> [Element] {
         guard count > maxCount, maxCount > 1 else { return self }
         let stride = Double(count - 1) / Double(maxCount - 1)
@@ -93,9 +81,6 @@ extension Array {
 }
 
 extension Array where Element == Sample {
-    /// Keeps the last sample in each fixed-width time bucket, buckets aligned to the
-    /// clock. A point drawn once keeps its place while the window slides, so only the
-    /// newest bucket changes per tick instead of every mark shifting.
     package func bucketed(to maxCount: Int, span: TimeInterval) -> [Element] {
         guard count > maxCount, maxCount > 1, span > 0 else { return self }
         let width = span / Double(maxCount)

@@ -3,15 +3,8 @@ import ImageIO
 import UniformTypeIdentifiers
 import VitalsContracts
 
-/// Watches the general pasteboard and turns each copy into `MacClip`s for the gateway's history.
-///
-/// `start()` schedules a 0.5 s change-count poll (coalesced with 0.25 s tolerance); `stop()`
-/// invalidates it. `RemoteModel` runs it only while the gateway is up and clipboard history is
-/// on, so an off watcher has no timer at all. Contents are read only when the count changes,
-/// and encoding, thumbnails and file stats run off the main thread.
 @MainActor
 package final class ClipWatcher {
-    /// Called on the main actor with the clips one copy produced, in copy order.
     package var onClips: (([MacClip]) -> Void)?
     package var isRunning: Bool { timer != nil }
 
@@ -21,7 +14,6 @@ package final class ClipWatcher {
     private var ownWriteCount: Int?
     private var pending: Task<Void, Never>?
 
-    /// `directory` is the shared `clips/` folder the gateway serves bytes from.
     package init(directory: URL) { self.directory = directory }
 
     package func start() {
@@ -42,10 +34,8 @@ package final class ClipWatcher {
         pending = nil
     }
 
-    /// Call right after Vitals writes the pasteboard, so its own write isn't recorded as a copy.
     package func noteOwnWrite() { ownWriteCount = NSPasteboard.general.changeCount }
 
-    /// True when the user set Vitals to "Deny" under Privacy & Security > Paste from Other Apps.
     package static var readsBlocked: Bool {
         if #available(macOS 15.4, *) { return NSPasteboard.general.accessBehavior == .alwaysDeny }
         return false
@@ -92,8 +82,6 @@ package final class ClipWatcher {
     }
 }
 
-/// What a copy left on the pasteboard, read only as deep as classification needs:
-/// file URLs first, then image data, then the string.
 package struct PasteboardContents: Equatable {
     package enum Image: Equatable, Sendable {
         case png(Data)
@@ -106,8 +94,6 @@ package struct PasteboardContents: Equatable {
     package var image: Image?
     package var string: String?
 
-    /// Reads only flavors the type list advertises. Types and the change count are free to
-    /// inspect; content reads are IPC and count as access under macOS pasteboard privacy.
     package static func read(_ board: NSPasteboard, frontmostBundleID: String?) -> PasteboardContents {
         let types = Set(board.types?.map(\.rawValue) ?? [])
         var contents = PasteboardContents(types: types, frontmostBundleID: frontmostBundleID)
@@ -140,17 +126,14 @@ package struct PasteboardContents: Equatable {
     }
 }
 
-/// Classifies a copy and builds its clips. Pure apart from `clips(for:)`, which writes into `clips/`.
 package enum ClipCapture: Equatable, Sendable {
     case files([URL])
-    /// One copied image file, like a saved screenshot copied in Finder: recorded as a picture
-    /// so phones can paste it, falling back to a file clip if it can't be read.
+
     case imageFile(URL)
     case image(PasteboardContents.Image)
     case link(String)
     case text(String)
 
-    /// Marker types password managers and other apps set to say "don't record this" (nspasteboard.org).
     package static let privateTypes: Set<String> = [
         "org.nspasteboard.ConcealedType",
         "org.nspasteboard.TransientType",
@@ -159,7 +142,6 @@ package enum ClipCapture: Equatable, Sendable {
         "de.petermaurer.TransientPasteboardType"
     ]
 
-    /// Copies made while one of these is in front are never recorded.
     package static let ignoredApps: Set<String> = [
         "com.1password.1password",
         "com.agilebits.onepassword7",
@@ -171,7 +153,7 @@ package enum ClipCapture: Equatable, Sendable {
     package static let maxFiles = 20
     package static let maxImageFileBytes = 50 * 1024 * 1024
     package static let maxStringBytes = 10 * 1024 * 1024
-    /// Mirrors `CLIP_LIMITS` in clips.ts.
+
     package static let inlineTextBytes = 256 * 1024
     package static let previewCharacters = 4 * 1024
     package static let thumbChars = 48 * 1024
@@ -182,14 +164,11 @@ package enum ClipCapture: Equatable, Sendable {
         !contents.types.isDisjoint(with: privateTypes) || contents.frontmostBundleID.map(ignoredApps.contains) == true
     }
 
-    /// Office and iWork put a picture of the selection next to the text. RTF on the pasteboard
-    /// means it was a text copy; browsers' "Copy Image" never carries RTF.
     package static func prefersText(_ contents: PasteboardContents) -> Bool {
         contents.types.contains(NSPasteboard.PasteboardType.rtf.rawValue)
             && contents.types.contains(NSPasteboard.PasteboardType.string.rawValue)
     }
 
-    /// nil means "don't record": private, empty, or too big.
     package static func classify(_ contents: PasteboardContents) -> ClipCapture? {
         guard !isPrivate(contents) else { return nil }
         if contents.fileURLs.count == 1, let url = contents.fileURLs.first, isImageFile(url) { return .imageFile(url) }
@@ -201,7 +180,6 @@ package enum ClipCapture: Equatable, Sendable {
         return isLink(trimmed) ? .link(trimmed) : .text(string)
     }
 
-    /// One http(s) URL and nothing else.
     package static func isLink(_ string: String) -> Bool {
         guard !string.contains(where: \.isWhitespace),
               let url = URL(string: string),
@@ -218,8 +196,6 @@ package enum ClipCapture: Equatable, Sendable {
 
     package static func newID() -> String { UUID().uuidString.lowercased() }
 
-    /// Builds the history entries for one copy. Images and long text are written into
-    /// `directory` here; files and folders are only described (cloned or zipped on first download).
     package static func clips(for capture: ClipCapture, at: Int64, source: String?, directory: URL) -> [MacClip] {
         switch capture {
         case let .files(urls):
@@ -266,7 +242,6 @@ package enum ClipCapture: Equatable, Sendable {
         return MacClip(id: id, kind: .image, at: at, source: source, mime: "image/png", bytes: png.count, thumb: thumbnail(png), stored: stored)
     }
 
-    /// PNG and JPEG keep their bytes; other formats (HEIC, TIFF, GIF) are stored as PNG so any phone can paste them.
     private static func imageFileClip(_ url: URL, at: Int64, source: String?, directory: URL) -> MacClip? {
         guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= maxImageFileBytes,
               let data = try? Data(contentsOf: url)
@@ -295,7 +270,6 @@ package enum ClipCapture: Equatable, Sendable {
         )
     }
 
-    /// Regular files under `url`, walking at most `folderWalkCap` entries.
     package static func fileCount(in url: URL) -> Int {
         guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey]) else { return 0 }
         var walked = 0
@@ -307,7 +281,6 @@ package enum ClipCapture: Equatable, Sendable {
         return files
     }
 
-    /// A base64 JPEG at most `thumbPixels` on its long side, lowering quality until it fits `thumbChars`.
     package static func thumbnail(_ data: Data) -> String? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

@@ -3,8 +3,6 @@ import SwiftUI
 import VitalsContracts
 import VitalsCore
 
-/// Cleanup pages: Quick (Mole) and per-project Developer junk.
-/// Persisted in `@AppStorage("cleanupPage")`.
 enum CleanupPage: String, CaseIterable, Identifiable {
     case quick, developer
 
@@ -23,7 +21,6 @@ enum CleanupPage: String, CaseIterable, Identifiable {
     }
 }
 
-/// Outcome of a Developer sweep. Bytes are what the service confirmed freed.
 struct ReclaimResult {
     var freedBytes: UInt64
     var failureCount: Int
@@ -32,8 +29,6 @@ struct ReclaimResult {
 @MainActor
 @Observable
 final class CleanupModel {
-    // MARK: - Developer junk
-
     private(set) var devProjects: [DevProject] = []
     var devSelection: Set<URL> = []
     private(set) var isDevScanning = false
@@ -42,7 +37,7 @@ final class CleanupModel {
     private(set) var lastDevResult: ReclaimResult?
 
     @ObservationIgnored private var devScanTask: Task<Void, Never>?
-    /// Reused when deleting so `DevJunkScanner`'s root check validates against the scanned set.
+
     @ObservationIgnored private var devRoots: [URL] = []
 
     var selectedDevArtifacts: [DevArtifact] {
@@ -54,7 +49,6 @@ final class CleanupModel {
     var devSelectedCount: Int { devSelection.count }
     var devTotalBytes: UInt64 { devProjects.reduce(0) { $0 + $1.totalBytes } }
 
-    /// Projects owning at least one selected artifact, for the confirmation.
     var selectedDevProjects: [DevProject] {
         devProjects.filter { project in
             project.artifacts.contains { devSelection.contains($0.url) }
@@ -81,7 +75,6 @@ final class CleanupModel {
         }
     }
 
-    /// An unknown modification date never counts as stale.
     func selectStaleDev(olderThanDays days: Int = 7) {
         guard let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else { return }
         devSelection = Set(
@@ -93,7 +86,6 @@ final class CleanupModel {
 
     func clearDevSelection() { devSelection.removeAll() }
 
-    /// Lists per-project artifacts: structure first, sizes stream in off-main.
     func scanDev() {
         guard !isDevCleaning else { return }
         hasDevRun = true
@@ -121,7 +113,6 @@ final class CleanupModel {
         isDevScanning = false
     }
 
-    /// Deletes permanently: artifacts are regenerable, so the Trash would only waste space.
     func cleanDev() {
         let targets = selectedDevArtifacts
         guard !targets.isEmpty, !isDevCleaning else { return }
@@ -141,22 +132,17 @@ final class CleanupModel {
 
     func dismissDevResult() { lastDevResult = nil }
 
-    // MARK: - Quick (Mole)
-
-    /// The last preview Mole wrote, and when.
     private(set) var molePreview: MoleCleanup.Preview?
     private(set) var isMoleScanning = false
     private(set) var isMoleCleaning = false
     private(set) var moleOutcome: MoleCleanup.Outcome?
     private(set) var moleError: String?
-    /// Paths in Mole's whitelist, shown as protected in the preview.
+
     private(set) var protectedPaths: Set<String> = MoleCleanup.protectedPaths()
-    /// The bundled Mole's version once it has verified; shown in the footer.
+
     private(set) var moleVersion: String?
     @ObservationIgnored private var moleTask: Task<Void, Never>?
 
-    /// Verifies the bundled Mole against its manifest before every run; nil
-    /// when this build has none or a file changed (then the error says why).
     private func moleCleanup() -> MoleCleanup? {
         do {
             let cleanup = try MoleCleanup.bundled()
@@ -226,7 +212,6 @@ final class CleanupModel {
         }
     }
 
-    /// Adds `path` to Mole's whitelist (shared with terminal Mole) and rescans.
     func protect(_ path: String) {
         do {
             try MoleCleanup.protect(path)

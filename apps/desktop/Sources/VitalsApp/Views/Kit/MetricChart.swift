@@ -60,8 +60,7 @@ struct MetricChart<Sample: TimeSeriesSample, Tooltip: View>: View {
 
     private var styled: some View {
         Chart { marks }
-            // Scope the legend/colors to this chart's series only. A global scale
-            // would list every series (Memory/Swap) even on the Temp view.
+
             .chartForegroundStyleScale(domain: legend ?? [], range: legendColors)
             .chartLegend(legend == nil ? .hidden : .visible)
             .chartYAxisLabel(yLabel)
@@ -169,10 +168,6 @@ struct ChartCard<Content: View>: View {
     }
 }
 
-// MARK: - Chart hover support
-
-/// Draws the hover rule and tooltip in the chart's overlay. The hover state
-/// lives in the overlay, so moving the cursor never rebuilds the chart's marks.
 extension View {
     func chartHover<Sample: TimeSeriesSample, Rows: View>(
         samples: [Sample],
@@ -242,8 +237,6 @@ struct HoverTooltip<Rows: View>: View {
 }
 
 extension Array where Element: TimeSeriesSample {
-    /// Closest sample to `time` by binary search (samples are in ascending time
-    /// order). Runs on every hover move over a chart.
     func nearest(to time: Date?) -> Element? {
         guard let time, !isEmpty else { return nil }
         var lo = 0, hi = count - 1
@@ -253,7 +246,7 @@ extension Array where Element: TimeSeriesSample {
             let mid = (lo + hi) / 2
             if self[mid].time < time { lo = mid + 1 } else { hi = mid }
         }
-        // `lo` is the first index whose time >= target; nearest is it or the one before.
+
         guard lo > 0 else { return self[lo] }
         let after = self[lo], before = self[lo - 1]
         return abs(before.time.timeIntervalSince(time)) <= abs(after.time.timeIntervalSince(time)) ? before : after

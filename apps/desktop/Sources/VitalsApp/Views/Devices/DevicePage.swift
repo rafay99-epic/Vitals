@@ -2,9 +2,6 @@ import SwiftUI
 import VitalsCore
 import VitalsContracts
 
-/// One phone's page under Devices in the sidebar: a tile per kind of file, its newest images,
-/// its folders, then what it sent to the clipboard. Tiles, "See all" and folders drill in
-/// inline, with a crumb back, never a second navigation level.
 struct DevicePage: View {
     @Environment(DevicesModel.self) private var pages
     let deviceId: String?
@@ -68,7 +65,7 @@ struct DevicePage: View {
 
 enum DeviceDrill: Equatable {
     case recent([RecentKind])
-    /// The folders opened so far, outermost first.
+
     case folder([PhoneRoot])
     case clipboard
 }
@@ -90,14 +87,11 @@ enum DeviceLook {
         return format
     }()
 
-    /// "2 min. ago". A phone clock a little ahead of the Mac's reads as now, not the future.
     static func age(_ entry: PhoneEntry) -> String {
         let now = Date.now
         return ageFormat.localizedString(for: min(Date(timeIntervalSince1970: TimeInterval(entry.modifiedAt) / 1000), now), relativeTo: now)
     }
 
-    /// What a list with no items says: a phone's error, "Nothing found" once every kind loaded,
-    /// else "Loading…".
     static func empty(_ recents: [DevicesModel.Recent]) -> String {
         if let problem = recents.lazy.compactMap(\.problem).first { return problem }
         return !recents.isEmpty && recents.allSatisfy(\.loaded) ? "Nothing found" : "Loading…"
@@ -105,7 +99,6 @@ enum DeviceLook {
 }
 
 extension RecentKind {
-    /// Screenshots and photos, merged in "Newest images".
     static let images: [RecentKind] = [.screenshots, .photos]
 
     var title: String {
@@ -126,11 +119,9 @@ extension RecentKind {
         }
     }
 
-    /// Photos and screenshots show as thumbnails; the rest as rows.
     var isVisual: Bool { self == .photos || self == .screenshots }
 }
 
-/// Green when the phone answers right now, an empty ring when it doesn't.
 struct OnlineDot: View {
     let online: Bool
 
@@ -143,7 +134,6 @@ struct OnlineDot: View {
     }
 }
 
-/// "Getting Statement.pdf from Pixel…" with Cancel while a preview copies over, or why it couldn't.
 struct PreviewLine: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice
@@ -176,7 +166,6 @@ private struct NoticeLine: View {
     }
 }
 
-/// Why the page can't show everything: the phone is away, not sharing, or missing All files access.
 private struct BlockedCard: View {
     let phone: PhoneDevice
 
@@ -210,8 +199,6 @@ private struct BlockedCard: View {
     }
 }
 
-/// Screenshots, Photos, Downloads, Documents in one fixed row: each with its newest item and
-/// how old it is. Greyed while the phone is away.
 private struct KindTiles: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice
@@ -285,7 +272,6 @@ private struct KindTile: View {
     }
 }
 
-/// Screenshots and photos merged, newest first, in one row of thumbnails.
 private struct NewestImages: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice
@@ -330,7 +316,7 @@ enum ThumbGrid {
 struct ThumbTile: View {
     let device: String
     let path: String
-    /// nil hides the selection mark.
+
     let selected: Bool?
 
     var body: some View {
@@ -354,8 +340,6 @@ struct ThumbTile: View {
     }
 }
 
-/// A phone thumbnail once it's here, else `placeholder`. Asks for it only while on screen, and
-/// redraws alone when it lands.
 struct PhoneThumb<Placeholder: View>: View {
     @Environment(DevicesModel.self) private var pages
     let device: String
@@ -400,8 +384,6 @@ struct EntryRow<Trailing: View>: View {
     }
 }
 
-/// The newest things this phone sent to the clipboard, kept apart from its files. Works while
-/// the phone is away: the Mac keeps them.
 private struct ClipsCard: View {
     @Environment(DevicesModel.self) private var pages
     let phone: PhoneDevice

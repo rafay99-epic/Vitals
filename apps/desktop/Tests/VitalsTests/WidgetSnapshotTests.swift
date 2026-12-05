@@ -4,9 +4,6 @@ import Synchronization
 @testable import VitalsCore
 import VitalsSnapshot
 
-/// widget.json: the app's snapshot survives the trip to the extension, goes
-/// stale after 30 minutes, and the writer keeps to its 10 s write and 60 s
-/// reload limits, writing nothing while no widget is placed.
 struct WidgetSnapshotTests {
     private static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -44,8 +41,6 @@ struct WidgetSnapshotTests {
         #expect(s.staleAt == Self.t0.addingTimeInterval(30 * 60))
         #expect(WidgetState(snapshot: nil, at: Self.t0) == .waiting)
     }
-
-    // MARK: Writer
 
     private final class FakeCenter: Sendable {
         let placed: Mutex<Set<String>>
@@ -89,9 +84,8 @@ struct WidgetSnapshotTests {
         #expect(WidgetSnapshot.read(from: url) == snapshot())
         #expect(fake.reloads.withLock { $0 } == [["cpu"]])
 
-        // Within 10 s: not due.
         #expect(!writer.isDue(at: Self.t0.addingTimeInterval(9)))
-        // At 10 s: due and written, but no reload until 60 s have passed.
+
         let t10 = Self.t0.addingTimeInterval(10)
         #expect(writer.isDue(at: t10))
         writer.write(snapshot(at: t10), at: t10)

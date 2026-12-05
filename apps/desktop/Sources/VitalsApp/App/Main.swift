@@ -10,7 +10,6 @@ enum Main {
         if arguments.contains("--probe") {
             Probe.run()
         } else {
-            // Single instance: a second launch activates the running app.
             let myPID = NSRunningApplication.current.processIdentifier
             if let bundleID = Bundle.main.bundleIdentifier,
                let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)

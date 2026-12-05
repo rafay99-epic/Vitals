@@ -59,7 +59,6 @@ struct PairingSheet: View {
         }
     }
 
-    /// Host and port of the tailnet URL, the part a person would type.
     private var address: String? {
         guard let link = remote.status?.url, let url = URL(string: link), let host = url.host() else { return nil }
         return url.port.map { "\(host):\($0)" } ?? host

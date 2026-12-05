@@ -3,15 +3,9 @@ import SQLite3
 import VitalsContracts
 import VitalsMachine
 
-/// Logged readings and fired alerts in one SQLite database in the data home.
-///
-/// One connection on a serial queue: writes (`append`, `recordAlert`) are
-/// fire-and-forget so the main-thread tick never blocks on disk; reads run `sync`
-/// and must be called off the main thread.
 package final class HistoryDatabase: @unchecked Sendable {
     package static let shared = HistoryDatabase(file: DataHome.historyDatabaseFile)
 
-    /// One row of readings to log.
     package struct Entry {
         package let averageTemp: Double
         package let hottestTemp: Double
@@ -53,13 +47,9 @@ package final class HistoryDatabase: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.vitals.history-db")
     private var db: OpaquePointer?
     private let dbFile: URL
-    /// Every store keeps this many days, the same `RETENTION_DAYS` the gateway
-    /// uses (`packages/contracts`, pinned by a fixture test). 30 days at one row
-    /// per 10 s is about 260k rows.
+
     package static let retentionDays = 30
 
-    /// Bytes on disk, counting the WAL and SHM sidecars (recent rows sit in
-    /// `-wal` until a checkpoint). Zero when nothing has been logged yet.
     package static var fileBytes: UInt64 {
         let base = DataHome.historyDatabaseFile.path
         return [base, base + "-wal", base + "-shm"].reduce(0) { sum, path in
@@ -67,15 +57,14 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
     private static let retention = TimeInterval(retentionDays * 86_400)
-    /// The sweep runs this long after launch, then every `sweepInterval`.
+
     private static let firstSweepDelay: TimeInterval = 60
     private static let sweepInterval: TimeInterval = 6 * 3_600
     private static let prunePage = 2_000
 
     package init(file: URL) {
         self.dbFile = file
-        // Async: `shared` is first touched by the main-thread tick. Every later
-        // operation queues behind this, so it always runs after `open`.
+
         queue.async { self.open() }
     }
 
@@ -83,10 +72,7 @@ package final class HistoryDatabase: @unchecked Sendable {
         if let db { sqlite3_close(db) }
     }
 
-    /// Blocks until `open` has finished, for tests.
     package func waitUntilReady() { queue.sync {} }
-
-    // MARK: Setup
 
     private static let schemaVersion: Int64 = 7
 
@@ -164,9 +150,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         exec("PRAGMA user_version=\(Self.schemaVersion);")
     }
 
-    // MARK: Writes
-
-    /// Append one readings row. Fire-and-forget; the caller (the tick) throttles.
     package func append(_ entry: Entry, at now: Date = Date()) {
         queue.async { [weak self] in
             guard let self, let db = self.db else { return }
@@ -200,7 +183,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    /// Record a fired alert (best-effort, fire-and-forget).
     package func recordAlert(message: String, at time: Date) {
         queue.async { [weak self] in
             guard let self, let db = self.db else { return }
@@ -214,11 +196,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    // MARK: Reads
-
-    /// Readings within `range`, oldest→newest. Over `maxPoints` rows it thins in
-    /// SQL (every Nth rowid) so "all" never loads the whole table.
-    /// `HistoryReader.load` does the final exact down-sample.
     package func samples(range: HistoryRange, now: Date, maxPoints: Int) -> [HistorySample] {
         queue.sync {
             guard let db else { return [] }
@@ -228,9 +205,6 @@ package final class HistoryDatabase: @unchecked Sendable {
             guard count > 0 else { return [] }
             let stride = maxPoints > 0 ? max(1, count / Int64(maxPoints)) : 1
 
-            // `cutoff` and `stride` are computed Int64s, never input, so inlining
-            // is safe. The thinned query also pins the true first/last rows so the
-            // chart's endpoints are real readings.
             var sql = "SELECT ts, avg_cpu, hottest_cpu, gpu_temp, fan_rpm, cpu_usage, memory_gb, thermal_state, battery_pct, gpu_usage, gpu_mem_gb, net_in_bps, net_out_bps, disk_read_bps, disk_write_bps, soc_watts, battery_watts FROM samples WHERE ts >= \(cutoff)"
             if stride > 1 {
                 sql += " AND (id % \(stride) = 0"
@@ -269,8 +243,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    /// The most recent fired alerts, newest first. `id DESC` breaks ts ties so the
-    /// order is deterministic (insertion order) rather than arbitrary.
     package struct Bucket: Equatable, Sendable {
         package let time: Int64
         package let min: Double
@@ -346,11 +318,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    // MARK: Maintenance
-
-    /// Drops readings and alerts older than `retentionDays`, in pages so a big
-    /// backlog never holds the write lock for long, then returns the freed pages
-    /// to the file system. Must run on `queue`.
     private func prune(now: Date, vacuum: Bool = true) {
         guard db != nil else { return }
         let cutoff = Self.millis(now.addingTimeInterval(-Self.retention))
@@ -360,8 +327,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         if vacuum { exec("PRAGMA incremental_vacuum;") }
     }
 
-    /// Deletes up to one page of rows older than `cutoff`; returns how many went.
-    /// `table` is always one of two constant names, never input.
     private func deletePage(from table: String, olderThan cutoff: Int64) -> Int {
         guard let db else { return 0 }
         var stmt: OpaquePointer?
@@ -373,10 +338,8 @@ package final class HistoryDatabase: @unchecked Sendable {
         return Int(sqlite3_changes(db))
     }
 
-    /// Runs the retention sweep now and waits for it, for tests.
     package func pruneNow(at now: Date) { queue.sync { prune(now: now) } }
 
-    /// Deletes every reading and alert and shrinks the file. Settings → Data.
     package func clearAll(completion: @escaping @Sendable () -> Void = {}) {
         queue.async { [weak self] in
             self?.exec("DELETE FROM samples;")
@@ -386,12 +349,10 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    /// Insert one sample synchronously. For tests.
     package func insert(_ sample: HistorySample) {
         queue.sync { _ = insertSampleUnsafe(sample) }
     }
 
-    /// Insert one sample; must already be on `queue`. Returns whether a row was added.
     private func insertSampleUnsafe(_ s: HistorySample) -> Bool {
         guard let db else { return false }
         let sql = """
@@ -422,8 +383,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         return sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db) > 0
     }
 
-    // MARK: SQLite helpers
-
     private var userVersion: Int64 {
         guard let db else { return 0 }
         var stmt: OpaquePointer?
@@ -432,8 +391,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         return sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0
     }
 
-    /// SQLite wants to know whether a bound string outlives the bind; TRANSIENT
-    /// tells it to copy, which is always correct here.
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     private static func millis(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }

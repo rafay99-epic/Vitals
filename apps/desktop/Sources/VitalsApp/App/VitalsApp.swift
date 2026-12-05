@@ -4,7 +4,7 @@ import AppKit
 
 struct VitalsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    // SwiftUI creates the App once, so these live for the process.
+
     private let settings: AppSettings
     private let model: VitalsModel
     private let updater: Updater
@@ -13,9 +13,8 @@ struct VitalsApp: App {
     private let menuBar: MenuBarController
 
     init() {
-        // Create the data home before logging starts.
         DataHome.prepare()
-        // Arm crash capture before anything else can fault.
+
         CrashReporter.install()
         ErrorReporting.startIfEnabled()
         let settings = AppSettings()
@@ -42,13 +41,11 @@ struct VitalsApp: App {
         AppDelegate.services = ShareServices(share: remote.share)
         Log.notice(.app, "Vitals \(Updater.currentVersion) launched (\(Channel.current.rawValue))")
         Task.detached(priority: .utility) {
-            // Surface a crash / unclean exit from the previous run, off the launch path.
             CrashReporter.reportPreviousRunIfNeeded()
         }
     }
 
     var body: some Scene {
-        // Window, not WindowGroup: one main window, no ⌘N duplicates.
         Window("Vitals", id: "main") {
             ContentView()
                 .environment(model)
@@ -60,7 +57,7 @@ struct VitalsApp: App {
                 .environment(remote.phonePages)
         }
         .defaultSize(width: 1100, height: 760)
-        // No system title bar: the sidebar carries branding and window dragging.
+
         .windowStyle(.hiddenTitleBar)
         .commands {
             SettingsCommands(navigator: navigator)
@@ -69,7 +66,6 @@ struct VitalsApp: App {
     }
 }
 
-/// ⌘, selects the in-window Settings section, reopening the window if closed.
 struct SettingsCommands: Commands {
     let navigator: Navigator
     @Environment(\.openWindow) private var openWindow

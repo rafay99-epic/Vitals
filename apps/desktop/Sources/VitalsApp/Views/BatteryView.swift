@@ -1,8 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-/// The Battery section: capacity vs design, cycles, condition, charge trend,
-/// adapter negotiation, and the pack's electrical readings (AppleSmartBattery).
 struct BatteryView: View {
     @Environment(VitalsModel.self) private var model
 
@@ -26,8 +24,7 @@ struct BatteryView: View {
                     message: "This Mac runs on wall power — there's no battery to report on. Charge, health and power figures appear here on a notebook. Sleep blockers are listed below regardless."
                 )
             }
-            // Power draw and sleep blockers matter on wall power too, so they
-            // sit outside the battery gate.
+
             if model.chartHistory.hasReading(\.totalWatts) {
                 BatteryPowerDrawCard()
             }
@@ -35,8 +32,6 @@ struct BatteryView: View {
         }
     }
 }
-
-// MARK: - Charge hero
 
 private struct BatteryHeroCard: View {
     let battery: BatterySnapshot
@@ -60,8 +55,6 @@ private struct BatteryHeroCard: View {
         }
     }
 }
-
-// MARK: - Power adapter (USB-C PD / MagSafe)
 
 private struct BatteryAdapterCard: View {
     let adapter: AdapterInfo
@@ -88,8 +81,6 @@ private struct BatteryAdapterCard: View {
         }
     }
 
-    /// Live delivered watts when the charger reports them (even ~0 W when full, so
-    /// "delivering" matches the number), else the rated figure, else "Connected".
     private var heroValue: String {
         if let delivered = adapter.deliveredWatts {
             return String(format: "%.1f W", delivered)
@@ -100,7 +91,7 @@ private struct BatteryAdapterCard: View {
 
     private var rows: [MetricRow] {
         var rows: [MetricRow] = []
-        // Show the rated cap alongside the live draw; they diverge as the battery fills.
+
         if adapter.deliveredWatts != nil, let watts = adapter.watts {
             rows.append(MetricRow(symbol: "bolt.fill", label: "Rated power", value: "\(watts) W"))
         }
@@ -113,8 +104,6 @@ private struct BatteryAdapterCard: View {
         return rows
     }
 }
-
-// MARK: - Charge history
 
 private struct BatteryHistoryCard: View {
     @Environment(VitalsModel.self) private var model
@@ -130,8 +119,6 @@ private struct BatteryHistoryCard: View {
         }
     }
 }
-
-// MARK: - Health
 
 private struct BatteryHealthCard: View {
     let battery: BatterySnapshot
@@ -184,8 +171,6 @@ private struct BatteryHealthCard: View {
     }
 }
 
-// MARK: - Live electrical detail
-
 private struct BatteryDetailCard: View {
     @Environment(VitalsModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -212,15 +197,13 @@ private struct BatteryDetailCard: View {
         if let amperage = battery.amperage {
             rows.append(MetricRow(symbol: "arrow.left.arrow.right", label: "Current", value: String(format: "%.2f A", amperage)))
         }
-        // The pack's own gauge is more specific than the shared HID die sensor.
+
         if let temp = battery.temperature ?? model.batteryTemp {
             rows.append(MetricRow(symbol: "thermometer.medium", label: "Temperature", value: settings.formatWithUnit(temp)))
         }
         return rows
     }
 }
-
-// MARK: - Power draw over time
 
 private struct BatteryPowerDrawCard: View {
     @Environment(VitalsModel.self) private var model
@@ -240,9 +223,6 @@ private struct BatteryPowerDrawCard: View {
     }
 }
 
-// MARK: - Sleep & wake (power assertions)
-
-/// Apps holding a sleep assertion, re-read every 5 s while mounted.
 private struct SleepBlockersCard: View {
     @State private var model = SleepBlockersModel()
 
@@ -250,8 +230,6 @@ private struct SleepBlockersCard: View {
         SectionCard(title: "Sleep & wake", symbol: "moon.zzz.fill") {
             if let blockers = model.blockers {
                 if blockers.isEmpty {
-                    // Scoped to the user's apps: a system daemon holding an
-                    // assertion isn't listed, so don't promise the Mac will sleep.
                     Label("No apps are keeping your Mac awake.", systemImage: "checkmark.circle.fill")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {

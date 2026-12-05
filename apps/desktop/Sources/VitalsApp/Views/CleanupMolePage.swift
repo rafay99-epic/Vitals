@@ -1,9 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-/// Quick clean, run by the bundled Mole. Mole has no item picking: a run removes
-/// everything it previewed except protected paths, so each row offers Protect
-/// instead of a checkbox. Sizes are Mole's own text, never re-estimated.
 struct CleanupMolePage: View {
     @Bindable var model: CleanupModel
     @Environment(AppSettings.self) private var settings
@@ -56,8 +53,6 @@ struct CleanupMolePage: View {
         } message: { Text($0) }
     }
 
-    // MARK: Hero
-
     private var hero: some View {
         PageHero(value: heroValue, subtitle: heroSubtitle) {
             ScanButtons(
@@ -85,8 +80,6 @@ struct CleanupMolePage: View {
         return "\(summary.items) items across \(summary.categories) categories"
     }
 
-    // MARK: States
-
     private var idlePrompt: some View {
         EmptyStateView(
             symbol: "sparkles",
@@ -113,8 +106,6 @@ struct CleanupMolePage: View {
                 .controlSize(.large)
         }
     }
-
-    // MARK: Sections
 
     private func sections(_ preview: MoleCleanup.Preview) -> some View {
         LazyVStack(alignment: .leading, spacing: 10) {
@@ -189,7 +180,7 @@ struct CleanupMolePage: View {
     private func sizeText(_ section: CleanPlan.Section) -> String {
         let countable = section.items.filter { $0.countedUnder == nil }
         let bytes = countable.compactMap(\.size.bytes)
-        // Only total when every row had a plain size; otherwise say what's known.
+
         guard bytes.count == countable.count else { return "\(countable.count) rows" }
         return formatBytes(UInt64(max(0, bytes.reduce(0, +))))
     }
@@ -203,8 +194,6 @@ struct CleanupMolePage: View {
         if t.contains("app") { return "app.badge" }
         return "shippingbox"
     }
-
-    // MARK: Footer
 
     private var footer: some View {
         HStack(spacing: 10) {

@@ -4,17 +4,13 @@ import Foundation
 import ImageIO
 import VitalsContracts
 
-/// What each phone's page in the sidebar's Devices group shows: its newest files by kind,
-/// its folders, what it sent to the clipboard, and thumbnails. Cached per device, so pages
-/// reopen filled and a phone that went away stays listed until it's back.
 @MainActor
 @Observable
 final class DevicesModel {
-    /// A phone's file with what its row shows worked out once, off the main thread.
     struct Item: Identifiable, Equatable, Sendable {
         let entry: PhoneEntry
         let symbol: String
-        /// "245 KB · Yesterday".
+
         let detail: String
         var id: String { entry.path }
         var name: String { entry.name }
@@ -46,22 +42,19 @@ final class DevicesModel {
         var id: String { item.id }
     }
 
-    /// A folder as far as it's loaded. FsList sorts folders first, so pages fill the
-    /// sections in order.
     struct Folder {
         var folders: [PhoneRoot] = []
         var images: [Item] = []
         var files: [Item] = []
-        /// Entries loaded so far: the offset of the next page.
+
         var loaded = 0
-        /// nil until the first page lands.
+
         var total: Int?
         var loading = false
         var problem: String?
         var more: Bool { (total ?? 0) > loaded }
     }
 
-    /// A Quick Look preview on its way from the phone, or why it couldn't come.
     enum Preview: Equatable {
         case getting(String)
         case failed(String)
@@ -71,7 +64,7 @@ final class DevicesModel {
         var recent: [RecentKind: Recent] = [:]
         var roots: [PhoneRoot]?
         var rootsProblem: String?
-        /// Listings by folder path, so going back up shows them at once.
+
         var folders: [String: Folder] = [:]
         var clips: [ClipRow]?
         var clipsProblem: String?
@@ -80,32 +73,28 @@ final class DevicesModel {
         var preview: Preview?
     }
 
-    /// One thumbnail, observed on its own so a batch landing redraws only its tiles.
     @MainActor
     @Observable
     final class Thumb {
         var image: NSImage?
     }
 
-    /// Phones with Files on, from the gateway, with whether each answers right now.
     private(set) var phones: [PhoneDevice] = []
     private(set) var pages: [String: Page] = [:]
 
     @ObservationIgnored weak var remote: RemoteModel?
     @ObservationIgnored private var thumbs: [String: Thumb] = [:]
     @ObservationIgnored private var thumbsAsked: Set<String> = []
-    /// How many tiles show each thumbnail right now.
+
     @ObservationIgnored private var thumbsOnScreen: [String: Int] = [:]
     @ObservationIgnored private var thumbQueue: [String] = []
     @ObservationIgnored private var thumbPump: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored private var previewCopies: [String: URL] = [:]
 
-    /// `FS_LIMITS.thumbs`: the most paths one FsThumbs call takes.
     static let thumbBatch = 24
     static let pollInterval: Duration = .seconds(4)
-    /// One at a time, cheapest first, so the phone isn't asked everything at once. Downloads walks
-    /// a folder tree on the phone, so it goes last.
+
     static let loadOrder: [RecentKind] = [.screenshots, .photos, .documents, .downloads]
 
     func phone(_ id: String) -> PhoneDevice? { phones.first { $0.id == id } }
@@ -114,13 +103,11 @@ final class DevicesModel {
 
     func thumb(_ device: String, _ path: String) -> NSImage? { slot(Self.key(device, path)).image }
 
-    /// Every listed item of `kinds`, merged newest first.
     func newest(_ id: String, _ kinds: [RecentKind]) -> [Item] {
         let recent = page(id).recent
         return kinds.flatMap { recent[$0]?.entries ?? [] }.sorted { $0.entry.modifiedAt > $1.entry.modifiedAt }
     }
 
-    /// Phones a transfer from `id` can go to: every other phone with Files on.
     func destinations(from id: String) -> [PhoneDevice] { phones.filter { $0.id != id } }
 
     func reset() {
@@ -136,9 +123,6 @@ final class DevicesModel {
         previewCopies = [:]
     }
 
-    /// Keeps the last list when the gateway can't answer, so the sidebar doesn't flicker on a restart.
-    /// A phone that comes back online, or gets All files access, reloads its page if it was opened
-    /// before, and the thumbnails on screen ask again.
     func refreshPhones() async {
         guard let remote, remote.isEnabled, let next = try? await remote.phoneDevices() else { return }
         let before = Dictionary(phones.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -151,8 +135,6 @@ final class DevicesModel {
         }
     }
 
-    /// While a device's page is on screen: loads it, then keeps online state fresh so a phone
-    /// that opens Vitals fills in without a click. Ends when the page's task is cancelled.
     func watch(_ id: String) async {
         await load(id)
         while !Task.isCancelled {
@@ -162,9 +144,6 @@ final class DevicesModel {
         }
     }
 
-    /// The page shows what it has at once, then fills in a section at a time in `loadOrder`. Clipboard
-    /// comes from the gateway's history, so it loads alongside, even while the phone is away. A phone
-    /// without All files access can't list its recent files, so it isn't asked.
     func load(_ id: String) async {
         if pages[id] == nil { pages[id] = Page() }
         async let clips: Void = loadClips(id)
@@ -177,7 +156,6 @@ final class DevicesModel {
         await clips
     }
 
-    /// First page, or with `more` the next page after what's listed.
     func loadRecent(_ id: String, _ kind: RecentKind, more: Bool = false) async {
         guard let remote, pages[id]?.recent[kind]?.loading != true else { return }
         var recent = pages[id]?.recent[kind] ?? Recent()
@@ -210,8 +188,6 @@ final class DevicesModel {
         }
     }
 
-    /// Lists a folder's first page, keeping the last listing on screen until it lands, or with
-    /// `more` the next page after what's loaded.
     func loadFolder(_ id: String, path: String, more: Bool = false) async {
         guard let remote, pages[id]?.folders[path]?.loading != true else { return }
         var folder = pages[id]?.folders[path] ?? Folder()
@@ -253,8 +229,6 @@ final class DevicesModel {
         }
     }
 
-    /// A tile showing `path` came on screen. Thumbnails asked for around the same time go
-    /// together, at most `thumbBatch` per call.
     func showThumb(_ device: String, _ path: String) {
         let key = Self.key(device, path)
         thumbsOnScreen[key, default: 0] += 1
@@ -262,7 +236,6 @@ final class DevicesModel {
         queueThumb(key)
     }
 
-    /// The tile scrolled away. A thumbnail not asked for yet is skipped.
     func hideThumb(_ device: String, _ path: String) {
         let key = Self.key(device, path)
         guard let count = thumbsOnScreen[key] else { return }
@@ -282,8 +255,6 @@ final class DevicesModel {
         if thumbPump == nil { thumbPump = Task { await pumpThumbs() } }
     }
 
-    /// Waits a beat so tiles appearing together share a call, then asks for what's still on
-    /// screen, one device's batch at a time.
     private func pumpThumbs() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
@@ -301,7 +272,6 @@ final class DevicesModel {
         thumbPump = nil
     }
 
-    /// Each path is asked once unless the phone didn't answer. JPEGs decode off the main thread.
     private func loadThumbs(_ device: String, paths: [String]) async {
         guard let remote else { return }
         let missing = paths.filter { thumbsAsked.insert(Self.key(device, $0)).inserted }
@@ -324,9 +294,6 @@ final class DevicesModel {
         }
     }
 
-    /// Copies `items` from the phone one at a time and shows them in Quick Look as they land,
-    /// so the first opens without waiting for the rest. Closing the panel stops the copying.
-    /// False when there's no file to preview.
     @discardableResult
     func preview(_ id: String, _ items: [Item]) -> Bool {
         let files = items.filter { $0.entry.kind != "folder" }
@@ -360,13 +327,11 @@ final class DevicesModel {
         return true
     }
 
-    /// Stops a preview on its way, or clears why one failed.
     func cancelPreview(_ id: String) {
         if case .getting = pages[id]?.preview { previewTask?.cancel() }
         pages[id]?.preview = nil
     }
 
-    /// The Mac's copy of a phone file, reused while the gateway still has it and the file is unchanged.
     private func localCopy(_ id: String, _ item: Item, _ remote: RemoteModel) async throws -> URL {
         let key = "\(Self.key(id, item.path))\u{0}\(item.entry.modifiedAt)\u{0}\(item.entry.size)"
         if let url = previewCopies[key], FileManager.default.fileExists(atPath: url.path) { return url }
@@ -375,8 +340,6 @@ final class DevicesModel {
         return url
     }
 
-    /// Asks the phone to send `paths` over Drop: to this Mac, where received files land, or
-    /// on to the phone `to`. It keeps its copy.
     func transfer(_ id: String, paths: [String], to target: PhoneDevice?) async {
         guard let remote, !paths.isEmpty else { return }
         let what = paths.count == 1 ? "1 file" : "\(paths.count) files"
@@ -388,7 +351,6 @@ final class DevicesModel {
         }
     }
 
-    /// Puts a clip on the Mac clipboard so ⌘V works anywhere.
     func copy(_ id: String, _ row: ClipRow) async {
         guard let remote, let phone = phone(id) else { return }
         do {

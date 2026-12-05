@@ -2,16 +2,10 @@ import Foundation
 import VitalsCore
 import UserNotifications
 
-/// Wrapper around UNUserNotificationCenter. No-ops outside an app bundle
-/// (`--probe`, `swift run`), where the notification center is unavailable.
-///
-/// Also the notification delegate, so update action buttons work with no window
-/// open: a tap routes to the `Updater` through `onUpdateAction`.
 @MainActor
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let supported = Bundle.main.bundleIdentifier != nil
 
-    /// The category id goes on the content; the action id comes back in `didReceive`.
     enum Category {
         static let updateAvailable = "vitals.update.available"
         static let updateReady = "vitals.update.ready"
@@ -50,7 +44,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         case resolvePair(id: String, allow: Bool)
     }
 
-    /// Pair prompts post under this prefix so an Allow/Deny tap can recover the prompt id.
     nonisolated static func pairNotificationId(_ promptId: String) -> String { "vitals.remote.pair.\(promptId)" }
 
     static let shared = NotificationManager()
@@ -60,7 +53,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     enum UpdateAction { case download, install }
 
-    /// Set by the `Updater`. Called on the main actor.
     var onUpdateAction: ((UpdateAction) -> Void)?
 
     private var requestedAuthorization = false
@@ -68,9 +60,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     private override init() {
         super.init()
         guard Self.supported else { return }
-        // Register at launch, before authorization and regardless of the
-        // auto-update toggle, so a tap on a notification delivered while the
-        // app was closed is still handled.
+
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         registerUpdateCategories(on: center)
@@ -121,7 +111,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// `categoryId` (one of `Category`) attaches the update action buttons.
     func remove(id: String) {
         guard Self.supported else { return }
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
@@ -141,9 +130,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    // MARK: - UNUserNotificationCenterDelegate
-
-    /// Without this, the system suppresses banners while Vitals is frontmost.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
@@ -152,7 +138,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .list, .sound])
     }
 
-    /// A banner-body tap does the category's primary action; "Later" just dismisses.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
@@ -166,15 +151,14 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         case Action.install:
             resolved = .install
         case UNNotificationDefaultActionIdentifier:
-            // Only update categories map to an action. Tapping an alert
-            // notification must never start an update.
+
             switch category {
             case Category.updateReady:     resolved = .install
             case Category.updateAvailable: resolved = .download
             default:                       resolved = nil
             }
         default:
-            resolved = nil  // "Later", dismiss, or an unrelated category
+            resolved = nil
         }
         let identifier = response.notification.request.identifier
         let remote = Self.remoteAction(action, identifier: identifier)
@@ -186,7 +170,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Maps a tapped action on a remote notification back to what the remote model should do.
     nonisolated static func remoteAction(_ action: String, identifier: String) -> RemoteAction? {
         switch action {
         case Action.cancelCommand: return .cancelCommand(identifier)

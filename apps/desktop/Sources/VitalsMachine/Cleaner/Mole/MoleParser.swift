@@ -1,17 +1,11 @@
 import Foundation
 
-/// Strict parsers for Mole 1.75.0 output. Every line must match a known shape;
-/// one line that doesn't fails the whole parse with `unrecognizedLine`, so a
-/// format change in a Mole bump stops the app instead of feeding it a wrong plan.
 package enum MoleParser {
-    /// Removes terminal escapes: CSI (colors, clear screen), OSC (hyperlinks) and two-byte ESC sequences.
     package static func stripANSI(_ text: String) -> String {
         text.replacing(/\u{1B}\[[0-?]*[ -\/]*[@-~]/, with: "")
             .replacing(/\u{1B}\][^\u{07}\u{1B}]*(?:\u{07}|\u{1B}\\)/, with: "")
             .replacing(/\u{1B}[@-Z\\-_]/, with: "")
     }
-
-    // MARK: clean-list.txt
 
     package static func cleanPlan(_ text: String) throws(MoleError) -> CleanPlan {
         let lines = numberedLines(stripANSI(text))
@@ -82,8 +76,6 @@ package enum MoleParser {
         return CleanPlan(sections: sections, summary: summary)
     }
 
-    /// `<path>  # <size|size unknown>[, N items][, counted under <path>]`.
-    /// Splits at the one "  # " that leaves a valid comment; zero or several candidates fail.
     static func cleanItem(_ text: String) -> CleanPlan.Item? {
         let candidates = text.ranges(of: "  # ").compactMap { range -> CleanPlan.Item? in
             let path = String(text[..<range.lowerBound])
@@ -102,10 +94,6 @@ package enum MoleParser {
         return candidates.count == 1 ? candidates[0] : nil
     }
 
-    // MARK: uninstall --dry-run
-
-    /// Parses the stdout of `uninstall --dry-run`. Paths Mole shortened to `~`
-    /// are expanded with `home`, which must be the HOME Mole ran with.
     package static func uninstallPlan(_ text: String, home: String) throws(MoleError) -> UninstallPlan {
         enum Part { case start, matched, files, removed, kept, done }
         var part = Part.start
@@ -198,7 +186,7 @@ package enum MoleParser {
                 throw unrecognized(line)
             }
         }
-        // A plan without the dry-run banner or the closing line is not a finished dry run.
+
         guard sawDryRun, part == .done, !apps.isEmpty else {
             throw unrecognized(lines.last ?? (1, ""))
         }
@@ -207,8 +195,6 @@ package enum MoleParser {
             unmatchedNames: unmatched, warnings: warnings
         )
     }
-
-    // MARK: JSON
 
     package static func apps(_ json: String) throws(MoleError) -> [MoleApp] {
         try decode([MoleApp].self, json)
@@ -225,8 +211,6 @@ package enum MoleParser {
             throw .malformedJSON(String(describing: error))
         }
     }
-
-    // MARK: Helpers
 
     private static func numberedLines(_ text: String) -> [(number: Int, text: String)] {
         text.split(separator: "\n", omittingEmptySubsequences: false)

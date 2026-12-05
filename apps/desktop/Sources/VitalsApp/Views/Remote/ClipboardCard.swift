@@ -2,7 +2,6 @@ import SwiftUI
 import VitalsCore
 import VitalsContracts
 
-/// Clipboard history for phones: the on/off switch, retention, what's stored, and a clear button.
 struct ClipboardCard: View {
     @Environment(RemoteModel.self) private var remote
     @Environment(ShareModel.self) private var share
@@ -75,7 +74,6 @@ struct ClipboardCard: View {
         }
     }
 
-    /// "Using 212 MB for 148 clips · 6 pinned", or "Empty".
     static func statsLine(_ stats: ClipStats) -> String {
         guard stats.clips > 0 else { return "Empty" }
         let formatter = ByteCountFormatter()

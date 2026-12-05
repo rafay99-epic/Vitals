@@ -1,16 +1,10 @@
 import SwiftUI
 import VitalsSnapshot
 
-// The widget links only VitalsSnapshot, so these mirror the app's helpers of
-// the same names (Views/Components.swift, SystemCards.swift `BatteryContent`,
-// VitalsMachine `NetworkFormat.rate`). Change both together.
-
-/// Green at ≤40 °C sliding to red at ≥90 °C. Input is always °C.
 func tempGradientColor(_ celsius: Double) -> Color {
     Color(hue: 0.33 * (1 - tempSeverity(celsius)), saturation: 0.85, brightness: 0.88)
 }
 
-/// 0 at ≤40 °C, 1 at ≥90 °C.
 func tempSeverity(_ celsius: Double) -> Double {
     min(max((celsius - 40) / 50, 0), 1)
 }
@@ -40,7 +34,6 @@ func formatBytes(_ bytes: Int64) -> String {
 
 func percent(_ value: Double) -> String { String(format: "%.0f%%", value) }
 
-/// "0 B/s", "540 KB/s", "1.2 MB/s". Base 1000, C locale.
 func rate(_ bytesPerSec: Double) -> String {
     let value = (bytesPerSec.isFinite && bytesPerSec > 0) ? bytesPerSec : 0
     func oneDecimal(_ v: Double) -> String { String(format: "%.1f", v) }

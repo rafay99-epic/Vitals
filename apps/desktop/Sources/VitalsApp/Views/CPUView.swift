@@ -1,9 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-/// The CPU section: Performance vs Efficiency cluster load, per-core
-/// utilisation, per-core die temperatures, and the CPU power rail. Without a
-/// trusted P/E split (Intel, a VM) it shows the blended view, no invented labels.
 struct CPUView: View {
     var body: some View {
         MetricScroll {
@@ -13,8 +10,6 @@ struct CPUView: View {
         }
     }
 }
-
-// MARK: - Hero
 
 private struct CPUHeroCard: View {
     @Environment(VitalsModel.self) private var model
@@ -33,8 +28,6 @@ private struct CPUHeroCard: View {
         }
     }
 
-    /// "4 Performance · 6 Efficiency" when the split is trusted, otherwise the
-    /// total logical-core count.
     private var coreSummary: String {
         let performance = model.cpuPerCore.filter(\.isPerformance).count
         let efficiency = model.cpuPerCore.count - performance
@@ -44,8 +37,6 @@ private struct CPUHeroCard: View {
         return "\(HardwareInfo.coreCount) cores"
     }
 }
-
-// MARK: - Clusters + per-core utilisation
 
 private struct CPUCoresCard: View {
     @Environment(VitalsModel.self) private var model
@@ -91,8 +82,6 @@ private struct CPUCoresCard: View {
         }
     }
 }
-
-// MARK: - Temperature + CPU power rail
 
 private struct CPUThermalPowerCard: View {
     @Environment(VitalsModel.self) private var model

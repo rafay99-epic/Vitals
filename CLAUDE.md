@@ -44,6 +44,11 @@ Apple native design language below.
   release. Never hand-commit to `main` (it would diverge from `nightly` and conflict the
   next squash) or directly to `nightly`. Outside/fork PRs get CI checks only — they never
   publish (publishing needs write access a fork PR can't have).
+- **No comments in the desktop app or the gateway.** Swift, C and shell under `apps/desktop`
+  (outside the vendored `Resources/Mole`) and TypeScript under `apps/gateway` carry no comments,
+  doc comments or `MARK`s. Only tool directives stay (`swift-tools-version`, `swiftlint:`,
+  `@ts-expect-error`, `oxlint-disable`, shebangs). Names and tests carry the meaning; rules
+  that matter live in this file.
 - **No Claude attribution anywhere**: no `Co-Authored-By`, no "Generated with Claude"
   in commits, PR bodies, or app credits. The app is credited to Syntax Lab Technology /
   Abdul Rafay (rafay99.com).
@@ -477,8 +482,7 @@ Rules:
 ## License & credit (legal requirements)
 
 GPL-3.0 (`LICENSE` at root). The Mole project (github.com/tw93/mole) must stay credited
-in: README acknowledgements, `LeftoverScanner.swift` doc comment, the website (Terms §2 +
-footer), and the app's Settings → About. Vitals bundles an unmodified, pinned copy of Mole
+in: README acknowledgements, the website (Terms §2 + footer), and the app's Settings → About. Vitals bundles an unmodified, pinned copy of Mole
 (GPL-3.0, its LICENSE ships in `Resources/Mole`) for Quick clean and uninstall planning;
 keep the name "Mole" (its TRADEMARK.md asks forks to rename, and this copy is not a fork).
 
