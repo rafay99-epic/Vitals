@@ -21,7 +21,7 @@ import * as TerminalService from "./terminal/TerminalService.ts";
 import { apiRoutes, staticRoutes } from "./http/routes.ts";
 import * as Lan from "./lan/Lan.ts";
 import * as Hubs from "./live/Hubs.ts";
-import { ACTIVITY_MIGRATIONS, REMOTE_MIGRATIONS } from "./persistence/migrations.ts";
+import { ACTIVITY_SCHEMA, REMOTE_SCHEMA } from "./persistence/schema.ts";
 import { openDatabase } from "./persistence/sqlite.ts";
 import * as Store from "./persistence/Store.ts";
 import * as Push from "./push/Push.ts";
@@ -39,8 +39,8 @@ export interface AppDependencies {
 
 const makeServices = (config: GatewayConfigShape, deps: AppDependencies) => {
   mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
-  const remoteDb = openDatabase(join(config.dataDir, "remote.db"), REMOTE_MIGRATIONS);
-  const activityDb = openDatabase(join(config.dataDir, "activity.db"), ACTIVITY_MIGRATIONS);
+  const remoteDb = openDatabase(join(config.dataDir, "remote.db"), REMOTE_SCHEMA);
+  const activityDb = openDatabase(join(config.dataDir, "activity.db"), ACTIVITY_SCHEMA);
 
   const core = Layer.mergeAll(
     Layer.succeed(GatewayConfig, config),
