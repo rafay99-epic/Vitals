@@ -12,6 +12,9 @@ import {
   type ToApp,
   DROP_LAN_TLS_OFFSET,
   FromApp as FromAppSchema,
+  OpenAlerts,
+  PairResponse,
+  SessionInfo,
   ToApp as ToAppSchema,
   VitalsRpc,
   PROTOCOL_VERSION,
@@ -233,6 +236,11 @@ export const alertFixture = (id: string) =>
     plan: { actions: [], summary: "Lower priority" },
   });
 
+export const decodePair = Schema.decodeUnknownSync(PairResponse);
+export const decodeSession = Schema.decodeUnknownSync(SessionInfo);
+export const decodeOpenAlerts = Schema.decodeUnknownSync(OpenAlerts);
+const decodeTicket = Schema.decodeUnknownSync(Schema.Struct({ ticket: Schema.String }));
+
 export const pairDevice = async (gateway: Awaited<ReturnType<typeof startGateway>>) => {
   const created = await adminOp(gateway.app, { _tag: "CreatePairing" });
   if (created.ok?._tag !== "CreatePairing") throw new Error("pairing not created");
@@ -242,7 +250,9 @@ export const pairDevice = async (gateway: Awaited<ReturnType<typeof startGateway
     body: JSON.stringify({ code: created.ok.code, device: { name: "Pixel 9", platform: "android", model: "Pixel 9", appVersion: "1.0.0" } }),
   });
   if (!response.ok) throw new Error(`pair failed ${response.status}`);
-  return (await response.json()) as { deviceId: string; token: string; scopes: Array<string> };
+  const paired = decodePair(await response.json());
+  if (paired.token === null) throw new Error("pairing returned no token");
+  return { ...paired, token: paired.token };
 };
 
 export const ticketFor = async (base: string, token: string) => {
@@ -251,7 +261,7 @@ export const ticketFor = async (base: string, token: string) => {
     headers: { ...ownerHeaders, authorization: `Bearer ${token}` },
   });
   if (!response.ok) throw new Error(`ticket failed ${response.status}`);
-  return ((await response.json()) as { ticket: string }).ticket;
+  return decodeTicket(await response.json()).ticket;
 };
 
 const bunWebSocketConstructor = Layer.succeed(Socket.WebSocketConstructor)((url, options) => {
