@@ -73,7 +73,7 @@ const usage = (group: GroupTotals): string => {
 };
 
 function Usage({ groups }: { readonly groups: ReadonlyArray<GroupTotals> }) {
-  const shown = groups.filter((group) => group.count > 0).toSorted((a, b) => b.cpuPercent - a.cpuPercent);
+  const shown = groups.filter((group) => group.count > 0).sort((a, b) => b.cpuPercent - a.cpuPercent);
   if (shown.length === 0) return null;
   return (
     <Section title="Using the Mac">
