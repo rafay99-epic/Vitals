@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// The Health verdict is a pure function of real readings — these lock the
 /// band thresholds and the "worst signal wins" rule so the tab can never quietly

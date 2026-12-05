@@ -16,11 +16,22 @@ const PRAGMAS = [
 
 export const openDatabase = (path: string, migrations: ReadonlyArray<Migration>): Database => {
   const db = new Database(path, { create: true, strict: true });
-  const fresh = (db.query("SELECT count(*) AS n FROM sqlite_master").get() as { n: number }).n === 0;
-  if (fresh) db.run("PRAGMA auto_vacuum = INCREMENTAL");
   for (const pragma of PRAGMAS) db.run(pragma);
+  useIncrementalVacuum(db);
   migrate(db, migrations);
   return db;
+};
+
+const INCREMENTAL = 2;
+
+/**
+ * Lets each retention prune hand freed pages back to the disk (`PRAGMA incremental_vacuum`). The mode only takes on
+ * a database without tables or through one VACUUM, so a file made before it was set is rebuilt once, here.
+ */
+const useIncrementalVacuum = (db: Database): void => {
+  if (db.query<{ auto_vacuum: number }, []>("PRAGMA auto_vacuum").get()?.auto_vacuum === INCREMENTAL) return;
+  db.run("PRAGMA auto_vacuum = INCREMENTAL");
+  db.run("VACUUM");
 };
 
 const migrate = (db: Database, migrations: ReadonlyArray<Migration>): void => {

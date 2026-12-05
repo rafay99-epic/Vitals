@@ -1,5 +1,9 @@
 import Testing
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// The GPU reader must never fabricate values: a live reading, *when present*,
 /// stays in range. Never requires a GPU; CI hosts may have no IOAccelerator.

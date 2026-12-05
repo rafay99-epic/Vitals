@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import { mkdir, open, readdir, rename, rm, stat, statfs } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const WRITE_BUFFER = 1024 * 1024;
 
@@ -87,7 +87,12 @@ export const dropFiles = (dataDir: string) => {
       await (await open(staged(dropId, fileId), "w", 0o600)).close();
     },
     removePart: (dropId: string, fileId: string) => rm(part(dropId, fileId), { force: true }).catch(() => undefined),
-    removeDrop: (dropId: string) => rm(folder(dropId), { recursive: true, force: true }).catch(() => undefined),
+    /** Deletes one drop's folder, and only a folder directly inside `drop/`. */
+    removeDrop: async (dropId: string): Promise<void> => {
+      const target = resolve(dir, dropId);
+      if (dirname(target) !== dir) return;
+      await rm(target, { recursive: true, force: true }).catch(() => undefined);
+    },
     hasStaged: async (dropId: string): Promise<boolean> => {
       const entries = await readdir(folder(dropId)).catch(() => []);
       return entries.length > 0;

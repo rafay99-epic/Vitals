@@ -35,9 +35,9 @@ export default function Terms() {
           and this website, alongside — never in place of — the rights the GPL gives you.
         </P>
         <P>
-          The Applications &amp; Cleanup feature is informed by the{' '}
-          <ExtLink href="https://github.com/tw93/mole">Mole</ExtLink> project (GPL-3.0), whose catalog of app-leftover locations
-          and safety-first uninstall design shaped Vitals' implementation — full credit to its authors.
+          Cleanup and uninstall use the{' '}
+          <ExtLink href="https://github.com/tw93/mole">Mole</ExtLink> project (GPL-3.0). Vitals bundles an unmodified, pinned copy of
+          Mole: Quick clean runs Mole&apos;s own clean, and Mole finds what each app leaves behind. Full credit to its authors.
         </P>
       </Section>
 

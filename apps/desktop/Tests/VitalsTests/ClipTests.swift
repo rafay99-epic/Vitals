@@ -3,6 +3,10 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 private func tempDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("vitals-clip-tests-\(UUID().uuidString)")

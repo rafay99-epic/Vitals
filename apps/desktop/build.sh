@@ -99,6 +99,26 @@ if [ -n "${VITALS_BUILD:-}" ]; then
 fi
 echo "Version $VERSION  ($APP_NAME · $BUNDLE_ID)"
 
+# One App Group per channel, so Stable, Nightly and Dev widgets never read each
+# other's data. macOS groups are team-prefixed and need no provisioning profile.
+# The app writes widget.json there; the sandboxed widget extension reads it.
+TEAM_ID="MGH5K382YN"
+APP_GROUP="$TEAM_ID.$BUNDLE_ID"
+"$PB" -c "Add :VitalsAppGroup string $APP_GROUP" "$APP/Contents/Info.plist" 2>/dev/null \
+  || "$PB" -c "Set :VitalsAppGroup $APP_GROUP" "$APP/Contents/Info.plist"
+
+# The WidgetKit extension. SwiftPM builds it as a plain executable linked with
+# NSExtensionMain as its entry point (Package.swift); this wraps it in an .appex
+# with its own Info.plist. Static widgets need no App Intents metadata.
+WIDGETS_BINARY="$(dirname "$BINARY")/VitalsWidgets"
+APPEX="$APP/Contents/PlugIns/VitalsWidgets.appex"
+mkdir -p "$APPEX/Contents/MacOS"
+cp "$WIDGETS_BINARY" "$APPEX/Contents/MacOS/VitalsWidgets"
+cp Resources/Widgets/Info.plist "$APPEX/Contents/Info.plist"
+"$PB" -c "Set :CFBundleIdentifier $BUNDLE_ID.widgets" -c "Set :CFBundleDisplayName $APP_NAME" \
+  -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" \
+  -c "Set :VitalsAppGroup $APP_GROUP" -c "Set :VitalsChannel $CHANNEL" "$APPEX/Contents/Info.plist"
+
 # Remote access: the TypeScript gateway (compiled Bun binary) and the web client
 # it serves (apps/web). Set VITALS_SKIP_REMOTE=1 to build without them, or
 # VITALS_BUILD_WEB=0 to reuse an existing apps/web/dist.
@@ -127,6 +147,13 @@ if [ "${VITALS_SKIP_REMOTE:-0}" != "1" ]; then
     echo "note: no web export found; phones still work, browsers get no UI"
   fi
 fi
+
+# Mole (GPL-3.0, github.com/tw93/mole) runs Quick clean and plans uninstalls.
+# The pinned copy is shell scripts only; ditto keeps their exec bits, which Mole
+# needs because `mole` execs bin/*.sh. The app verifies MANIFEST.sha256 before
+# every run, and the app signature seals these files as resources.
+rm -rf "$APP/Contents/Resources/Mole"
+ditto Resources/Mole "$APP/Contents/Resources/Mole"
 
 # Compile the channel's Icon Composer icon: Assets.car carries the default, dark and
 # tinted renditions; AppIcon.icns is the fallback older macOS and the DMG use.
@@ -171,7 +198,17 @@ else
     codesign --force --options runtime --timestamp "${KEYCHAIN_ARGS[@]}" \
       --entitlements Resources/Gateway.entitlements --sign "$SIGN_IDENTITY" "$GATEWAY"
   fi
-  codesign --force --options runtime --timestamp "${KEYCHAIN_ARGS[@]}" --sign "$SIGN_IDENTITY" "$APP"
+  # The app and the widget extension both carry this channel's App Group.
+  ENTITLEMENTS="$(mktemp -d)"
+  cp Resources/Vitals.entitlements Resources/Widgets/VitalsWidgets.entitlements "$ENTITLEMENTS/"
+  for f in "$ENTITLEMENTS"/*.entitlements; do
+    "$PB" -c "Set :com.apple.security.application-groups:0 $APP_GROUP" "$f"
+  done
+  codesign --force --options runtime --timestamp "${KEYCHAIN_ARGS[@]}" \
+    --entitlements "$ENTITLEMENTS/VitalsWidgets.entitlements" --sign "$SIGN_IDENTITY" "$APPEX"
+  codesign --force --options runtime --timestamp "${KEYCHAIN_ARGS[@]}" \
+    --entitlements "$ENTITLEMENTS/Vitals.entitlements" --sign "$SIGN_IDENTITY" "$APP"
+  rm -rf "$ENTITLEMENTS"
   codesign --verify --strict --deep "$APP"
 fi
 echo "Done → $PWD/$APP"

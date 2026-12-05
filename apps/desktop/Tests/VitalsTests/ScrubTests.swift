@@ -1,5 +1,9 @@
 import Testing
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 struct ScrubTests {
     private let owner = [("/Users/abdul", "~"), ("Abdul's MacBook Pro", "<mac>"), ("Abdul Rafay", "<user>"), ("abdul", "<user>")]

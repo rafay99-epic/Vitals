@@ -3,6 +3,10 @@ import Carbon.HIToolbox
 import Foundation
 import Testing
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 private func tempDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory

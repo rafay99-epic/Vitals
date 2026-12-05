@@ -18,6 +18,8 @@ export interface GatewayConfigShape {
   readonly homeDir?: string;
   /** How long a phone can stay silent before the Mac treats it as asleep. Tests shorten it. */
   readonly phoneQuietMs?: number;
+  /** How long after start the first retention sweep runs. Tests shorten it. */
+  readonly retentionStartMs?: number;
 }
 
 export class GatewayConfig extends Context.Service<GatewayConfig, GatewayConfigShape>()("@vitals/gateway/GatewayConfig") {}

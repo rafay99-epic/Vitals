@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// `Updater.isVersion(_:newerThan:)` decides whether the auto-updater
 /// offers a release — a wrong answer here means missed updates or an

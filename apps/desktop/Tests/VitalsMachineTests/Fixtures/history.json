@@ -1,0 +1,60 @@
+{
+  "logs": {"operations": "/Users/test/Library/Logs/mole/operations.log", "deletions": "/Users/test/Library/Logs/mole/deletions.log"},
+  "limit": 10,
+  "sessions": [
+    {
+      "command": "uninstall",
+      "run_id": "20261204110000-222-2-2",
+      "attribution": "run",
+      "started_at": "2026-12-04 11:00:00",
+      "ended_at": "2026-12-04 11:00:03",
+      "items": 1,
+      "size": "3.7MB",
+      "operation_count": 1,
+      "failed_tasks": 0,
+      "actions": {"removed": 0, "trashed": 1, "skipped": 0, "failed": 0, "rebuilt": 0, "other": 0}
+    },
+    {
+      "command": "clean",
+      "run_id": "20261204100000-111-1-1",
+      "attribution": "run",
+      "started_at": "2026-12-04 10:00:00",
+      "ended_at": "2026-12-04 10:00:05",
+      "items": 2,
+      "size": "854.5MB",
+      "operation_count": 3,
+      "failed_tasks": 0,
+      "actions": {"removed": 2, "trashed": 0, "skipped": 1, "failed": 0, "rebuilt": 0, "other": 0}
+    }
+  ],
+  "deletions": [
+    {
+      "timestamp": "2026-12-04T11:00:02+0500",
+      "mode": "trash",
+      "status": "trash-failed",
+      "size_kb": null,
+      "path": "/Users/test/Library/Caches/app.chenyuhao.CleanMyKeyboard"
+    },
+    {
+      "timestamp": "2026-12-04T11:00:01+0500",
+      "mode": "trash",
+      "status": "ok",
+      "size_kb": 3700,
+      "path": "/Applications/CleanMyKeyboard.app"
+    },
+    {
+      "timestamp": "2026-12-04T10:00:02+0500",
+      "mode": "permanent",
+      "status": "ok",
+      "size_kb": 854400,
+      "path": "/Users/test/Library/Caches/org.swift.swiftpm"
+    },
+    {
+      "timestamp": "2026-12-04T10:00:01+0500",
+      "mode": "permanent",
+      "status": "ok",
+      "size_kb": 102,
+      "path": "/Users/test/Library/Caches/bun"
+    }
+  ]
+}
