@@ -7,7 +7,9 @@ import { nightlyState } from "./lib/nightly.ts";
 import { installPlay, playState, skippedPlay, skipPlay, startPlay } from "./lib/play.ts";
 import { playVersion, SETTINGS_WORD, sheetFor, type UpdateSheet, type UpdateView, updateView } from "./lib/updateModel.ts";
 import { downloadUpdate, launchedNewUpdate, restartIntoUpdate, rolledBack, thisLaunch, updateState } from "./lib/updates.ts";
-import { BigButton, sheet, SheetCancel, SheetHeader, toast } from "./ui/index.ts";
+import { Button } from "./kit/parts.tsx";
+import { sheet, SheetActions, SheetCancel, SheetTitle } from "./kit/sheet.tsx";
+import { toast } from "./kit/toast.tsx";
 
 /** How long after the app comes to the front an update may still ask. Later than that it waits for the next open. */
 const FRESH_MS = 20_000;
@@ -18,8 +20,10 @@ const shown = new Set<string>();
 function UpdatedSheet() {
   return (
     <>
-      <SheetHeader title={`Updated to ${Constants.expoConfig?.version ?? "the newest version"}`} detail={thisLaunch.notes === "" ? undefined : thisLaunch.notes} />
-      <BigButton label="Done" onPress={sheet.close} />
+      <SheetTitle title={`Updated to ${Constants.expoConfig?.version ?? "the newest version"}`} detail={thisLaunch.notes === "" ? undefined : thisLaunch.notes} />
+      <SheetActions>
+        <Button label="Done" onPress={sheet.close} />
+      </SheetActions>
     </>
   );
 }
@@ -37,9 +41,11 @@ const sheetOf = (update: UpdateSheet) => {
       return function ReadySheet() {
         return (
           <>
-            <SheetHeader title="Update ready" detail={`${update.notes === "" ? "" : `${update.notes} `}Vitals restarts in about a second. Your Mac isn't touched.`} />
-            <BigButton label="Restart now" onPress={run(restartIntoUpdate)} />
-            <SheetCancel label="Later" />
+            <SheetTitle title="Update ready" detail={`${update.notes === "" ? "" : `${update.notes} `}Vitals restarts in about a second. Your Mac isn't touched.`} />
+            <SheetActions>
+              <Button label="Restart now" onPress={run(restartIntoUpdate)} />
+              <SheetCancel label="Later" />
+            </SheetActions>
           </>
         );
       };
@@ -47,9 +53,11 @@ const sheetOf = (update: UpdateSheet) => {
       return function FoundSheet() {
         return (
           <>
-            <SheetHeader title="Update ready to download" detail={update.notes === "" ? "A newer Vitals Remote is out." : update.notes} />
-            <BigButton label="Download" onPress={run(() => downloadUpdate(update.id, update.notes))} />
-            <SheetCancel label="Later" />
+            <SheetTitle title="Update ready to download" detail={update.notes === "" ? "A newer Vitals Remote is out." : update.notes} />
+            <SheetActions>
+              <Button label="Download" onPress={run(() => downloadUpdate(update.id, update.notes))} />
+              <SheetCancel label="Later" />
+            </SheetActions>
           </>
         );
       };
@@ -57,9 +65,11 @@ const sheetOf = (update: UpdateSheet) => {
       return function PlayFoundSheet() {
         return (
           <>
-            <SheetHeader title="New version on Google Play" detail={`Vitals Remote ${playVersion(update.version)} downloads while you keep using the app.`} />
-            <BigButton label="Update" onPress={run(() => startPlay().then(playFailed))} />
-            <SheetCancel label="Later" onPress={run(() => skipPlay(update.version))} />
+            <SheetTitle title="New version on Google Play" detail={`Vitals Remote ${playVersion(update.version)} downloads while you keep using the app.`} />
+            <SheetActions>
+              <Button label="Update" onPress={run(() => startPlay().then(playFailed))} />
+              <SheetCancel label="Later" onPress={run(() => skipPlay(update.version))} />
+            </SheetActions>
           </>
         );
       };
@@ -67,9 +77,11 @@ const sheetOf = (update: UpdateSheet) => {
       return function PlayReadySheet() {
         return (
           <>
-            <SheetHeader title="Update downloaded" detail="Restart to install. Vitals reopens where you were." />
-            <BigButton label="Restart to install" onPress={run(installPlay)} />
-            <SheetCancel label="Later" />
+            <SheetTitle title="Update downloaded" detail="Restart to install. Vitals reopens where you were." />
+            <SheetActions>
+              <Button label="Restart to install" onPress={run(installPlay)} />
+              <SheetCancel label="Later" />
+            </SheetActions>
           </>
         );
       };

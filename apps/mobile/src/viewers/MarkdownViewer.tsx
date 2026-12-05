@@ -2,12 +2,14 @@ import { LegendList } from "@legendapp/list/react-native";
 import type { File } from "expo-file-system";
 import type { MarkedToken, Token, Tokens } from "marked";
 import { type ReactNode, useEffect, useState } from "react";
-import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { markdownBlocks } from "../lib/markdown.ts";
 import { readText } from "../lib/preview.ts";
 import { unescape } from "../lib/sheet.ts";
-import { color, Empty, font, T } from "../ui/index.ts";
+import { Txt } from "../kit/Text.tsx";
+import { Empty } from "../kit/parts.tsx";
+import { type Theme, useTheme } from "../kit/theme.ts";
 import { columnWidth } from "./SheetViewer.tsx";
 
 type Doc = { readonly _tag: "loading" } | { readonly _tag: "failed"; readonly message: string } | { readonly _tag: "loaded"; readonly blocks: ReadonlyArray<MarkedToken>; readonly cut: boolean };
@@ -27,47 +29,47 @@ const placed = <Item extends { readonly raw: string }>(tokens: ReadonlyArray<Ite
 };
 
 /** Inline Markdown as nested text, so bold, code and links flow inside one paragraph. */
-const inline = (tokens: ReadonlyArray<Token> | undefined): ReactNode =>
+const inline = (tokens: ReadonlyArray<Token> | undefined, theme: Theme): ReactNode =>
   placed(tokens ?? []).map(({ node: token, key }) => {
     const node = token as MarkedToken;
     switch (node.type) {
       case "text":
-        return node.tokens === undefined ? unescape(node.text) : <Text key={key}>{inline(node.tokens)}</Text>;
+        return node.tokens === undefined ? unescape(node.text) : <Text key={key}>{inline(node.tokens, theme)}</Text>;
       case "escape":
         return node.text;
       case "strong":
         return (
-          <Text key={key} style={styles.strong}>
-            {inline(node.tokens)}
+          <Text key={key} style={[styles.strong, { color: theme.text }]}>
+            {inline(node.tokens, theme)}
           </Text>
         );
       case "em":
         return (
           <Text key={key} style={styles.em}>
-            {inline(node.tokens)}
+            {inline(node.tokens, theme)}
           </Text>
         );
       case "del":
         return (
           <Text key={key} style={styles.del}>
-            {inline(node.tokens)}
+            {inline(node.tokens, theme)}
           </Text>
         );
       case "codespan":
         return (
-          <Text key={key} style={styles.codespan}>
+          <Text key={key} style={[styles.codespan, { color: theme.text, backgroundColor: theme.surface2 }]}>
             {node.text}
           </Text>
         );
       case "link":
         return (
-          <Text key={key} style={styles.link} onPress={() => openLink(node.href)} accessibilityRole="link">
-            {inline(node.tokens)}
+          <Text key={key} style={{ color: theme.brandText }} onPress={() => openLink(node.href)} accessibilityRole="link">
+            {inline(node.tokens, theme)}
           </Text>
         );
       case "image":
         return (
-          <Text key={key} style={styles.quiet}>
+          <Text key={key} style={{ color: theme.text3 }}>
             {node.text === "" ? "Image" : node.text}
           </Text>
         );
@@ -75,7 +77,7 @@ const inline = (tokens: ReadonlyArray<Token> | undefined): ReactNode =>
         return "\n";
       case "html":
         return (
-          <Text key={key} style={styles.quiet}>
+          <Text key={key} style={{ color: theme.text3 }}>
             {node.text}
           </Text>
         );
@@ -85,13 +87,14 @@ const inline = (tokens: ReadonlyArray<Token> | undefined): ReactNode =>
   });
 
 function Table({ table }: { readonly table: Tokens.Table }) {
+  const theme = useTheme();
   const columns = table.header.map((cell, id) => ({ id, width: columnWidth(Math.max(cell.text.length, ...table.rows.map((row) => row[id]?.text.length ?? 0)), BODY_CHAR) }));
   const row = (cells: ReadonlyArray<Tokens.TableCell>, head: boolean, key: string) => (
-    <View key={key} style={styles.tableRow}>
+    <View key={key} style={[styles.tableRow, { borderColor: theme.line }]}>
       {columns.map((column) => (
-        <T key={column.id} v={head ? "strong" : "body"} color={head ? color.ink : color.ink2} style={[styles.tableCell, { width: column.width, textAlign: cells[column.id]?.align ?? "left" }]}>
-          {inline(cells[column.id]?.tokens)}
-        </T>
+        <Txt key={column.id} variant={head ? "bodyStrong" : "body"} tone={head ? "text" : "text2"} style={{ ...styles.tableCell, width: column.width, textAlign: cells[column.id]?.align ?? "left" }}>
+          {inline(cells[column.id]?.tokens, theme)}
+        </Txt>
       ))}
     </View>
   );
@@ -109,31 +112,32 @@ function Table({ table }: { readonly table: Tokens.Table }) {
 
 /** One block: a heading, paragraph, list, quote, code, table or rule. Lists and quotes hold more blocks. */
 function Block({ token }: { readonly token: MarkedToken }) {
+  const theme = useTheme();
   switch (token.type) {
     case "heading":
       return (
-        <T accessibilityRole="header" selectable v="heading" style={HEADINGS[Math.min(token.depth, HEADINGS.length) - 1]}>
-          {inline(token.tokens)}
-        </T>
+        <Txt accessibilityRole="header" selectable variant="title" style={HEADINGS[Math.min(token.depth, HEADINGS.length) - 1] ?? HEADINGS[3]}>
+          {inline(token.tokens, theme)}
+        </Txt>
       );
     case "paragraph":
     case "text":
       return (
-        <T color={color.ink2} selectable style={styles.paragraph}>
-          {"tokens" in token && token.tokens !== undefined ? inline(token.tokens) : unescape(token.text)}
-        </T>
+        <Txt tone="text2" selectable style={styles.paragraph}>
+          {"tokens" in token && token.tokens !== undefined ? inline(token.tokens, theme) : unescape(token.text)}
+        </Txt>
       );
     case "code":
       return (
-        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={styles.code} contentContainerStyle={styles.codeInner}>
-          <T v="mono" color={color.ink2} selectable>
+        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={[styles.code, { backgroundColor: theme.surface }]} contentContainerStyle={styles.codeInner}>
+          <Txt variant="footnote" tone="text2" selectable style={styles.mono}>
             {token.text}
-          </T>
+          </Txt>
         </ScrollView>
       );
     case "blockquote":
       return (
-        <View style={styles.quote}>
+        <View style={[styles.quote, { borderColor: theme.line2 }]}>
           <Blocks tokens={token.tokens} />
         </View>
       );
@@ -142,9 +146,9 @@ function Block({ token }: { readonly token: MarkedToken }) {
         <View style={styles.list}>
           {placed(token.items).map(({ node: item, key, at }) => (
             <View key={key} style={styles.item}>
-              <T color={item.task ? color.ink2 : color.mute} style={styles.marker}>
+              <Txt tone={item.task ? "text2" : "text3"} style={styles.marker}>
                 {item.task ? (item.checked === true ? "☑" : "☐") : token.ordered ? `${String((token.start === "" ? 1 : token.start) + at)}.` : "•"}
-              </T>
+              </Txt>
               <View style={styles.itemBody}>
                 <Blocks tokens={item.tokens} />
               </View>
@@ -155,12 +159,12 @@ function Block({ token }: { readonly token: MarkedToken }) {
     case "table":
       return <Table table={token} />;
     case "hr":
-      return <View style={styles.rule} />;
+      return <View style={[styles.rule, { backgroundColor: theme.line }]} />;
     case "html":
       return (
-        <T v="mono" selectable>
+        <Txt variant="footnote" tone="text3" selectable style={styles.mono}>
           {token.text.trim()}
-        </T>
+        </Txt>
       );
     default:
       return null;
@@ -191,9 +195,9 @@ export function MarkdownViewer({ file, bottom }: { readonly file: File; readonly
     };
   }, [file]);
 
-  if (doc._tag === "loading") return <Empty title="Opening" />;
-  if (doc._tag === "failed") return <Empty title="Can't show this file" detail={doc.message} />;
-  if (doc.blocks.length === 0) return <Empty title="Empty" />;
+  if (doc._tag === "loading") return <Empty icon="hourglassMedium" title="Opening" />;
+  if (doc._tag === "failed") return <Empty icon="warningCircle" title="Can't show this file" detail={doc.message} />;
+  if (doc.blocks.length === 0) return <Empty icon="fileText" title="Empty" />;
   return (
     <LegendList
       data={doc.blocks}
@@ -204,12 +208,14 @@ export function MarkdownViewer({ file, bottom }: { readonly file: File; readonly
         </View>
       )}
       estimatedItemSize={60}
-      ListHeaderComponent={doc.cut ? <T v="small" style={styles.block}>Showing the first 256 KB</T> : null}
+      ListHeaderComponent={doc.cut ? <Txt variant="footnote" tone="text3" style={styles.block}>Showing the first 256 KB</Txt> : null}
       ListFooterComponent={<View style={{ height: bottom }} />}
       style={styles.fill}
     />
   );
 }
+
+const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
 /** Average character width of body text, a little wider than the grid's monospace. */
 const BODY_CHAR = 8.6;
@@ -224,23 +230,22 @@ const HEADINGS = [
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  block: { paddingHorizontal: 20, paddingBottom: 14 },
+  block: { paddingHorizontal: 16, paddingBottom: 14 },
   blocks: { gap: 8 },
   paragraph: { fontSize: 15, lineHeight: 23 },
-  strong: { fontFamily: font.sansSemibold, color: color.ink },
+  strong: { fontWeight: "600" },
   em: { fontStyle: "italic" },
   del: { textDecorationLine: "line-through" },
-  codespan: { fontFamily: font.mono, fontSize: 13, color: color.ink, backgroundColor: color.s3 },
-  link: { color: color.yellow },
-  quiet: { color: color.mute },
-  code: { backgroundColor: color.s2, borderRadius: 10 },
+  mono: { fontFamily: MONO },
+  codespan: { fontFamily: MONO, fontSize: 13 },
+  code: { borderRadius: 10 },
   codeInner: { padding: 12 },
-  quote: { borderLeftWidth: 2, borderColor: color.line2, paddingLeft: 12 },
+  quote: { borderLeftWidth: 2, paddingLeft: 12 },
   list: { gap: 6 },
   item: { flexDirection: "row", gap: 8 },
   marker: { minWidth: 16, fontSize: 15, lineHeight: 23 },
   itemBody: { flex: 1 },
-  tableRow: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.line2 },
+  tableRow: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
   tableCell: { paddingHorizontal: 8, paddingVertical: 6 },
-  rule: { height: StyleSheet.hairlineWidth, backgroundColor: color.line2, marginVertical: 6 },
+  rule: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
 });

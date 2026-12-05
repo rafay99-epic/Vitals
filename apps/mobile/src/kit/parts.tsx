@@ -1,0 +1,370 @@
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
+
+import { Icon, type IconName } from "./Icon.tsx";
+import { Txt, type Tone } from "./Text.tsx";
+import { radius, type Theme, useTheme } from "./theme.ts";
+
+const ios = Platform.OS === "ios";
+
+export function Screen({ children, bottomInset = 120, padded = true }: { readonly children: ReactNode; readonly bottomInset?: number; readonly padded?: boolean }) {
+  const theme = useTheme();
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.bg }}
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset, gap: 8 }}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+export function Hairline({ inset = 36 }: { readonly inset?: number }) {
+  const theme = useTheme();
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.line, marginLeft: inset }} />;
+}
+
+export function Section({ title, action, onAction, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly children: ReactNode }) {
+  return (
+    <View style={{ marginTop: title === undefined ? 0 : 16 }}>
+      {title === undefined ? null : (
+        <View style={styles.sectionHead}>
+          <Txt variant="title">{title}</Txt>
+          {action === undefined ? null : (
+            <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button">
+              <Txt variant="label" tone="brandText">{action}</Txt>
+            </Pressable>
+          )}
+        </View>
+      )}
+      <List>{children}</List>
+    </View>
+  );
+}
+
+const hasIcon = (child: ReactNode): boolean => isValidElement(child) && typeof child.props === "object" && child.props !== null && "icon" in child.props && child.props.icon !== undefined;
+
+/** Hairlines between children: indented past the icon when the row below has one, full width when it doesn't. */
+export function List({ children, inset }: { readonly children: ReactNode; readonly inset?: number }) {
+  const items = Children.toArray(children).filter((child) => isValidElement(child));
+  return (
+    <View>
+      {items.map((child, index) => (
+        <Fragment key={isValidElement(child) && child.key !== null ? child.key : index}>
+          {index > 0 ? <Hairline inset={inset ?? (hasIcon(child) ? 36 : 0)} /> : null}
+          {child}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+type Trailing = { readonly kind: "chevron" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined } | { readonly kind: "switch"; readonly on: boolean; readonly onChange: (next: boolean) => void } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
+
+const NO_TRAILING: Trailing = { kind: "none" };
+
+export function Row({
+  icon,
+  iconTone,
+  title,
+  titleTone = "text",
+  detail,
+  detailTone = "text3",
+  trailing = NO_TRAILING,
+  onPress,
+  disabled = false,
+  accessibilityLabel,
+}: {
+  readonly icon?: IconName | undefined;
+  readonly iconTone?: string | undefined;
+  readonly title: string;
+  readonly titleTone?: Tone | undefined;
+  readonly detail?: string | undefined;
+  readonly detailTone?: Tone | undefined;
+  readonly trailing?: Trailing;
+  readonly onPress?: (() => void) | undefined;
+  readonly disabled?: boolean;
+  readonly accessibilityLabel?: string | undefined;
+}) {
+  const theme = useTheme();
+  const dim = { opacity: disabled ? 0.4 : 1 };
+  const main = (
+    <>
+      {icon === undefined ? null : <Icon name={icon} size={22} color={iconTone ?? theme.text2} />}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt tone={titleTone} lines={1} middle>{title}</Txt>
+        {detail === undefined ? null : <Txt variant="footnote" tone={detailTone} lines={2}>{detail}</Txt>}
+      </View>
+      {trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
+      {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular>{trailing.text}</Txt> : null}
+      {trailing.kind === "value" && onPress !== undefined && !disabled ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
+      {trailing.kind === "custom" ? trailing.node : null}
+    </>
+  );
+  // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
+  const control =
+    trailing.kind === "switch" ? (
+      <Switch value={trailing.on} onValueChange={trailing.onChange} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.brand, false: theme.surface2 }} thumbColor={ios ? theme.knob : trailing.on ? theme.textInverted : theme.text3} ios_backgroundColor={theme.surface2} />
+    ) : null;
+  if (onPress === undefined) {
+    return (
+      <View style={[styles.row, dim]}>
+        {main}
+        {control}
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.pressRow, dim, control === null ? null : { paddingRight: 16 }]}>
+      <Pressable
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled }}
+        style={({ pressed }) => [styles.row, { flex: 1, paddingHorizontal: 16, backgroundColor: pressed ? theme.surface : "transparent" }]}
+      >
+        {main}
+      </Pressable>
+      {control}
+    </View>
+  );
+}
+
+export function Tile({ icon, label, value, unit, note, noteTone = "text3", accent, onPress }: { readonly icon: IconName; readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly note?: string | undefined; readonly noteTone?: Tone; readonly accent: string; readonly onPress?: (() => void) | undefined }) {
+  return (
+    <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}>
+      <View style={styles.tileHead}>
+        <Icon name={icon} size={16} color={accent} />
+        <Txt variant="caption" tone="text2">{label}</Txt>
+      </View>
+      <View style={styles.valueRow}>
+        <Txt variant="value" tabular>{value}</Txt>
+        {unit === undefined ? null : <Txt variant="label" tone="text3">{unit}</Txt>}
+      </View>
+      {note === undefined ? null : <Txt variant="caption" tone={noteTone} lines={1}>{note}</Txt>}
+    </Pressable>
+  );
+}
+
+export function Grid({ children, columns = 2 }: { readonly children: ReactNode; readonly columns?: number }) {
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 4 }}>
+      {Children.toArray(children).map((cell) => (
+        <View key={isValidElement(cell) ? cell.key : null} style={{ width: `${100 / columns}%`, paddingRight: 16 }}>{cell}</View>
+      ))}
+    </View>
+  );
+}
+
+export type StatusTone = "success" | "warning" | "error" | "info" | "neutral";
+
+const toneSurface = (theme: Theme, tone: StatusTone): { readonly bg: string; readonly fg: string } => {
+  switch (tone) {
+    case "success": return { bg: theme.successSubtle, fg: theme.success };
+    case "warning": return { bg: theme.warningSubtle, fg: theme.warning };
+    case "error": return { bg: theme.errorSubtle, fg: theme.error };
+    case "info": return { bg: theme.infoSubtle, fg: theme.info };
+    case "neutral": return { bg: theme.surface2, fg: theme.text2 };
+  }
+};
+
+export function Status({ icon, tone, title, detail }: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined }) {
+  const theme = useTheme();
+  const colors = toneSurface(theme, tone);
+  return (
+    <View style={[styles.status]} accessibilityRole="summary">
+      <View style={[styles.badge, { backgroundColor: colors.bg }]}><Icon name={icon} size={24} color={colors.fg} /></View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt variant="title">{title}</Txt>
+        {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
+      </View>
+    </View>
+  );
+}
+
+export function Banner({ icon, tone, title, detail, action, onAction }: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+  const theme = useTheme();
+  const colors = toneSurface(theme, tone);
+  return (
+    <View style={[styles.banner, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityRole="alert">
+      <Icon name={icon} size={22} color={colors.fg} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt variant="label">{title}</Txt>
+        {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
+      </View>
+      {action === undefined ? null : (
+        <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button"><Txt variant="label" tone="brandText">{action}</Txt></Pressable>
+      )}
+    </View>
+  );
+}
+
+export type ButtonType = "primary" | "secondary" | "tertiary" | "error" | "warning";
+
+const buttonColors = (theme: Theme, type: ButtonType, pressed: boolean): { readonly bg: string; readonly fg: string } => {
+  switch (type) {
+    case "primary": return { bg: pressed ? theme.brandSubtle : theme.brand, fg: "#000000" };
+    case "secondary": return { bg: pressed ? theme.selected : theme.surface2, fg: theme.text };
+    case "tertiary": return { bg: pressed ? theme.surface : "transparent", fg: theme.brandText };
+    case "error": return { bg: pressed ? theme.errorSubtle : theme.errorSubtle, fg: theme.error };
+    case "warning": return { bg: theme.warningSubtle, fg: theme.warning };
+  }
+};
+
+export function Button({ label, onPress, type = "primary", size = "lg", icon, disabled = false, busy = false, grow = true }: { readonly label: string; readonly onPress: () => void; readonly type?: ButtonType; readonly size?: "lg" | "md"; readonly icon?: IconName | undefined; readonly disabled?: boolean; readonly busy?: boolean; readonly grow?: boolean }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || busy}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || busy, busy }}
+      style={({ pressed }) => {
+        const colors = buttonColors(theme, type, pressed);
+        const base: ViewStyle = { backgroundColor: disabled ? theme.surface2 : colors.bg, minHeight: size === "lg" ? 50 : 40, paddingHorizontal: size === "lg" ? 24 : 16, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, alignSelf: grow ? "stretch" : "flex-start" };
+        return base;
+      }}
+    >
+      {({ pressed }) => {
+        const colors = buttonColors(theme, type, pressed);
+        const fg = disabled ? theme.textDisabled : colors.fg;
+        return (
+          <>
+            {busy ? <ActivityIndicator color={fg} /> : icon === undefined ? null : <Icon name={icon} size={18} color={fg} />}
+            <Txt variant="label" style={{ color: fg }}>{label}</Txt>
+          </>
+        );
+      }}
+    </Pressable>
+  );
+}
+
+export function Progress({ value, tone }: { readonly value: number; readonly tone?: string | undefined }) {
+  const theme = useTheme();
+  const clamped = Math.max(0, Math.min(1, value));
+  return (
+    <View style={{ height: 4, borderRadius: radius.full, backgroundColor: theme.surface2, overflow: "hidden" }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}>
+      <View style={{ width: `${clamped * 100}%`, height: 4, borderRadius: radius.full, backgroundColor: tone ?? theme.brand }} />
+    </View>
+  );
+}
+
+export function Segmented<T extends string>({ options, value, onChange }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; readonly value: T; readonly onChange: (next: T) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.segmented, ios ? { backgroundColor: theme.surface2, padding: 2 } : { borderWidth: 1, borderColor: theme.line2 }]} accessibilityRole="tablist">
+      {options.map((option) => {
+        const on = option.value === value;
+        return (
+          <Pressable key={option.value} onPress={() => onChange(option.value)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.selected } : null]}>
+            {!ios && on ? <Icon name="check" size={16} color={theme.brandText} /> : null}
+            <Txt variant="label" style={{ color: ios && on ? theme.textInverted : theme.text }}>{option.label}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Choice({ label, detail, on, onPress }: { readonly label: string; readonly detail?: string | undefined; readonly on: boolean; readonly onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} style={({ pressed }) => [styles.choice, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt>{label}</Txt>
+        {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
+      </View>
+      <View style={[styles.radio, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: theme.line2 }]}>{on ? <Icon name="check" size={14} color={theme.textInverted} /> : null}</View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 8, paddingBottom: 4 },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 10 },
+  pressRow: { flexDirection: "row", alignItems: "center", marginHorizontal: -16 },
+  tile: { paddingVertical: 12, gap: 6 },
+  tileHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  valueRow: { flexDirection: "row", alignItems: "baseline", gap: 4 },
+  status: { flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 12 },
+  badge: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  banner: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
+  segmented: { flexDirection: "row", borderRadius: radius.full },
+  segment: { flex: 1, minHeight: 36, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
+  choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
+  radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+});
+
+export function SearchField({ value, onChangeText, placeholder }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string }) {
+  const theme = useTheme();
+  return (
+    <View style={[searchStyles.field, { backgroundColor: theme.surface2 }]}>
+      <Icon name="magnifyingGlass" size={18} color={theme.text3} />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={theme.text3}
+        accessibilityLabel={placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        selectionColor={theme.brand}
+        style={[searchStyles.input, { color: theme.text }]}
+      />
+    </View>
+  );
+}
+
+const searchStyles = StyleSheet.create({
+  field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40, borderRadius: radius.m, paddingHorizontal: 12 },
+  input: { flex: 1, fontSize: 17, paddingVertical: 8 },
+});
+
+/** One quiet line of explanation under a list. Use sparingly. */
+export function Note({ children }: { readonly children: string }) {
+  return (
+    <View style={{ paddingVertical: 8 }}>
+      <Txt variant="footnote" tone="text3">{children}</Txt>
+    </View>
+  );
+}
+
+/** What a list says when it has nothing: an icon, a short title, at most one line more. */
+export function Empty({ icon, title, detail, action, onAction }: { readonly icon: IconName; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+  const theme = useTheme();
+  return (
+    <View style={{ alignItems: "center", gap: 8, paddingVertical: 40, paddingHorizontal: 24 }}>
+      <Icon name={icon} size={32} color={theme.text3} />
+      <Txt variant="headline" align="center">{title}</Txt>
+      {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center">{detail}</Txt>}
+      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type="secondary" size="md" grow={false} label={action} onPress={onAction} /></View>}
+    </View>
+  );
+}
+
+/** Text input on the theme. Multiline grows to a few lines. `label` is what screen readers call it when a visible label sits above; the placeholder otherwise. */
+export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined }) {
+  const theme = useTheme();
+  return (
+    <TextInput
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor={theme.text3}
+      accessibilityLabel={label ?? placeholder}
+      multiline={multiline}
+      autoFocus={autoFocus}
+      keyboardType={keyboardType}
+      autoCapitalize="none"
+      autoCorrect={false}
+      selectionColor={theme.brand}
+      onSubmitEditing={onSubmit}
+      style={{ color: theme.text, backgroundColor: theme.surface2, borderRadius: radius.m, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 44, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
+    />
+  );
+}

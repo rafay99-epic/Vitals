@@ -25,6 +25,7 @@
   ],
   "rules": {
     "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
     "unicorn/consistent-function-scoping": "off",
     "oxc/no-map-spread": "off",
     "react-in-jsx-scope": "off",

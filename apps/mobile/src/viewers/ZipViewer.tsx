@@ -5,10 +5,12 @@ import type { File } from "expo-file-system";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { EntryRow } from "../FsRows.tsx";
+import { EntryRow } from "../tabs/files/FsRows.tsx";
 import { listZip, unzipEntry } from "../lib/preview.ts";
 import { baseName, childrenOf, type ZipEntry } from "../lib/zip.ts";
-import { color, Empty, Icon, T, Tap, toast } from "../ui/index.ts";
+import { Txt } from "../kit/Text.tsx";
+import { Empty, Row } from "../kit/parts.tsx";
+import { toast } from "../kit/toast.tsx";
 
 type Listing = { readonly _tag: "loading" } | { readonly _tag: "failed"; readonly message: string } | { readonly _tag: "loaded"; readonly entries: ReadonlyArray<ZipEntry> };
 
@@ -33,8 +35,8 @@ export function ZipViewer({ file, bottom, onOpen }: { readonly file: File; reado
     };
   }, [file]);
 
-  if (listing._tag === "loading") return <Empty title="Opening" />;
-  if (listing._tag === "failed") return <Empty title="Can't show this zip" detail={listing.message} />;
+  if (listing._tag === "loading") return <Empty icon="hourglassMedium" title="Opening" />;
+  if (listing._tag === "failed") return <Empty icon="warningCircle" title="Can't show this zip" detail={listing.message} />;
 
   const shown = childrenOf(listing.entries, prefix);
   const byPath = new Map(shown.map((entry) => [rowOf(entry).path, entry] as const));
@@ -54,16 +56,11 @@ export function ZipViewer({ file, bottom, onOpen }: { readonly file: File; reado
   const header = (
     <>
       {prefix === "" ? null : (
-        <Tap onPress={() => setPrefix(up.length === 0 ? "" : `${up.join("/")}/`)} accessibilityRole="button" accessibilityLabel="Up one folder" style={styles.up}>
-          <Icon name="back" size={14} color={color.yellow} weight={2.4} />
-          <T v="medium" color={color.yellow} numberOfLines={1}>
-            {up.at(-1) ?? file.name}
-          </T>
-        </Tap>
+        <Row icon="caretLeft" accessibilityLabel="Up one folder" title={up.at(-1) ?? file.name} onPress={() => setPrefix(up.length === 0 ? "" : `${up.join("/")}/`)} />
       )}
-      <T v="small" style={styles.count}>
+      <Txt variant="footnote" tone="text3" style={styles.count}>
         {unpacking === null ? `${String(shown.length)} ${shown.length === 1 ? "item" : "items"}${prefix === "" ? "" : ` in ${prefix.slice(0, -1).split("/").at(-1) ?? ""}`}` : `Unpacking ${unpacking}`}
-      </T>
+      </Txt>
     </>
   );
 
@@ -76,15 +73,16 @@ export function ZipViewer({ file, bottom, onOpen }: { readonly file: File; reado
       estimatedItemSize={52}
       recycleItems
       ListHeaderComponent={header}
-      ListEmptyComponent={<Empty title="Empty" />}
+      ListEmptyComponent={<Empty icon="folderSimple" title="Empty" />}
       ListFooterComponent={<View style={{ height: bottom }} />}
       style={styles.list}
+      contentContainerStyle={styles.content}
     />
   );
 }
 
 const styles = StyleSheet.create({
   list: { flex: 1 },
-  up: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 8 },
-  count: { paddingHorizontal: 20, paddingBottom: 6 },
+  content: { paddingHorizontal: 16 },
+  count: { paddingTop: 4, paddingBottom: 6 },
 });

@@ -5,7 +5,9 @@ import { AppState } from "react-native";
 
 import { linkHeld } from "vitals-share";
 import { allFilesWanted, askedUnrestricted, askFullStorage, askUnrestricted, PhoneShare, phoneRoots, sharedFolders, shareFiles, sharePhotos, shouldAskUnrestricted, useLimitedStorage } from "./lib/share.ts";
-import { BigButton, sheet, SheetCancel, SheetHeader, toast } from "./ui/index.ts";
+import { Button } from "./kit/parts.tsx";
+import { sheet, SheetActions, SheetCancel, SheetTitle } from "./kit/sheet.tsx";
+import { toast } from "./kit/toast.tsx";
 
 /** Asked again at most this often when other devices keep running into the missing access. */
 const ASK_AGAIN_MS = 2 * 60_000;
@@ -16,15 +18,17 @@ let askedAt = 0;
 function AllFilesSheet() {
   return (
     <>
-      <SheetHeader title="Allow access to your files" detail="Your Mac and other phones can't open this phone's folders yet. Android needs one switch turned on for Vitals." />
-      <BigButton
-        label="Turn it on"
-        onPress={() => {
-          sheet.close();
-          void askFullStorage();
-        }}
-      />
-      <SheetCancel label="Not now" />
+      <SheetTitle title="Allow access to your files" detail="Your Mac and other phones can't open this phone's folders yet. Android needs one switch turned on for Vitals." />
+      <SheetActions>
+        <Button
+          label="Turn it on"
+          onPress={() => {
+            sheet.close();
+            void askFullStorage();
+          }}
+        />
+        <SheetCancel label="Not now" />
+      </SheetActions>
     </>
   );
 }
@@ -32,15 +36,17 @@ function AllFilesSheet() {
 function BatterySheet() {
   return (
     <>
-      <SheetHeader title="Keep sharing with the screen off" detail="Android pauses Vitals to save battery, so your Mac and other phones can't reach this phone while it's locked. Let Vitals run in the background." />
-      <BigButton
-        label="Allow"
-        onPress={() => {
-          sheet.close();
-          void askUnrestricted().then((opened) => opened || toast.show("Android didn't open it. Set Vitals' battery use to Unrestricted in Settings › Apps.", { tone: "bad" }));
-        }}
-      />
-      <SheetCancel label="Not now" />
+      <SheetTitle title="Keep sharing with the screen off" detail="Android pauses Vitals to save battery, so your Mac and other phones can't reach this phone while it's locked. Let Vitals run in the background." />
+      <SheetActions>
+        <Button
+          label="Allow"
+          onPress={() => {
+            sheet.close();
+            void askUnrestricted().then((opened) => opened || toast.show("Android didn't open it. Set Vitals' battery use to Unrestricted in Settings › Apps.", { tone: "bad" }));
+          }}
+        />
+        <SheetCancel label="Not now" />
+      </SheetActions>
     </>
   );
 }

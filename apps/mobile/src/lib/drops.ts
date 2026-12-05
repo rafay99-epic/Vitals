@@ -12,7 +12,7 @@ import * as Sharing from "expo-sharing";
 import { useCallback } from "react";
 import { Platform } from "react-native";
 
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 import { type Batch, batchOf, isFile, type PickedFile } from "./clips.ts";
 
 export { canInstallApps };
@@ -175,7 +175,6 @@ export const liveLine = (live: DropLive | null, waiting: string | null): string 
   return live.route === null ? amount : `${amount} · ${live.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
 };
 
-export const percent = (live: DropLive | null): string => `${String(live === null || live.total === 0 ? 0 : Math.round((live.done / live.total) * 100))}%`;
 
 export const openSaved = async (file: SavedFile): Promise<void> => {
   if (file.uri === null) return toast.show("Vitals can't find that file anymore", { tone: "bad" });
