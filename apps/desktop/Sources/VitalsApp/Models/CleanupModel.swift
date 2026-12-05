@@ -400,14 +400,22 @@ final class CleanupModel {
                     Log.error(.cleanup, "Mole removed \(outcome.unexpected.count) paths that weren't in the preview")
                 }
                 Log.notice(.cleanup, "Mole quick clean finished: \(outcome.removed) removed")
+                self.isMoleCleaning = false
+                self.molePreview = nil
+                self.scanMole()
+            } catch MoleCleanup.Refusal.stale {
+                guard let self else { return }
+                self.isMoleCleaning = false
+                self.molePreview = nil
+                self.scanMole()
+                self.moleError = MoleCleanup.Refusal.stale.localizedDescription
             } catch {
                 guard let self else { return }
-                self.moleError = error.localizedDescription
                 Log.error(.cleanup, "Mole clean failed", error: error)
+                self.isMoleCleaning = false
+                self.molePreview = nil
+                self.moleError = "Mole may have removed some files before it stopped. \(error.localizedDescription) Scan again to see what's left."
             }
-            self?.isMoleCleaning = false
-            self?.molePreview = nil
-            self?.scanMole()
         }
     }
 

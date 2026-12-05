@@ -52,7 +52,7 @@ extension MoleError: LocalizedError {
         case .uninstallRefused: return "Mole only uninstalls from a terminal."
         case .previewMissing: return "Mole finished without writing its preview."
         case .unrecognizedLine, .malformedJSON:
-            return "Mole's output changed in a way this version of Vitals doesn't understand, so nothing was cleaned."
+            return "Mole's output changed in a way this version of Vitals doesn't understand."
         }
     }
 }

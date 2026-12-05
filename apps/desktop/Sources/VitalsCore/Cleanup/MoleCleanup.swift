@@ -41,10 +41,13 @@ package struct MoleCleanup: Sendable {
     package enum Refusal: Error, Equatable, LocalizedError {
         /// The preview names Vitals itself or its data; nothing runs.
         case touchesVitals(String)
+        /// The preview is older than `freshness`; nothing runs until the user sees a new one.
+        case stale
 
         package var errorDescription: String? {
             switch self {
             case let .touchesVitals(path): return "Mole's plan includes Vitals itself (\(path)), so nothing was cleaned."
+            case .stale: return "The list was more than 5 minutes old, so nothing was cleaned. Vitals scanned again; check the new list and press Clean."
             }
         }
     }
@@ -59,9 +62,11 @@ package struct MoleCleanup: Sendable {
         return Preview(plan: plan, at: now)
     }
 
-    /// Cleans, rescanning first when `preview` is stale, then verifies.
+    /// Cleans what `preview` showed, then verifies. A stale preview refuses,
+    /// so `unexpected` is always measured against the list the user saw.
     package func clean(_ preview: Preview, now: Date = Date()) async throws -> Outcome {
-        let current = now.timeIntervalSince(preview.at) <= Self.freshness ? preview : try await self.preview(at: now)
+        guard now.timeIntervalSince(preview.at) <= Self.freshness else { throw Refusal.stale }
+        let current = preview
         let started = now.addingTimeInterval(-1)
         _ = try await mole.clean()
         let history = try await mole.history(limit: Self.historyLimit)

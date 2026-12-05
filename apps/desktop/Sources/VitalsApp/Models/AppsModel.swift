@@ -211,10 +211,12 @@ final class AppsModel {
                     MoleUninstall.Target(bundleURL: $0.id, bundleID: $0.bundleID, name: $0.name)
                 })
                 var failed: [String] = []
+                var notes: [String] = []
                 for app in targets {
                     switch plans[app.id] {
                     case let .success(plan)?:
                         if !plan.kept.isEmpty { kept[app.id] = plan.kept }
+                        notes += plan.notes.map { "\(app.name): \($0)" }
                         let found = plan.leftovers
                         leftovers[app.id] = await Task.detached(priority: .userInitiated) {
                             found.map { item in
@@ -230,9 +232,11 @@ final class AppsModel {
                         failed.append(app.name)
                     }
                 }
+                var warning = notes
                 if !failed.isEmpty {
-                    planWarning = "Mole couldn't list leftovers for \(failed.joined(separator: ", ")); only the app itself will be removed."
+                    warning.append("Mole couldn't list leftovers for \(failed.joined(separator: ", ")); only the app itself will be removed.")
                 }
+                planWarning = warning.isEmpty ? nil : warning.joined(separator: "\n")
             } catch {
                 planWarning = "\(error.localizedDescription) Only the apps themselves will be removed."
                 Log.error(.uninstall, "bundled Mole unavailable for uninstall planning", error: error)
@@ -292,7 +296,9 @@ final class AppsModel {
                 var bundleHandledByBrew = false
                 if let cask = staged.casks[app.id] {
                     uninstallProgress?.phase = .homebrew(app.name)
-                    let zap = (staged.leftovers[app.id] ?? []).allSatisfy { !keep.contains($0.id) }
+                    let planned = staged.leftovers[app.id] ?? []
+                    // No plan means the sheet promised only the app; --zap would delete its data too.
+                    let zap = !planned.isEmpty && planned.allSatisfy { !keep.contains($0.id) }
                     let removed = await Task.detached(priority: .userInitiated) {
                         AppUninstaller.homebrewUninstall(cask: cask, zap: zap)
                     }.value

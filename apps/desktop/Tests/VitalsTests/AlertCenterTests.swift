@@ -33,6 +33,17 @@ struct OverheatRuleTests {
             return
         }
         #expect(alert.rule == "overheat")
+        #expect(alert.summary.contains("85 °C"))
+    }
+
+    @Test func overheatTextUsesTheUsersUnit() {
+        var engine = RuleEngine(settings: RuleEngine.defaultSettings, overheat: .init(enabled: true, celsius: 85, label: "185 °F"))
+        _ = engine.evaluate(inputs(at: 0, temp: 90))
+        guard case let .raised(alert)? = engine.evaluate(inputs(at: 120, temp: 90)).first else {
+            Issue.record("expected an overheat alert")
+            return
+        }
+        #expect(alert.summary.contains("185 °F"))
     }
 
     @Test func aDipBelowTheThresholdRestartsTheHold() {

@@ -89,6 +89,14 @@ package struct UninstallPlan: Sendable, Equatable {
     package let unmatchedNames: [String]
     /// Apps Mole matched but refuses to remove, in its own words.
     package let warnings: [String]
+
+    package init(apps: [App], personalDataRemoved: [PlanPath], personalDataKept: [PlanPath], unmatchedNames: [String], warnings: [String]) {
+        self.apps = apps
+        self.personalDataRemoved = personalDataRemoved
+        self.personalDataKept = personalDataKept
+        self.unmatchedNames = unmatchedNames
+        self.warnings = warnings
+    }
 }
 
 /// One row of `mole uninstall --list` JSON.

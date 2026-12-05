@@ -167,7 +167,8 @@ package final class HistoryDatabase: @unchecked Sendable {
         if userVersion < 6 {
             prune(now: Date(), vacuum: false)
             exec("PRAGMA auto_vacuum=INCREMENTAL;")
-            exec("VACUUM;")
+            // Without a successful VACUUM the mode switch doesn't stick, so retry next launch.
+            guard exec("VACUUM;") else { exec("PRAGMA user_version=5;"); return }
         }
         exec("PRAGMA user_version=6;")
     }
@@ -464,11 +465,14 @@ package final class HistoryDatabase: @unchecked Sendable {
     private static func millis(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
     private static func date(_ millis: Int64) -> Date { Date(timeIntervalSince1970: Double(millis) / 1000) }
 
-    private func exec(_ sql: String) {
-        guard let db else { return }
-        if sqlite3_exec(db, sql, nil, nil, nil) != SQLITE_OK {
+    @discardableResult
+    private func exec(_ sql: String) -> Bool {
+        guard let db else { return false }
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
             Log.notice(.history, "history db exec failed: \(lastErrorMessage)")
+            return false
         }
+        return true
     }
 
     private func scalarCount(_ sql: String, _ bind: Int64) -> Int64 {

@@ -25,6 +25,8 @@ package struct MoleUninstall: Sendable {
     package struct Plan: Sendable, Equatable {
         package let leftovers: [Leftover]
         package let kept: [URL]
+        /// Mole's own notes and warnings for this app, shown in the sheet.
+        package let notes: [String]
     }
 
     package let mole: Mole
@@ -39,16 +41,28 @@ package struct MoleUninstall: Sendable {
         for target in targets {
             let name = Self.moleName(for: target, in: names)
             do {
-                let plan = try await mole.uninstallPlan(for: [name])
+                let full = try await mole.uninstallPlan(for: [name])
+                let plan = try Self.only(target.bundleURL, in: full)
                 out[target.bundleURL] = .success(Plan(
                     leftovers: Self.leftovers(from: plan, excluding: target.bundleURL),
-                    kept: Self.kept(from: plan, excluding: target.bundleURL, bundleID: target.bundleID)
+                    kept: Self.kept(from: plan, excluding: target.bundleURL, bundleID: target.bundleID),
+                    notes: plan.apps.flatMap(\.notes) + plan.warnings
                 ))
             } catch {
                 out[target.bundleURL] = .failure(error)
             }
         }
         return out
+    }
+
+    /// The plan narrowed to the app at `bundle`. Mole matches by name, so a plan
+    /// for some other app (or none) refuses instead of trashing its files.
+    package static func only(_ bundle: URL, in plan: UninstallPlan) throws -> UninstallPlan {
+        let path = bundle.standardizedFileURL.path
+        let apps = plan.apps.filter { URL(fileURLWithPath: $0.appPath.path).standardizedFileURL.path == path }
+        guard !apps.isEmpty else { throw MoleError.noMatchingApps }
+        return UninstallPlan(apps: apps, personalDataRemoved: plan.personalDataRemoved, personalDataKept: plan.personalDataKept,
+                             unmatchedNames: plan.unmatchedNames, warnings: plan.warnings)
     }
 
     /// The name Mole uninstalls this app by: matched on bundle path, then bundle

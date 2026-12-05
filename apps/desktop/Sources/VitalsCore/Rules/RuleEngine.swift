@@ -22,11 +22,14 @@ package struct RuleEngine {
     package struct Overheat: Equatable, Sendable {
         package var enabled: Bool
         package var celsius: Double
+        /// The threshold as the user reads it (their unit), for the alert text.
+        package var label: String
         package static let holdSeconds = 120
 
-        package init(enabled: Bool, celsius: Double) {
+        package init(enabled: Bool, celsius: Double, label: String? = nil) {
             self.enabled = enabled
             self.celsius = celsius
+            self.label = label ?? "\(Int(celsius)) °C"
         }
     }
 
@@ -205,7 +208,7 @@ package struct RuleEngine {
         case .agentOverload: summary = "\(agents.count) agent processes are using \(Self.gigabytes(agents.memory)) GB"
         case .emulatorStack: summary = "\(emulators.count) emulator processes running under memory pressure"
         case .thermal: summary = "Thermal pressure is up; macOS is throttling"
-        case .overheat: summary = "CPU has stayed above \(Int(overheat.celsius)) °C for over 2 minutes"
+        case .overheat: summary = "CPU has stayed above \(overheat.label) for over 2 minutes"
         }
         return WireAlert(
             id: UUID().uuidString.lowercased(),

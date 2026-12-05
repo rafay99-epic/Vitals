@@ -100,10 +100,14 @@ final class AppSettings {
     var warnThreshold: Double { didSet { defaults.set(warnThreshold, forKey: "warnThreshold") } }
     var notifyOverheat: Bool { didSet { defaults.set(notifyOverheat, forKey: "notifyOverheat") } }
     /// The thermal rule's switch in the one rule list (`guardSettings`), so the
-    /// Mac toggle and the phone's Guard screen can't disagree.
+    /// Mac toggle and the phone's Guard screen can't disagree. The rule only runs
+    /// while the Guard is on, so turning it on turns the Guard on too.
     var notifyThermal: Bool {
-        get { guardSettings.rule(.thermal)?.enabled ?? false }
-        set { guardSettings = guardSettings.setting(.thermal, enabled: newValue) }
+        get { guardSettings.enabled && guardSettings.rule(.thermal)?.enabled == true }
+        set {
+            let next = guardSettings.setting(.thermal, enabled: newValue)
+            guardSettings = newValue ? GuardSettings(enabled: true, cooldownSeconds: next.cooldownSeconds, rules: next.rules) : next
+        }
     }
     var remoteEnabled: Bool { didSet { defaults.set(remoteEnabled, forKey: "remoteEnabled") } }
     /// The keep-awake a phone or this Mac asked for, restored at launch so a

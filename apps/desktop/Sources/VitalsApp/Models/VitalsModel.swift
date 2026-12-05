@@ -527,7 +527,7 @@ final class VitalsModel {
     /// straight (10-minute cooldown between alerts). Thermal pressure:
     /// immediately, whenever macOS escalates to Serious or Critical.
     private static func overheat(_ settings: AppSettings) -> RuleEngine.Overheat {
-        RuleEngine.Overheat(enabled: settings.notifyOverheat, celsius: settings.warnThreshold)
+        RuleEngine.Overheat(enabled: settings.notifyOverheat, celsius: settings.warnThreshold, label: settings.formatWithUnit(settings.warnThreshold))
     }
 
     /// Every raised alert becomes a Mac notification; a clear removes it.

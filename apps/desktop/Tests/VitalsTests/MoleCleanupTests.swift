@@ -101,4 +101,16 @@ struct MoleCleanupTests {
         let window = try #require(MoleCleanup.window(of: session))
         #expect(window.1.timeIntervalSince(window.0) == 112)
     }
+
+    @Test func aPlanForAnotherAppRefuses() throws {
+        func app(_ path: String) -> UninstallPlan.App {
+            .init(name: "Foo", size: MoleSize("1MB"), isHomebrewCask: false, appPath: PlanPath(path: path, size: nil),
+                  userFiles: [PlanPath(path: path + "-leftover", size: nil)], systemFiles: [], notes: [])
+        }
+        let plan = UninstallPlan(apps: [app("/Applications/Foo.app"), app("/Users/test/Applications/Foo.app")],
+                                 personalDataRemoved: [], personalDataKept: [], unmatchedNames: [], warnings: [])
+        let mine = try MoleUninstall.only(URL(fileURLWithPath: "/Users/test/Applications/Foo.app"), in: plan)
+        #expect(mine.apps.map(\.appPath.path) == ["/Users/test/Applications/Foo.app"])
+        #expect(throws: MoleError.noMatchingApps) { try MoleUninstall.only(URL(fileURLWithPath: "/Applications/Bar.app"), in: plan) }
+    }
 }

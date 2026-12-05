@@ -49,7 +49,7 @@ struct CleanupMolePage: View {
             Text(outcomeMessage(outcome))
         }
         .alert(
-            "Cleanup didn't run",
+            "Mole stopped",
             isPresented: Binding(get: { model.moleError != nil }, set: { if !$0 { model.dismissMoleError() } }),
             presenting: model.moleError
         ) { _ in
