@@ -1,5 +1,5 @@
 import { LegalLayout, Section, P, List, Item, Strong, ExtLink } from './LegalLayout'
-import { COMPANY, DEVELOPER, DEVELOPER_URL, REPO_URL, SUPPORT_EMAIL } from '../lib/links'
+import { COMPANY, DEVELOPER, DEVELOPER_URL, REPO_URL } from '../lib/links'
 import { useTitle } from '../lib/useTitle'
 
 export default function Privacy() {
@@ -40,7 +40,8 @@ export default function Privacy() {
           <Strong>None of this leaves your machine</Strong>, unless you turn on Remote and pair a device (section 7). Readings
           exist in the App's memory while it runs, and a history of them is kept in a database at{' '}
           <Strong>~/.vitals/history/history.sqlite3</Strong> on your Mac. History is on by default and can be turned off in
-          Settings; you can export it as CSV or delete it at any time. The App never uploads it anywhere.
+          Settings, keeps the last 30 days (older readings are deleted automatically), and you can clear it at any time. The App
+          never uploads it anywhere.
         </P>
       </Section>
 
@@ -53,8 +54,7 @@ export default function Privacy() {
           can be understood. It can therefore contain <Strong>file paths from your Mac, which include your macOS username</Strong>.
         </P>
         <P>
-          This log is <Strong>local and capped in size</Strong> (older entries roll off). The file itself is never uploaded; it
-          leaves your Mac only if you choose to send a problem report. Its crashes, errors and Normal-level lines are also sent to
+          This log is <Strong>local and capped in size</Strong> (older entries roll off). The file itself is never uploaded. Its crashes, errors and Normal-level lines are also sent to
           Sentry, scrubbed, as described next, whatever level you pick here.
         </P>
       </Section>
@@ -96,15 +96,10 @@ export default function Privacy() {
           off in Settings → Developer → Crash reports; nothing more is sent from then on.
         </P>
         <P>
-          The App includes a <Strong>"Report a Problem"</Strong> feature (Settings → Developer). When you use it, the App opens a
-          pre-addressed message in your own email program and reveals your diagnostic log so you can attach it. You see exactly what
-          is included, and <Strong>nothing is sent until you review it and press Send yourself</Strong> in your email program.
-        </P>
-        <P>
-          A report you choose to send goes by email to the developer, {DEVELOPER} (<Strong>{SUPPORT_EMAIL}</Strong>), and is used
-          solely to investigate the issue you described. Because it is an ordinary email you send, you decide what it contains and to
-          whom; you can edit or cancel it before sending. If your Mac has no email program set up, the App falls back to revealing
-          the log and copying the report text so you can send it however you like — still entirely your choice.
+          The App includes a <Strong>"Report a Problem"</Strong> button (Settings → Developer). It opens a new issue on the
+          App's public GitHub repository in your browser, with your Vitals version, channel, macOS version and chip filled in. No
+          logs or file paths are attached, and <Strong>nothing is posted until you submit the issue yourself</Strong> on GitHub, where
+          it is public and covered by GitHub's own privacy policy. You can edit or remove any of the filled-in details first.
         </P>
       </Section>
 

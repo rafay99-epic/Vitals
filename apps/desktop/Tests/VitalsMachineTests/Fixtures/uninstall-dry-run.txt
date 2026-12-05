@@ -1,0 +1,23 @@
+○ DRY RUN MODE, No app files or settings will be modified
+
+[2J[H◎ Matched 2 app(s):
+1. CleanMyKeyboard  3.7MB  |  Last: 8m ago
+2. Hammerspoon  42.3MB  |  Last: Yesterday
+
+
+Files to be removed:
+◎ CleanMyKeyboard · 3.7MB
+  ✓ /Applications/CleanMyKeyboard.app · 3.7MB
+◎ Hammerspoon [Brew] · 42.3MB
+  ✓ /Applications/Hammerspoon.app · 42.3MB
+  ✓ ~/Library/Caches/org.hammerspoon.Hammerspoon
+
+Personal data kept:
+  ⊙ ~/Library/Containers/app.chenyuhao.CleanMyKeyboard
+  ⊙ ~/Library/Application Scripts/app.chenyuhao.CleanMyKeyboard
+  ⊙ /var/folders/zz/test0000000000000000000000gn/C/app.chenyuhao.CleanMyKeyboard
+  ⊙ /var/folders/zz/test0000000000000000000000gn/C/org.hammerspoon.Hammerspoon
+  ⊙ ~/Library/Preferences/org.hammerspoon.Hammerspoon.plist
+
+
+Dry run complete; the list above is the plan and no apps were removed.

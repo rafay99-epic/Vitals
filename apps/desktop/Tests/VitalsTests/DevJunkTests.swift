@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// The dev-junk scanner deletes build artifacts permanently, so its detection
 /// must never mistake a source tree for junk, and its validator must reject any

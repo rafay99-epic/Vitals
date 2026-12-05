@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// `AppInventory.directorySize` sizes app bundles and cleanup targets. Sizes are
 /// allocated bytes, so assertions compare with `>=` against logical content,

@@ -1,11 +1,10 @@
 import type { Database, Statement } from "bun:sqlite";
-import type { ActivityLevel, ActivitySource } from "@vitals/contracts";
+import { type ActivityLevel, type ActivitySource, RETENTION_MS } from "@vitals/contracts";
 import { newId } from "@vitals/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import * as Schedule from "effect/Schedule";
 
 import { reportActivity } from "../reporting/Reporting.ts";
 
@@ -42,7 +41,8 @@ export interface ConnectionOpen {
 }
 
 const MAX_QUEUE = 20_000;
-const RETENTION = { frames: 72 * 3_600_000, events: 30 * 86_400_000, connections: 90 * 86_400_000 } as const;
+/** Raw frames are debug detail, so they go sooner than the shared retention. */
+const RETENTION = { frames: 72 * 3_600_000, events: RETENTION_MS, connections: RETENTION_MS } as const;
 const MAX_BYTES = 512 * 1024 * 1024;
 const PRUNE_PAGE = 2_000;
 
@@ -207,16 +207,17 @@ class ActivityWriter {
       "DELETE FROM rollups_minute WHERE rowid IN (SELECT rowid FROM rollups_minute ORDER BY minute LIMIT ?)",
     ];
     for (const sql of oldestFirst) {
+      // Freed pages still count in page_count until vacuumed, so each page is reclaimed before the size is checked again.
       while (this.sizeBytes() > MAX_BYTES && this.db.run(sql, [PRUNE_PAGE]).changes > 0) {
-        this.db.run("PRAGMA incremental_vacuum(256)");
+        this.db.run("PRAGMA incremental_vacuum");
       }
     }
-    this.db.run("PRAGMA incremental_vacuum(256)");
+    this.db.run("PRAGMA incremental_vacuum");
   }
 
   private sizeBytes(): number {
-    const count = (this.db.query("PRAGMA page_count").get() as { page_count: number }).page_count;
-    const size = (this.db.query("PRAGMA page_size").get() as { page_size: number }).page_size;
+    const count = this.db.query<{ page_count: number }, []>("PRAGMA page_count").get()?.page_count ?? 0;
+    const size = this.db.query<{ page_size: number }, []>("PRAGMA page_size").get()?.page_size ?? 0;
     return count * size;
   }
 }
@@ -232,6 +233,8 @@ export class ActivityLog extends Context.Service<
     readonly connectionClosed: (id: string, at: number, reason: string) => void;
     readonly clearClient: (deviceId: string | null) => number;
     readonly flush: Effect.Effect<void>;
+    /** Drops what is past retention and over the size cap, then shrinks the file. Run by `Retention`. */
+    readonly prune: Effect.Effect<void>;
   }
 >()("@vitals/gateway/ActivityLog") {}
 
@@ -250,7 +253,6 @@ export const layer = (db: Database) =>
         Effect.forever,
         Effect.forkScoped,
       );
-      yield* Effect.sync(() => writer.prune()).pipe(Effect.repeat(Schedule.spaced("1 hour")), Effect.forkScoped);
       yield* Effect.addFinalizer(() => flush);
       return ActivityLog.of({
         record: (event) => {
@@ -263,6 +265,7 @@ export const layer = (db: Database) =>
         connectionClosed: (id, at, reason) => writer.connectionClosed(id, at, reason),
         clearClient: (deviceId) => writer.clearClient(deviceId),
         flush: Effect.asVoid(flush),
+        prune: Effect.sync(() => writer.prune()),
       });
     }),
   );

@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// The AI-tool-junk scan must stay honest and safe: it lists nothing for a tool
 /// that isn't installed, never touches a live session's fresh temp directory,

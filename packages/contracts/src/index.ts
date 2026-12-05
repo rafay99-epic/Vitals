@@ -9,6 +9,7 @@ export * from "./guard.ts";
 export * from "./ids.ts";
 export * from "./processes.ts";
 export * from "./push.ts";
+export * from "./retention.ts";
 export * from "./rpc.ts";
 export * from "./scopes.ts";
 export * from "./stats.ts";

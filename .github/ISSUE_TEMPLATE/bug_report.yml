@@ -1,0 +1,61 @@
+name: Bug report
+description: Something in Vitals doesn't work the way it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Cleanup
+        2. Press Scan
+        3. ...
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - Mac
+        - iPhone
+        - Android
+        - Web
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Vitals version
+      description: Settings → About on the Mac, Settings on the phone.
+      placeholder: "0.84"
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Channel
+      options:
+        - Stable
+        - Nightly
+        - Dev
+  - type: input
+    id: os
+    attributes:
+      label: OS version
+      placeholder: macOS 26.2 / iOS 26.1 / Android 16
+  - type: input
+    id: device
+    attributes:
+      label: Mac or phone model
+      placeholder: Apple M4 Pro / iPhone 17
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or anything else
+      description: Drag images in here. Please check logs for personal paths before pasting them.

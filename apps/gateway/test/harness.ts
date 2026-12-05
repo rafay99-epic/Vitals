@@ -164,7 +164,7 @@ let nextPort = 48_200 + Math.floor(Math.random() * 500);
 export const startGateway = async (
   dataDir = mkdtempSync(join(tmpdir(), "vitals-gateway-")),
   homeDir?: string,
-  overrides: Pick<GatewayConfigShape, "phoneQuietMs"> = {},
+  overrides: Pick<GatewayConfigShape, "phoneQuietMs" | "retentionStartMs"> = {},
   deps: Pick<AppDependencies, "apns"> = {},
 ) => {
   const port = nextPort;

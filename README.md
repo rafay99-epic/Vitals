@@ -92,10 +92,10 @@ You may use, study, modify, and redistribute it under the same terms.
 
 ## Acknowledgements
 
-The Applications & Cleanup feature is informed by **[Mole](https://github.com/tw93/mole)**
-(GPL-3.0) — its battle-tested catalog of where macOS apps leave files behind, and its
-safety-first uninstall design, shaped Vitals' native Swift implementation. Full credit
-and thanks to the Mole project and its contributors.
+Cleanup and uninstall use **[Mole](https://github.com/tw93/mole)** (GPL-3.0). Vitals
+bundles an unmodified, pinned copy of Mole: Quick clean runs Mole's own clean, and Mole
+finds what each app leaves behind. Full credit and thanks to the Mole project and its
+contributors.
 
 ---
 

@@ -1,5 +1,9 @@
 import Testing
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// `VitalsModel.classify` turns raw HID sensor names into the labeled,
 /// categorized sensors the whole UI is built on.

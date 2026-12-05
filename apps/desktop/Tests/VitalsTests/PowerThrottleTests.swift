@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// Locks the power-aware sampling throttle: the cadence follows the power source
 /// exactly, and a corrupt 0 base can never divide-by-zero.

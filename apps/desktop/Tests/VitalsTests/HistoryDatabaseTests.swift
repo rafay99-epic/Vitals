@@ -2,6 +2,10 @@ import Testing
 import Foundation
 import SQLite3
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// Locks the SQLite history store: rows round-trip with their optionals intact,
 /// range queries filter by time, duplicate timestamps are ignored, alerts

@@ -1,6 +1,10 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 /// Lock the pure, hardware-free seams of `NetworkStats`: the rate delta (which
 /// must never report a negative or a spike on a counter reset), the throughput /
