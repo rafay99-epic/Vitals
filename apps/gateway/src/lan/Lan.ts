@@ -106,8 +106,6 @@ const sendSealed = (socket: ServerWebSocket<Conn>, transport: Transport, value: 
   socket.send(transport.send.encrypt(noAd, encoder.encode(JSON.stringify(value))));
 };
 
-const toBytes = (message: string | Buffer): Uint8Array | null => (typeof message === "string" ? null : new Uint8Array(message));
-
 export const layer = Layer.effect(
   Lan,
   Effect.gen(function* () {
@@ -272,10 +270,9 @@ export const layer = Layer.effect(
       });
     };
 
-    const message = (socket: ServerWebSocket<Conn>, raw: string | Buffer) => {
-      const bytes = toBytes(raw);
+    const message = (socket: ServerWebSocket<Conn>, bytes: string | Buffer) => {
       const phase = socket.data.phase;
-      if (bytes === null || phase._tag === "Closed" || phase._tag === "Waiting") return socket.close(4400, "unexpected frame");
+      if (typeof bytes === "string" || phase._tag === "Closed" || phase._tag === "Waiting") return socket.close(4400, "unexpected frame");
       try {
         if (phase._tag === "Handshake") return handshake(socket, bytes);
         const text = decoder.decode(phase.transport.receive.decrypt(noAd, bytes));
