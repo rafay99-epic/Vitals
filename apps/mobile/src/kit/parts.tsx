@@ -1,5 +1,5 @@
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
 
 import { Icon, type IconName } from "./Icon.tsx";
 import { Txt, type Tone } from "./Text.tsx";
@@ -278,4 +278,31 @@ const styles = StyleSheet.create({
   segment: { flex: 1, minHeight: 36, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.l, borderWidth: 2 },
   radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+});
+
+export function SearchField({ value, onChangeText, placeholder }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string }) {
+  const theme = useTheme();
+  return (
+    <View style={[searchStyles.field, { backgroundColor: theme.surface2 }]}>
+      <Icon name="magnifyingGlass" size={18} color={theme.text3} />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={theme.text3}
+        accessibilityLabel={placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        selectionColor={theme.brand}
+        style={[searchStyles.input, { color: theme.text }]}
+      />
+    </View>
+  );
+}
+
+const searchStyles = StyleSheet.create({
+  field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40, borderRadius: radius.m, paddingHorizontal: 12 },
+  input: { flex: 1, fontSize: 17, paddingVertical: 8 },
 });

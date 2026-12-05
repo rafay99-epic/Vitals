@@ -38,7 +38,7 @@ import { ClipboardScreen } from "./screens/ClipboardScreen.tsx";
 import { AlertsScreen } from "./tabs/alerts/AlertsScreen.tsx";
 import { AppsScreen } from "./screens/AppsScreen.tsx";
 import { ChannelScreen } from "./screens/ChannelScreen.tsx";
-import { FilesScreen } from "./screens/FilesScreen.tsx";
+import { FilesScreen } from "./tabs/files/FilesScreen.tsx";
 import { FolderScreen } from "./screens/FolderScreen.tsx";
 import { RecentScreen } from "./screens/RecentScreen.tsx";
 import { TerminalScreen } from "./screens/TerminalScreen.tsx";
@@ -118,10 +118,10 @@ function MacNavigator() {
 }
 
 function FilesNavigator() {
-  const { legacy } = useStackOptions();
+  const { native, legacy } = useStackOptions();
   return (
     <FilesStack.Navigator screenOptions={legacy}>
-      <FilesStack.Screen name="Files" component={FilesScreen} />
+      <FilesStack.Screen name="Files" component={FilesScreen} options={{ ...native, title: "Files" }} />
       <FilesStack.Screen name="Clipboard" component={ClipboardScreen} />
       <FilesStack.Screen name="Folder" component={FolderScreen} />
       <FilesStack.Screen name="Recent" component={RecentScreen} />
