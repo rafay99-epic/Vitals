@@ -2,10 +2,6 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 
-/// Watches the default output's volume and mute, following output switches
-/// (speakers to headphones). Changes from the keyboard, Control Center or a
-/// phone all land here. `onChange` runs on the main actor, coalesced so a
-/// dragged slider sends a handful of updates, not hundreds.
 @MainActor
 package final class AudioWatch {
     package struct State: Equatable, Sendable {

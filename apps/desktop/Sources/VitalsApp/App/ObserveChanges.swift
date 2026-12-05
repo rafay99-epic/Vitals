@@ -1,8 +1,5 @@
 import Observation
 
-/// Calls `action` on the main actor each time `value()` changes, never for the
-/// initial value. Re-arms forever, so use it for app-lifetime wiring and
-/// capture `self` weakly in both closures.
 @MainActor
 func observeChanges<T: Equatable>(of value: @escaping @MainActor () -> T,
                                   _ action: @escaping @MainActor (T) -> Void) {
@@ -22,7 +19,6 @@ private final class ChangeObserver<T: Equatable> {
     }
 
     func track() {
-        // onChange fires before the new value lands, so read it on the next hop.
         withObservationTracking { _ = value() } onChange: {
             Task { @MainActor in self.fire() }
         }

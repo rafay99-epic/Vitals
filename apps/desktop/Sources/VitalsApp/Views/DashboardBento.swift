@@ -1,14 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-// Overview surfaces: health hero, tile grid, top processes. A tile with no
-// data yet omits its sparkline rather than drawing a fake line, and absent
-// hardware (no GPU, no battery) drops its tile.
-
-// MARK: - Health hero
-
-/// The overall verdict (worst of thermal state, hottest CPU sensor, memory
-/// pressure, fans) beside the machine's identity. Opens Temps & Fans.
 struct DashboardHealthHero: View {
     @Environment(VitalsModel.self) private var model
     let drill: (NavSection) -> Void
@@ -48,7 +40,6 @@ struct DashboardHealthHero: View {
         .help("Open Temps & Fans")
     }
 
-    /// The worst level across every signal we can read.
     private var overallLevel: SystemHealth.Level {
         var levels: [SystemHealth.Level] = [SystemHealth.thermalLevel(model.thermalState)]
         if let hottest = model.hottestCPUSensor {
@@ -72,10 +63,6 @@ struct DashboardHealthHero: View {
     }
 }
 
-// MARK: - Bento tile grid
-
-/// One tile per subsystem in a fixed three-column grid (never `.adaptive`, it
-/// reflows mid-animation). Tiles for absent hardware are omitted.
 struct DashboardTileGrid: View {
     @Environment(VitalsModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -140,7 +127,6 @@ struct DashboardTileGrid: View {
                 ) { drill(.network) }
             }
 
-            // Disk I/O has no section of its own; its charts live in History.
             if let diskIO = model.diskIO {
                 DashboardTile(
                     title: "Disk",
@@ -172,7 +158,6 @@ struct DashboardTileGrid: View {
         }
     }
 
-    /// The last 60 samples: short enough to read as "now", long enough for a trend.
     private func recent(_ key: (VitalsModel.Sample) -> Double) -> [Double] {
         model.chartHistory.suffix(60).map(key)
     }
@@ -190,8 +175,6 @@ struct DashboardTileGrid: View {
         return String(format: "of %.0f GB · %@", gigabytes(memory.total), memory.pressure.label)
     }
 
-    /// Upload rate plus the link it's riding: the primary (default-route)
-    /// interface when known, else the first active one, else just the rate.
     private func networkSubtitle(_ network: NetworkSnapshot) -> String {
         let up = "↑ " + NetworkFormat.rate(network.totalOutPerSec)
         let link = network.links.first { $0.name == network.primaryInterfaceName }
@@ -200,9 +183,6 @@ struct DashboardTileGrid: View {
         return "\(up) · \(link.displayName)"
     }
 
-    /// Composes differently from other battery surfaces (the time estimate replaces
-    /// the state while discharging; fully charged drops the adapter suffix) but
-    /// reuses `BatteryContent`'s wording and clock format.
     private func batterySubtitle(_ battery: BatterySnapshot) -> String {
         if battery.externalPower, battery.fullyCharged, !battery.isCharging { return "Fully charged" }
         if !battery.isCharging, !battery.externalPower, let minutes = battery.timeRemainingMinutes {
@@ -212,8 +192,6 @@ struct DashboardTileGrid: View {
     }
 }
 
-/// One tile: icon header, hero value, one-line subtitle, optional sparkline.
-/// The whole tile drills into its section.
 struct DashboardTile: View {
     let title: String
     let value: String
@@ -245,8 +223,7 @@ struct DashboardTile: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
-                // A fixed-height slot so every tile is the same height whether or
-                // not its sparkline has data yet.
+
                 Group {
                     if series.count >= 2 {
                         Sparkline(values: series, tint: tint)
@@ -271,9 +248,6 @@ struct DashboardTile: View {
     }
 }
 
-// MARK: - Top processes
-
-/// The live top-CPU processes, glanceable on the Dashboard.
 struct DashboardProcessesCard: View {
     var body: some View {
         SectionCard(title: "Top processes", symbol: "list.bullet.rectangle") {

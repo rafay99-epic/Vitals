@@ -194,7 +194,6 @@ describe("fs: browse a phone", () => {
     const other = await pairDevice(target);
     const phoneId = deviceIdOf(phone.deviceId);
     const roots = [{ label: "Downloads", path: "/storage/emulated/0/Download", place: "downloads" as const }];
-    // Serves, then says nothing more: the socket stays open like a phone Android froze.
     const serving = withClient(target, phone.token, (client) => client["fs.serve"]({ roots }).pipe(Stream.runDrain, Effect.timeout("2 seconds"), Effect.ignore));
     await Bun.sleep(600);
     const started = Date.now();

@@ -4,13 +4,6 @@ import SystemConfiguration
 import VitalsContracts
 import VitalsMachine
 
-/// Advertises the gateway's Wi-Fi listener as `_vitals._tcp` so the phone finds
-/// this Mac without an address. Registration only: the gateway owns the socket
-/// and mDNSResponder answers the queries.
-///
-/// Both the DNS-SD registration and the computer-name watch run on the main
-/// queue, so their C callbacks can assume main-actor isolation. `RemoteModel`
-/// calls `update(nil)` on every stop path, which releases both.
 @MainActor
 @Observable
 package final class LanAdvertiser {
@@ -28,18 +21,14 @@ package final class LanAdvertiser {
         }
     }
 
-    /// `LAN_SERVICE_TYPE` in packages/contracts/src/lan.ts.
     package static let serviceType = "_vitals._tcp"
 
-    /// What is registered right now. nil while not advertising.
     package private(set) var advertised: Advert?
 
     @ObservationIgnored private var listener: GatewayStatus.Lan?
     @ObservationIgnored private var service: DNSServiceRef?
     @ObservationIgnored private var nameWatch: SCDynamicStore?
 
-    /// Pass the latest `status.lan`, or nil to stop. Re-registers only when the
-    /// port, key or computer name changed; a failed registration retries on the next call.
     package func update(_ lan: GatewayStatus.Lan?) {
         listener = lan
         if lan == nil { stopWatchingName() } else { watchName() }
@@ -86,15 +75,11 @@ package final class LanAdvertiser {
         advertised = nil
     }
 
-    /// mDNSResponder restarted or rejected the record. Drop the dead ref; the next status update registers again.
     private func registrationFailed(_ error: DNSServiceErrorType) {
         Log.notice(.remote, "Bonjour registration stopped (\(error))")
         unregister()
     }
 
-    // MARK: Computer name
-
-    /// The service name and the TXT `n` follow the computer name, so renaming the Mac re-registers.
     private func watchName() {
         guard nameWatch == nil else { return }
         var context = SCDynamicStoreContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
@@ -113,10 +98,8 @@ package final class LanAdvertiser {
         nameWatch = nil
     }
 
-    /// Reads System Settings > Sharing directly. `Host.current()` can block on DNS.
     package nonisolated static var computerName: String { SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "Mac" }
 
-    /// DNS-SD TXT wire format: each `key=value` entry prefixed by its byte length.
     package nonisolated static func txtRecord(_ advert: Advert) -> [UInt8] {
         ["k=\(advert.key)", "n=\(advert.name)", "c=\(advert.channel)", "v=1"].flatMap { entry -> [UInt8] in
             let bytes = Array(entry.utf8.prefix(255))
@@ -124,7 +107,6 @@ package final class LanAdvertiser {
         }
     }
 
-    /// IPv4 addresses on `en*` interfaces that are up: what a phone on the same Wi-Fi dials.
     package nonisolated static func lanAddresses() -> [String] {
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0, let first = head else { return [] }

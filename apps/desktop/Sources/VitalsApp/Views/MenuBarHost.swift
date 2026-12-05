@@ -1,10 +1,7 @@
 import SwiftUI
+import VitalsCore
 import AppKit
-import VitalsMachine
 
-/// The menu-bar status item's label. `.fixedSize()` pins it to its ideal width
-/// so `MenuBarController` can size the item without truncating. Static on
-/// purpose: see `MenuBarController` for why nothing here animates.
 struct MenuBarLabelView: View {
     @Environment(VitalsModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -28,9 +25,8 @@ struct MenuBarLabelView: View {
         }
             .fixedSize()
             .padding(.horizontal, 3)
-            .frame(maxHeight: .infinity)            // fill the bar height, center vertically
-            // labelColor resolves against the menu bar's appearance, so the
-            // readout stays legible whether the bar is light or dark.
+            .frame(maxHeight: .infinity)
+
             .foregroundStyle(Color(nsColor: .labelColor))
     }
 
@@ -41,7 +37,6 @@ struct MenuBarLabelView: View {
         } else if settings.menuBarUseIcons {
             MenuBarRow(metrics: metrics, warning: warning)
         } else {
-            // e.g. "Temp 57° · CPU 23% · RAM 12.8G".
             Text(metrics.map { "\($0.shortLabel) \(menuBarValue($0, model: model, settings: settings))" }
                 .joined(separator: " · "))
                 .monospacedDigit()
@@ -50,7 +45,6 @@ struct MenuBarLabelView: View {
     }
 }
 
-/// The icon + value row.
 private struct MenuBarRow: View {
     @Environment(VitalsModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -65,9 +59,7 @@ private struct MenuBarRow: View {
                     Text(menuBarValue(metric, model: model, settings: settings))
                         .monospacedDigit()
                         .lineLimit(1)
-                        // Throughput strings change width every tick ("↓983B" →
-                        // "↓3.1M"), and each change re-fits the whole status bar.
-                        // A slot sized for the common case absorbs the churn.
+
                         .frame(minWidth: [.network, .disk].contains(metric) ? 44 : 0, alignment: .leading)
                 }
             }
@@ -76,8 +68,6 @@ private struct MenuBarRow: View {
     }
 }
 
-/// The live reading for one metric, or a dash when a subsystem isn't present
-/// or hasn't reported yet.
 @MainActor
 func menuBarValue(_ metric: MenuBarMetric, model: VitalsModel, settings: AppSettings) -> String {
     switch metric {

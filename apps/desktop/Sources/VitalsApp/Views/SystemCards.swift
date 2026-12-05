@@ -1,7 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-/// Top CPU consumers, as bare content for a card to wrap.
 struct TopProcessesContent: View {
     @Environment(VitalsModel.self) private var model
 
@@ -31,7 +30,6 @@ struct TopProcessesContent: View {
     }
 }
 
-/// Every fan's live speed and mode, read-only. Fanless Macs say so.
 struct FanCard: View {
     @Environment(VitalsModel.self) private var model
 
@@ -62,7 +60,7 @@ struct FanCard: View {
         }
     }
 
-    private func fanRow(_ fan: SMC.Fan) -> some View {
+    private func fanRow(_ fan: Fan) -> some View {
         HStack(spacing: 16) {
             Gauge(value: gaugeValue(fan), in: 0...1) {
                 EmptyView()
@@ -90,14 +88,13 @@ struct FanCard: View {
         }
     }
 
-    private func gaugeValue(_ fan: SMC.Fan) -> Double {
+    private func gaugeValue(_ fan: Fan) -> Double {
         guard fan.maxRPM > 0 else { return 0 }
         return min(max(fan.rpm / fan.maxRPM, 0), 1)
     }
 }
 
 enum BatteryContent {
-    /// Charge-state SF Symbol.
     static func symbol(for battery: BatterySnapshot?) -> String {
         guard let battery else { return "battery.100percent" }
         if battery.isCharging { return "battery.100percent.bolt" }
@@ -110,16 +107,12 @@ enum BatteryContent {
         }
     }
 
-    // Shared wording, tint, and clock format for every battery surface.
-
-    /// "Charging" / "On power adapter" / "On battery": the charge-state line.
     static func stateLine(for battery: BatterySnapshot) -> String {
         if battery.isCharging { return "Charging" }
         if battery.externalPower { return battery.fullyCharged ? "Fully charged, on power adapter" : "On power adapter" }
         return "On battery"
     }
 
-    /// Green when charging or healthy, orange under 50%, red under 20%.
     static func chargeTint(for battery: BatterySnapshot) -> Color {
         if battery.isCharging { return .green }
         switch battery.percent {
@@ -129,15 +122,11 @@ enum BatteryContent {
         }
     }
 
-    /// "42 min" / "3 h 12 min".
     static func timeText(_ minutes: Int) -> String {
         minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
     }
 }
 
-/// SoC power on the Overview: package total plus the CPU / GPU / Neural Engine
-/// rails. Shows a note until the first energy delta lands (or when IOReport is
-/// unavailable), never a fake 0 W.
 struct PowerCard: View {
     @Environment(VitalsModel.self) private var model
 

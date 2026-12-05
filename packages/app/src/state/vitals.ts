@@ -1,5 +1,5 @@
 import type { ConnectionState } from "@vitals/client-runtime";
-import type { Alert, GuardRuleKind, LiveSample } from "@vitals/contracts";
+import type { Alert, AlertRuleKind, LiveSample } from "@vitals/contracts";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 export interface Word {
@@ -19,13 +19,14 @@ const WORDS = {
   calmed: { word: "Calmed.", tone: "pulse" },
 } as const satisfies Record<string, Word>;
 
-const ALARM_WORD: Record<GuardRuleKind, string> = {
+const ALARM_WORD: Record<AlertRuleKind, string> = {
   memoryPressure: "Pressure high.",
   swapGrowth: "Swap climbing.",
   cpuSaturated: "Racing.",
   agentOverload: "Agents crowding.",
   emulatorStack: "Emulators fighting.",
   thermal: "Fever.",
+  overheat: "Running hot.",
 };
 
 const FAN_HARD = 0.8;
@@ -55,7 +56,7 @@ export interface WordInput {
 }
 
 export const stateWord = ({ vitals, alerts, signal, asleep, calmed }: WordInput): Word => {
-  const alert = alerts[0];
+  const alert = alerts.find((a) => a.severity === "critical") ?? alerts[0];
   if (alert !== undefined) return { word: ALARM_WORD[alert.rule], tone: alert.severity === "critical" ? "alarmHigh" : "press" };
   if (!signal) return WORDS.noSignal;
   if (asleep) return WORDS.asleep;

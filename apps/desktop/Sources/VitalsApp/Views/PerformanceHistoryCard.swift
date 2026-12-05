@@ -1,9 +1,7 @@
 import SwiftUI
+import VitalsCore
 import Charts
-import VitalsMachine
 
-/// The Overview's one live chart, with a metric switcher. Only the selected
-/// series renders.
 struct PerformanceHistoryCard: View {
     @Environment(VitalsModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -34,9 +32,6 @@ struct PerformanceHistoryCard: View {
         }
     }
 
-    /// GPU/Power/Network only when the chart has data for them. Derived from
-    /// `chartHistory` alone, so a hidden window's frozen chart stays frozen instead
-    /// of redrawing whenever a live reading changes.
     private var available: [Metric] {
         Metric.allCases.filter { metric in
             switch metric {
@@ -68,13 +63,11 @@ struct PerformanceHistoryCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .cardBackground()
-        // Keep the selection valid if a metric's reading disappears.
+
         .onChange(of: metrics) { _, list in
             if !list.contains(metric) { metric = .temp }
         }
     }
-
-    // MARK: Chart
 
     private var chart: some View {
         let lines = series(for: metric)
@@ -134,10 +127,6 @@ struct PerformanceHistoryCard: View {
         }
     }
 
-    // MARK: Per-metric scale / labels
-
-    /// Legend order for the multi-series views; nil for the single-series ones,
-    /// which colour their marks directly.
     private var legend: [String]? {
         switch metric {
         case .temp: return ["CPU average", "Hottest core"]
@@ -164,11 +153,10 @@ struct PerformanceHistoryCard: View {
         case .power:
             return 0...max((chartHistory.bounds(of: series)?.upperBound ?? 1) * 1.15, 1)
         case .network:
-            // Peak of either direction, in MB/s; a 0.1 MB/s floor keeps an idle
-            // link's chart from stretching noise across the full height.
+
             return 0...max((chartHistory.bounds(of: series)?.upperBound ?? 0) * 1.15, 0.1)
         case .memory:
-            // The constant physical total, not `model.memory`, which changes every tick.
+
             return 0...max(gigabytes(model.memoryTotal), 1)
         case .temp:
             guard let bounds = chartHistory.bounds(of: series) else { return settings.display(30)...settings.display(90) }

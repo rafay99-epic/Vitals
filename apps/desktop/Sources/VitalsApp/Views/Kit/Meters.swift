@@ -1,7 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-/// A fraction-filled bar in the card language, used by the GPU and CPU meters.
 func utilizationBar(fraction: Double, tint: Color) -> some View {
     GeometryReader { geometry in
         ZStack(alignment: .leading) {
@@ -14,8 +13,6 @@ func utilizationBar(fraction: Double, tint: Color) -> some View {
     .frame(height: 12)
 }
 
-/// A labelled utilisation meter (label, bar, %) for the CPU cluster and
-/// per-core rows.
 struct ClusterMeter: View {
     let label: String
     let percent: Double
@@ -32,8 +29,6 @@ struct ClusterMeter: View {
     }
 }
 
-/// A labelled stat column (caption, rounded mono value, optional note), used
-/// by the CPU and Sensors temperature cards.
 func statColumn(_ label: String, _ value: String, note: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
         Text(label).font(.caption).foregroundStyle(.secondary)
@@ -66,8 +61,6 @@ struct MetricRow: Identifiable {
     var id: String { label }
 }
 
-/// A two-column key/value grid. Fixed columns (never `.adaptive`) so it
-/// doesn't reflow mid-animation.
 struct MetricRowGrid: View {
     let rows: [MetricRow]
 
@@ -93,7 +86,6 @@ struct MetricRowGrid: View {
     }
 }
 
-/// One power rail readout tile, laid out by `PowerRails`.
 struct PowerTile: View {
     let title: String
     let watts: Double
@@ -117,14 +109,10 @@ struct PowerTile: View {
     }
 }
 
-/// Watts with a sensible precision: sub-watt rails (an idle Neural Engine) keep
-/// two decimals so they don't collapse to a flat "0 W".
 func wattsText(_ watts: Double) -> String {
     watts < 10 ? String(format: "%.2f W", watts) : String(format: "%.1f W", watts)
 }
 
-/// The SoC power rails (CPU / GPU / Neural Engine) as tiles plus the package
-/// total. Every power card uses this body.
 struct PowerRails: View {
     let power: PowerSnapshot
 

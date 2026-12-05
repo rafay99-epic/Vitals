@@ -2,14 +2,10 @@ import type { Database } from "bun:sqlite";
 import { type ClipKind, type ClipStats, Clip, ClipFileName } from "@vitals/contracts";
 import * as Schema from "effect/Schema";
 
-/** A clip as stored: the wire `Clip` plus where its bytes live on disk. */
 export const ClipRecord = Schema.Struct({
   ...Clip.fields,
-  /** File inside `clips/`, once the bytes exist there. */
   stored: Schema.NullOr(ClipFileName),
-  /** Mac path of a copied file or folder, materialized into `stored` on first download. */
   origin: Schema.NullOr(Schema.String),
-  /** Hex sha256 of `stored`, when hashed. Used to spot repeat copies of the same image. */
   sha256: Schema.NullOr(Schema.String),
   pushed: Schema.Boolean,
 });
@@ -58,7 +54,6 @@ const toRecord = (row: ClipRow): ClipRecord =>
     pushed: row.pushed === 1,
   });
 
-/** Synchronous SQL for the `clips` table in remote.db. Knows nothing about files or events. */
 export class ClipDb {
   private readonly db: Database;
 
@@ -71,7 +66,6 @@ export class ClipDb {
     return row === null ? null : toRecord(row);
   }
 
-  /** Newest first. With `includeMac` false, only clips phones sent and clips the Mac pushed. */
   recent(limit: number, includeMac: boolean): ReadonlyArray<ClipRecord> {
     const sql = includeMac
       ? "SELECT * FROM clips ORDER BY at DESC, id DESC LIMIT ?"
@@ -79,12 +73,10 @@ export class ClipDb {
     return this.db.query<ClipRow, [number]>(sql).all(limit).map(toRecord);
   }
 
-  /** Newest first, only what one phone sent. */
   fromDevice(deviceId: string, limit: number): ReadonlyArray<ClipRecord> {
     return this.db.query<ClipRow, [string, number]>("SELECT * FROM clips WHERE device_id = ? ORDER BY at DESC, id DESC LIMIT ?").all(deviceId, limit).map(toRecord);
   }
 
-  /** An earlier clip with the same content, by the strongest key the new clip has. */
   findDuplicate(clip: Pick<ClipRecord, "kind" | "text" | "truncated" | "origin" | "sha256">): ClipRecord | null {
     const find = (sql: string, ...params: Array<string>) => {
       const row = this.db.query<ClipRow, Array<string>>(sql).get(...params);
@@ -124,7 +116,6 @@ export class ClipDb {
     );
   }
 
-  /** Writes back the fields that change after insert. */
   update(clip: ClipRecord): void {
     this.db.run("UPDATE clips SET at = ?, pinned = ?, pushed = ?, stored = ?, bytes = ?, files = ?, thumb = ?, name = ? WHERE id = ?", [
       clip.at,
@@ -169,11 +160,6 @@ export const isTextKind = (kind: ClipKind): kind is "text" | "link" => kind === 
 
 const RETENTION = { rows: 500, bytes: 2 * 1024 ** 3 } as const;
 
-/**
- * Which unpinned clips to drop, oldest first: anything older than `cutoff`, then enough to get
- * under the row cap, then enough stored files to get under the byte cap. Pinned clips are never
- * dropped: they aren't in `unpinned`, though they do count toward the totals.
- */
 export const expired = (
   unpinned: ReadonlyArray<ClipRecord>,
   totals: ClipStats,

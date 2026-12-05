@@ -1,6 +1,6 @@
 import SwiftUI
+import VitalsCore
 import VitalsContracts
-import VitalsMachine
 import VitalsBridge
 
 struct RemoteView: View {
@@ -164,7 +164,6 @@ private struct StatusCard: View {
     }
 }
 
-/// Wi-Fi pair requests. The notification is the main surface; this row covers notifications being off.
 private struct PairPromptsCard: View {
     @Environment(RemoteModel.self) private var remote
 
@@ -192,7 +191,6 @@ private struct PairPromptsCard: View {
     }
 }
 
-/// How a phone reaches this Mac: Bonjour on the local network, Tailscale from anywhere else.
 private struct RoutesCard: View {
     @Environment(RemoteModel.self) private var remote
     @Binding var showingAwayAccess: Bool
@@ -252,8 +250,6 @@ private struct RoutesCard: View {
         }
     }
 
-    /// Ready only once the gateway has reached its own Wi-Fi address; until then a
-    /// phone on the same network would connect and hear nothing back.
     private var wifiState: WifiState {
         guard let lan = remote.status?.lan, advertising else { return .off }
         return lan.reachable == false ? .blocked : .ready
@@ -361,7 +357,6 @@ private struct DeviceRow: View {
         ],
     ]
 
-    /// The scopes this row manages. Others, like `read`, pass through untouched.
     private static let managed = Set(rows.joined().map(\.scope))
 
     var body: some View {

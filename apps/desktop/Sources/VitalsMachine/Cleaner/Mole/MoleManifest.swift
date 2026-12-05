@@ -1,19 +1,14 @@
 import CryptoKit
 import Foundation
 
-/// A Mole directory that matched its MANIFEST.sha256 when it was checked.
-/// Only `MoleManifest.verify` makes one, so holding a value means the check ran.
 package struct VerifiedMole: Sendable, Equatable {
     package let directory: URL
-    /// First line of the VERSION file written by `Scripts/vendor-mole.sh`, e.g. `V1.75.0`.
+
     package let version: String
 
     package var entryScript: URL { directory.appendingPathComponent("mole") }
 }
 
-/// Checks a vendored Mole copy against the MANIFEST.sha256 that
-/// `Scripts/vendor-mole.sh` wrote: every listed file present with the same
-/// sha256, and nothing else (no extra files, no symlinks).
 package enum MoleManifest {
     package static let fileName = "MANIFEST.sha256"
 
@@ -27,7 +22,7 @@ package enum MoleManifest {
 
         var actual: [String: URL] = [:]
         var extra: [String] = []
-        // The path-based walker yields relative paths and does not follow symlinks.
+
         guard let walker = FileManager.default.enumerator(atPath: root.path) else {
             throw .manifestUnreadable(path: root.path)
         }
@@ -57,7 +52,6 @@ package enum MoleManifest {
         return VerifiedMole(directory: root, version: version)
     }
 
-    /// `<64 hex>  <relative path>` per line, as `shasum -a 256` prints it.
     static func parse(_ text: String) throws(MoleError) -> [String: String] {
         var entries: [String: String] = [:]
         var lines = text.split(separator: "\n", omittingEmptySubsequences: false)

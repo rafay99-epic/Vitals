@@ -58,23 +58,18 @@ export class DropStore extends Context.Service<
   DropStore,
   {
     readonly watch: (caller: DropCaller) => Stream.Stream<DropEvent>;
-    /** Every change to any drop, with the device it belongs to. The push sender follows it. */
     readonly changes: Stream.Stream<{ readonly deviceId: string; readonly drop: Drop }>;
-    /** Whether `deviceId` is the device on drop `id`. */
     readonly isParty: (deviceId: string, id: string) => boolean;
     readonly offer: (caller: DropCaller, input: DropOfferInput) => Effect.Effect<DropOffered, DropError>;
     readonly accept: (caller: DropCaller, input: DropIdInput) => Effect.Effect<DropOffered, DropError>;
     readonly pull: (caller: DropCaller, files: ReadonlyArray<MacDropFile>) => Effect.Effect<DropOffered, DropError>;
-    /** Sends Mac files to a device, the same way the Mac's own Send to Phone does. */
     readonly send: (to: DeviceId, files: ReadonlyArray<MacDropFile>) => Effect.Effect<void>;
     readonly decline: (caller: DropCaller, input: DropIdInput) => Effect.Effect<Drop, DropError>;
     readonly cancel: (caller: DropCaller, input: DropIdInput) => Effect.Effect<Drop, DropError>;
-    /** Pauses or resumes a drop the caller is part of. Paused drops refuse bytes with 423 until resumed. */
     readonly pause: (caller: DropCaller, input: DropPauseInput) => Effect.Effect<Drop, DropError>;
     readonly ticket: (caller: DropCaller, input: DropIdInput) => Effect.Effect<DropTicket, DropError>;
     readonly received: (caller: DropCaller, input: DropReceivedInput) => Effect.Effect<Drop, DropError>;
     readonly handle: (request: Request, route: DropRoute) => Promise<Response>;
-    /** Removes finished drops past retention, with their files. Run by `Retention`. */
     readonly prune: Effect.Effect<void>;
   }
 >()("@vitals/gateway/DropStore") {}
@@ -154,7 +149,6 @@ const fileRecord = (
 
 const DRAIN_MS = 5_000;
 
-/** Reads and drops a refused request's body: true once it all arrived, within one part and DRAIN_MS. */
 const drained = async (request: Request): Promise<boolean> => {
   if (request.body === null) return true;
   if (request.bodyUsed) return false;
@@ -214,14 +208,10 @@ export const layer = (database: Database) =>
       const drops = new Map<string, DropRecord>(db.loadAll().map((drop) => [drop.id, drop]));
       const dirty = new Set<DropRecord>();
       const hashing = new Map<DropFileRecord, Promise<string | null>>();
-      /** `${deviceId}/${key}` of a still-going drop's offer, so a retried offer gets that drop back. */
       const offerKeys = new Map<string, string>();
       let policy = DEFAULT_POLICY;
       let macName = "Mac";
       let macReady = false;
-
-      const log = (level: "info" | "warn" | "error", kind: string, data: Record<string, unknown>, deviceId: string | null = null) =>
-        activity.record({ at: Date.now(), source: "gateway", level, kind, deviceId, data });
 
       const tell = (message: ToApp) => {
         if (macReady) Effect.runSync(bridge.send(message));
@@ -258,10 +248,6 @@ export const layer = (database: Database) =>
         tell({ t: "dropRemoved", id: drop.id });
       };
 
-      /**
-       * Finished drops only: past RETENTION_MS since they ended, or beyond the newest MAX_FINISHED. A relayed drop
-       * stays while the drop sending its files on is still going, since that one reads them from its folder.
-       */
       const retain = () => {
         const cutoff = Date.now() - RETENTION_MS;
         const feeding = new Set(going().map((drop) => drop.source));
@@ -384,7 +370,7 @@ export const layer = (database: Database) =>
       );
 
       const strays = yield* Effect.promise(() => files.prepare(new Set(drops.keys())));
-      if (strays > 0) log("info", "drop.strays", { removed: strays });
+      if (strays > 0) activity.log("info", "drop.strays", { removed: strays });
       for (const drop of drops.values()) {
         if (drop.incoming || ended(drop)) continue;
         if (drop.state === "asking") drop.state = "waiting";
@@ -414,7 +400,7 @@ export const layer = (database: Database) =>
           for (const deviceId of new Set(to)) {
             const device = store.device(deviceId);
             if (device === null || device.revokedAt !== null) {
-              log("warn", "drop.send.unknown", {}, deviceId);
+              activity.log("warn", "drop.send.unknown", {}, deviceId);
               continue;
             }
             const refusal =
@@ -500,7 +486,7 @@ export const layer = (database: Database) =>
       };
 
       const guarded = (effect: Effect.Effect<void>) =>
-        effect.pipe(Effect.catchCause((cause) => Effect.sync(() => log("error", "drop.failed", { cause: Cause.pretty(cause).slice(0, 500) }))));
+        effect.pipe(Effect.catchCause((cause) => Effect.sync(() => activity.log("error", "drop.failed", { cause: Cause.pretty(cause).slice(0, 500) }))));
 
       const inbox = yield* bridge.subscribe;
       yield* Stream.fromSubscription(inbox).pipe(
@@ -558,8 +544,6 @@ export const layer = (database: Database) =>
         return null;
       };
 
-      // A device's offers run one at a time, so a retry that arrives while the first is still being set up finds its
-      // key. Each device has its own lock, so one slow offer never holds up another device's.
       const offerLocks = new Map<string, Semaphore.Semaphore>();
       const offerLock = (deviceId: string) =>
         Effect.suspend(() => {
@@ -784,9 +768,6 @@ export const layer = (database: Database) =>
 
       const head = async (drop: DropRecord, file: DropFileRecord): Promise<Response> => {
         if (drop.incoming && drop.state === "paused") return blocked(drop) ?? problem(410, "ended", ENDED);
-        // A pause that landed during a file's last write leaves every part on disk but the file unfinished; the client's
-        // HEAD after resuming finishes it, since the client sees nothing left to send. It answers after the check, so a
-        // damaged file reports its parts gone and is sent again.
         if (drop.incoming && drop.state === "running" && !file.complete && !file.verifying && file.parts.size >= partCount(file.size, PART)) await settleFile(drop, file);
         const headers: Record<string, string> = { "content-length": String(file.size), "cache-control": "no-store" };
         if (drop.incoming) headers["x-vitals-parts"] = [...file.parts].sort((left, right) => left - right).join(",");
@@ -856,16 +837,9 @@ export const layer = (database: Database) =>
         }
       };
 
-      /**
-       * Any refused upload (bad ticket, no scope, not accepted, paused, ...) is answered without its body read.
-       * Left unread, the sender keeps pushing bytes nobody reads, which holds the connection (and a clean
-       * shutdown) open; closing at once can reset it before the sender sees the answer. So the rest is read and
-       * dropped first, up to one part and a few seconds, and then the connection closes: a refused sender starts
-       * over on a fresh one.
-       */
       const handle = async (request: Request, route: DropRoute): Promise<Response> => {
         const response = await serve(request, route).catch((error: unknown) => {
-          log("error", "drop.http.failed", { method: request.method, error: String(error).slice(0, 300) });
+          activity.log("error", "drop.http.failed", { method: request.method, error: String(error).slice(0, 300) });
           return problem(500, "internal", "Something went wrong on the Mac");
         });
         if (request.method === "PUT" && !response.ok) {

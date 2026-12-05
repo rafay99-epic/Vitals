@@ -1,9 +1,7 @@
 import Darwin
 import Foundation
 
-/// What one finished run printed and how it exited.
 package struct MoleOutput: Sendable, Equatable {
-    /// The exit status, or 128 + signal number when a signal ended it.
     package let exitCode: Int32
     package let stdout: String
     package let stderr: String
@@ -15,13 +13,7 @@ package struct MoleOutput: Sendable, Equatable {
     }
 }
 
-/// Runs one program as the leader of a new process group, with stdin from
-/// /dev/null (so no TTY), cwd `/`, exactly the given environment, and every other
-/// file descriptor closed. Timeout and task cancellation send SIGTERM to the
-/// whole group, then SIGKILL after a grace period, so helpers the program
-/// started die with it.
 enum GroupProcess {
-    /// Mole's own timeout helper needs about 2 s after SIGTERM to stop the children it moved into their own groups.
     static let grace: TimeInterval = 3
 
     static func run(
@@ -45,7 +37,6 @@ enum GroupProcess {
     }
 }
 
-/// One spawned process group and the two pipes it writes to.
 private final class Spawned: @unchecked Sendable {
     let pid: pid_t
     private let stdout: PipeCollector
@@ -82,7 +73,7 @@ private final class Spawned: @unchecked Sendable {
         posix_spawnattr_setsigdefault(&attributes, &defaults)
         posix_spawnattr_setsigmask(&attributes, &mask)
         posix_spawnattr_setpgroup(&attributes, 0)
-        // CLOEXEC_DEFAULT closes every descriptor not named in `actions`.
+
         let flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT
         posix_spawnattr_setflags(&attributes, Int16(flags))
 
@@ -102,9 +93,6 @@ private final class Spawned: @unchecked Sendable {
         stdout = PipeCollector(fd: out[0])
         stderr = PipeCollector(fd: err[0])
 
-        // Waits for the leader without reaping it: an unreaped zombie keeps its
-        // pid, so the group id stays ours and `kill(-pid, …)` can never reach a
-        // stranger's process.
         let leader = child
         Thread.detachNewThread { [exited] in
             var info = siginfo_t()
@@ -113,7 +101,6 @@ private final class Spawned: @unchecked Sendable {
         }
     }
 
-    /// SIGTERM to the group now, SIGKILL after the grace period.
     func terminate(_ reason: MoleError) {
         lock.withLock {
             guard !reaped else { return }
@@ -125,14 +112,12 @@ private final class Spawned: @unchecked Sendable {
         }
     }
 
-    /// Blocks until the leader exits (or the timeout stops it), clears any
-    /// helpers left in the group, collects both pipes and reaps the leader.
     func finish(timeout: TimeInterval) -> Result<MoleOutput, MoleError> {
         if exited.wait(timeout: .now() + timeout) == .timedOut {
             terminate(.timedOut(seconds: Int(timeout)))
             exited.wait()
         }
-        // The leader is gone; anything still in its group is a leftover helper.
+
         signalGroup(SIGTERM)
         let deadline = DispatchTime.now() + GroupProcess.grace
         if !stdout.wait(until: deadline) || !stderr.wait(until: deadline) {
@@ -164,8 +149,6 @@ private final class Spawned: @unchecked Sendable {
     }
 }
 
-/// Drains one pipe on a dispatch channel so a slow reader never blocks the
-/// child, and so the read can be abandoned if a stray process keeps the pipe open.
 private final class PipeCollector: @unchecked Sendable {
     private let channel: DispatchIO
     private let done = DispatchSemaphore(value: 0)
@@ -184,11 +167,10 @@ private final class PipeCollector: @unchecked Sendable {
 
     func wait(until deadline: DispatchTime) -> Bool {
         guard done.wait(timeout: deadline) == .success else { return false }
-        done.signal() // stay "done" for later waits
+        done.signal()
         return true
     }
 
-    /// Closes the channel (and the descriptor), abandoning any read still pending.
     func stop() { channel.close(flags: .stop) }
 
     var text: String {

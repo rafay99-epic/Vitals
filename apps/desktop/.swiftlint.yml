@@ -11,3 +11,11 @@ disabled_rules:
   - function_body_length
   - cyclomatic_complexity
   - todo
+
+custom_rules:
+  app_uses_core:
+    name: "The app reaches hardware through Core"
+    included: "Sources/VitalsApp/"
+    regex: "^import (VitalsMachine|PrivateSensors)$"
+    message: "The app imports VitalsCore, never VitalsMachine. Add the value to VitalsCore/API or move the work into a Core API."
+    severity: error

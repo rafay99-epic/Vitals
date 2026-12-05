@@ -74,9 +74,6 @@ export const layer = Layer.effect(
     });
     let consent: string | null = null;
 
-    const log = (level: "info" | "warn" | "error", kind: string, data: Record<string, unknown>) =>
-      activity.record({ at: Date.now(), source: "gateway", level, kind, data });
-
     const binary =
       config.tailscaleBin ??
       (yield* Effect.promise(() => findBinary(async (path) => Bun.file(path).exists())));
@@ -96,11 +93,11 @@ export const layer = Layer.effect(
         const result = yield* Effect.promise(() => serveOn(runner, config.servePort, config.port));
         if (result.code !== 0) {
           consent = consentUrl(result.stderr) ?? consent;
-          log("error", "tailscale.serve.error", { consent: consent !== null });
+          activity.log("error", "tailscale.serve.error", { consent: consent !== null });
           return yield* Effect.fail(result.stderr);
         }
         consent = null;
-        log("info", "tailscale.serve.up", { port: config.servePort });
+        activity.log("info", "tailscale.serve.up", { port: config.servePort });
         return true;
       }).pipe(
         Effect.retry({ schedule: Schedule.exponential("500 millis"), times: 4, while: () => consent === null }),
@@ -139,13 +136,13 @@ export const layer = Layer.effect(
     if (config.manageServe && run !== null) {
       yield* Effect.addFinalizer(() =>
         Effect.promise(() => serveOff(run, config.servePort)).pipe(
-          Effect.tap(() => Effect.sync(() => log("info", "tailscale.serve.down", { port: config.servePort }))),
+          Effect.tap(() => Effect.sync(() => activity.log("info", "tailscale.serve.down", { port: config.servePort }))),
         ),
       );
     }
 
     const safeRefresh = refresh.pipe(
-      Effect.catchCause((cause) => Effect.sync(() => log("error", "tailscale.refresh.failed", { cause: String(cause).slice(0, 400) }))),
+      Effect.catchCause((cause) => Effect.sync(() => activity.log("error", "tailscale.refresh.failed", { cause: String(cause).slice(0, 400) }))),
     );
     yield* safeRefresh.pipe(
       Effect.andThen(Ref.get(current)),
@@ -160,7 +157,19 @@ export const layer = Layer.effect(
       Effect.repeat(Schedule.spaced(ADDRESS_CHECK)),
       Effect.forkScoped,
     );
-    yield* connections.changes.pipe(Effect.andThen(safeRefresh), Effect.forever, Effect.forkScoped);
+    const recount = Effect.gen(function* () {
+      const clients = yield* connections.count;
+      const state = yield* Ref.get(current);
+      yield* publish({ ...state, clients });
+      return clients < state.clients;
+    }).pipe(Semaphore.withPermit(lock));
+    yield* connections.changes.pipe(
+      Effect.andThen(recount),
+      Effect.flatMap((dropped) => (dropped ? safeRefresh : Effect.void)),
+      Effect.catchCause((cause) => Effect.sync(() => activity.log("error", "tailscale.recount.failed", { cause: String(cause).slice(0, 400) }))),
+      Effect.forever,
+      Effect.forkScoped,
+    );
     yield* lan.reachableChanges.pipe(Stream.drop(1), Stream.runForEach(() => safeRefresh), Effect.forkScoped);
 
     return Serve.of({ status: Ref.get(current) });

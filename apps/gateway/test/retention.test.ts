@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { RETENTION_MS } from "@vitals/contracts";
 
 import { dropFiles } from "../src/drop/DropFiles.ts";
-import { ACTIVITY_MIGRATIONS, REMOTE_MIGRATIONS } from "../src/persistence/migrations.ts";
+import { ACTIVITY_SCHEMA, REMOTE_SCHEMA } from "../src/persistence/schema.ts";
 import { openDatabase } from "../src/persistence/sqlite.ts";
 import { type Gateway, startGateway } from "./harness.ts";
 
@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 const seedActivity = (dataDir: string) => {
-  const db = openDatabase(join(dataDir, "activity.db"), ACTIVITY_MIGRATIONS);
+  const db = openDatabase(join(dataDir, "activity.db"), ACTIVITY_SCHEMA);
   const event = db.prepare("INSERT INTO events (event_id, at, received_at, source, level, kind, data_json) VALUES (?, ?, ?, 'gateway', 'info', 'test', '{}')");
   event.run("event-old", EXPIRED, EXPIRED);
   event.run("event-new", RECENT, RECENT);
@@ -44,7 +44,7 @@ const clipFile = (dataDir: string, name: string) => join(dataDir, "clips", name)
 
 const seedClips = (dataDir: string) => {
   mkdirSync(join(dataDir, "clips"), { recursive: true });
-  const db = openDatabase(join(dataDir, "remote.db"), REMOTE_MIGRATIONS);
+  const db = openDatabase(join(dataDir, "remote.db"), REMOTE_SCHEMA);
   const insert = db.prepare("INSERT INTO clips (id, kind, at, text, bytes, pinned, stored, mime) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   for (const [id, at, pinned] of [
     ["clip-old-image", EXPIRED, 0],
@@ -54,7 +54,6 @@ const seedClips = (dataDir: string) => {
     writeFileSync(clipFile(dataDir, `${id}.png`), "png");
     insert.run(id, "image", at, null, 3, pinned, `${id}.png`, "image/png");
   }
-  // Big enough to leave whole pages free once deleted, so the vacuum has something to give back.
   insert.run("clip-old-text", "text", EXPIRED, "x".repeat(200_000), 0, 0, null, null);
   db.close();
 };
@@ -62,7 +61,7 @@ const seedClips = (dataDir: string) => {
 const dropFolder = (dataDir: string, id: string) => join(dataDir, "drop", id);
 
 const seedDrops = (dataDir: string) => {
-  const db = openDatabase(join(dataDir, "remote.db"), REMOTE_MIGRATIONS);
+  const db = openDatabase(join(dataDir, "remote.db"), REMOTE_SCHEMA);
   const phone = JSON.stringify({ _tag: "Device", deviceId: "phone", name: "Pixel" });
   const mac = JSON.stringify({ _tag: "Mac", name: "Mac" });
   const drop = db.prepare(
@@ -106,7 +105,6 @@ describe("retention", () => {
     seedDrops(dataDir);
 
     gateway = await startGateway(dataDir, undefined, { retentionStartMs: 0 });
-    // Drops are the last store the sweep visits, so their folder going means the rest already ran.
     await waitFor(() => !existsSync(dropFolder(dataDir, "drop-old-done")), "the first sweep");
 
     const activity = new Database(join(dataDir, "activity.db"), { readonly: true });

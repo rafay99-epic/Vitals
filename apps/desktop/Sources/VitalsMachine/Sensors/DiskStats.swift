@@ -1,10 +1,8 @@
 import Foundation
 import IOKit
 
-/// Whole-machine disk throughput for one tick, summed over every block-storage
-/// driver. 0 on the first sample.
 package struct DiskIOSnapshot: Equatable, Sendable {
-    package var readPerSec: Double      // bytes/s, summed over drivers
+    package var readPerSec: Double
     package var writePerSec: Double
     package var space: VolumeSpace?
 
@@ -35,18 +33,10 @@ package struct VolumeSpace: Equatable, Sendable {
     }
 }
 
-/// Disk throughput from `IOBlockStorageDriver` statistics (the counters `iostat`
-/// reads). Sampled off the main thread by the sampler; not `@MainActor`.
-///
-/// Counters are kept per driver, keyed by IORegistry entry ID, so attaching or
-/// ejecting a drive can't produce a fake spike in the total.
 package final class DiskStats {
     private var previousCounters: [UInt64: (read: UInt64, written: UInt64)] = [:]
-    private var previousTimestamp: UInt64?  // CLOCK_UPTIME_RAW nanoseconds
+    private var previousTimestamp: UInt64?
 
-    /// Matching every driver each tick walks the IORegistry, so the list is kept
-    /// and re-matched every minute, or as soon as a listed driver stops
-    /// answering, to pick up attached and ejected drives.
     private var drivers: [(id: UInt64, service: io_object_t)] = []
     private var listedAt = Date.distantPast
     private static let relistInterval: TimeInterval = 60
@@ -64,7 +54,7 @@ package final class DiskStats {
             counters = readCounters()
         }
         let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        // 0 on the first call, which makes every rate 0.
+
         let elapsed: TimeInterval = previousTimestamp.map { Double(now - $0) / 1_000_000_000 } ?? 0
 
         var readPerSec = 0.0
@@ -87,9 +77,6 @@ package final class DiskStats {
         return DiskIOSnapshot(readPerSec: readPerSec, writePerSec: writePerSec, space: space)
     }
 
-    /// `kIOBlockStorageDriverStatistics{Key,BytesReadKey,BytesWrittenKey}` from
-    /// `<IOKit/storage/IOBlockStorageDriver.h>`. The storage headers aren't in
-    /// IOKit's Swift module, so the ABI-stable literals are spelled out.
     private static let statisticsKey = "Statistics"
     private static let bytesReadKey = "Bytes (Read)"
     private static let bytesWrittenKey = "Bytes (Write)"
@@ -117,8 +104,6 @@ package final class DiskStats {
         }
     }
 
-    /// Only drivers with readable statistics are listed, so a shorter result
-    /// means a drive went away.
     private func readCounters() -> [(id: UInt64, read: UInt64, written: UInt64)] {
         drivers.compactMap { driver in
             Self.counters(of: driver.service).map { (id: driver.id, read: $0.read, written: $0.written) }

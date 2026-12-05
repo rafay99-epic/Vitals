@@ -16,9 +16,7 @@ export interface GatewayConfigShape {
   readonly ownerLogin: string | null;
   readonly lanPort: number | null;
   readonly homeDir?: string;
-  /** How long a phone can stay silent before the Mac treats it as asleep. Tests shorten it. */
   readonly phoneQuietMs?: number;
-  /** How long after start the first retention sweep runs. Tests shorten it. */
   readonly retentionStartMs?: number;
 }
 

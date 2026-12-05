@@ -5,8 +5,6 @@ import Testing
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// The GPU reader must never fabricate values: a live reading, *when present*,
-/// stays in range. Never requires a GPU; CI hosts may have no IOAccelerator.
 struct GPUSensorTests {
     @Test func liveReadingStaysInRange() {
         guard let snapshot = GPUSampler().sample() else { return }

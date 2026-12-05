@@ -2,10 +2,6 @@ import SwiftUI
 import WidgetKit
 import VitalsSnapshot
 
-// The old floating desktop widgets' cards (removed in #151), ported as-is to
-// read a `WidgetSnapshot`. "—" marks a missing reading, never a made-up one.
-
-/// Average CPU die temperature, tinted by the dashboard's gradient.
 struct CPUCard: View {
     let s: WidgetSnapshot
 
@@ -24,7 +20,6 @@ struct CPUCard: View {
     }
 }
 
-/// Overall CPU utilization and the thermal state.
 struct CPUUsageCard: View {
     let s: WidgetSnapshot
 
@@ -43,7 +38,6 @@ struct CPUUsageCard: View {
     }
 }
 
-/// GPU utilization, with GPU memory in use beside it.
 struct GPUCard: View {
     let s: WidgetSnapshot
 
@@ -64,7 +58,6 @@ struct GPUCard: View {
     }
 }
 
-/// Memory used, tinted by macOS memory pressure.
 struct MemoryCard: View {
     let s: WidgetSnapshot
 
@@ -86,8 +79,6 @@ struct MemoryCard: View {
     }
 }
 
-/// Charge, time remaining, a capacity bar and the charge state. Says so on a
-/// Mac with no battery.
 struct BatteryCard: View {
     let s: WidgetSnapshot
 
@@ -116,14 +107,12 @@ struct BatteryCard: View {
         }
     }
 
-    /// A draining battery warms the rim as it empties; on power there's nothing to flag.
     private func intensity(_ battery: WidgetSnapshot.Battery?) -> Double {
         guard let battery, !battery.externalPower else { return 0 }
         return 1 - battery.percent / 100
     }
 }
 
-/// Fan speed, honest about a stopped or absent fan.
 struct FanCard: View {
     let s: WidgetSnapshot
 
@@ -143,7 +132,6 @@ struct FanCard: View {
         }
     }
 
-    /// Real RPM as a fraction of the rated maximum. nil without a live fan.
     private var spinFraction: Double? {
         guard let fan = s.fans?.fans.first, fan.maxRPM > 0 else { return nil }
         return min(max(fan.rpm / fan.maxRPM, 0), 1)
@@ -162,7 +150,6 @@ struct FanCard: View {
     }
 }
 
-/// Download / upload rates with the download trend.
 struct NetworkCard: View {
     let s: WidgetSnapshot
 
@@ -181,7 +168,6 @@ struct NetworkCard: View {
     }
 }
 
-/// Disk read / write rates with the read trend.
 struct DiskCard: View {
     let s: WidgetSnapshot
 
@@ -197,7 +183,6 @@ struct DiskCard: View {
     }
 }
 
-/// Boot volume capacity.
 struct StorageCard: View {
     let s: WidgetSnapshot
 
@@ -222,8 +207,6 @@ struct StorageCard: View {
     }
 }
 
-/// CPU temperature and usage, memory, fan, then GPU, network and disk rows
-/// when there are readings for them. Medium fits the first three rows.
 struct CombinedCard: View {
     let s: WidgetSnapshot
     @Environment(\.widgetFamily) private var family
@@ -277,7 +260,6 @@ struct CombinedCard: View {
         return rows
     }
 
-    /// The worst of CPU heat, CPU load and memory use.
     private var overallIntensity: Double {
         max(s.cpu.temperature.map(tempSeverity) ?? 0, max((s.cpu.usage ?? 0) / 100, s.memory?.usedFraction ?? 0))
     }

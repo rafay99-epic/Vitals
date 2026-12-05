@@ -2,8 +2,6 @@ import Testing
 import Foundation
 @testable import VitalsCore
 
-/// Every store keeps 30 days. The Mac's history database must agree with the
-/// gateway's constant, and its sweep must drop exactly what's past it.
 struct RetentionTests {
     private static let contractsFixture = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()

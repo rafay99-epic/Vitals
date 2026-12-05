@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A line+fill sparkline drawn with `Path`, not Swift Charts, so the Overview
-/// tiles stay cheap to redraw every tick. Values normalize to their own min/max.
 struct Sparkline: View {
     let values: [Double]
     let tint: Color
@@ -47,7 +45,7 @@ private struct SparklinePath: Shape {
         let span = hi - lo
         let stepX = size.width / CGFloat(values.count - 1)
         return values.enumerated().map { index, value in
-            // Flat series sits on the baseline rather than jumping mid-height.
+
             let t = span > 0 ? (value - lo) / span : 0
             let y = size.height - CGFloat(t) * size.height
             return CGPoint(x: CGFloat(index) * stepX, y: y)

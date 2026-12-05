@@ -3,15 +3,9 @@ import SQLite3
 import VitalsContracts
 import VitalsMachine
 
-/// Logged readings and fired alerts in one SQLite database in the data home.
-///
-/// One connection on a serial queue: writes (`append`, `recordAlert`) are
-/// fire-and-forget so the main-thread tick never blocks on disk; reads run `sync`
-/// and must be called off the main thread.
 package final class HistoryDatabase: @unchecked Sendable {
     package static let shared = HistoryDatabase(file: DataHome.historyDatabaseFile)
 
-    /// One row of readings to log.
     package struct Entry {
         package let averageTemp: Double
         package let hottestTemp: Double
@@ -53,20 +47,24 @@ package final class HistoryDatabase: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.vitals.history-db")
     private var db: OpaquePointer?
     private let dbFile: URL
-    /// Every store keeps this many days, the same `RETENTION_DAYS` the gateway
-    /// uses (`packages/contracts`, pinned by a fixture test). 30 days at one row
-    /// per 10 s is about 260k rows.
+
     package static let retentionDays = 30
+
+    package static var fileBytes: UInt64 {
+        let base = DataHome.historyDatabaseFile.path
+        return [base, base + "-wal", base + "-shm"].reduce(0) { sum, path in
+            sum + ((try? FileManager.default.attributesOfItem(atPath: path)[.size] as? UInt64) ?? 0)
+        }
+    }
     private static let retention = TimeInterval(retentionDays * 86_400)
-    /// The sweep runs this long after launch, then every `sweepInterval`.
+
     private static let firstSweepDelay: TimeInterval = 60
     private static let sweepInterval: TimeInterval = 6 * 3_600
     private static let prunePage = 2_000
 
     package init(file: URL) {
         self.dbFile = file
-        // Async: `shared` is first touched by the main-thread tick. Every later
-        // operation queues behind this, so it always runs after `open`.
+
         queue.async { self.open() }
     }
 
@@ -74,31 +72,46 @@ package final class HistoryDatabase: @unchecked Sendable {
         if let db { sqlite3_close(db) }
     }
 
-    /// Blocks until `open` has finished, for tests.
     package func waitUntilReady() { queue.sync {} }
 
-    // MARK: Setup
+    private static let schemaVersion: Int64 = 7
 
     private func open() {
         let fm = FileManager.default
         try? fm.createDirectory(at: dbFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard connect() else { return }
+        switch storedSchema() {
+        case .fresh, .current:
+            break
+        case .unreadable:
+            Log.error(.history, "history db: couldn't read the file, history is off until relaunch: \(lastErrorMessage)")
+            sqlite3_close(db)
+            db = nil
+            return
+        case .replace:
+            sqlite3_close(db)
+            db = nil
+            for suffix in ["", "-wal", "-shm"] { try? fm.removeItem(atPath: dbFile.path + suffix) }
+            Log.notice(.history, "history db: replaced a file from another schema or a damaged file")
+            guard connect() else { return }
+        }
+        if userVersion == 0 { exec("PRAGMA auto_vacuum=INCREMENTAL;") }
+        exec("PRAGMA journal_mode=WAL;")
+        exec("PRAGMA synchronous=NORMAL;")
+        createSchema()
+        scheduleSweep(after: Self.firstSweepDelay)
+    }
 
+    private func connect() -> Bool {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         guard sqlite3_open_v2(dbFile.path, &db, flags, nil) == SQLITE_OK else {
             Log.error(.history, "couldn't open history database: \(lastErrorMessage)")
             if let db { sqlite3_close(db) }
             db = nil
-            return
+            return false
         }
-
-        // WAL keeps a reader (the History view) and the writer (the tick) from
-        // blocking each other; NORMAL sync is the right durability/speed trade for
-        // best-effort telemetry; busy_timeout avoids spurious "database is locked".
-        exec("PRAGMA journal_mode=WAL;")
-        exec("PRAGMA synchronous=NORMAL;")
-        exec("PRAGMA busy_timeout=3000;")
-        createSchema()
-        scheduleSweep(after: Self.firstSweepDelay)
+        sqlite3_busy_timeout(db, 3_000)
+        return true
     }
 
     private func scheduleSweep(after delay: TimeInterval) {
@@ -110,89 +123,41 @@ package final class HistoryDatabase: @unchecked Sendable {
     }
 
     private func createSchema() {
-        // `ts` is epoch milliseconds. `id` is the implicit rowid (monotonic), used
-        // for even down-sampling. `ts UNIQUE` dedups (INSERT OR IGNORE) and indexes
-        // it for range scans.
+        guard userVersion == 0 else { return }
         exec("""
-        CREATE TABLE IF NOT EXISTS samples (
-            id            INTEGER PRIMARY KEY,
-            ts            INTEGER NOT NULL UNIQUE,
-            avg_cpu       REAL NOT NULL,
-            hottest_cpu   REAL NOT NULL,
-            gpu_temp      REAL,
-            fan_rpm       REAL,
-            cpu_usage     REAL NOT NULL,
-            memory_gb     REAL NOT NULL,
-            thermal_state TEXT NOT NULL,
-            battery_pct   REAL,
-            gpu_usage     REAL,
-            gpu_mem_gb    REAL,
-            net_in_bps    REAL,
-            net_out_bps   REAL,
+        CREATE TABLE samples (
+            id             INTEGER PRIMARY KEY,
+            ts             INTEGER NOT NULL UNIQUE,
+            avg_cpu        REAL NOT NULL,
+            hottest_cpu    REAL NOT NULL,
+            gpu_temp       REAL,
+            fan_rpm        REAL,
+            cpu_usage      REAL NOT NULL,
+            memory_gb      REAL NOT NULL,
+            thermal_state  TEXT NOT NULL,
+            battery_pct    REAL,
+            gpu_usage      REAL,
+            gpu_mem_gb     REAL,
+            net_in_bps     REAL,
+            net_out_bps    REAL,
             disk_read_bps  REAL,
             disk_write_bps REAL,
             soc_watts      REAL,
             battery_watts  REAL
         );
         """)
-        // Older files lack newer columns and CREATE TABLE IF NOT EXISTS won't add
-        // them. Column *presence* is the gate, not `user_version`, so a crash
-        // mid-migration can't wedge the file and re-running is a no-op.
-        addSampleColumnIfMissing("net_in_bps")
-        addSampleColumnIfMissing("net_out_bps")
-        addSampleColumnIfMissing("disk_read_bps")
-        addSampleColumnIfMissing("disk_write_bps")
-        addSampleColumnIfMissing("soc_watts")
-        addSampleColumnIfMissing("battery_watts")
-        // A fired alert is identified by when + what. Distinct alerts differ in ts
-        // (the cooldown spaces repeats), so INSERT OR IGNORE loses none.
         exec("""
-        CREATE TABLE IF NOT EXISTS alerts (
+        CREATE TABLE alerts (
             id      INTEGER PRIMARY KEY,
             ts      INTEGER NOT NULL,
             message TEXT NOT NULL,
             UNIQUE(ts, message)
         );
         """)
-        exec("CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(ts);")
-        // v5: per-app energy logging was removed. Drop its table once and
-        // VACUUM so the file actually shrinks (a DROP alone keeps the pages).
-        if userVersion < 5 {
-            exec("DROP TABLE IF EXISTS app_energy;")
-            exec("VACUUM;")
-        }
-        // v6: 30-day retention and incremental auto-vacuum, so pruning gives
-        // space back. Switching vacuum mode needs one full VACUUM; dropping the
-        // rows past retention first makes it fast.
-        if userVersion < 6 {
-            prune(now: Date(), vacuum: false)
-            exec("PRAGMA auto_vacuum=INCREMENTAL;")
-            // Without a successful VACUUM the mode switch doesn't stick, so retry next launch.
-            guard exec("VACUUM;") else { exec("PRAGMA user_version=5;"); return }
-        }
-        exec("PRAGMA user_version=6;")
+        exec("CREATE INDEX idx_alerts_ts ON alerts(ts);")
+        exec("PRAGMA user_version=\(Self.schemaVersion);")
     }
 
-    /// Adds a `REAL` column to `samples` if missing. SQLite's ALTER TABLE has no
-    /// IF NOT EXISTS, so existence comes from `table_info`. `column` is always a
-    /// constant name, never input.
-    private func addSampleColumnIfMissing(_ column: String) {
-        guard let db else { return }
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "PRAGMA table_info(samples);", -1, &stmt, nil) == SQLITE_OK else { return }
-        var exists = false
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            if text(stmt, 1) == column { exists = true; break }
-        }
-        sqlite3_finalize(stmt)
-        guard !exists else { return }
-        exec("ALTER TABLE samples ADD COLUMN \(column) REAL;")
-        Log.notice(.history, "history db: added \(column) column")
-    }
-
-    // MARK: Writes
-
-    /// Append one readings row. Fire-and-forget; the caller (the tick) throttles.
     package func append(_ entry: Entry, at now: Date = Date()) {
         queue.async { [weak self] in
             guard let self, let db = self.db else { return }
@@ -226,7 +191,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    /// Record a fired alert (best-effort, fire-and-forget).
     package func recordAlert(message: String, at time: Date) {
         queue.async { [weak self] in
             guard let self, let db = self.db else { return }
@@ -240,11 +204,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    // MARK: Reads
-
-    /// Readings within `range`, oldest→newest. Over `maxPoints` rows it thins in
-    /// SQL (every Nth rowid) so "all" never loads the whole table.
-    /// `HistoryReader.load` does the final exact down-sample.
     package func samples(range: HistoryRange, now: Date, maxPoints: Int) -> [HistorySample] {
         queue.sync {
             guard let db else { return [] }
@@ -254,9 +213,6 @@ package final class HistoryDatabase: @unchecked Sendable {
             guard count > 0 else { return [] }
             let stride = maxPoints > 0 ? max(1, count / Int64(maxPoints)) : 1
 
-            // `cutoff` and `stride` are computed Int64s, never input, so inlining
-            // is safe. The thinned query also pins the true first/last rows so the
-            // chart's endpoints are real readings.
             var sql = "SELECT ts, avg_cpu, hottest_cpu, gpu_temp, fan_rpm, cpu_usage, memory_gb, thermal_state, battery_pct, gpu_usage, gpu_mem_gb, net_in_bps, net_out_bps, disk_read_bps, disk_write_bps, soc_watts, battery_watts FROM samples WHERE ts >= \(cutoff)"
             if stride > 1 {
                 sql += " AND (id % \(stride) = 0"
@@ -295,8 +251,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    /// The most recent fired alerts, newest first. `id DESC` breaks ts ties so the
-    /// order is deterministic (insertion order) rather than arbitrary.
     package struct Bucket: Equatable, Sendable {
         package let time: Int64
         package let min: Double
@@ -372,11 +326,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    // MARK: Maintenance
-
-    /// Drops readings and alerts older than `retentionDays`, in pages so a big
-    /// backlog never holds the write lock for long, then returns the freed pages
-    /// to the file system. Must run on `queue`.
     private func prune(now: Date, vacuum: Bool = true) {
         guard db != nil else { return }
         let cutoff = Self.millis(now.addingTimeInterval(-Self.retention))
@@ -386,8 +335,6 @@ package final class HistoryDatabase: @unchecked Sendable {
         if vacuum { exec("PRAGMA incremental_vacuum;") }
     }
 
-    /// Deletes up to one page of rows older than `cutoff`; returns how many went.
-    /// `table` is always one of two constant names, never input.
     private func deletePage(from table: String, olderThan cutoff: Int64) -> Int {
         guard let db else { return 0 }
         var stmt: OpaquePointer?
@@ -399,10 +346,8 @@ package final class HistoryDatabase: @unchecked Sendable {
         return Int(sqlite3_changes(db))
     }
 
-    /// Runs the retention sweep now and waits for it, for tests.
     package func pruneNow(at now: Date) { queue.sync { prune(now: now) } }
 
-    /// Deletes every reading and alert and shrinks the file. Settings → Data.
     package func clearAll(completion: @escaping @Sendable () -> Void = {}) {
         queue.async { [weak self] in
             self?.exec("DELETE FROM samples;")
@@ -412,12 +357,10 @@ package final class HistoryDatabase: @unchecked Sendable {
         }
     }
 
-    /// Insert one sample synchronously. For tests.
     package func insert(_ sample: HistorySample) {
         queue.sync { _ = insertSampleUnsafe(sample) }
     }
 
-    /// Insert one sample; must already be on `queue`. Returns whether a row was added.
     private func insertSampleUnsafe(_ s: HistorySample) -> Bool {
         guard let db else { return false }
         let sql = """
@@ -448,18 +391,43 @@ package final class HistoryDatabase: @unchecked Sendable {
         return sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db) > 0
     }
 
-    // MARK: SQLite helpers
-
-    private var userVersion: Int64 {
-        guard let db else { return 0 }
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "PRAGMA user_version;", -1, &stmt, nil) == SQLITE_OK else { return 0 }
-        defer { sqlite3_finalize(stmt) }
-        return sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0
+    private enum StoredSchema {
+        case fresh
+        case current
+        case replace
+        case unreadable
     }
 
-    /// SQLite wants to know whether a bound string outlives the bind; TRANSIENT
-    /// tells it to copy, which is always correct here.
+    private func storedSchema() -> StoredSchema {
+        guard let db else { return .unreadable }
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        var code = sqlite3_prepare_v2(db, "SELECT count(*) FROM sqlite_master;", -1, &stmt, nil)
+        if code == SQLITE_OK { code = sqlite3_step(stmt) }
+        switch code {
+        case SQLITE_ROW: break
+        case SQLITE_NOTADB, SQLITE_CORRUPT: return .replace
+        default: return .unreadable
+        }
+        let tables = sqlite3_column_int64(stmt, 0)
+        guard let version = readUserVersion() else { return .unreadable }
+        switch (tables, version) {
+        case (0, 0): return .fresh
+        case (1..., Self.schemaVersion): return .current
+        default: return .replace
+        }
+    }
+
+    private var userVersion: Int64 { readUserVersion() ?? 0 }
+
+    private func readUserVersion() -> Int64? {
+        guard let db else { return nil }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "PRAGMA user_version;", -1, &stmt, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : nil
+    }
+
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     private static func millis(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }

@@ -1,8 +1,8 @@
 import SwiftUI
+import VitalsCore
 
-/// One sensor cell in the per-core temperature grid, tinted by temperature.
 struct DieCell: View {
-    let sensor: VitalsModel.Sensor
+    let sensor: Sensor
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
@@ -30,11 +30,9 @@ struct DieCell: View {
     }
 }
 
-/// The per-core CPU temperature grid plus a coolest/hottest legend, shared by
-/// the CPU and Temps & Fans sections.
 struct CoreTempGrid: View {
     @Environment(AppSettings.self) private var settings
-    let sensors: [VitalsModel.Sensor]
+    let sensors: [Sensor]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

@@ -10,15 +10,8 @@ import { GatewayConfig } from "../config.ts";
 import { DropStore } from "../drop/DropStore.ts";
 
 const FIRST_RUN_MS = 60_000;
-// Hourly, so the 512 MB activity cap and clip expiry hold as tightly as before; each
-// sweep is paged deletes plus an incremental vacuum, cheap when there is little to do.
 const EVERY = "1 hour";
 
-/**
- * The one retention sweep: a minute after start, then every hour, each store drops what is past
- * RETENTION_DAYS, and remote.db gives the freed pages back (ActivityLog shrinks activity.db itself).
- * One store failing is logged and doesn't stop the others.
- */
 export const layer = (remoteDb: Database) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -31,13 +24,7 @@ export const layer = (remoteDb: Database) =>
         prune.pipe(
           Effect.catchCause((cause) =>
             Effect.sync(() =>
-              activity.record({
-                at: Date.now(),
-                source: "gateway",
-                level: "error",
-                kind: "retention.failed",
-                data: { store, cause: Cause.pretty(cause).slice(0, 500) },
-              }),
+              activity.log("error", "retention.failed", { store, cause: Cause.pretty(cause).slice(0, 500) }),
             ),
           ),
         );

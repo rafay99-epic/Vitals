@@ -60,8 +60,8 @@ notes when they ask.
 
 ### In scope
 
-- **Vitals macOS app** (`apps/desktop`) — including sensor access, fan control,
-  the root fan helper (`FanDaemon`), app uninstall/cleanup, privileged shell
+- **Vitals macOS app** (`apps/desktop`) — including sensor access,
+  app uninstall/cleanup, privileged shell
   execution (`PrivilegedShell`), local settings/history, and the in-app updater
   (GitHub release download and install).
 - **Vitals website** (`apps/marketing`) — pages, client-side code, and build output
@@ -94,9 +94,8 @@ automated safety tests. Reports involving them are especially welcome:
   privileges (`do shell script … with administrator privileges`).
 - **`AppUninstaller` / `LeftoverScanner`** — permanent deletion and Trash moves;
   system paths are allowlisted and re-validated in `systemRemovalScript`.
-- **`DiskCleaner`** — Quick vs Deep cleanup; system deletes use fixed allowlisted
-  roots and age gates in `systemCleanScript`, never arbitrary UI paths.
-- **`FanController` / `FanDaemon`** — fan RPM writes via a separate root helper.
+- **Cleanup** — Quick runs the bundled, manifest-pinned Mole as the user; Developer
+  (`DevJunkScanner`) re-validates every build-output path before deleting it.
 - **`Updater`** — release fetch, DMG download, and in-place app replacement.
 
 Reading sensors, displaying stats, and local CSV/history logging are intentionally

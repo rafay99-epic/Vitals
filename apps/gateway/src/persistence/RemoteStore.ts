@@ -1,4 +1,4 @@
-import type { Database, Statement } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import {
   type CommandReceipt,
   type Device,
@@ -96,75 +96,58 @@ const toReceipt = (row: CommandRow): CommandReceipt => ({
   error: row.error,
 });
 
+type SessionRow = DeviceRow & { readonly session_id: string; readonly expires_at: number };
+
+type GrantRow = { readonly id: string; readonly expires_at: number; readonly consumed_at: number | null };
+
+const prepareAll = (db: Database) => ({
+  insertGrant: db.prepare<never, [string, Uint8Array, number, number]>("INSERT INTO pairing_grants (id, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)"),
+  findGrant: db.prepare<GrantRow, [Uint8Array]>("SELECT id, expires_at, consumed_at FROM pairing_grants WHERE code_hash = ?"),
+  consumeGrant: db.prepare<never, [number, string, string]>("UPDATE pairing_grants SET consumed_at = ?, device_id = ? WHERE id = ? AND consumed_at IS NULL"),
+  insertDevice: db.prepare<never, [string, string, string, string, string, string, number, string | null]>(
+    "INSERT INTO devices (id, name, platform, model, app_version, scopes, created_at, lan_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ),
+  insertSession: db.prepare<never, [string, string, Uint8Array, number, number]>(
+    "INSERT INTO sessions (id, device_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+  ),
+  findSession: db.prepare<SessionRow, [Uint8Array]>(
+    `SELECT s.id AS session_id, s.expires_at, d.* FROM sessions s JOIN devices d ON d.id = s.device_id
+     WHERE s.token_hash = ? AND s.revoked_at IS NULL AND d.revoked_at IS NULL`,
+  ),
+  findDeviceSession: db.prepare<SessionRow, [string]>(
+    `SELECT s.id AS session_id, s.expires_at, d.* FROM sessions s JOIN devices d ON d.id = s.device_id
+     WHERE d.id = ? AND s.revoked_at IS NULL AND d.revoked_at IS NULL ORDER BY s.expires_at DESC LIMIT 1`,
+  ),
+  findLanDevice: db.prepare<DeviceRow, [string]>("SELECT * FROM devices WHERE lan_key = ? AND revoked_at IS NULL"),
+  setLanKey: db.prepare<never, [string, string]>("UPDATE devices SET lan_key = ? WHERE id = ? AND revoked_at IS NULL"),
+  touchSession: db.prepare<never, [number, number, string]>("UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?"),
+  touchDevice: db.prepare<never, [number, string]>("UPDATE devices SET last_seen_at = ? WHERE id = ?"),
+  listDevices: db.prepare<DeviceRow, []>("SELECT * FROM devices WHERE revoked_at IS NULL ORDER BY created_at"),
+  getDevice: db.prepare<DeviceRow, [string]>("SELECT * FROM devices WHERE id = ?"),
+  revokeDevice: db.prepare<never, [number, string]>("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL"),
+  revokeSessions: db.prepare<never, [number, string]>("UPDATE sessions SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL"),
+  forgetPushToken: db.prepare<never, [string]>("DELETE FROM apns_tokens WHERE device_id = ?"),
+  setScopes: db.prepare<never, [string, string]>("UPDATE devices SET scopes = ? WHERE id = ?"),
+  insertCommand: db.prepare<never, [string, string, string, string, number]>(
+    "INSERT INTO commands (id, device_id, kind, args_json, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+  ),
+  getCommand: db.prepare<CommandRow, [string]>("SELECT * FROM commands WHERE id = ?"),
+  updateCommand: db.prepare<never, [string, number | null, number | null, string | null, string]>(
+    "UPDATE commands SET status = ?, deadline_at = ?, finished_at = ?, error = ? WHERE id = ?",
+  ),
+  recentCommands: db.prepare<CommandRow, [number]>("SELECT * FROM commands ORDER BY created_at DESC LIMIT ?"),
+  overdueCommands: db.prepare<CommandRow, [number]>(
+    "SELECT * FROM commands WHERE status IN ('pending', 'running') AND deadline_at IS NOT NULL AND deadline_at < ? ORDER BY created_at",
+  ),
+});
+
 export class RemoteStore {
   private readonly db: Database;
-  private readonly statements: Record<
-    | "insertGrant"
-    | "findGrant"
-    | "consumeGrant"
-    | "insertDevice"
-    | "insertSession"
-    | "findSession"
-    | "findDeviceSession"
-    | "findLanDevice"
-    | "setLanKey"
-    | "touchSession"
-    | "touchDevice"
-    | "listDevices"
-    | "getDevice"
-    | "revokeDevice"
-    | "revokeSessions"
-    | "setScopes"
-    | "insertCommand"
-    | "getCommand"
-    | "updateCommand"
-    | "recentCommands"
-    | "overdueCommands",
-    Statement
-  >;
+  private readonly statements: ReturnType<typeof prepareAll>;
 
   constructor(db: Database) {
     this.db = db;
-    const prepare = (sql: string) => db.prepare(sql);
-    this.statements = {
-      insertGrant: prepare("INSERT INTO pairing_grants (id, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)"),
-      findGrant: prepare("SELECT id, expires_at, consumed_at FROM pairing_grants WHERE code_hash = ?"),
-      consumeGrant: prepare("UPDATE pairing_grants SET consumed_at = ?, device_id = ? WHERE id = ? AND consumed_at IS NULL"),
-      insertDevice: prepare(
-        "INSERT INTO devices (id, name, platform, model, app_version, scopes, created_at, lan_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      ),
-      insertSession: prepare(
-        "INSERT INTO sessions (id, device_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-      ),
-      findSession: prepare(
-        `SELECT s.id AS session_id, s.expires_at, d.* FROM sessions s JOIN devices d ON d.id = s.device_id
-         WHERE s.token_hash = ? AND s.revoked_at IS NULL AND d.revoked_at IS NULL`,
-      ),
-      findDeviceSession: prepare(
-        `SELECT s.id AS session_id, s.expires_at, d.* FROM sessions s JOIN devices d ON d.id = s.device_id
-         WHERE d.id = ? AND s.revoked_at IS NULL AND d.revoked_at IS NULL ORDER BY s.expires_at DESC LIMIT 1`,
-      ),
-      findLanDevice: prepare("SELECT * FROM devices WHERE lan_key = ? AND revoked_at IS NULL"),
-      setLanKey: prepare("UPDATE devices SET lan_key = ? WHERE id = ? AND revoked_at IS NULL"),
-      touchSession: prepare("UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?"),
-      touchDevice: prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?"),
-      listDevices: prepare("SELECT * FROM devices WHERE revoked_at IS NULL ORDER BY created_at"),
-      getDevice: prepare("SELECT * FROM devices WHERE id = ?"),
-      revokeDevice: prepare("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL"),
-      revokeSessions: prepare("UPDATE sessions SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL"),
-      setScopes: prepare("UPDATE devices SET scopes = ? WHERE id = ?"),
-      insertCommand: prepare(
-        "INSERT INTO commands (id, device_id, kind, args_json, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
-      ),
-      getCommand: prepare("SELECT * FROM commands WHERE id = ?"),
-      updateCommand: prepare(
-        "UPDATE commands SET status = ?, deadline_at = ?, finished_at = ?, error = ? WHERE id = ?",
-      ),
-      recentCommands: prepare("SELECT * FROM commands ORDER BY created_at DESC LIMIT ?"),
-      overdueCommands: prepare(
-        "SELECT * FROM commands WHERE status IN ('pending', 'running') AND deadline_at IS NOT NULL AND deadline_at < ? ORDER BY created_at",
-      ),
-    };
+    this.statements = prepareAll(db);
   }
 
   createPairing(now: number): { readonly code: string; readonly expiresAt: number } {
@@ -181,9 +164,7 @@ export class RemoteStore {
     now: number,
     lanKey: string | null = null,
   ): NewSession | "invalid" | "expired" | "used" {
-    const grant = this.statements.findGrant.get(sha256(code)) as
-      | { readonly id: string; readonly expires_at: number; readonly consumed_at: number | null }
-      | null;
+    const grant = this.statements.findGrant.get(sha256(code));
     if (grant === null) return "invalid";
     if (grant.consumed_at !== null) return "used";
     if (grant.expires_at < now) return "expired";
@@ -217,7 +198,7 @@ export class RemoteStore {
 
   bindLanKey(deviceId: string, lanKey: string, now: number): boolean {
     return this.db.transaction(() => {
-      for (const row of this.statements.findLanDevice.all(lanKey) as ReadonlyArray<DeviceRow>) {
+      for (const row of this.statements.findLanDevice.all(lanKey)) {
         if (row.id === deviceId) return true;
         this.statements.revokeSessions.run(now, row.id);
         this.statements.revokeDevice.run(now, row.id);
@@ -227,14 +208,12 @@ export class RemoteStore {
   }
 
   lanDevice(lanKey: string): Omit<Device, "connected"> | null {
-    const row = this.statements.findLanDevice.get(lanKey) as DeviceRow | null;
+    const row = this.statements.findLanDevice.get(lanKey);
     return row === null ? null : toDevice(row);
   }
 
   findDeviceSession(deviceId: string, now: number): SessionMatch | null {
-    const row = this.statements.findDeviceSession.get(deviceId) as
-      | (DeviceRow & { readonly session_id: string; readonly expires_at: number })
-      | null;
+    const row = this.statements.findDeviceSession.get(deviceId);
     return row === null ? null : this.touch(row, now);
   }
 
@@ -257,13 +236,13 @@ export class RemoteStore {
 
   private retireLanKey(lanKey: string | null, now: number): void {
     if (lanKey === null) return;
-    for (const row of this.statements.findLanDevice.all(lanKey) as ReadonlyArray<DeviceRow>) {
+    for (const row of this.statements.findLanDevice.all(lanKey)) {
       this.statements.revokeSessions.run(now, row.id);
       this.statements.revokeDevice.run(now, row.id);
     }
   }
 
-  private touch(row: DeviceRow & { readonly session_id: string; readonly expires_at: number }, now: number): SessionMatch | null {
+  private touch(row: SessionRow, now: number): SessionMatch | null {
     if (row.expires_at < now) return null;
     const expiresAt = now + SESSION_TTL_MS;
     this.statements.touchSession.run(now, expiresAt, row.session_id);
@@ -272,25 +251,23 @@ export class RemoteStore {
   }
 
   findSession(token: string, now: number): SessionMatch | null {
-    const row = this.statements.findSession.get(sha256(token)) as
-      | (DeviceRow & { readonly session_id: string; readonly expires_at: number })
-      | null;
+    const row = this.statements.findSession.get(sha256(token));
     return row === null ? null : this.touch(row, now);
   }
 
   devices(): ReadonlyArray<Omit<Device, "connected">> {
-    return (this.statements.listDevices.all() as ReadonlyArray<DeviceRow>).map(toDevice);
+    return this.statements.listDevices.all().map(toDevice);
   }
 
   device(id: string): Omit<Device, "connected"> | null {
-    const row = this.statements.getDevice.get(id) as DeviceRow | null;
+    const row = this.statements.getDevice.get(id);
     return row === null ? null : toDevice(row);
   }
 
   revokeDevice(id: string, now: number): boolean {
     return this.db.transaction(() => {
       this.statements.revokeSessions.run(now, id);
-      this.db.run("DELETE FROM apns_tokens WHERE device_id = ?", [id]);
+      this.statements.forgetPushToken.run(id);
       return this.statements.revokeDevice.run(now, id).changes === 1;
     })();
   }
@@ -301,7 +278,7 @@ export class RemoteStore {
   }
 
   insertCommand(id: string, deviceId: string, kind: string, args: unknown, now: number): CommandReceipt | null {
-    const existing = this.statements.getCommand.get(id) as CommandRow | null;
+    const existing = this.statements.getCommand.get(id);
     if (existing !== null) return toReceipt(existing);
     this.statements.insertCommand.run(id, deviceId, kind, JSON.stringify(args), now);
     return null;
@@ -312,17 +289,16 @@ export class RemoteStore {
   }
 
   command(id: string): CommandReceipt | null {
-    const row = this.statements.getCommand.get(id) as CommandRow | null;
+    const row = this.statements.getCommand.get(id);
     return row === null ? null : toReceipt(row);
   }
 
   recentCommands(limit: number): ReadonlyArray<CommandReceipt> {
-    return (this.statements.recentCommands.all(limit) as ReadonlyArray<CommandRow>).map(toReceipt);
+    return this.statements.recentCommands.all(limit).map(toReceipt);
   }
 
-  /** Countdowns (shut down, restart, log out) still open whose deadline passed before `before`. */
   overdueCommands(before: number): ReadonlyArray<CommandReceipt> {
-    return (this.statements.overdueCommands.all(before) as ReadonlyArray<CommandRow>).map(toReceipt);
+    return this.statements.overdueCommands.all(before).map(toReceipt);
   }
 
 }

@@ -2,9 +2,6 @@ import SwiftUI
 import AppKit
 import VitalsContracts
 
-/// Guided Tailscale setup. Shows only the step the gateway reports as next, with
-/// one button; the gateway re-checks Tailscale itself, so the sheet advances as
-/// status updates arrive.
 struct AwayAccessSheet: View {
     @Environment(RemoteModel.self) private var remote
     @Binding var isPresented: Bool
@@ -69,8 +66,6 @@ struct AwayAccessSheet: View {
         NSWorkspace.shared.open(url)
     }
 
-    /// The standalone build first, then the App Store one. Neither found means
-    /// the status is stale; the download page is the useful fallback.
     private func openTailscale() {
         let app = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"]
             .lazy
@@ -116,7 +111,6 @@ extension TailscaleSetup.Step {
         }
     }
 
-    /// Steps already behind this one, for the collapsed "✓ installed · ✓ signed in" line.
     func finished(ownerLogin: String?) -> [String] {
         let signedIn = ownerLogin.map { "signed in as \($0)" } ?? "signed in"
         switch self {

@@ -27,7 +27,6 @@ const started = async () => {
   return gateway;
 };
 
-/** A paired phone that may read clipboard history. */
 const clipboardPhone = async (target: Gateway) => {
   const paired = await pairDevice(target);
   await adminOp(target.app, { _tag: "SetScopes", deviceId: deviceIdOf(paired.deviceId), scopes: ["read", "operate", "clipboard"] });

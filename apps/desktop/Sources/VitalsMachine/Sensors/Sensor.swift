@@ -1,6 +1,5 @@
 import Foundation
 
-/// One temperature sensor, classified and given a short label ("P3", "GPU 2").
 package struct Sensor: Identifiable, Equatable, Sendable {
     package enum Kind: Sendable { case cpu, gpu, storage, battery, other }
     package let id: String
@@ -15,7 +14,6 @@ package struct Sensor: Identifiable, Equatable, Sendable {
         self.celsius = celsius
     }
 
-    /// Classifies raw HID readings, disambiguating sensors that share a short label.
     package static func classify(_ readings: [HIDSensors.Reading]) -> [Sensor] {
         var labelCounts: [String: Int] = [:]
         return readings.map { reading in
@@ -44,7 +42,7 @@ package struct Sensor: Identifiable, Equatable, Sendable {
         case .cpu:
             if n.contains("pacc") { return "P\(number)" }
             if n.contains("eacc") { return "E\(number)" }
-            // M-series dies report as "PMU tdieN" / "PMU2 tdieN": two banks.
+
             if n.contains("tdie") { return n.contains("pmu2") ? "B\(number)" : "A\(number)" }
             return name
         case .gpu: return number.isEmpty ? "GPU" : "GPU \(number)"

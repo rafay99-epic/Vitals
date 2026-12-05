@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { BRIDGE_VERSION } from "@vitals/contracts";
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -21,7 +22,7 @@ import * as TerminalService from "./terminal/TerminalService.ts";
 import { apiRoutes, staticRoutes } from "./http/routes.ts";
 import * as Lan from "./lan/Lan.ts";
 import * as Hubs from "./live/Hubs.ts";
-import { ACTIVITY_MIGRATIONS, REMOTE_MIGRATIONS } from "./persistence/migrations.ts";
+import { ACTIVITY_SCHEMA, REMOTE_SCHEMA } from "./persistence/schema.ts";
 import { openDatabase } from "./persistence/sqlite.ts";
 import * as Store from "./persistence/Store.ts";
 import * as Push from "./push/Push.ts";
@@ -33,14 +34,13 @@ import { wsRoute } from "./ws/route.ts";
 
 export interface AppDependencies {
   readonly transport: Layer.Layer<Bridge.BridgeTransportService>;
-  /** Apple's push API; tests pass a fake. */
   readonly apns?: ApnsTransport;
 }
 
 const makeServices = (config: GatewayConfigShape, deps: AppDependencies) => {
   mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
-  const remoteDb = openDatabase(join(config.dataDir, "remote.db"), REMOTE_MIGRATIONS);
-  const activityDb = openDatabase(join(config.dataDir, "activity.db"), ACTIVITY_MIGRATIONS);
+  const remoteDb = openDatabase(join(config.dataDir, "remote.db"), REMOTE_SCHEMA);
+  const activityDb = openDatabase(join(config.dataDir, "activity.db"), ACTIVITY_SCHEMA);
 
   const core = Layer.mergeAll(
     Layer.succeed(GatewayConfig, config),
@@ -66,7 +66,7 @@ const makeServices = (config: GatewayConfigShape, deps: AppDependencies) => {
   const ready = Layer.effectDiscard(
     Effect.gen(function* () {
       const bridge = yield* Bridge.Bridge;
-      yield* bridge.send({ t: "hello", v: 1 });
+      yield* bridge.send({ t: "hello", v: BRIDGE_VERSION });
     }),
   );
   return Layer.mergeAll(Admin.layer, ready, Retention.layer(remoteDb)).pipe(Layer.provideMerge(services));

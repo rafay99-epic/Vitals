@@ -1,6 +1,6 @@
 import Foundation
+import VitalsCore
 import VitalsContracts
-import VitalsMachine
 
 extension ProcessInfo.ThermalState {
     var wireName: String {
@@ -42,7 +42,7 @@ extension MemoryPressure {
     }
 }
 
-extension VitalsModel.Sensor.Kind {
+extension Sensor.Kind {
     var wireName: String {
         switch self {
         case .cpu: return "cpu"

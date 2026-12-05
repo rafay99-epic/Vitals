@@ -5,12 +5,10 @@ import Testing
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// `VitalsModel.classify` turns raw HID sensor names into the labeled,
-/// categorized sensors the whole UI is built on.
 @MainActor
 struct ClassificationTests {
-    private func classify(_ names: [String]) -> [VitalsModel.Sensor] {
-        VitalsModel.classify(names.map { HIDSensors.Reading(name: $0, celsius: 40) })
+    private func classify(_ names: [String]) -> [Sensor] {
+        Sensor.classify(names.map { HIDSensors.Reading(name: $0, celsius: 40) })
     }
 
     @Test func dieSensorsMapToBankLabels() {
@@ -43,7 +41,7 @@ struct ClassificationTests {
         let sensors = classify(["NAND CH0 temp", "NAND CH0 temp"])
         #expect(sensors[0].label == "SSD")
         #expect(sensors[1].label == "SSD (2)")
-        // ids must differ too, or SwiftUI ForEach breaks
+
         #expect(sensors[0].id != sensors[1].id)
     }
 }

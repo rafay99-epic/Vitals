@@ -1,4 +1,4 @@
-import type { GuardRuleKind, HistorySeries, LiveSample, Topic } from "@vitals/contracts";
+import type { AlertRuleKind, HistorySeries, LiveSample, Topic } from "@vitals/contracts";
 import { formatCelsius, formatPercent, formatRate, formatRpm, formatWatts } from "@vitals/shared";
 import { type Channel, type ChannelState, channels } from "@vitals/ui";
 
@@ -39,7 +39,7 @@ export interface ChannelDef {
   readonly floor: number;
   readonly ceiling: number | undefined;
   readonly elevated: (sample: LiveSample | null) => boolean;
-  readonly rules: ReadonlyArray<GuardRuleKind>;
+  readonly rules: ReadonlyArray<AlertRuleKind>;
   readonly context: string;
   readonly pair?: PairDef;
 }
@@ -91,7 +91,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     floor: 20,
     ceiling: undefined,
     elevated: (sample) => sample?.thermal?.state === "serious" || sample?.thermal?.state === "critical",
-    rules: ["thermal"],
+    rules: ["thermal", "overheat"],
     context: "CPU die temperature",
   },
   resp: {

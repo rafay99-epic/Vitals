@@ -1,26 +1,3 @@
-/**
- * Dev-only: runs the real gateway against a fake Mac, so the phone app can be tested on an
- * emulator without a Mac. Feeds live samples, 25 agents, emulators, an open alert, and
- * applies commands (pause, calm, keep awake, shut down countdown) to its own state.
- *
- *   bun apps/gateway/scripts/fake-mac.ts             # busy: 25 agents and an open alert
- *   FAKE_MAC_SCENE=calm bun apps/gateway/scripts/fake-mac.ts   # calm: light load, no alert
- *
- * Then pair the emulator with address http://10.0.2.2:47910 and the printed code.
- * A tiny proxy adds the tailnet identity header Tailscale would normally add.
- *
- * Clipboard history is on and seeded with a text, a long command, two links, an image, a file, and
- * a folder. `kill -WINCH <pid>` copies something new on the "Mac" (text, link, image in turn).
- *
- * Drop: files phones send are accepted and moved into `<data dir>/received/`. The drop control port
- * (printed at start) sends real files to every paired phone and steers drops:
- *
- *   curl -X POST 'http://127.0.0.1:47940/send?path=/path/to/file-or-folder'
- *   curl -X POST 'http://127.0.0.1:47940/pause?id=<dropId>'    # also resume, cancel, accept, decline
- *   curl http://127.0.0.1:47940/drops
- *
- * FAKE_MAC_ASK=1 makes the "Mac" ask before taking files instead of accepting them.
- */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative } from "node:path";
@@ -55,7 +32,6 @@ const queue = Effect.runSync(Queue.unbounded<string>());
 const emit = (message: object): void => void Effect.runSync(Queue.offer(queue, JSON.stringify(message)));
 const ALL_SCOPES = ["read", "operate", "destructive", "clipboard", "files", "fsRead", "fsWrite", "terminal"] as const;
 
-// SIGHUP plays the Mac's own volume keys: it steps the volume so phones can be seen following.
 let audio = { volume: 0.4 as number | null, muted: false as boolean | null };
 process.on("SIGHUP", () => {
   audio = { ...audio, volume: Math.round((((audio.volume ?? 0) + 0.1) % 1) * 100) / 100 };
@@ -105,7 +81,7 @@ interface Proc {
 const started = Date.now() - 2 * HOUR;
 const AGENTS = ["claude", "codex", "claude", "gemini", "claude", "codex", "opencode"];
 const procs: Array<Proc> = [
-  // The calm scene is the same Mac at rest: two idle agents and no emulator running.
+
   ...Array.from({ length: CALM ? 2 : 25 }, (_, index): Proc => ({ pid: 30_000 + index, startTimeMs: started, name: AGENTS[index % AGENTS.length] ?? "claude", group: "agents", cpuPercent: 38 * 0.82 ** index, memoryBytes: 1.2 * GB * 0.88 ** index, throttled: false, paused: false })),
   ...(CALM
     ? []
@@ -195,7 +171,7 @@ const sample = () => {
     cpu: { overall: Math.min(100, wobble(71 * busy, 14)), performance: Math.min(100, wobble(80 * busy, 12)), efficiency: Math.min(100, wobble(40, 20)), perCore: cores },
     gpu: { utilization: CALM ? wobble(1, 1) : wobble(18, 10), memoryUsedBytes: 2.3 * GB, coreCount: 30, rendererUtilization: wobble(14, 8), tilerUtilization: wobble(7, 5), memoryTotalBytes: 27 * GB },
     thermal: { state: CALM ? "nominal" : "fair", cpuC: wobble(CALM ? 47 : calmApplied ? 56 : 68, 2), gpuC: wobble(52, 4), storageC: 41, batteryC: 33, sensors: [] },
-    // Same Mac in both scenes; at rest its fans are simply off, and say so.
+
     fans: [
       { id: 0, rpm: CALM ? 0 : wobble(calmApplied ? 1320 : 2410, 120), minRpm: 1200, maxRpm: 5800 },
       { id: 1, rpm: CALM ? 0 : wobble(calmApplied ? 1300 : 2380, 120), minRpm: 1200, maxRpm: 5800 },
@@ -313,8 +289,6 @@ const historyFor = (input: { readonly series: ReadonlyArray<string>; readonly fr
   })),
 });
 
-/* ---------- clipboard ---------- */
-
 const pngChunk = (type: string, data: Uint8Array): Buffer => {
   const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
   const head = Buffer.alloc(4);
@@ -324,7 +298,6 @@ const pngChunk = (type: string, data: Uint8Array): Buffer => {
   return Buffer.concat([head, body, crc]);
 };
 
-/** A real RGB PNG: a diagonal gradient in the given tint, so each one hashes differently. */
 const gradientPng = (size: number, tint: readonly [number, number, number]): Buffer => {
   const row = size * 3 + 1;
   const raw = Buffer.alloc(row * size);
@@ -350,7 +323,6 @@ const gradientPng = (size: number, tint: readonly [number, number, number]): Buf
 
 const clipsDir = (): string => join(dataDir(), "clips");
 
-/** Sample files the "Mac" copied in Finder, so downloads exercise ClipMaterialize. */
 const originDir = (): string => {
   const dir = join(tmpdir(), "vitals-fake-mac-origin");
   mkdirSync(join(dir, "Invoices"), { recursive: true });
@@ -408,7 +380,6 @@ const seedClips = () => {
   emitClip(macClip({ kind: "folder", at: minutesAgo(5), source: "Finder", name: "Invoices", files: 3, origin: join(origin, "Invoices") }));
 };
 
-/** Clones a copied file, or zips a copied folder, into clips/ the way the Mac app does. */
 const materialize = async (q: { readonly id: string; readonly kind: "file" | "folder"; readonly origin: string }) => {
   mkdirSync(clipsDir(), { recursive: true });
   if (q.kind === "file") {
@@ -429,7 +400,7 @@ const write = (line: string): void => {
     case "hello":
       emit({ t: "hello", v: 1, mac: MAC, keepAwake });
       emit({ t: "audio", data: audio });
-      // Give the gateway's event log a moment to subscribe before raising the alert.
+
       if (alertOpen) setTimeout(() => emit({ t: "event", event: { _tag: "AlertRaised", at: Date.now(), alert: agentAlert } }), 3_000);
       seedClips();
       if (ASK) emit({ t: "dropPolicy", policy: { autoAccept: false, askWeb: true, maxBytes: 50 * GB } });
@@ -499,8 +470,6 @@ const write = (line: string): void => {
       return;
   }
 };
-
-/* ---------- drop ---------- */
 
 let phones: ReadonlyArray<Omit<Device, "connected">> = [];
 const drops = new Map<string, Drop>();
@@ -591,7 +560,6 @@ Bun.serve({
   },
 });
 
-/** Kept between runs so a paired emulator stays paired after a restart. */
 const dataDir = (): string => {
   const dir = join(tmpdir(), "vitals-fake-mac");
   mkdirSync(dir, { recursive: true });
@@ -603,7 +571,7 @@ const config = {
   port: GATEWAY_PORT,
   servePort: 7999,
   dataDir: dataDir(),
-  // Point at `apps/web/dist` (after `pnpm --filter @vitals/web export`) to test the web client too.
+
   webDir: process.env["VITALS_REMOTE_WEB_DIR"] ?? null,
   tailscaleBin: null,
   manageServe: false,
@@ -617,8 +585,6 @@ Effect.runFork(Layer.launch(makeApp(config, { transport })));
 
 const upstream = `127.0.0.1:${String(GATEWAY_PORT)}`;
 
-// Loopback only by default: the proxy signs every request in as the owner, over plain HTTP. The
-// emulator reaches it as 10.0.2.2. For a real phone on the LAN, opt in with FAKE_MAC_HOST=0.0.0.0.
 Bun.serve<{ readonly path: string; socket: WebSocket | null; pending: Array<string | ArrayBuffer> }>({
   hostname: process.env["FAKE_MAC_HOST"] ?? "127.0.0.1",
   port: PROXY_PORT,
@@ -656,7 +622,6 @@ Bun.serve<{ readonly path: string; socket: WebSocket | null; pending: Array<stri
   },
 });
 
-// For testing notifications: `kill -USR1 <pid>` raises a fresh alert, `kill -USR2 <pid>` clears the newest one.
 const raised: Array<typeof agentAlert> = [];
 process.on("SIGUSR1", () => {
   const alert = { ...agentAlert, id: `alert-agents-${String(Date.now())}`, raisedAt: Date.now() };
@@ -668,7 +633,6 @@ process.on("SIGUSR2", () => {
   if (alert !== undefined) emit({ t: "event", event: { _tag: "AlertCleared", at: Date.now(), alert: { ...alert, clearedAt: Date.now() } } });
 });
 
-// `kill -WINCH <pid>` copies something new on the "Mac", rotating text, link, image, to test live arrival and auto-copy.
 let copies = 0;
 process.on("SIGWINCH", () => {
   copies += 1;
@@ -682,7 +646,7 @@ process.on("SIGWINCH", () => {
 });
 
 setTimeout(() => emit({ t: "admin", id: "pair-1", op: { _tag: "CreatePairing" } }), 1_000);
-// Every paired test phone gets every permission, so destructive flows can be tested too.
+
 setInterval(() => emit({ t: "admin", id: `devices-${String(Date.now())}`, op: { _tag: "ListDevices" } }), 5_000);
 console.log(`Fake Mac running. Gateway on ${upstream}, phone proxy on 0.0.0.0:${String(PROXY_PORT)}.`);
 console.log(`Drop control on http://127.0.0.1:${String(DROP_CONTROL_PORT)} (POST /send?path=…). Received files land in ${join(dataDir(), "received")}.`);

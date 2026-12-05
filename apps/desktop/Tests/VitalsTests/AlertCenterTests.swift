@@ -4,8 +4,6 @@ import Foundation
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// One engine for every alert: the Mac's overheat rule lives next to the Guard
-/// rules, keeps its own switch, and never reaches phones that can't decode it.
 struct OverheatRuleTests {
     private static let start = Date(timeIntervalSince1970: 1_790_000_000)
 
@@ -71,13 +69,6 @@ struct OverheatRuleTests {
         #expect(rules == ["overheat"])
     }
 
-    @Test func overheatStaysOffTheWire() {
-        let overheat = WireAlert(id: "a", rule: "overheat", severity: "warning", summary: "", raisedAt: 0, clearedAt: nil, groups: [], plan: WireCalmPlan(actions: [], summary: ""))
-        let thermal = WireAlert(id: "b", rule: "thermal", severity: "warning", summary: "", raisedAt: 0, clearedAt: nil, groups: [], plan: WireCalmPlan(actions: [], summary: ""))
-        #expect(!AlertCenter.isWireAlert(overheat))
-        #expect(AlertCenter.isWireAlert(thermal))
-    }
-
     @Test func settingOneRuleLeavesTheOthers() {
         let next = RuleEngine.defaultSettings.setting(.thermal, enabled: false)
         #expect(next.rule(.thermal)?.enabled == false)
@@ -95,7 +86,7 @@ struct OverheatRuleTests {
         _ = engine.evaluate(memory(0, 2))
         _ = engine.evaluate(memory(10, 2))
         #expect(engine.active.map(\.rule) == ["memoryPressure"])
-        // 90 s with no memory reading neither clears nor re-raises it.
+
         #expect(engine.evaluate(memory(100, nil)).isEmpty)
         #expect(engine.active.map(\.rule) == ["memoryPressure"])
     }
@@ -103,7 +94,7 @@ struct OverheatRuleTests {
     @Test func agentRuleHoldsWhenTotalMemoryIsUnknown() {
         let settings = GuardSettings(enabled: true, cooldownSeconds: 600, rules: [GuardRule(kind: "agentOverload", enabled: true, threshold: 6, holdSeconds: 0)])
         var engine = RuleEngine(settings: settings)
-        // One agent process holding 10 GB of a 16 GB Mac: over the 40% memory line.
+
         let rows = [ProcessSampler.Row(pid: 10, ppid: 1, uid: 501, startTimeMs: 10, name: "claude", path: "/usr/local/bin/claude", cpuPercent: 5, memory: 10 << 30)]
         let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
         func tick(_ offset: TimeInterval, total: UInt64?) -> [RuleEngine.Change] {
@@ -111,7 +102,7 @@ struct OverheatRuleTests {
                                               thermalLevel: 0, memoryTotal: total, classified: classified, table: rows))
         }
         #expect(tick(0, total: 16 << 30).count == 1)
-        // Without the total, the memory half can't be judged: the alert stays open.
+
         #expect(tick(10, total: nil).isEmpty)
         #expect(tick(200, total: nil).isEmpty)
         #expect(engine.active.map(\.rule) == ["agentOverload"])

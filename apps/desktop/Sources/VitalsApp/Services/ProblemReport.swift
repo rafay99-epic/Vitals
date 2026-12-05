@@ -1,11 +1,7 @@
 import AppKit
-import VitalsMachine
+import VitalsCore
 
-/// "Report a problem" opens a new GitHub issue on the repo's bug form, with the
-/// version, channel, macOS and chip filled in. Nothing else leaves the Mac: no
-/// logs, no paths. Crashes already reach Sentry on their own.
 enum ProblemReport {
-    /// The bug form URL. Query keys are the field `id`s in `.github/ISSUE_TEMPLATE/bug_report.yml`.
     static var issueURL: URL {
         var components = URLComponents(string: "https://github.com/\(Updater.repository)/issues/new")!
         components.queryItems = [

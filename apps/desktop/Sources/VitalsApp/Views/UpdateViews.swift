@@ -1,9 +1,6 @@
 import SwiftUI
-import VitalsMachine
+import VitalsCore
 
-/// The sidebar header's update button: a download icon when an update is
-/// available or downloaded (one click installs), a spinner while downloading or
-/// installing, nothing when up to date.
 struct HeaderUpdateButton: View {
     @Environment(Updater.self) private var updater
     @State private var hovered = false
@@ -52,7 +49,6 @@ struct HeaderUpdateButton: View {
     }
 }
 
-/// Shown at the top of the dashboard while an update is available or installing.
 struct UpdateBanner: View {
     @Environment(Updater.self) private var updater
 

@@ -164,8 +164,6 @@ package final class ActivityStore: @unchecked Sendable {
         }
     }
 
-    /// A phone the gateway turned away on Wi-Fi, grouped by address and reason. The gateway logs
-    /// each pair at most once a minute, so `first` and `last` bound the attempts rather than count them.
     package struct Refusal: Identifiable, Equatable, Sendable {
         package var id: String { "\(address) \(why)" }
         package let address: String
@@ -183,7 +181,6 @@ package final class ActivityStore: @unchecked Sendable {
         }
     }
 
-    /// The latest connection each device opened.
     package struct Visit: Identifiable, Equatable, Sendable {
         package var id: String { deviceId }
         package let deviceId: String
@@ -202,7 +199,7 @@ package final class ActivityStore: @unchecked Sendable {
     package struct Attempts: Equatable, Sendable {
         package var refusals: [Refusal] = []
         package var visits: [Visit] = []
-        /// When any phone last opened a connection, however long ago.
+
         package var lastReached: Date?
 
         package init(refusals: [Refusal] = [], visits: [Visit] = [], lastReached: Date? = nil) {
@@ -237,7 +234,7 @@ package final class ActivityStore: @unchecked Sendable {
             }
             sqlite3_finalize(stmt)
             stmt = nil
-            // SQLite returns the other columns from the row holding max(opened_at).
+
             let visits = """
             SELECT device_id, max(opened_at), client_version, ts_login FROM connections
             WHERE opened_at >= ?1 GROUP BY device_id ORDER BY 2 DESC LIMIT 8
