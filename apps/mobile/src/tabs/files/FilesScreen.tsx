@@ -8,7 +8,7 @@ import type { DeviceId, FsDevice, FsEntry, FsRecentKind, FsPlace, FsRoot } from 
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, View } from "react-native";
 
-import { DropCards } from "../../DropTransfers.tsx";
+import { TransferRows } from "./TransferRows.tsx";
 import { EntryRow, isFolder, KIND_TITLE, PhotoTile } from "../../FsRows.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
@@ -273,7 +273,7 @@ export function FilesScreen() {
   return (
     <Screen>
       <SendButton />
-      <DropCards />
+      <TransferRows />
       <Section>
         <Row icon="arrowUp" title="Transfers" trailing={{ kind: "value", text: `${String(received.length)} in · ${String(sent.length)} out` }} onPress={() => navigation.navigate("Transfers")} />
         <Row icon="clipboardText" title="Clipboard" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Clipboard")} />
