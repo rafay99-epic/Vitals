@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { T } from "./Text.tsx";
 import { Tap } from "./Tap.tsx";
-import { color, curve, DOCK_BOTTOM, DOCK_HEIGHT, motion } from "./tokens.ts";
+import { useTheme } from "../kit/theme.ts";
+import { curve, DOCK_BOTTOM, DOCK_HEIGHT, motion } from "./tokens.ts";
 
 export type ToastTone = "ok" | "bad";
 
@@ -48,6 +49,8 @@ export const toast = {
 export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
   const message = useStore(current);
   const insets = useSafeAreaInsets();
+  const theme = useTheme();
+  const fg = message?.tone === "bad" ? "#FFFFFF" : theme.textInverted;
   // The host unmounts on unpair: drop the message too, or it would come back with no timer to clear it.
   useEffect(() => () => {
     if (timer !== null) clearTimeout(timer);
@@ -62,9 +65,9 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
           exiting={FadeOut.duration(motion.toastOut)}
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
-          style={[styles.toast, message.tone === "bad" ? styles.bad : null]}
+          style={[styles.toast, { backgroundColor: message.tone === "bad" ? theme.errorAction : theme.inverted }]}
         >
-          <T v="strong" color={color.bg} style={styles.text}>
+          <T v="strong" color={fg} style={styles.text}>
             {message.text}
           </T>
           {message.action === null ? null : (
@@ -77,7 +80,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
                 run?.();
               }}
             >
-              <T v="strong" color={color.bg} style={styles.action}>
+              <T v="strong" color={fg} style={styles.action}>
                 {message.action.label}
               </T>
             </Tap>
@@ -94,19 +97,21 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
  * Its text updates in place; only the entrance and exit animate.
  */
 export function Strip({ text, action, onAction, tone = "ink" }: { readonly text: string; readonly action?: string; readonly onAction?: () => void; readonly tone?: "ink" | "warn" }) {
+  const theme = useTheme();
+  const fg = tone === "warn" ? "#000000" : theme.textInverted;
   return (
     <Animated.View
       entering={SlideInDown.duration(motion.toastIn).easing(curve.out)}
       exiting={FadeOut.duration(motion.toastOut)}
       accessibilityRole="alert"
-      style={[styles.toast, tone === "warn" ? styles.warn : null]}
+      style={[styles.toast, { backgroundColor: tone === "warn" ? theme.warning : theme.inverted }]}
     >
-      <T v="strong" color={color.bg} style={styles.text} numberOfLines={2}>
+      <T v="strong" color={fg} style={styles.text} numberOfLines={2}>
         {text}
       </T>
       {action === undefined || onAction === undefined ? null : (
         <Tap onPress={onAction} accessibilityRole="button" hitSlop={12}>
-          <T v="strong" color={color.bg} style={styles.action}>
+          <T v="strong" color={fg} style={styles.action}>
             {action}
           </T>
         </Tap>
@@ -122,13 +127,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    backgroundColor: color.ink,
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  bad: { backgroundColor: color.red },
-  warn: { backgroundColor: color.orange },
   text: { flex: 1 },
   action: { textDecorationLine: "underline" },
 });

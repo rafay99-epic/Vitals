@@ -1,41 +1,17 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { clipAge } from "@vitals/app/features/clips/format.ts";
-import { dropLabel, type SavedFile, senderOf, type SentDrop } from "@vitals/app/state/drops.ts";
-import type { Drop } from "@vitals/contracts";
+import type { SavedFile, SentDrop } from "@vitals/app/state/drops.ts";
 import { formatBytes } from "@vitals/shared";
 import type { ComponentType } from "react";
 import { Image, StyleSheet, View } from "react-native";
 
 import { canInstallApps, fileKind, installSaved, KIND_NAME, openSaved, saveSavedToPhotos, savedTo, shareSaved } from "../lib/drops.ts";
-import { ActionRow, BigButton, color, sheet, SheetCancel, SheetHeader, T, toast } from "../ui/index.ts";
+import { ActionRow, color, sheet, SheetHeader, T, toast } from "../ui/index.ts";
 
 const after = (run: () => Promise<void>) => () => {
   sheet.close();
   void run();
 };
-
-export const askSheet = (drop: Drop): ComponentType =>
-  function AskSheet() {
-    const remote = useRemote();
-    const names = drop.files
-      .slice(0, 3)
-      .map((file) => file.name)
-      .join(", ");
-    const more = drop.files.length > 3 ? ` and ${String(drop.files.length - 3)} more` : "";
-    return (
-      <>
-        <SheetHeader title={`${senderOf(drop)} wants to send ${dropLabel(drop)}`} detail={`${formatBytes(drop.bytes)} · ${names}${more}`} />
-        <BigButton
-          label="Accept"
-          onPress={() => {
-            sheet.close();
-            void remote.drops.accept(drop.id);
-          }}
-        />
-        <SheetCancel label="Not now" />
-      </>
-    );
-  };
 
 function AppWarning() {
   return (
