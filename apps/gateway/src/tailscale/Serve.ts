@@ -159,9 +159,17 @@ export const layer = Layer.effect(
     );
     const recount = Effect.gen(function* () {
       const clients = yield* connections.count;
-      yield* publish({ ...(yield* Ref.get(current)), clients });
+      const state = yield* Ref.get(current);
+      yield* publish({ ...state, clients });
+      return clients < state.clients;
     }).pipe(Semaphore.withPermit(lock));
-    yield* connections.changes.pipe(Effect.andThen(recount), Effect.forever, Effect.forkScoped);
+    yield* connections.changes.pipe(
+      Effect.andThen(recount),
+      Effect.flatMap((dropped) => (dropped ? safeRefresh : Effect.void)),
+      Effect.catchCause((cause) => Effect.sync(() => activity.log("error", "tailscale.recount.failed", { cause: String(cause).slice(0, 400) }))),
+      Effect.forever,
+      Effect.forkScoped,
+    );
     yield* lan.reachableChanges.pipe(Stream.drop(1), Stream.runForEach(() => safeRefresh), Effect.forkScoped);
 
     return Serve.of({ status: Ref.get(current) });

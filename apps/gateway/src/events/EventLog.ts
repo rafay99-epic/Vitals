@@ -120,8 +120,10 @@ export const layer = (db: Database) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(hub);
-            const replay = afterSeq === null ? [] : replayAfter(afterSeq);
-            const floor = replay.at(-1)?.seq ?? afterSeq ?? -1;
+            const newest = yield* lastSeq;
+            const from = afterSeq !== null && afterSeq > newest ? 0 : afterSeq;
+            const replay = from === null ? [] : replayAfter(from);
+            const floor = replay.at(-1)?.seq ?? from ?? -1;
             return Stream.concat(
               Stream.fromIterable(replay),
               Stream.fromSubscription(subscription).pipe(Stream.filter((item) => item.seq > floor)),
