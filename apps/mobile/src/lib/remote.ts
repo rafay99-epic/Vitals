@@ -3,9 +3,7 @@ import type { Remote } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import type { AlertRuleKind, Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
-import type { LinkTone, Tone } from "@vitals/ui";
 
-import { color } from "../ui/tokens.ts";
 import { toast } from "../ui/Toast.tsx";
 
 export interface Access {
@@ -77,33 +75,4 @@ export const GROUP_NAME: Record<ProcessGroupId, string> = {
   browsers: "Browser",
   other: "Background process",
   protected: "System process",
-};
-
-/** Maps the shared tone names to mobile colours. */
-export const TONE_COLOR: Record<Tone, string> = {
-  ink: color.ink,
-  ink2: color.ink2,
-  dim: color.dim,
-  mute: color.mute,
-  alarmHigh: color.red,
-  alarmMedium: color.orange,
-  alarmLow: color.blue,
-  black: color.bg,
-  pulse: color.green,
-  eeg: color.yellow,
-  press: color.pink,
-  temp: color.orange,
-  resp: color.blue,
-  oxy: color.violet,
-  drip: color.drip,
-  tele: color.tele,
-  disk: color.mint,
-};
-
-export const LINK_COLOR: Record<LinkTone, string> = {
-  live: color.green,
-  away: color.blue,
-  quiet: color.dim,
-  warn: color.orange,
-  off: color.mute,
 };

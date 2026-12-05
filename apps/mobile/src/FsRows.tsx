@@ -2,7 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { clipAge } from "@vitals/app/features/clips/format.ts";
 import { type FsSource, thumbKey } from "@vitals/app/state/files.ts";
 import { useSelect } from "@vitals/app/state/useStore.ts";
-import type { DeviceId, FsEntry, FsRecentKind, FsRoot } from "@vitals/contracts";
+import type { DeviceId, FsEntry, FsRecentKind } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 import { Image } from "expo-image";
 import { memo, useCallback, useEffect, useState } from "react";
@@ -10,7 +10,7 @@ import { StyleSheet, View } from "react-native";
 import { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { fileKind } from "./lib/drops.ts";
-import { color, curve, Icon, type IconName, StaticIcon, T, Tap } from "./ui/index.ts";
+import { color, curve, type IconName, StaticIcon, T, Tap } from "./ui/index.ts";
 
 export type ShownKind = FsRecentKind | "images";
 
@@ -156,55 +156,6 @@ export const PhotoTile = memo(function PhotoTile({
   );
 });
 
-const PLACE_ICON: Readonly<Record<FsRoot["place"], IconName>> = {
-  home: "home",
-  desktop: "screen",
-  documents: "file",
-  downloads: "down",
-  movies: "video",
-  music: "sound",
-  pictures: "image",
-  disk: "mac",
-  volume: "files",
-  photos: "image",
-  storage: "android",
-  folder: "folder",
-};
-
-/** One of a device's shared folders. */
-export function RootRow({ root, onPress }: { readonly root: FsRoot; readonly onPress: (root: FsRoot) => void }) {
-  return (
-    <Tap onPress={() => onPress(root)} accessibilityRole="button" accessibilityLabel={root.label} scale={0.99} style={styles.row}>
-      <View style={[styles.icon, styles.iconTile]}>
-        <Icon name={PLACE_ICON[root.place]} size={16} color={color.green} />
-      </View>
-      <T v="medium" numberOfLines={1} style={styles.rowText}>
-        {root.label}
-      </T>
-      <Icon name="chevron" size={15} color={color.mute} />
-    </Tap>
-  );
-}
-
-/** A kind on the device page: its name, how old the newest one is, and that one peeking out. */
-export function KindTile({ kind, newest, line, device, now, onPress }: { readonly kind: FsRecentKind; readonly newest: FsEntry | null; readonly line: string | null; readonly device: DeviceId | null; readonly now: number; readonly onPress: () => void }) {
-  const text = line ?? (newest === null ? "Nothing yet" : `Newest: ${clipAge(newest.modifiedAt, now)}`);
-  return (
-    <Tap onPress={onPress} accessibilityRole="button" accessibilityLabel={`${KIND_TITLE[kind]}, ${text}`} layout={styles.kindSlot} style={styles.kind}>
-      <T v="strong">{KIND_TITLE[kind]}</T>
-      <T v="small" numberOfLines={1}>
-        {text}
-      </T>
-      {newest === null ? null : (
-        <View style={styles.peek}>
-          <FsThumb entry={newest} device={device} square />
-        </View>
-      )}
-    </Tap>
-  );
-}
-
-/** Picking several files on a screen. `toggle` adds or drops one; `stop` clears and leaves picking. */
 export const useSelection = () => {
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<ReadonlyMap<string, FsEntry>>(new Map());

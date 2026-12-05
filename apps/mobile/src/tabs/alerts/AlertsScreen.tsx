@@ -11,10 +11,12 @@ import { View } from "react-native";
 import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Banner, Button, Grid, Row, Screen, Section, Status } from "../../kit/parts.tsx";
 import { ALERT_TITLE, send, useAccess } from "../../lib/remote.ts";
-import { calm } from "../../sheets/AlertSheet.tsx";
 import { toast } from "../../ui/index.ts";
 
 type Edit = (settings: GuardSettings) => GuardSettings;
+
+const calm = (remote: ReturnType<typeof useRemote>, alert: Alert) =>
+  void send(remote, { _tag: "CalmDown", alertId: alert.id }, "Calming the Mac", { command: { _tag: "UndoCalm" }, done: "Back to normal priority" });
 
 const PRESSURE: Record<MemoryPressure, { readonly word: string; readonly tone: Tone }> = {
   normal: { word: "Normal", tone: "text" },
