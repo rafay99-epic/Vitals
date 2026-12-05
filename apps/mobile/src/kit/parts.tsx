@@ -92,6 +92,7 @@ export function Row({
       </View>
       {trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
       {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular>{trailing.text}</Txt> : null}
+      {trailing.kind === "value" && onPress !== undefined && !disabled ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
       {trailing.kind === "switch" ? (
         <Switch value={trailing.on} onValueChange={trailing.onChange} disabled={disabled} trackColor={{ true: theme.brand, false: theme.surface2 }} thumbColor={ios ? theme.knob : trailing.on ? theme.textInverted : theme.text3} ios_backgroundColor={theme.surface2} />
       ) : null}
@@ -254,7 +255,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { read
 export function Choice({ label, detail, on, onPress }: { readonly label: string; readonly detail?: string | undefined; readonly on: boolean; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[styles.choice, { backgroundColor: theme.surface2, borderColor: on ? theme.brand : "transparent" }]}>
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} style={({ pressed }) => [styles.choice, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
       <View style={{ flex: 1, gap: 2 }}>
         <Txt>{label}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
@@ -276,7 +277,7 @@ const styles = StyleSheet.create({
   iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   segmented: { flexDirection: "row", borderRadius: radius.full },
   segment: { flex: 1, minHeight: 36, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
-  choice: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.l, borderWidth: 2 },
+  choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
 });
 
