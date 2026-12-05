@@ -35,8 +35,6 @@ package typealias Leftover = VitalsMachine.Leftover
 package typealias UninstallOutcome = AppUninstaller.Outcome
 
 // Cleanup.
-package typealias CleanDepth = VitalsMachine.CleanDepth
-package typealias CleanupCategory = VitalsMachine.CleanupCategory
 package typealias CleanPlan = VitalsMachine.CleanPlan
 package typealias MoleSize = VitalsMachine.MoleSize
 package typealias DevProject = DevJunkScanner.Project
