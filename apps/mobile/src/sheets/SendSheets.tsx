@@ -1,9 +1,8 @@
-import { sessions } from "@vitals/app/connection/session.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useState } from "react";
 
 import { send } from "../lib/remote.ts";
-import { BigButton, Field, Hold, sheet, SheetCancel, SheetHeader, SheetNote } from "../ui/index.ts";
+import { BigButton, Field, sheet, SheetHeader, SheetNote } from "../ui/index.ts";
 
 const LINK = /^https?:\/\/\S+$/;
 
@@ -31,18 +30,3 @@ export function LinkSheet() {
 }
 
 /** Forget this Mac. Needs a new code from the Mac to pair again. */
-export function UnpairSheet() {
-  return (
-    <>
-      <SheetHeader title="Unpair this phone?" detail="You will need a new code from the Mac to connect again." />
-      <Hold
-        label="Hold to unpair"
-        onCommit={() => {
-          sheet.close();
-          void sessions.forget();
-        }}
-      />
-      <SheetCancel />
-    </>
-  );
-}

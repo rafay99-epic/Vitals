@@ -196,21 +196,6 @@ export function Card({ children, tone = "warn" }: { readonly children: ReactNode
   return <View style={[styles.card, { borderColor: border }]}>{children}</View>;
 }
 
-/** Row of small labelled numbers. */
-export function Stats({ items }: { readonly items: ReadonlyArray<{ readonly label: string; readonly value: string; readonly color?: string }> }) {
-  return (
-    <View style={styles.stats}>
-      {items.map((item) => (
-        <View key={item.label} style={styles.stat}>
-          <T v="tag">{item.label.toUpperCase()}</T>
-          <T v="monoStrong" color={item.color ?? color.ink}>
-            {item.value}
-          </T>
-        </View>
-      ))}
-    </View>
-  );
-}
 
 /** Centered quiet message for empty or loading lists. Honest words only. */
 export function Empty({ title, detail }: { readonly title: string; readonly detail?: string | undefined }) {

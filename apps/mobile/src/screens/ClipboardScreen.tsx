@@ -72,7 +72,7 @@ function ClipIcon({ clip }: { readonly clip: Clip }) {
 }
 
 /** One clip: icon, title (commands in mono), meta, a "sent" tag for phone-sent clips, and a pin mark. */
-export function ClipRow({ clip, meta, onPress, action }: { readonly clip: Clip; readonly meta: string; readonly onPress: () => void; readonly action?: ReactNode }) {
+function ClipRow({ clip, meta, onPress, action }: { readonly clip: Clip; readonly meta: string; readonly onPress: () => void; readonly action?: ReactNode }) {
   const title = clipTitle(clip);
   return (
     <Tap onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${meta}`} scale={0.99} style={styles.row}>

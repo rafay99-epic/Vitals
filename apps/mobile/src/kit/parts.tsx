@@ -216,15 +216,6 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
   );
 }
 
-export function IconButton({ icon, label, onPress, tone }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void; readonly tone?: string | undefined }) {
-  const theme = useTheme();
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4} style={({ pressed }) => [styles.iconButton, { backgroundColor: pressed ? theme.selected : theme.surface2 }]}>
-      <Icon name={icon} size={18} color={tone ?? theme.text} />
-    </Pressable>
-  );
-}
-
 export function Progress({ value, tone }: { readonly value: number; readonly tone?: string | undefined }) {
   const theme = useTheme();
   const clamped = Math.max(0, Math.min(1, value));
@@ -274,7 +265,6 @@ const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 12 },
   badge: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   banner: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
-  iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   segmented: { flexDirection: "row", borderRadius: radius.full },
   segment: { flex: 1, minHeight: 36, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
