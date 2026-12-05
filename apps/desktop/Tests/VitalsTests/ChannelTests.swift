@@ -6,9 +6,6 @@ import Foundation
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// The `Channel` enum drives every channel-specific path: app name, bundle id,
-/// data dir, update feed, and DMG asset. A wrong mapping here misroutes data or
-/// the auto-updater, so the contract is locked.
 struct ChannelTests {
     @Test func rawValuesRoundTrip() {
         #expect(Channel(rawValue: "stable") == .stable)
@@ -35,15 +32,12 @@ struct ChannelTests {
         #expect(Channel.dev.dataDirSuffix == ".vitals-dev")
     }
 
-    /// Dev never publishes a DMG; Stable and Nightly each have their own asset.
     @Test func assetNames() {
         #expect(Channel.stable.assetName == "Vitals.dmg")
         #expect(Channel.nightly.assetName == "Vitals-Nightly.dmg")
         #expect(Channel.dev.assetName == nil)
     }
 
-    /// Only Nightly is a pre-release feed (ordered by build number); only Dev has
-    /// no updater. A flip would regress the updater.
     @Test func feedFlags() {
         #expect(Channel.stable.isPrerelease == false)
         #expect(Channel.nightly.isPrerelease == true)
@@ -55,9 +49,6 @@ struct ChannelTests {
     }
 }
 
-/// `Updater.buildNumber(in:)` extracts the monotonic build number from a release
-/// title — the ordering key for the Nightly feed. It must read the new Nightly
-/// titles and stay backward-compatible with the old Dev titles during cutover.
 struct BuildNumberParseTests {
     @Test func parsesNightlyTitle() {
         #expect(Updater.buildNumber(in: "Vitals Nightly · build 42") == 42)
@@ -74,8 +65,6 @@ struct BuildNumberParseTests {
     }
 }
 
-/// Tests (an unbundled process) must never resolve to a real data home: they'd
-/// otherwise write into the user's Stable history.
 struct DataHomeIsolationTests {
     @Test func unbundledProcessesStayOutOfTheRealDataHome() {
         let home = FileManager.default.homeDirectoryForCurrentUser.path

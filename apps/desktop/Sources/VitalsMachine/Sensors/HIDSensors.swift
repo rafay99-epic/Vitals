@@ -2,8 +2,6 @@ import Foundation
 import IOKit.hidsystem
 import PrivateSensors
 
-/// Reads the named temperature sensors that Apple Silicon exposes through
-/// the HID event system (CPU cores, GPU, NAND, battery, ...).
 package final class HIDSensors {
     package struct Reading {
         package let name: String
@@ -16,7 +14,7 @@ package final class HIDSensors {
     }
 
     private let client: IOHIDEventSystemClient?
-    /// `--probe` lists every sensor, including the ones no reading uses.
+
     private let keepUnused: Bool
 
     package init(keepUnused: Bool = false) {
@@ -34,10 +32,6 @@ package final class HIDSensors {
         self.client = client
     }
 
-    /// Listing services and copying names costs an IPC round-trip per sensor, so
-    /// they're cached and re-listed every 5 minutes or when the list is empty.
-    /// Sensors no reading uses (`tdev`, `tcal`, ...) are dropped here, so each
-    /// tick only pays for the ones that are shown or logged.
     private struct Listed {
         let service: IOHIDServiceClient
         let name: String
@@ -48,8 +42,6 @@ package final class HIDSensors {
     private var listedAt = Date.distantPast
     private static let relistInterval: TimeInterval = 300
 
-    /// Reads the sensors of the given kinds; CPU and GPU feed the menu bar and
-    /// history, the rest only matter while they're on screen.
     package func read(_ kinds: Set<Sensor.Kind>) -> [Reading] {
         if sensors.isEmpty || Date().timeIntervalSince(listedAt) >= Self.relistInterval { relist() }
         let temperatureField = Int32(VITALS_HID_EVENT_TEMPERATURE << 16)
@@ -57,7 +49,7 @@ package final class HIDSensors {
             guard let event = IOHIDServiceClientCopyEvent(sensor.service, Int64(VITALS_HID_EVENT_TEMPERATURE), 0, 0)
             else { return nil }
             let value = IOHIDEventGetFloatValue(event, temperatureField)
-            // Unpowered or reserved slots report nonsense values.
+
             guard value > 0, value < 128 else { return nil }
             return Reading(name: sensor.name, celsius: value)
         }

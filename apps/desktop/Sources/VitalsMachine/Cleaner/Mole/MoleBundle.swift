@@ -1,9 +1,6 @@
 import Foundation
 
 extension Mole {
-    /// The pinned copy `build.sh` puts in `Contents/Resources/Mole`, verified
-    /// against its manifest. Throws in a build without it (`swift run`) or when a
-    /// file changed, so cleanup refuses instead of running unknown scripts.
     package static func bundled(bundle: Bundle = .main) throws(MoleError) -> Mole {
         guard let resources = bundle.resourceURL else {
             throw .manifestUnreadable(path: "Contents/Resources/Mole")
@@ -12,21 +9,16 @@ extension Mole {
     }
 }
 
-/// Mole's own whitelist (`~/.config/mole/whitelist`), one path per line. Mole
-/// fixes the location, so a path protected in Vitals is protected in terminal
-/// Mole too, and the other way round.
 package enum MoleWhitelist {
     package static func file(home: String = NSHomeDirectory()) -> URL {
         URL(fileURLWithPath: home).appendingPathComponent(".config/mole/whitelist")
     }
 
-    /// Paths currently protected; empty when there's no whitelist yet.
     package static func paths(home: String = NSHomeDirectory()) -> [String] {
         guard let text = try? String(contentsOf: file(home: home), encoding: .utf8) else { return [] }
         return text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
     }
 
-    /// Appends `path` unless it's already listed. Keeps every existing line.
     package static func add(_ path: String, home: String = NSHomeDirectory()) throws {
         guard !paths(home: home).contains(path) else { return }
         let url = file(home: home)

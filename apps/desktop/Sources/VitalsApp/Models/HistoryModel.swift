@@ -34,8 +34,6 @@ enum HistoryMetric: String, CaseIterable, Identifiable {
     }
 }
 
-/// History state that survives HistoryView being unmounted when another section
-/// is selected.
 @MainActor
 @Observable
 final class HistoryModel {
@@ -51,7 +49,7 @@ final class HistoryModel {
         let result = await Task.detached(priority: .userInitiated) {
             (HistoryReader.load(range: selectedRange, now: Date()), AlertLog.recent(limit: 30))
         }.value
-        // A newer request may already be loading; a cancelled one must not clear its spinner.
+
         guard !Task.isCancelled else { return }
         samples = result.0
         alertEvents = result.1

@@ -3,18 +3,16 @@ import Darwin
 import CoreWLAN
 import SystemConfiguration
 
-/// One physical interface: identity, per-second throughput, totals since boot,
-/// and link state. Rates are 0 on the first sample (no previous reading).
 package struct NetworkLink: Equatable, Sendable {
     package enum Kind: Sendable { case wifi, ethernet, other }
-    package var name: String          // BSD name, "en0"
+    package var name: String
     package var kind: Kind
-    package var displayName: String   // "Wi-Fi" / "Ethernet" / name
+    package var displayName: String
     package var bytesInPerSec: Double
     package var bytesOutPerSec: Double
-    package var totalBytesIn: UInt64   // since boot, from the kernel counters
+    package var totalBytesIn: UInt64
     package var totalBytesOut: UInt64
-    package var isActive: Bool         // IFF_UP && IFF_RUNNING
+    package var isActive: Bool
 
     package init(name: String, kind: Kind, displayName: String, bytesInPerSec: Double, bytesOutPerSec: Double, totalBytesIn: UInt64, totalBytesOut: UInt64, isActive: Bool) {
         self.name = name
@@ -28,16 +26,13 @@ package struct NetworkLink: Equatable, Sendable {
     }
 }
 
-/// Wi-Fi association details from CoreWLAN. Fields are optional because macOS
-/// withholds some: `ssid` is nil without Location permission, and an
-/// unassociated radio reports no signal.
 package struct WiFiInfo: Equatable, Sendable {
-    package var ssid: String?          // nil when macOS withholds it (needs Location permission)
-    package var rssi: Int?             // dBm
-    package var noise: Int?            // dBm
+    package var ssid: String?
+    package var rssi: Int?
+    package var noise: Int?
     package var txRateMbps: Double?
     package var channelNumber: Int?
-    package var channelBand: String?   // "2.4 GHz" / "5 GHz" / "6 GHz"
+    package var channelBand: String?
 
     package init(ssid: String? = nil, rssi: Int? = nil, noise: Int? = nil, txRateMbps: Double? = nil, channelNumber: Int? = nil, channelBand: String? = nil) {
         self.ssid = ssid
@@ -49,15 +44,14 @@ package struct WiFiInfo: Equatable, Sendable {
     }
 }
 
-/// One tick's network reading across all counted physical interfaces.
 package struct NetworkSnapshot: Equatable, Sendable {
-    package var links: [NetworkLink]          // physical interfaces, active ones first
-    package var totalInPerSec: Double         // sum over counted interfaces
+    package var links: [NetworkLink]
+    package var totalInPerSec: Double
     package var totalOutPerSec: Double
     package var totalBytesIn: UInt64
     package var totalBytesOut: UInt64
-    package var wifi: WiFiInfo?               // nil when no Wi-Fi interface is powered on
-    package var primaryInterfaceName: String? // default-route interface if determinable, else nil
+    package var wifi: WiFiInfo?
+    package var primaryInterfaceName: String?
 
     package init(links: [NetworkLink], totalInPerSec: Double, totalOutPerSec: Double, totalBytesIn: UInt64, totalBytesOut: UInt64, wifi: WiFiInfo? = nil, primaryInterfaceName: String? = nil) {
         self.links = links
@@ -70,47 +64,30 @@ package struct NetworkSnapshot: Equatable, Sendable {
     }
 }
 
-/// Per-interface throughput from the kernel's byte counters. Sampled off the
-/// main thread by the sampler; not `@MainActor`. Rates are deltas between
-/// consecutive `sample()` calls.
-///
-/// Counters come from `sysctl(NET_RT_IFLIST2)` → `if_data64` (true 64-bit).
-/// `getifaddrs`' `if_data` counters wrap at 32 bits, so they aren't used.
 package final class NetworkStats {
     private var previousCounters: [String: (bytesIn: UInt64, bytesOut: UInt64)] = [:]
-    private var previousTimestamp: UInt64?  // CLOCK_UPTIME_RAW nanoseconds
+    private var previousTimestamp: UInt64?
 
-    /// BSD names CoreWLAN considers Wi-Fi radios. Resolved once.
     private lazy var wifiInterfaceNames: Set<String> = Set(CWWiFiClient.shared().interfaceNames() ?? [])
 
-    /// Loopback and virtual interfaces (VPN tunnels, AWDL, bridges, Apple helper
-    /// interfaces) re-carry bytes that already crossed a physical `enX` link.
-    /// Counting them would double-count traffic.
     package static let excludedPrefixes = ["lo", "utun", "awdl", "llw", "bridge", "gif", "stf", "ap", "anpi", "XHC"]
 
     package static func isCountedInterface(_ name: String) -> Bool {
         !excludedPrefixes.contains { name.hasPrefix($0) }
     }
 
-    /// Wi-Fi details and default route from the last detailed read.
     private var wifi: WiFiInfo?
     private var primaryInterface: String?
     private lazy var store = SCDynamicStoreCreate(nil, "Vitals.NetworkStats" as CFString, nil, nil)
 
-    /// `if_indextoname` walks the interface list on every call. Names are cached
-    /// by index and dropped every minute, since a detached interface's index
-    /// can be handed to a new one.
     private var interfaceNames: [UInt16: String] = [:]
     private var interfaceNamesAt = Date.distantPast
     private static let interfaceNamesLifetime: TimeInterval = 60
 
-    /// One reading. Returns empty links on total failure, never nil.
-    /// `includeDetails` gates the CoreWLAN and default-route reads; when false the
-    /// previous details are held. Byte counters are read every call.
     package func sample(includeDetails: Bool) -> NetworkSnapshot {
         let counters = readInterfaceCounters().filter { Self.isCountedInterface($0.name) }
         let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        // 0 on the first call, which makes every rate 0.
+
         let elapsed: TimeInterval = previousTimestamp.map { Double(now - $0) / 1_000_000_000 } ?? 0
 
         var links: [NetworkLink] = []
@@ -135,14 +112,11 @@ package final class NetworkStats {
             ))
         }
 
-        // `uniquingKeysWith`, not `uniqueKeysWithValues`: a duplicate BSD name in
-        // the routing dump must not crash the app.
         previousCounters = Dictionary(counters.map {
             ($0.name, (bytesIn: $0.bytesIn, bytesOut: $0.bytesOut))
         }, uniquingKeysWith: { first, _ in first })
         previousTimestamp = now
 
-        // Active links first, then a stable name order so the list doesn't churn.
         links.sort { a, b in
             a.isActive == b.isActive ? a.name < b.name : a.isActive
         }
@@ -168,8 +142,6 @@ package final class NetworkStats {
         )
     }
 
-    // MARK: - Classification
-
     private func classify(_ counter: InterfaceCounter) -> NetworkLink.Kind {
         if wifiInterfaceNames.contains(counter.name) { return .wifi }
         if counter.ifType == UInt8(IFT_ETHER) && counter.name.hasPrefix("en") { return .ethernet }
@@ -184,9 +156,6 @@ package final class NetworkStats {
         }
     }
 
-    // MARK: - Kernel byte counters (sysctl NET_RT_IFLIST2 → if_data64)
-
-    /// One `if_msghdr2` record.
     private struct InterfaceCounter {
         let name: String
         let ifType: UInt8
@@ -196,8 +165,6 @@ package final class NetworkStats {
         var isActive: Bool { (flags & IFF_UP) != 0 && (flags & IFF_RUNNING) != 0 }
     }
 
-    /// The buffer is a packed sequence of variable-length messages: advance by
-    /// each record's `ifm_msglen` and decode only `RTM_IFINFO2` records.
     private func interfaceName(_ index: UInt16) -> String? {
         if let cached = interfaceNames[index] { return cached }
         var nameBuffer = [CChar](repeating: 0, count: Int(IFNAMSIZ))
@@ -230,7 +197,7 @@ package final class NetworkStats {
             var offset = 0
             while offset + MemoryLayout<UInt16>.size <= length {
                 let record = base + offset
-                // if_msghdr2: ifm_msglen (u_short) @0, ifm_type (u_char) @3.
+
                 let msglen = Int(record.loadUnaligned(as: UInt16.self))
                 if msglen <= 0 || offset + msglen > length { break }
                 let type = record.load(fromByteOffset: 3, as: UInt8.self)
@@ -252,10 +219,6 @@ package final class NetworkStats {
         return result
     }
 
-    // MARK: - Wi-Fi (CoreWLAN)
-
-    /// Nil when the radio is powered off. CoreWLAN reports 0 for missing
-    /// signal values, mapped to nil here.
     private func readWiFi() -> WiFiInfo? {
         guard let interface = CWWiFiClient.shared().interface(), interface.powerOn() else { return nil }
         let channel = interface.wlanChannel()
@@ -281,9 +244,6 @@ package final class NetworkStats {
         }
     }
 
-    // MARK: - Default route
-
-    /// Default-route interface from SystemConfiguration's global IPv4 state.
     private func readPrimaryInterface() -> String? {
         guard let store,
               let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any]
@@ -294,10 +254,7 @@ package final class NetworkStats {
     package init() {}
 }
 
-/// Network number formatting. Base 1000 (networking convention, not 1024).
-/// `String(format:)` uses the C locale, so output is the same in every region.
 package enum NetworkFormat {
-    /// A throughput like "0 B/s", "540 KB/s", "1.2 MB/s".
     package static func rate(_ bytesPerSec: Double) -> String {
         let value = (bytesPerSec.isFinite && bytesPerSec > 0) ? bytesPerSec : 0
         if value < 1000 { return "\(Int(value.rounded())) B/s" }
@@ -310,7 +267,6 @@ package enum NetworkFormat {
         return "\(oneDecimal(mb / 1000)) GB/s"
     }
 
-    /// Menu-bar-width throughput like "0B", "540K", "1.2M". Same tiers as `rate(_:)`.
     package static func compactRate(_ bytesPerSec: Double) -> String {
         let value = (bytesPerSec.isFinite && bytesPerSec > 0) ? bytesPerSec : 0
         if value < 1000 { return "\(Int(value.rounded()))B" }
@@ -321,7 +277,6 @@ package enum NetworkFormat {
         return "\(oneDecimal(mb / 1000))G"
     }
 
-    /// A byte total like "0 B", "1.4 GB". Integer B below 1 KB, one decimal above.
     package static func bytes(_ bytes: UInt64) -> String {
         let units = ["B", "KB", "MB", "GB", "TB", "PB"]
         var value = Double(bytes)

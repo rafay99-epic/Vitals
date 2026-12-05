@@ -2,19 +2,16 @@ import Foundation
 import AppKit
 import IOKit.pwr_mgt
 
-/// A power-management assertion keeping the Mac or its display awake. Reading
-/// them needs no privileges.
 package struct PowerAssertion: Equatable {
     package enum Kind: Equatable {
-        /// Prevents idle/system sleep.
         case system
-        /// Prevents display sleep.
+
         case display
     }
     package let kind: Kind
-    /// Raw assertion type, e.g. "PreventUserIdleSystemSleep".
+
     package let type: String
-    /// Caller-supplied description of the activity, e.g. "Playing a movie".
+
     package let name: String?
 
     package var preventsSystemSleep: Bool { kind == .system }
@@ -26,23 +23,19 @@ package struct PowerAssertion: Equatable {
     }
 }
 
-/// Wrapper over `IOPMCopyAssertionsByProcess`: which processes keep the Mac awake.
 package enum PowerAssertions {
-    // The IOKit names are `CFSTR(...)` macros, which don't import into Swift,
-    // so the literal values are used (constant names in comments).
     private enum Key {
-        static let type = "AssertType"   // kIOPMAssertionTypeKey
-        static let name = "AssertName"   // kIOPMAssertionNameKey
+        static let type = "AssertType"
+        static let name = "AssertName"
     }
     private enum AssertType {
-        static let idleSystem  = "PreventUserIdleSystemSleep"   // kIOPMAssertPreventUserIdleSystemSleep
-        static let system      = "PreventSystemSleep"           // kIOPMAssertionTypePreventSystemSleep
-        static let noIdle      = "NoIdleSleepAssertion"         // kIOPMAssertionTypeNoIdleSleep
-        static let idleDisplay = "PreventUserIdleDisplaySleep"  // kIOPMAssertPreventUserIdleDisplaySleep
-        static let noDisplay   = "NoDisplaySleepAssertion"      // kIOPMAssertionTypeNoDisplaySleep (legacy)
+        static let idleSystem  = "PreventUserIdleSystemSleep"
+        static let system      = "PreventSystemSleep"
+        static let noIdle      = "NoIdleSleepAssertion"
+        static let idleDisplay = "PreventUserIdleDisplaySleep"
+        static let noDisplay   = "NoDisplaySleepAssertion"
     }
 
-    /// Assertions currently held, keyed by owning pid.
     package static func current() -> [pid_t: [PowerAssertion]] {
         var dict: Unmanaged<CFDictionary>?
         guard IOPMCopyAssertionsByProcess(&dict) == kIOReturnSuccess,
@@ -50,7 +43,6 @@ package enum PowerAssertions {
         return parse(raw)
     }
 
-    /// Keeps only sleep-related assertions; malformed entries are dropped.
     package static func parse(_ raw: [NSNumber: [[String: Any]]]) -> [pid_t: [PowerAssertion]] {
         var result: [pid_t: [PowerAssertion]] = [:]
         for (pidNumber, entries) in raw {
@@ -77,7 +69,6 @@ package enum PowerAssertions {
     }
 }
 
-/// A user app keeping the Mac (or its display) awake.
 package struct SleepBlocker: Identifiable {
     package let id: pid_t
     package let name: String
@@ -95,8 +86,6 @@ package struct SleepBlocker: Identifiable {
 }
 
 extension PowerAssertions {
-    /// Assertions held by the user's own processes, each attributed to its app
-    /// (a helper climbs up to 8 ancestors to find it). System daemons are excluded.
     package static func blockers() -> [SleepBlocker] {
         let me = getuid()
         var byApp: [pid_t: SleepBlocker] = [:]

@@ -1,8 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-// MARK: Developer rows
-
 struct DevProjectRow: View {
     let project: DevProject
     let selected: Bool

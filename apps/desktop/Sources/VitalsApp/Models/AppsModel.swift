@@ -18,12 +18,12 @@ final class AppsModel {
     var sortOrder: SortOrder = .name { didSet { if sortOrder != oldValue { refilter() } } }
     var staged: StagedUninstall?
     private(set) var isPreparingUninstall = false
-    /// Non-nil while an uninstall runs; the sheet (bound to `staged`) shows it.
+
     private(set) var uninstallProgress: UninstallProgress?
     private(set) var lastOutcome: UninstallOutcome?
-    /// Set when Mole couldn't plan leftovers for some apps; the sheet shows it.
+
     private(set) var planWarning: String?
-    /// Set when /Applications itself couldn't be read, as opposed to nothing removable.
+
     private(set) var loadError: String?
 
     @ObservationIgnored private var sizeTask: Task<Void, Never>?
@@ -81,7 +81,6 @@ final class AppsModel {
         sizeTask?.cancel()
     }
 
-    /// Batched: publishing each streamed size would re-render the list per app.
     private func computeSizes() {
         let urls = apps.map(\.id)
         sizeTask = Task { [weak self] in

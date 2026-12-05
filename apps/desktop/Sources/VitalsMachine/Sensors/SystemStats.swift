@@ -1,12 +1,8 @@
 import Foundation
 import Darwin
 
-/// `mach_host_self()` allocates a new send right on every call, which leaks a
-/// port reference per sample. Acquire it once.
 private let machHost: host_t = mach_host_self()
 
-/// Integer `sysctlbyname`, sized from the kernel so 32- and 64-bit values both
-/// work. Nil when the name is absent (Intel has no `hw.perflevel*`).
 package func sysctlInt(_ name: String) -> Int? {
     var size = 0
     guard sysctlbyname(name, nil, &size, nil, 0) == 0 else { return nil }
@@ -22,7 +18,6 @@ package func sysctlInt(_ name: String) -> Int? {
     return nil
 }
 
-/// One logical core's utilisation. `id` is the `host_processor_info` index.
 package struct CoreUsage: Identifiable, Equatable {
     package let id: Int
     package let percent: Double
@@ -35,13 +30,11 @@ package struct CoreUsage: Identifiable, Equatable {
     }
 }
 
-/// CPU utilisation by cluster. The P/E figures are nil when the layout can't be
-/// trusted (Intel, or perflevel counts don't match the sampled array).
 package struct CPUUsage {
     package let overall: Double
     package let performance: Double?
     package let efficiency: Double?
-    /// Index-ordered. Empty unless there's a trusted P/E split.
+
     package let perCore: [CoreUsage]
 
     package init(overall: Double, performance: Double? = nil, efficiency: Double? = nil, perCore: [CoreUsage]) {
@@ -52,13 +45,9 @@ package struct CPUUsage {
     }
 }
 
-/// CPU utilisation from per-core tick deltas between consecutive samples.
 package final class CPUUsageSampler {
     private var previousTicks: [[UInt32]] = []
 
-    /// Apple Silicon orders `host_processor_info` as [E-cores][P-cores]: the
-    /// first `hw.perflevel1.logicalcpu` indices are Efficiency, the rest
-    /// Performance (verified on hardware). Nil unless there are exactly two levels.
     package static let clusters: (performance: Range<Int>, efficiency: Range<Int>)? = {
         guard sysctlInt("hw.nperflevels") == 2,
               let performance = sysctlInt("hw.perflevel0.logicalcpu"), performance > 0,
@@ -67,7 +56,6 @@ package final class CPUUsageSampler {
         return (performance: efficiency..<(efficiency + performance), efficiency: 0..<efficiency)
     }()
 
-    /// Nil on the first call or on error.
     package func sample() -> CPUUsage? {
         var coreCount: natural_t = 0
         var info: processor_info_array_t?
@@ -79,8 +67,6 @@ package final class CPUUsageSampler {
             vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info), vm_size_t(infoCount) * vm_size_t(MemoryLayout<integer_t>.size))
         }
 
-        // Trust `infoCount`, not `coreCount`: a buggy hypervisor can report more
-        // cores than the array holds, and indexing past it reads out of bounds.
         let safeCores = min(Int(coreCount), Int(infoCount) / Int(CPU_STATE_MAX))
         guard safeCores > 0 else { return nil }
         let ticks = (0..<safeCores).map { core -> [UInt32] in
@@ -92,8 +78,6 @@ package final class CPUUsageSampler {
         return Self.clusterUsage(ticks: ticks, previous: previousTicks, clusters: Self.clusters)
     }
 
-    /// The P/E split is only filled when the cluster ranges tile
-    /// `[0, core count)` exactly; otherwise just `overall`.
     package static func clusterUsage(ticks: [[UInt32]], previous: [[UInt32]],
                              clusters: (performance: Range<Int>, efficiency: Range<Int>)?) -> CPUUsage? {
         guard previous.count == ticks.count else { return nil }
@@ -112,7 +96,7 @@ package final class CPUUsageSampler {
 
         var performance: Double?, efficiency: Double?
         var perCore: [CoreUsage] = []
-        // E = [0, nE), P = [nE, count).
+
         if let clusters,
            clusters.efficiency.lowerBound == 0,
            clusters.efficiency.upperBound == clusters.performance.lowerBound,
@@ -131,7 +115,6 @@ package final class CPUUsageSampler {
     package init() {}
 }
 
-/// Kernel memory-pressure level, the same signal Activity Monitor shows.
 package enum MemoryPressure: Int {
     case normal = 1
     case warning = 2
@@ -146,19 +129,18 @@ package enum MemoryPressure: Int {
     }
 }
 
-/// A full memory picture matching Activity Monitor's Memory tab.
 package struct MemorySnapshot: Equatable {
     package let total: UInt64
-    package let used: UInt64        // "Memory Used" = app + wired + compressed
-    package let app: UInt64         // "App Memory"
-    package let wired: UInt64       // "Wired Memory"
-    package let compressed: UInt64  // "Compressed"
-    package let cached: UInt64      // "Cached Files"
+    package let used: UInt64
+    package let app: UInt64
+    package let wired: UInt64
+    package let compressed: UInt64
+    package let cached: UInt64
     package let free: UInt64
     package let swapUsed: UInt64
     package let swapTotal: UInt64
     package let pressure: MemoryPressure
-    // Cumulative VM counters since boot. `VitalsModel` diffs them into `MemoryActivity`.
+
     package let pageIns: UInt64
     package let pageOuts: UInt64
     package let swapIns: UInt64
@@ -186,7 +168,6 @@ package struct MemorySnapshot: Equatable {
     }
 }
 
-/// VM activity in pages per second, from two `MemorySnapshot` readings.
 package struct MemoryActivity {
     package let pageInsPerSec: Double
     package let pageOutsPerSec: Double

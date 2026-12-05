@@ -1,16 +1,5 @@
 import Foundation
 
-/// Finds regenerable developer build artifacts (`node_modules`, `target`,
-/// `.next`, `Pods`, `DerivedData`, ...) under the user's code folders.
-///
-/// Safety-critical: `delete` removes directories **permanently** (they're
-/// regenerable, so the Trash would only waste space). The walk never follows
-/// symlinks, never descends into a found artifact, and skips hidden dirs except
-/// `hiddenArtifactNames`. An artifact counts only under a project marker, with
-/// its name allowlisted and context gate satisfied (`target` needs a sibling
-/// `Cargo.toml`, `Pods` a `Podfile`, `dist`/`build`/`out` a marker in the
-/// parent), or with a valid `CACHEDIR.TAG`. `isDeletableArtifact` re-validates
-/// every path before removal; the test suite locks it.
 package enum DevJunkScanner {
     package struct Artifact: Identifiable, Hashable {
         package let url: URL
@@ -53,48 +42,31 @@ package enum DevJunkScanner {
         }
     }
 
-    // MARK: Vocabulary
-
-    /// The deepest a directory may sit below a scan root before the walk stops.
     package static let maxDepth = 6
 
-    /// Files whose presence marks a directory as a project. An artifact is only
-    /// attributed to the nearest ancestor carrying one of these.
     package static let projectIndicators = [
         "package.json", "Cargo.toml", "go.mod", "pyproject.toml", "requirements.txt",
         "Podfile", "build.gradle", "settings.gradle", "build.gradle.kts",
         "settings.gradle.kts", "Package.swift", ".git",
     ]
 
-    /// Exact directory names treated as build/dependency artifacts. Gated names
-    /// are checked in `candidateArtifactURL` / `isNameAllowlisted`.
     package static let artifactNames: Set<String> = [
         "node_modules", ".next", ".nuxt", "dist", "build", "out", "target",
         ".venv", "venv", "Pods", "Carthage", ".gradle", ".turbo",
         ".parcel-cache", "DerivedData",
     ]
 
-    /// The subset of `artifactNames` accepted with no context gate, shared by
-    /// `candidateArtifactURL` and `isNameAllowlisted` so they can't drift.
     private static let ungatedArtifactNames: Set<String> = [
         "node_modules", ".next", ".nuxt", ".venv", "venv",
         ".turbo", ".parcel-cache", ".gradle", "DerivedData",
     ]
 
-    /// Hidden names that are still artifact candidates. The walk skips every
-    /// other dot-directory.
     package static let hiddenArtifactNames: Set<String> = [
         ".next", ".nuxt", ".venv", ".turbo", ".parcel-cache", ".gradle",
     ]
 
-    /// Cache Directory Tagging spec signature. A dir whose `CACHEDIR.TAG` starts
-    /// with it is a cache and safe to clear.
     private static let cacheDirSignature = "Signature: 8a477f597d28d172789f06886806bc55"
 
-    // MARK: Roots
-
-    /// The existing, non-symlink subset of the usual code homes. Symlinks are
-    /// skipped so the walk can never be redirected out of the home folder.
     package static func defaultRoots(home: URL) -> [URL] {
         let names = ["Code", "Developer", "Projects", "dev", "work", "Documents", "Desktop"]
         return names.compactMap { name in
@@ -105,10 +77,6 @@ package enum DevJunkScanner {
         }
     }
 
-    // MARK: Scanning
-
-    /// Walks every root and returns the projects that own at least one artifact.
-    /// Structure only — artifact sizes are 0 until `measured` fills them.
     package static func scan(roots: [URL]) -> [Project] {
         let fm = FileManager.default
         var collected: [(project: URL, artifact: Artifact)] = []
@@ -130,7 +98,7 @@ package enum DevJunkScanner {
 
             for child in entries {
                 let vals = try? child.resourceValues(forKeys: keys)
-                if vals?.isSymbolicLink == true { continue }          // never follow symlinks
+                if vals?.isSymbolicLink == true { continue }
                 guard vals?.isDirectory == true else { continue }
                 let name = child.lastPathComponent
                 if name.hasPrefix(".") && !hiddenArtifactNames.contains(name) { continue }
@@ -140,7 +108,7 @@ package enum DevJunkScanner {
 
                 if let artifactURL = candidateArtifactURL(child: child, parentDir: dir) {
                     record(project, artifactURL, into: &collected, noteOrder: noteOrder)
-                    continue                                          // never descend into an artifact
+                    continue
                 }
                 if hasValidCacheDirTag(child) {
                     record(project, child, into: &collected, noteOrder: noteOrder)
@@ -177,7 +145,6 @@ package enum DevJunkScanner {
         into collected: inout [(project: URL, artifact: Artifact)],
         noteOrder: (URL) -> Void
     ) {
-        // No project ancestor: no artifact (the caller still skips descending).
         guard let project else { return }
         let key = project.standardizedFileURL
         let std = url.standardizedFileURL
@@ -187,8 +154,6 @@ package enum DevJunkScanner {
                                         sizeBytes: 0, modified: modified ?? nil)))
     }
 
-    /// The URL to attribute for a candidate child, or nil if it isn't an
-    /// artifact. Carthage resolves to its `Build` subdirectory only.
     private static func candidateArtifactURL(child: URL, parentDir: URL) -> URL? {
         let fm = FileManager.default
         let name = child.lastPathComponent
@@ -210,9 +175,6 @@ package enum DevJunkScanner {
         }
     }
 
-    /// Drops any collected artifact that lives inside another collected one.
-    /// Sorting by path puts an ancestor before its descendants, so a single
-    /// forward pass is enough; exact duplicates fall out here too.
     private static func dropNested(
         _ items: [(project: URL, artifact: Artifact)]
     ) -> [(project: URL, artifact: Artifact)] {
@@ -228,8 +190,6 @@ package enum DevJunkScanner {
         return kept
     }
 
-    /// Newest mtime among the root's immediate children, ignoring artifacts so an
-    /// `npm install` doesn't make a dormant project look active.
     private static func lastActive(root: URL, artifacts: [Artifact]) -> Date? {
         let fm = FileManager.default
         let artifactPaths = Set(artifacts.map { $0.url.path })
@@ -244,9 +204,6 @@ package enum DevJunkScanner {
         return newest
     }
 
-    // MARK: Measuring
-
-    /// Fills each artifact's `sizeBytes`.
     package static func measured(_ project: Project) -> Project {
         var project = project
         project.artifacts = project.artifacts.map { artifact in
@@ -257,39 +214,25 @@ package enum DevJunkScanner {
         return project
     }
 
-    // MARK: Deletion
-
-    /// The test-locked validator, independent of how the path was found. Every
-    /// clause must hold before an artifact may be removed.
     package static func isDeletableArtifact(_ url: URL, roots: [URL]) -> Bool {
-        // Reject traversal on the raw input: standardization would collapse it.
         guard !url.pathComponents.contains("..") else { return false }
 
         let std = url.standardizedFileURL
         let path = std.path
-        // /System is checked on the *unresolved* path on purpose: resolving
-        // crosses the firmlink to /System/Volumes/Data and would reject every ~/ path.
+
         guard !path.hasPrefix("/System") else { return false }
         guard !isVitalsPath(std) else { return false }
         guard roots.contains(where: { atLeastTwoBelow(path, root: $0) }) else { return false }
 
-        // The resolved path must also sit two below a resolved root, so a symlinked
-        // intermediate dir can't redirect removeItem outside the tree. Both sides
-        // are resolved, so the firmlink cancels out.
         let resolved = url.resolvingSymlinksInPath().path
         guard roots.contains(where: { atLeastTwoBelow(resolved, root: $0.resolvingSymlinksInPath()) }) else { return false }
 
         guard let vals = try? std.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
               vals.isDirectory == true, vals.isSymbolicLink != true else { return false }
 
-        // A name match also needs a project marker above it, so a smuggled
-        // `Artifact(url:)` can't pass on name alone. A `CACHEDIR.TAG` is a
-        // deliberate cache marker on its own and needs no project.
         return (isNameAllowlisted(std) && hasProjectAncestor(std, roots: roots)) || hasValidCacheDirTag(std)
     }
 
-    /// Removes each artifact after re-validation. Removal is permanent (these are
-    /// regenerable). Freed bytes are only credited once the path is confirmed gone.
     package static func delete(_ artifacts: [Artifact], roots: [URL]) -> DeleteResult {
         let fm = FileManager.default
         var result = DeleteResult(freedBytes: 0, failures: [])
@@ -313,15 +256,11 @@ package enum DevJunkScanner {
         return result
     }
 
-    // MARK: Helpers
-
     package static func hasProjectIndicator(_ dir: URL) -> Bool {
         let fm = FileManager.default
         return projectIndicators.contains { fm.fileExists(atPath: dir.appendingPathComponent($0).path) }
     }
 
-    /// Whether a path lives in a Vitals data dir (`~/.vitals*`) or the app's own
-    /// Application Support folder — never scanned, never deleted.
     private static func isVitalsPath(_ url: URL) -> Bool {
         let components = url.standardizedFileURL.pathComponents
         if components.contains(where: { $0.hasPrefix(".vitals") }) { return true }
@@ -332,9 +271,6 @@ package enum DevJunkScanner {
         return false
     }
 
-    /// Whether an ancestor of `url`, from its parent up to the first component
-    /// under its root, carries a project indicator. The scan root itself (e.g.
-    /// `~/Code`) never counts.
     private static func hasProjectAncestor(_ url: URL, roots: [URL]) -> Bool {
         guard let root = roots.first(where: { atLeastTwoBelow(url.path, root: $0) }) else { return false }
         let rootPath = root.standardizedFileURL.path
@@ -342,7 +278,7 @@ package enum DevJunkScanner {
         while true {
             if hasProjectIndicator(dir) { return true }
             let parent = dir.deletingLastPathComponent()
-            if parent.path == rootPath { return false }   // dir was the first component under root
+            if parent.path == rootPath { return false }
             dir = parent
         }
     }
@@ -354,8 +290,6 @@ package enum DevJunkScanner {
         return rest.split(separator: "/", omittingEmptySubsequences: true).count >= 2
     }
 
-    /// Re-checks the name-and-gate side of the artifact rules for `delete`.
-    /// Carthage is accepted only as its `Build` subdirectory.
     private static func isNameAllowlisted(_ url: URL) -> Bool {
         let fm = FileManager.default
         let name = url.lastPathComponent

@@ -6,8 +6,6 @@ import Foundation
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// The uninstaller's protection rules — getting these wrong means offering
-/// to trash system software.
 struct AppProtectionTests {
     @Test func appleBundlesAreProtected() {
         #expect(AppInventory.isProtected(
@@ -45,8 +43,6 @@ struct AppProtectionTests {
     }
 }
 
-/// Leftover discovery must never build dangerous paths from hostile or
-/// degenerate inputs (a malformed Info.plist, a one-letter app name).
 struct LeftoverScannerTests {
     @Test func bundleIDValidation() {
         #expect(LeftoverScanner.isValidBundleID("com.spotify.client"))
@@ -58,17 +54,13 @@ struct LeftoverScannerTests {
     }
 }
 
-/// The complete uninstall reaches system-domain files and removes them as root,
-/// so the system catalog must stay confined and the privileged script must stay
-/// auditable: allowlisted roots only, never /System, never com.apple.*, never a
-/// bare path.
 struct UninstallSystemTests {
     @Test func removalScriptIsBoundedAndSafe() throws {
         let script = try #require(AppUninstaller.systemRemovalScript(for: [
             URL(fileURLWithPath: "/Library/LaunchDaemons/com.example.app.plist"),
             URL(fileURLWithPath: "/Users/Shared/Example"),
             URL(fileURLWithPath: "/private/var/db/receipts/com.example.app.bom"),
-            // all of these must be dropped:
+
             URL(fileURLWithPath: "/System/Library/LaunchDaemons/com.apple.x.plist"),
             URL(fileURLWithPath: "/Library/LaunchDaemons/com.apple.something.plist"),
             URL(fileURLWithPath: "/etc/passwd"),
@@ -95,8 +87,8 @@ struct UninstallSystemTests {
     @Test func removalScriptAllowsConfirmedAppBundleOnly() throws {
         let script = try #require(AppUninstaller.systemRemovalScript(for: [
             URL(fileURLWithPath: "/Applications/AlDente.app"),
-            URL(fileURLWithPath: "/Applications/loose-file.txt"),     // not .app → dropped
-            URL(fileURLWithPath: "/System/Applications/Mail.app"),    // /System → dropped
+            URL(fileURLWithPath: "/Applications/loose-file.txt"),
+            URL(fileURLWithPath: "/System/Applications/Mail.app"),
         ]))
         #expect(script.contains("rm -rf '/Applications/AlDente.app'"))
         #expect(!script.contains("loose-file.txt"))

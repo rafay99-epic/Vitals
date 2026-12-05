@@ -36,15 +36,15 @@ final class RemoteModel {
 
     private(set) var pendingCommands: [String: PendingCommand] = [:]
     private(set) var adminError: String?
-    /// Phones on the Wi-Fi waiting for Allow or Deny, oldest first.
+
     private(set) var pairPrompts: [PairPrompt] = []
-    /// What the gateway's clip history holds. nil until it reports.
+
     private(set) var clipStats: ClipStats?
-    /// macOS denies Vitals pasteboard reads (Privacy & Security > Paste from Other Apps).
+
     private(set) var clipReadsBlocked = false
     let lanAdvertiser = LanAdvertiser()
     let share: ShareModel
-    /// What each phone's page in the sidebar's Devices group shows.
+
     let phonePages = DevicesModel()
 
     var isEnabled: Bool { settings.remoteEnabled }
@@ -73,8 +73,7 @@ final class RemoteModel {
     @ObservationIgnored private var classifyGeneration = 0
     @ObservationIgnored private var sampleSeq = 0
     @ObservationIgnored private var adminWaiters: [String: CheckedContinuation<AdminResult, Error>] = [:]
-    /// The one alert engine lives in Core and runs whether or not Remote is on;
-    /// this model relays it to the gateway and reads its process sweep.
+
     private var alerts: AlertCenter { vitals.alerts }
     private var latestTable: [ProcessRow] { alerts.latestTable }
     private var latestClassified: ClassifiedProcesses { alerts.latestClassified }
@@ -152,8 +151,6 @@ final class RemoteModel {
         stopGateway()
     }
 
-    // MARK: Gateway lifecycle
-
     static var gatewayExecutable: URL? {
         if let override = ProcessInfo.processInfo.environment["VITALS_GATEWAY_PATH"] {
             return URL(fileURLWithPath: override)
@@ -168,7 +165,7 @@ final class RemoteModel {
     }
 
     nonisolated static var dataDirectory: URL { DataHome.directory.appendingPathComponent("remote", isDirectory: true) }
-    /// Clip bytes shared with the gateway, which serves and prunes them.
+
     nonisolated static var clipsDirectory: URL { dataDirectory.appendingPathComponent("clips", isDirectory: true) }
 
     private func startGateway() {
@@ -275,8 +272,6 @@ final class RemoteModel {
         send(.log(level: level, kind: kind, data: data))
     }
 
-    // MARK: Inbound
-
     private func handle(_ message: ToApp) {
         switch message {
         case .hello:
@@ -368,8 +363,6 @@ final class RemoteModel {
         }
     }
 
-    // MARK: Clipboard history and drop
-
     func setBrowseEverything(_ enabled: Bool) {
         guard settings.browseEverything != enabled else { return }
         settings.browseEverything = enabled
@@ -393,7 +386,6 @@ final class RemoteModel {
         sendClipPolicy()
     }
 
-    /// Deletes unpinned history on the gateway; it answers with fresh `clipStats`.
     func clearClipHistory() { send(.clipClear) }
 
     func refreshClipAccess() { clipReadsBlocked = Transfers.clipboardReadsBlocked }
@@ -415,7 +407,6 @@ final class RemoteModel {
         send(.clipPolicy(ClipPolicy(enabled: settings.clipHistoryEnabled, keepDays: min(90, max(1, settings.clipKeepDays)))))
     }
 
-    /// The pasteboard poll runs only while the gateway is up and history is on; otherwise no timer exists.
     private func updateClipWatcher() {
         if gateway != nil, state == .running, settings.clipHistoryEnabled {
             clipWatcher.start()
@@ -430,7 +421,6 @@ final class RemoteModel {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
     }
 
-    /// Puts a clip a phone sent on the Mac clipboard: text as text, images from the stored bytes.
     func copyPhoneClip(_ item: PhoneClip, deviceName: String) async throws {
         let clip = item.clip
         let placement = ClipPlacement(kind: clip.kind, stored: item.stored, text: clip.text, name: clip.name, mime: clip.mime)
@@ -467,8 +457,6 @@ final class RemoteModel {
     private static func clipMessage(_ error: Error) -> String {
         (error as? ClipFailure)?.message ?? error.localizedDescription
     }
-
-    // MARK: Admin (desktop only)
 
     func createPairing() async {
         adminError = nil
@@ -524,20 +512,16 @@ final class RemoteModel {
         return roots
     }
 
-    /// One page of a folder, from `offset`.
     func phoneList(_ device: String, path: String, offset: Int) async throws -> PhoneListing? {
         guard case let .fsList(listing) = try await admin(.fsList(device: device, path: path, offset: offset)) else { return nil }
         return listing
     }
 
-    /// Copies one of `device`'s files to this Mac for Quick Look and returns where. A big file
-    /// comes over in many chunks, so it waits longer than other admin calls.
     func phonePreview(_ device: String, path: String) async throws -> URL? {
         guard case let .fsPreview(local) = try await admin(.fsPreview(device: device, path: path), timeout: .seconds(600)) else { return nil }
         return URL(fileURLWithPath: local)
     }
 
-    /// Asks `device` to send `paths` to this Mac, or on to the phone `to`.
     func pullFromPhone(_ device: String, paths: [String], to: String? = nil) async throws -> Int {
         guard case let .fsPull(files) = try await admin(.fsPull(device: device, paths: paths, to: to)) else { return 0 }
         return files
@@ -573,7 +557,6 @@ final class RemoteModel {
         await setScopes(scopes, for: current)
     }
 
-    /// Replaces a device's scopes in one admin call. Dropping `terminal` ends its open terminals.
     func setScopes(_ scopes: Set<String>, for device: RemoteDevice) async {
         guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return }
         if devices[index].scopes.contains("terminal"), !scopes.contains("terminal") { send(.terminalEnd(id: nil, deviceId: device.id)) }
@@ -583,9 +566,6 @@ final class RemoteModel {
         await refreshDevices()
     }
 
-    // MARK: Wi-Fi pairing
-
-    /// Notification first; RemoteView lists the same prompts for when notifications are off.
     private func showPairPrompt(_ prompt: PairPrompt) {
         pairPrompts.removeAll { $0.id == prompt.id }
         pairPrompts.append(prompt)
@@ -623,7 +603,6 @@ final class RemoteModel {
         if allow { await refreshDevices() }
     }
 
-    /// Cancelling the calling task stops waiting and throws `CancellationError`.
     private func admin(_ op: AdminOp, timeout: Duration = .seconds(20)) async throws -> AdminResult {
         guard gateway != nil else { throw AdminFailure(message: "Remote access is off") }
         let id = UUID().uuidString
@@ -646,8 +625,6 @@ final class RemoteModel {
         adminWaiters.removeAll()
         waiters.values.forEach { $0.resume(throwing: AdminFailure(message: message)) }
     }
-
-    // MARK: Sampling
 
     private func updateVitalsNeeds() {
         vitals.setRemoteNeeds(topics: gateway == nil ? [] : Set(needs.topics), processTable: processTableDemand)
@@ -718,8 +695,6 @@ final class RemoteModel {
             send(.guardState(next))
         }
     }
-
-    // MARK: Commands
 
     private func configureRouter() {
         router.onReceipt = { [weak self] receipt in
@@ -831,8 +806,6 @@ final class RemoteModel {
         return nil
     }
 
-    /// The saved keep-awake to re-arm at launch: nil when none was saved or it
-    /// already ran out. Stays tied to a process aren't saved.
     static func savedKeepAwake(_ settings: AppSettings, now: Date = Date()) -> (until: Date?, display: Bool)? {
         guard settings.keepAwakeActive else { return nil }
         let until = settings.keepAwakeUntil > 0 ? Date(timeIntervalSince1970: settings.keepAwakeUntil) : nil
@@ -859,8 +832,6 @@ final class RemoteModel {
         settings.keepAwakeDisplay = state.display
         send(.event(.keepAwakeChanged(at: Self.now(), state: wireKeepAwake(state))))
     }
-
-    // MARK: Helpers
 
     private func wireKeepAwake(_ state: PowerControl.KeepAwake) -> WireKeepAwake {
         WireKeepAwake(

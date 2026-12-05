@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// One searchable page of cards, grouped into sections across two columns.
-/// Search filters cards by title and keywords.
 struct SettingsView: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
@@ -13,7 +11,6 @@ struct SettingsView: View {
             ScrollView {
                 Group {
                     if anyMatch {
-                        // Each column is one continuous stack, so cards never strand a gap.
                         HStack(alignment: .top, spacing: 24) {
                             column(leftSections)
                             column(rightSections)
@@ -29,7 +26,7 @@ struct SettingsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.settingsSearchQuery, query)
-        // ⌘F focuses search while Settings is on screen.
+
         .background {
             Button("") { searchFocused = true }
                 .keyboardShortcut("f", modifiers: .command)
@@ -38,7 +35,6 @@ struct SettingsView: View {
         }
     }
 
-    /// Top inset clears the traffic-light strip, like the sidebar header.
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text("Settings")
@@ -61,7 +57,6 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
-    /// Hand-balanced by card weight so the columns end at roughly the same height.
     private var leftSections: [SettingsSectionModel] {
         Self.sections.filter { !Self.rightColumnTitles.contains($0.title) }
     }
@@ -86,10 +81,6 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 80)
     }
-
-    // MARK: - The section registry
-    //
-    // `keywords` hold each card's control labels so search finds words not in the title.
 
     static let sections: [SettingsSectionModel] = [
         SettingsSectionModel(title: "General", cards: [
@@ -127,8 +118,6 @@ struct SettingsView: View {
         ]),
     ]
 }
-
-// MARK: - Section model + layout
 
 enum SettingsCardKind: Hashable {
     case readings, power, appearance, applications, menuBar, shortcuts, overheating, notifications
@@ -185,8 +174,6 @@ struct SettingsSectionModel: Identifiable {
     let cards: [SettingsCardModel]
 }
 
-/// A header rule, an optional prologue (the About hero), then its cards.
-/// Hidden when search filters out all of its cards.
 private struct SettingsSectionView: View {
     let section: SettingsSectionModel
     let query: String
@@ -215,7 +202,6 @@ private struct SettingsSectionView: View {
     }
 }
 
-/// Rounded design-language field in place of the system search control.
 private struct SettingsSearchField: View {
     @Binding var query: String
     var focused: FocusState<Bool>.Binding
@@ -251,22 +237,17 @@ private struct SettingsSearchField: View {
     }
 }
 
-// MARK: - Search match highlighting
-
 private struct SettingsSearchQueryKey: EnvironmentKey {
     static let defaultValue = ""
 }
 
 extension EnvironmentValues {
-    /// The Settings search query, read by `HighlightLabel`.
     var settingsSearchQuery: String {
         get { self[SettingsSearchQueryKey.self] }
         set { self[SettingsSearchQueryKey.self] = newValue }
     }
 }
 
-/// Accents the first run matching the search query (2+ chars), so the user sees
-/// why a card matched.
 struct HighlightLabel: View {
     let text: String
     @Environment(\.settingsSearchQuery) private var query

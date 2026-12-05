@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The app's capsule segmented control: a sliding `.quaternary` indicator in a
-/// faint capsule. `selection` may match no option (nothing is highlighted).
 struct CapsuleSegments<Value: Hashable>: View {
     let options: [Value]
     let selection: Value?

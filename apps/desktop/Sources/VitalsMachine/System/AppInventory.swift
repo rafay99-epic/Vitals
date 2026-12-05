@@ -1,19 +1,16 @@
 import Foundation
 import AppKit
 
-/// One application found on disk. Protected apps stay listed but can never be
-/// selected for removal.
 package struct InstalledApp: Identifiable, Hashable {
-    package let id: URL          // the .app bundle URL
+    package let id: URL
     package let name: String
     package let bundleID: String?
     package let version: String?
     package var sizeBytes: UInt64?
     package var isRunning = false
-    /// Non-nil when the app is visible but must never be selected or removed.
+
     package let protectedReason: String?
-    /// True when the bundle's parent directory isn't writable by this user,
-    /// so moving it to the Trash would need elevated rights.
+
     package let requiresAdmin: Bool
 
     package init(id: URL, name: String, bundleID: String? = nil, version: String? = nil, sizeBytes: UInt64? = nil, protectedReason: String? = nil, requiresAdmin: Bool) {
@@ -27,8 +24,6 @@ package struct InstalledApp: Identifiable, Hashable {
     }
 }
 
-/// A counting gate shared by every sizing stream of one `AppInventory`, so the
-/// total number of concurrent directory walks never exceeds `width`.
 package actor SizingGate {
     private let width: Int
     private var inUse = 0
@@ -48,14 +43,11 @@ package actor SizingGate {
         if waiters.isEmpty {
             inUse -= 1
         } else {
-            // Hand the slot straight to the next waiter; inUse stays constant.
             waiters.removeFirst().resume()
         }
     }
 }
 
-/// Finds top-level applications. Apple and Vitals bundles come back as
-/// protected rows; the removal path refuses them.
 package actor AppInventory {
     package let gate = SizingGate(width: 6)
     package nonisolated static let searchDirectories: [URL] = [
@@ -64,7 +56,6 @@ package actor AppInventory {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true),
     ]
 
-    /// Reason an app is visible but protected from selection/removal.
     package nonisolated static func protectionReason(bundleID: String?, url: URL) -> String? {
         if url.path.hasPrefix("/System") { return "System app" }
         if url.lastPathComponent == "Vitals.app" { return "Vitals" }
@@ -76,7 +67,6 @@ package actor AppInventory {
         return nil
     }
 
-    /// Apps Vitals refuses to touch.
     package nonisolated static func isProtected(bundleID: String?, url: URL) -> Bool {
         protectionReason(bundleID: bundleID, url: url) != nil
     }
@@ -118,9 +108,6 @@ package actor AppInventory {
         return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// Streams (url, size) pairs as sizes finish, a few at a time so large apps
-    /// don't saturate the disk. The worker is cancelled when the consumer goes
-    /// away.
     package nonisolated func sizes(for urls: [URL], concurrency: Int = 6) -> AsyncStream<(URL, UInt64)> {
         AsyncStream { continuation in
             let worker = Task.detached(priority: .utility) { [gate] in
@@ -147,8 +134,6 @@ package actor AppInventory {
         }
     }
 
-    /// Allocated size of `url`'s whole tree (or of `url` itself when it's a
-    /// plain file). Stops early when the calling task is cancelled.
     package nonisolated static func directorySize(_ url: URL) -> UInt64 {
         let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey]
         var total: UInt64 = 0

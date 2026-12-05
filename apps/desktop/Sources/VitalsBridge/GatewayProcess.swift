@@ -45,7 +45,7 @@ package final class GatewayProcess: @unchecked Sendable {
             }
             self.consume(chunk)
         }
-        // The gateway's stderr is where Bun puts a crash or an unhandled error; keep it in the Remote log.
+
         errors.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
             if chunk.isEmpty {

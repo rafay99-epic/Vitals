@@ -1,8 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-/// The Temps & Fans section: every temperature Vitals can read, plus the fans.
-/// SSD *health* lives in Disk Health; only the drive temperature belongs here.
 struct SensorsView: View {
     var body: some View {
         MetricScroll {
@@ -12,9 +10,6 @@ struct SensorsView: View {
     }
 }
 
-/// Every readable temperature: CPU average/hottest and thermal state, other
-/// areas (GPU, SSD, battery) as rows, then the per-core grid. An area with no
-/// sensor isn't listed rather than shown as 0°.
 private struct TemperaturesCard: View {
     @Environment(VitalsModel.self) private var model
     @Environment(AppSettings.self) private var settings
@@ -23,7 +18,6 @@ private struct TemperaturesCard: View {
         SectionCard(title: "Temperatures", symbol: "thermometer.medium") {
             if model.hasLoaded && model.cpuSensors.isEmpty && model.gpuTemp == nil
                 && model.ssdTemp == nil && model.batteryTemp == nil {
-                // Only after the first sample, so first mount doesn't flash "unavailable".
                 CardPlaceholder("Temperature sensors are unavailable on this Mac.")
             } else {
                 VStack(alignment: .leading, spacing: 14) {
@@ -48,7 +42,6 @@ private struct TemperaturesCard: View {
         }
     }
 
-    /// Temperatures outside the CPU die, only the ones this Mac actually reports.
     private var otherTemps: [MetricRow] {
         var rows: [MetricRow] = []
         if let gpu = model.gpuTemp {

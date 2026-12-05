@@ -2,11 +2,7 @@ import Foundation
 import VitalsCore
 import SwiftUI
 
-/// The Overview's "is my Mac struggling?" read, composed from published readings:
-/// thermal state, memory pressure, hottest CPU sensor, and fan speed. Pure, so
-/// it can be unit-tested.
 enum SystemHealth {
-    /// Four bands mirroring `ProcessInfo.ThermalState`.
     enum Level: Int, Comparable {
         case good = 0, elevated, high, critical
         static func < (a: Level, b: Level) -> Bool { a.rawValue < b.rawValue }
@@ -39,7 +35,6 @@ enum SystemHealth {
         }
     }
 
-    /// Display bands for a CPU temperature in °C.
     static func temperatureLevel(celsius: Double) -> Level {
         switch celsius {
         case ..<75: return .good
@@ -49,15 +44,11 @@ enum SystemHealth {
         }
     }
 
-    /// A fan near its rated ceiling signals load the machine is handling, so it
-    /// never reads worse than "elevated".
     static func fanLevel(rpm: Double, maxRPM: Double) -> Level {
         guard maxRPM > 0 else { return .good }
         return rpm >= maxRPM * 0.95 ? .elevated : .good
     }
 
-    /// macOS throttles at Serious and above. Used instead of clock speeds, which
-    /// need root to read accurately.
     static func isThrottling(_ state: ProcessInfo.ThermalState) -> Bool {
         state == .serious || state == .critical
     }

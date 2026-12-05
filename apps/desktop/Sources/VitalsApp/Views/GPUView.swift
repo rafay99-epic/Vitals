@@ -1,10 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-/// The GPU section: utilization (renderer/tiler), the unified-memory working
-/// set, and power rails. Apple Silicon exposes no GPU-specific temperature (the
-/// die diodes aren't labelled per block), so none is shown rather than
-/// labelling a generic die reading "GPU".
 struct GPUView: View {
     @Environment(VitalsModel.self) private var model
 
@@ -26,8 +22,6 @@ struct GPUView: View {
         }
     }
 }
-
-// MARK: - Hero
 
 private struct GPUHeroCard: View {
     let gpu: GPUSnapshot
@@ -54,8 +48,6 @@ private struct GPUHeroCard: View {
         }
     }
 }
-
-// MARK: - Utilization breakdown + history
 
 private struct GPUUtilizationCard: View {
     @Environment(VitalsModel.self) private var model
@@ -103,8 +95,6 @@ private struct GPUUtilizationCard: View {
     }
 }
 
-// MARK: - Unified memory
-
 private struct GPUMemoryCard: View {
     let gpu: GPUSnapshot
 
@@ -140,8 +130,6 @@ private struct GPUMemoryCard: View {
         }
     }
 
-    /// In-use (solid) within the driver's allocation (faint) within the working
-    /// set (track): three depths of the same unified pool.
     private var bar: some View {
         GeometryReader { geometry in
             let total = max(Double(gpu.memoryTotal ?? gpu.memoryAllocated ?? gpu.memoryUsed ?? 1), 1)
@@ -178,8 +166,6 @@ private struct GPUMemoryCard: View {
         }
     }
 }
-
-// MARK: - Neural Engine + power rails
 
 private struct GPUPowerCard: View {
     @Environment(VitalsModel.self) private var model

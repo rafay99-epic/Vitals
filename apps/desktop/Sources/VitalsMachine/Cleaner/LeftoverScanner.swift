@@ -1,8 +1,6 @@
 import Foundation
 
-/// A file or folder an app left behind outside its bundle.
 package struct Leftover: Identifiable, Hashable {
-    /// Where the leftover lives. Decides how it's removed.
     package enum Domain { case user, system }
 
     package enum Category: String, CaseIterable {
@@ -27,8 +25,6 @@ package struct Leftover: Identifiable, Hashable {
     package let domain: Domain
     package var sizeBytes: UInt64
 
-    /// System-domain leftovers are root-owned: removal needs admin and is a
-    /// permanent delete, not the Trash.
     package var requiresAdmin: Bool { domain == .system }
 
     package init(id: URL, category: Category, domain: Domain, sizeBytes: UInt64) {
@@ -39,16 +35,7 @@ package struct Leftover: Identifiable, Hashable {
     }
 }
 
-/// What's left of the leftover scanner now that the Mole project
-/// (https://github.com/tw93/mole, GPL-3.0, full credit to its authors; Vitals
-/// is likewise GPL-3.0) finds leftovers: bundle-id validation, Homebrew cask
-/// detection and orphaned system extensions. `MoleUninstall` (VitalsCore)
-/// turns Mole's plan into `Leftover`s.
 package enum LeftoverScanner {
-    // MARK: Identity helpers
-
-    /// Only reverse-DNS-looking identifiers may build paths, so a malformed
-    /// Info.plist can't inject globs or traversal.
     package static func isValidBundleID(_ bundleID: String) -> Bool {
         let parts = bundleID.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count >= 2 else { return false }
@@ -57,20 +44,11 @@ package enum LeftoverScanner {
             !part.isEmpty && part.unicodeScalars.allSatisfy { allowed.contains($0) }
         }
     }
-    // MARK: Candidate catalogs
 
-    // MARK: Embedded helpers
-
-    // MARK: Scan
-    // MARK: Homebrew
-
-    /// Homebrew's binary (Apple Silicon or Intel prefix), or nil when absent.
     package static func brewExecutable() -> String? {
         ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first(where: FileManager.default.isExecutableFile)
     }
 
-    /// Tokens of every installed Homebrew cask, run as the user. Empty if brew
-    /// isn't present.
     package static func installedCaskTokens() -> [String] {
         guard let brew = brewExecutable() else { return [] }
         let process = Process()
@@ -85,7 +63,7 @@ package enum LeftoverScanner {
             Log.notice(.uninstall, "couldn't launch brew to list casks — cask leftovers may be under-reported", error: error)
             return []
         }
-        // Drain before waiting: a full pipe blocks the child forever.
+
         let data = out.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { return [] }
@@ -95,8 +73,6 @@ package enum LeftoverScanner {
             .filter { !$0.isEmpty }
     }
 
-    /// The Homebrew cask token for this app, if it looks installed via brew.
-    /// Best-effort: matches the normalized app name against installed tokens.
     package static func homebrewCask(appName: String, installedCasks: [String]) -> String? {
         guard !installedCasks.isEmpty else { return nil }
         let tokens = Set(installedCasks)
@@ -109,9 +85,6 @@ package enum LeftoverScanner {
         return nil
     }
 
-    /// Confirms Homebrew's cask inventory contains this exact app bundle. A
-    /// name/token match is only a candidate: without this path proof, `--zap`
-    /// could remove data for a manually downloaded app sharing a cask's name.
     package static func caskOwns(appURL: URL, token: String, listOutput: String? = nil) -> Bool {
         guard token.range(of: "^[a-z0-9][a-z0-9-]*$", options: .regularExpression) != nil else {
             return false
@@ -147,11 +120,6 @@ package enum LeftoverScanner {
         }
     }
 
-    // MARK: System extensions (detect + warn only)
-
-    /// Orphaned system extensions that look like they belong to this app. They're
-    /// OS-managed, so they're only surfaced for manual removal, never
-    /// force-deleted (as in Mole).
     package static func systemExtensions(bundleID: String?) -> [URL] {
         guard let bundleID, isValidBundleID(bundleID) else { return [] }
         let base = URL(fileURLWithPath: "/Library/SystemExtensions")

@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The internal SSD's SMART report: wear, endurance, TRIM, lifetime. A VM or
-/// external-only setup gets an explicit empty state, never a fabricated "100%".
 struct DiskHealthView: View {
     @Environment(VitalsModel.self) private var vitals
 

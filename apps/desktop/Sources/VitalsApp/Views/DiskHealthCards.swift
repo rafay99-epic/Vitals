@@ -1,8 +1,6 @@
 import SwiftUI
 import VitalsCore
 
-/// Wear severity to gauge colour, shared by the Disk Health cards and the
-/// Overview drive tile. A flagged drive shows orange/red, not green.
 func diskWearTint(_ level: DiskHealthSnapshot.WearLevel) -> Color {
     switch level {
     case .normal:   return .green
@@ -10,11 +8,6 @@ func diskWearTint(_ level: DiskHealthSnapshot.WearLevel) -> Color {
     case .critical: return .red
     }
 }
-
-// The internal SSD's health cards, from its NVMe SMART log. Every figure is a
-// drive-reported counter. A Mac (or VM) without SMART omits them.
-
-// MARK: - Wear / health hero
 
 struct DiskHealthHeroCard: View {
     let disk: DiskHealthSnapshot
@@ -39,7 +32,6 @@ struct DiskHealthHeroCard: View {
         }
     }
 
-    /// "APPLE SSD AP0512Z · 512 GB": whichever parts the drive reports.
     private var identityLine: String? {
         let parts = [disk.model, disk.capacityBytes.map { formatBytes(UInt64($0)) }].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -52,8 +44,6 @@ struct DiskHealthHeroCard: View {
             .capsuleTag(ok ? .green : .orange)
     }
 }
-
-// MARK: - Endurance (bytes written / read)
 
 struct DiskEnduranceCard: View {
     let disk: DiskHealthSnapshot
@@ -72,8 +62,6 @@ struct DiskEnduranceCard: View {
         }
     }
 }
-
-// MARK: - Lifetime counters
 
 struct DiskLifetimeCard: View {
     @Environment(AppSettings.self) private var settings
@@ -94,7 +82,7 @@ struct DiskLifetimeCard: View {
         if let temp = disk.temperature {
             rows.append(MetricRow(symbol: "thermometer.medium", label: "Temperature", value: settings.formatWithUnit(temp)))
         }
-        // Media errors only show when nonzero; zero is the norm.
+
         if disk.mediaErrors > 0 {
             rows.append(MetricRow(symbol: "exclamationmark.triangle", label: "Media errors", value: "\(disk.mediaErrors)"))
         }
@@ -102,7 +90,6 @@ struct DiskLifetimeCard: View {
     }
 }
 
-/// The drive symbol, flagging a SMART critical warning if any.
 func diskSymbol(for disk: DiskHealthSnapshot?) -> String {
     (disk?.criticalWarning ?? 0) == 0 ? "internaldrive.fill" : "internaldrive.badge.exclamationmark"
 }

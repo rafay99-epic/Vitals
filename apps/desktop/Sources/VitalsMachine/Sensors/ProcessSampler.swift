@@ -2,14 +2,12 @@ import Foundation
 import Darwin
 import PrivateSensors
 
-/// Per-process CPU usage from `proc_pid_rusage` deltas between samples. Same
-/// scale as Activity Monitor: 100% is one core, so multi-threaded work exceeds it.
 package final class ProcessSampler {
     package struct Process: Identifiable, Equatable {
         package let id: pid_t
         package let name: String
         package let cpuPercent: Double
-        /// `ri_phys_footprint`, Activity Monitor's Memory column.
+
         package let memory: UInt64
 
         package init(id: pid_t, name: String, cpuPercent: Double, memory: UInt64) {
@@ -42,8 +40,6 @@ package final class ProcessSampler {
         }
     }
 
-    /// Two views of one sweep. `byCPU` needs a prior sample; `byMemory` is
-    /// instantaneous, so it's filled on the first tick too.
     package struct Sampled {
         package let byCPU: [Process]
         package let byMemory: [Process]
@@ -59,8 +55,6 @@ package final class ProcessSampler {
     }
 
     private struct Identity {
-        /// `ri_proc_start_abstime`: tells a reused pid apart from the cached one
-        /// without another syscall.
         let startAbs: UInt64
         let ppid: pid_t
         let uid: uid_t
@@ -83,8 +77,7 @@ package final class ProcessSampler {
     package func sample(top count: Int, includeTable: Bool = false) -> Sampled {
         let now = mach_absolute_time()
         let pidCount = proc_listallpids(nil, 0)
-        // Cap the kernel-supplied count so a garbage value can't allocate an
-        // unbounded array or overflow the Int32 byte size below.
+
         guard pidCount > 0, pidCount < 100_000 else { return .empty }
         let capacity = Int(pidCount) + 64
         var pids = [pid_t](repeating: 0, count: capacity)
@@ -107,7 +100,7 @@ package final class ProcessSampler {
             guard result == 0 else { continue }
             currentMemory[pid] = usage.ri_phys_footprint
             startAbs[pid] = usage.ri_proc_start_abstime
-            // On Apple Silicon these are Mach ticks, not nanoseconds; converted below.
+
             let cpuTime = usage.ri_user_time + usage.ri_system_time
             currentCPUTime[pid] = cpuTime
             if let before = previousCPUTime[pid], cpuTime >= before {
@@ -128,7 +121,6 @@ package final class ProcessSampler {
             }
         }
 
-        // A pid can rank in both lists; resolve its name (a syscall) once.
         var nameByPid: [pid_t: String] = [:]
         func name(_ pid: pid_t) -> String {
             if let cached = nameByPid[pid] { return cached }
@@ -173,8 +165,6 @@ package final class ProcessSampler {
         return Sampled(byCPU: Array(byCPU), byMemory: Array(byMemory), table: table)
     }
 
-    /// A pid seen last sweep with the same start time reuses its identity, so a
-    /// steady process table costs one syscall per process instead of two.
     private func identity(of pid: pid_t, startAbs: UInt64) -> Identity? {
         if let cached = identities[pid], cached.startAbs == startAbs { return cached }
         var info = proc_bsdinfo()
@@ -219,13 +209,10 @@ package final class ProcessSampler {
     }
 
     package static func name(of pid: pid_t) -> String {
-        // Prefer the executable name over proc_name's truncated 16-char p_comm.
         var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         if proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count)) > 0 {
             let components = String(cString: pathBuffer).split(separator: "/")
             if let executable = components.last, !executable.isEmpty {
-                // Some executables are named after their version ("2.1.175");
-                // use the enclosing .app name instead.
                 let isVersionLike = executable.allSatisfy { $0.isNumber || $0 == "." }
                 if isVersionLike, let bundle = components.last(where: { $0.hasSuffix(".app") }) {
                     return String(bundle.dropLast(4))

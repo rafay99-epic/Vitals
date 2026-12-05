@@ -2,8 +2,6 @@ import AppKit
 import Quartz
 import SwiftUI
 
-/// Shows Mac copies of phone files in the system Quick Look panel. It joins the main window's
-/// responder chain, which is where the panel looks for whoever feeds it, as Finder does.
 @MainActor
 final class PreviewPanel: NSResponder, @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
     static let shared = PreviewPanel()
@@ -13,7 +11,6 @@ final class PreviewPanel: NSResponder, @preconcurrency QLPreviewPanelDataSource,
 
     var isVisible: Bool { QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible }
 
-    /// Opens the panel on `urls`. `closed` runs when the person closes it.
     func show(_ urls: [URL], closed: @escaping () -> Void) {
         guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
               let panel = QLPreviewPanel.shared()
@@ -30,18 +27,15 @@ final class PreviewPanel: NSResponder, @preconcurrency QLPreviewPanelDataSource,
         panel.makeKeyAndOrderFront(nil)
     }
 
-    /// Adds one more file to the open panel; the arrow keys reach it.
     func append(_ url: URL) {
         urls.append(url)
         if isVisible { QLPreviewPanel.shared().reloadData() }
     }
 
-    /// Closes the panel, as Space or Escape would.
     func dismiss() {
         if isVisible { QLPreviewPanel.shared().orderOut(nil) }
     }
 
-    /// Closes the panel without telling whoever opened it, for a new preview taking its place.
     func close() {
         closed = nil
         dismiss()
@@ -67,7 +61,6 @@ final class PreviewPanel: NSResponder, @preconcurrency QLPreviewPanelDataSource,
 
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! { urls[index] as NSURL }
 
-    /// Arrow keys step through several files.
     func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
         guard event.type == .keyDown, urls.count > 1 else { return false }
         let step: Int
@@ -82,8 +75,6 @@ final class PreviewPanel: NSResponder, @preconcurrency QLPreviewPanelDataSource,
 }
 
 extension View {
-    /// Space opens Quick Look on the selection like Finder while this view is on screen, and
-    /// closes it again. `action` returns false when there's nothing to preview, so the key goes on.
     func spaceToPreview(_ action: @escaping () -> Bool) -> some View {
         modifier(SpaceToPreview(action: action))
     }

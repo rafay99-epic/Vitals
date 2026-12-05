@@ -2,8 +2,6 @@ import SwiftUI
 import VitalsCore
 import UserNotifications
 
-// MARK: - General cards
-
 struct ReadingsCard: View {
     @Environment(AppSettings.self) private var settings
 
@@ -121,8 +119,6 @@ struct ApplicationCard: View {
     }
 }
 
-// MARK: - Menu bar
-
 struct MenuBarCard: View {
     @Environment(AppSettings.self) private var settings
 
@@ -158,8 +154,6 @@ struct MenuBarCard: View {
     }
 }
 
-// MARK: - Cleanup
-
 struct CleanupCard: View {
     @Environment(AppSettings.self) private var settings
 
@@ -174,8 +168,6 @@ struct CleanupCard: View {
         }
     }
 }
-
-// MARK: - Alerts cards
 
 struct OverheatingCard: View {
     @Environment(AppSettings.self) private var settings

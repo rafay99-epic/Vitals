@@ -247,7 +247,6 @@ enum DropLook {
         return symbol(name: names[0])
     }
 
-    /// A single file's symbol from its name alone.
     static func symbol(name: String) -> String {
         let ext = (name as NSString).pathExtension.lowercased()
         switch ShareFormat.appKind(name) {

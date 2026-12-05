@@ -2,7 +2,6 @@ import Foundation
 import IOKit
 import PrivateSensors
 
-/// Read-only client for the System Management Controller (fan state).
 package final class SMC {
     package struct Fan: Identifiable, Equatable {
         package let id: Int
@@ -10,7 +9,7 @@ package final class SMC {
         package let minRPM: Double
         package let maxRPM: Double
         package let targetRPM: Double
-        /// nil when the mode key is unavailable on this machine.
+
         package let isManual: Bool?
 
         package init(id: Int, rpm: Double, minRPM: Double, maxRPM: Double, targetRPM: Double, isManual: Bool? = nil) {
@@ -34,9 +33,6 @@ package final class SMC {
 
     private let connection: io_connect_t
 
-    /// A key's type and size never change but cost a kernel round-trip to fetch.
-    /// Missing keys (no F0Md on some machines) are cached too so they aren't
-    /// re-queried every tick.
     private var keyInfoCache: [UInt32: SMCKeyInfoData] = [:]
     private var missingKeys: Set<UInt32> = []
 
@@ -61,13 +57,8 @@ package final class SMC {
         IOServiceClose(connection)
     }
 
-    // MARK: - Fans
-
-    /// Fan count straight from the SMC, readable before the first sample.
     package var fanCount: Int { read("FNum").map { max(0, Int($0)) } ?? 0 }
 
-    /// Fan count and rated limits are fixed by the hardware, so they're read
-    /// once; each tick then reads only the live keys.
     private lazy var fanLimits: [(min: Double, max: Double)] = {
         guard let count = read("FNum").map({ Int($0) }), count > 0 else { return [] }
         return (0..<min(count, 10)).map { (min: read("F\($0)Mn") ?? 0, max: read("F\($0)Mx") ?? 0) }
@@ -87,9 +78,6 @@ package final class SMC {
         }
     }
 
-    // MARK: - Key access
-
-    /// Nil if the key is missing or its type isn't decoded.
     package func read(_ key: String) -> Double? {
         guard let keyCode = Self.fourCC(key), let info = keyInfo(for: keyCode) else { return nil }
 
@@ -132,9 +120,6 @@ package final class SMC {
         return (status, status == kIOReturnSuccess ? output : nil)
     }
 
-    // MARK: - Codecs
-
-    // `flt ` is native byte order; the integer and fixed-point types are big-endian.
     private static func decode(_ bytes: [UInt8], type: UInt32) -> Double? {
         switch string(fromFourCC: type) {
         case "flt ":

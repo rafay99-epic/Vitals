@@ -3,16 +3,12 @@ import ImageIO
 import UniformTypeIdentifiers
 import VitalsContracts
 
-/// Moves clip bytes in and out of the shared `clips/` folder: clones or zips a copied file or
-/// folder so phones can download it, and places what phones send on the clipboard or in
-/// Downloads. Everything here except `write(_:)` is file work meant to run off the main thread.
 package enum ClipDrop {
     package struct Failure: Error, Equatable {
         package let message: String
         package init(_ message: String) { self.message = message }
     }
 
-    /// What `materialize` left in `clips/`.
     package struct Materialized: Equatable, Sendable {
         package let stored: String
         package let bytes: Int
@@ -25,7 +21,6 @@ package enum ClipDrop {
         }
     }
 
-    /// One validated placement, read from `clips/` when it needs to be.
     package enum Source: Equatable, Sendable {
         case text(String, kind: ClipKind, name: String?)
         case file(URL, kind: ClipKind, name: String?)
@@ -37,31 +32,24 @@ package enum ClipDrop {
         }
     }
 
-    /// A pasteboard item built off-main; `write(_:)` turns it into AppKit objects.
     package enum Entry: Equatable, Sendable {
         case string(String)
         case data(Data, type: String)
         case file(URL)
     }
 
-    /// Mirrors `CLIP_LIMITS.itemBytes`.
     package static let itemBytes = 1024 * 1024 * 1024
 
-    /// `ClipId` in clips.ts.
     package static func isValidID(_ id: String) -> Bool {
         id.wholeMatch(of: #/[A-Za-z0-9-]{8,64}/#) != nil
     }
 
-    /// `directory/<name>` when `name` is a bare `ClipFileName` (`<id>.<ext>`, never a path), else nil.
     package static func storedURL(_ name: String, in directory: URL) -> URL? {
         guard name.wholeMatch(of: #/[A-Za-z0-9-]{8,64}(\.[a-z0-9]{1,8}){1,2}/#) != nil else { return nil }
         let url = directory.appendingPathComponent(name).standardizedFileURL
         return url.deletingLastPathComponent().path == directory.standardizedFileURL.path ? url : nil
     }
 
-    // MARK: Mac to phone
-
-    /// Clones a copied file (free on APFS) or zips a copied folder into `clips/<id>.<ext>`.
     package static func materialize(id: String, kind: ClipKind, origin: String, into directory: URL) throws -> Materialized {
         guard isValidID(id), kind == .file || kind == .folder, origin.hasPrefix("/") else {
             throw Failure("That clip can't be downloaded")
@@ -76,7 +64,7 @@ package enum ClipDrop {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let stored = "\(id).\(kind == .folder ? "zip" : safeExtension(source.pathExtension))"
         let target = directory.appendingPathComponent(stored)
-        // Built under a hidden name, then renamed into place, so a reader never sees half a file.
+
         let partial = directory.appendingPathComponent(".\(id)-\(UUID().uuidString).partial")
         defer { try? fileManager.removeItem(at: partial) }
         do {
@@ -102,7 +90,6 @@ package enum ClipDrop {
         guard process.terminationStatus == 0 else { throw Failure("ditto exited \(process.terminationStatus)") }
     }
 
-    /// The file's own extension when it fits `ClipFileName`, else `bin`.
     package static func safeExtension(_ ext: String) -> String {
         let lower = ext.lowercased()
         return lower.wholeMatch(of: #/[a-z0-9]{1,8}/#) != nil ? lower : "bin"
@@ -112,9 +99,6 @@ package enum ClipDrop {
         (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
     }
 
-    // MARK: Phone to Mac
-
-    /// Checks every placement before anything is written: one bad `stored` name fails the batch.
     package static func resolve(_ items: [ClipPlacement], in directory: URL) throws -> [Source] {
         try items.map { item in
             let file = try item.stored.map { name -> URL in
@@ -137,8 +121,6 @@ package enum ClipDrop {
         }
     }
 
-    /// Copies into `downloads` (or a sanitized `folder` inside it), never overwriting.
-    /// Text and links become `.txt` files. Returns the saved files.
     @discardableResult
     package static func save(_ sources: [Source], to downloads: URL, folder: String?, deviceName: String) throws -> [URL] {
         let fileManager = FileManager.default
@@ -160,14 +142,11 @@ package enum ClipDrop {
         }
     }
 
-    /// Marks a file that came from a phone like a browser download, so Gatekeeper checks it before it runs.
     package static func quarantine(_ url: URL) {
         let value = String(format: "0081;%08x;Vitals;", Int(Date().timeIntervalSince1970))
         _ = value.withCString { setxattr(url.path, "com.apple.quarantine", $0, strlen($0), 0, 0) }
     }
 
-    /// Pasteboard entries for a batch: text as strings, images as image data, and files
-    /// copied into `downloads` first so the pasteboard points at something that stays.
     package static func clipboardEntries(_ sources: [Source], downloads: URL, deviceName: String) throws -> [Entry] {
         try sources.map { source in
             switch source {
@@ -181,7 +160,6 @@ package enum ClipDrop {
         }
     }
 
-    /// PNG and JPEG go on as-is; other formats (HEIC from phones) are converted to PNG.
     private static func imageEntry(_ url: URL) -> Entry? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let type = UTType(filenameExtension: url.pathExtension)
@@ -195,7 +173,6 @@ package enum ClipDrop {
         return CGImageDestinationFinalize(destination) ? .data(output as Data, type: UTType.png.identifier) : nil
     }
 
-    /// Replaces the general pasteboard with `entries`. Callers set the watcher's echo guard after.
     @MainActor
     package static func write(_ entries: [Entry]) -> Bool {
         let objects: [NSPasteboardWriting] = entries.map { entry in
@@ -213,9 +190,6 @@ package enum ClipDrop {
         return board.writeObjects(objects)
     }
 
-    // MARK: Names
-
-    /// A Finder-safe single path component, or nil when nothing usable is left.
     package static func sanitize(_ name: String?) -> String? {
         guard let name else { return nil }
         let unsafe = CharacterSet(charactersIn: "/:\\").union(.controlCharacters)
@@ -225,7 +199,6 @@ package enum ClipDrop {
         return cleaned.isEmpty ? nil : cleaned
     }
 
-    /// `name` in `folder`, or "name 2.ext", "name 3.ext"... when taken.
     package static func uniqueURL(for name: String, in folder: URL, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
@@ -254,7 +227,6 @@ package enum ClipDrop {
         }
     }
 
-    /// The notification after a drop, e.g. "Got 2 photos from Pixel 9 Pro" / "They're on your clipboard."
     package static func summary(_ kinds: [ClipKind], to destination: ClipDestination, folder: String?, deviceName: String) -> (title: String, body: String) {
         let count = kinds.count
         let what: String

@@ -1,9 +1,5 @@
 import SwiftUI
 
-// MARK: - Section scaffold
-
-/// A monitoring section's scrolling canvas. Lazy, so off-screen cards cost
-/// nothing until scrolled to.
 struct MetricScroll<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
@@ -16,9 +12,6 @@ struct MetricScroll<Content: View>: View {
     }
 }
 
-// MARK: - Cards
-
-/// A titled card. `accessory` sits at the trailing end of the title row (a "See all").
 struct SectionCard<Content: View, Accessory: View>: View {
     let title: String
     let symbol: String
@@ -36,8 +29,7 @@ struct SectionCard<Content: View, Accessory: View>: View {
             }
             content
         }
-        // maxHeight lets paired cards in a row share the row's height. In a vertical
-        // scroll the proposed height is the ideal, so it doesn't stretch.
+
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
         .cardBackground()
@@ -67,7 +59,6 @@ struct CardPlaceholder: View {
 }
 
 extension View {
-    /// The shared card chrome: radius 12, control fill, hairline border.
     func cardBackground() -> some View {
         background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)

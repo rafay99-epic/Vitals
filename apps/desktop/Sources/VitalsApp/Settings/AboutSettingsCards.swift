@@ -2,9 +2,6 @@ import SwiftUI
 import VitalsCore
 import AppKit
 
-// MARK: - About
-
-/// Icon, name, channel badge, and version above the About cards.
 struct AboutHero: View {
     private var versionLine: String {
         var line: String
@@ -14,7 +11,7 @@ struct AboutHero: View {
         } else {
             line = "Version \(Updater.currentVersion) (build \(build))"
         }
-        // Nightly and Dev builds stamp branch@sha.
+
         if let info = Channel.buildInfo { line += " · \(info)" }
         return line
     }

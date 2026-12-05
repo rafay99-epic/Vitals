@@ -1,12 +1,6 @@
 import Foundation
 import VitalsMachine
 
-/// Finds what each app left behind by asking Mole for an uninstall plan.
-///
-/// Mole won't remove anything without a terminal to confirm in, and it only
-/// lists system-domain files ("review only"), so Vitals carries out the plan:
-/// `AppUninstaller` moves user files to the Trash and removes system files
-/// through its validated root script. This type only plans.
 package struct MoleUninstall: Sendable {
     package struct Target: Sendable {
         package let bundleURL: URL
@@ -20,12 +14,10 @@ package struct MoleUninstall: Sendable {
         }
     }
 
-    /// One app's plan: what Vitals removes, and the personal data Mole keeps
-    /// (preferences, containers…) that the sheet lists so nothing stays silently.
     package struct Plan: Sendable, Equatable {
         package let leftovers: [Leftover]
         package let kept: [URL]
-        /// Mole's own notes and warnings for this app, shown in the sheet.
+
         package let notes: [String]
     }
 
@@ -33,8 +25,6 @@ package struct MoleUninstall: Sendable {
 
     package init(mole: Mole) { self.mole = mole }
 
-    /// One plan per app (Mole lists personal data for all apps as one block, so
-    /// planning them together would blur whose files are whose).
     package func plans(for targets: [Target]) async -> [URL: Result<Plan, Error>] {
         let names = (try? await mole.installedApps()) ?? []
         var out: [URL: Result<Plan, Error>] = [:]
@@ -55,8 +45,6 @@ package struct MoleUninstall: Sendable {
         return out
     }
 
-    /// The plan narrowed to the app at `bundle`. Mole matches by name, so a plan
-    /// for some other app (or none) refuses instead of trashing its files.
     package static func only(_ bundle: URL, in plan: UninstallPlan) throws -> UninstallPlan {
         let path = bundle.standardizedFileURL.path
         let apps = plan.apps.filter { URL(fileURLWithPath: $0.appPath.path).standardizedFileURL.path == path }
@@ -65,8 +53,6 @@ package struct MoleUninstall: Sendable {
                              unmatchedNames: plan.unmatchedNames, warnings: plan.warnings)
     }
 
-    /// The name Mole uninstalls this app by: matched on bundle path, then bundle
-    /// id, falling back to the display name.
     package static func moleName(for target: Target, in apps: [MoleApp]) -> String {
         let path = target.bundleURL.standardizedFileURL.path
         if let byPath = apps.first(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == path }) {
@@ -78,8 +64,6 @@ package struct MoleUninstall: Sendable {
         return target.name
     }
 
-    /// Converts a plan into leftovers, never including the bundle itself, a
-    /// Vitals bundle or data folder, or anything under /System.
     package static func leftovers(from plan: UninstallPlan, excluding bundle: URL) -> [Leftover] {
         let bundlePath = bundle.standardizedFileURL.path
         var seen = Set<String>()
@@ -96,9 +80,6 @@ package struct MoleUninstall: Sendable {
         return user + personal + system
     }
 
-    /// Personal data Mole leaves on disk, with the same exclusions as `leftovers`.
-    /// The app's own preferences file is left out: Vitals clears it itself with
-    /// `defaults delete <bundle id>` (`AppUninstaller.clearDefaults`).
     package static func kept(from plan: UninstallPlan, excluding bundle: URL, bundleID: String?) -> [URL] {
         let bundlePath = bundle.standardizedFileURL.path
         let prefs = bundleID.map { ["/Library/Preferences/\($0).plist", "/Library/Preferences/\($0).plist.lockfile"] } ?? []
@@ -109,13 +90,11 @@ package struct MoleUninstall: Sendable {
             }
     }
 
-    /// A Vitals data folder (`.vitals*`) or app bundle (`Vitals*.app`), or Vitals' own caches.
     private static func isVitals(_ path: String) -> Bool {
         path.contains("/com.syntaxlabtechnology.vitals")
             || path.split(separator: "/").contains { $0.hasPrefix(".vitals") || ($0.hasPrefix("Vitals") && $0.hasSuffix(".app")) }
     }
 
-    /// The display group for a leftover, from where it lives.
     package static func category(for path: String) -> Leftover.Category {
         let rules: [(String, Leftover.Category)] = [
             ("/PrivilegedHelperTools/", .helperTools),

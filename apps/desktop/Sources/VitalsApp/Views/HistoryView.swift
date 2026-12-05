@@ -2,8 +2,6 @@ import SwiftUI
 import AppKit
 import VitalsCore
 
-/// The History section: a timeline of logged readings over the last hour, day,
-/// week, or everything. Queries the SQLite store off-main, only while mounted.
 struct HistoryView: View {
     @Environment(AppSettings.self) private var settings
     @Bindable var model: HistoryModel
@@ -15,8 +13,7 @@ struct HistoryView: View {
     var body: some View {
         MetricScroll {
             timeline
-            // Fired alerts are independent of the metric log, so they show even
-            // when logging is off and the chart is empty.
+
             if !model.alertEvents.isEmpty {
                 AlertHistoryCard(events: model.alertEvents)
             }
@@ -29,8 +26,6 @@ struct HistoryView: View {
     @ViewBuilder
     private var timeline: some View {
         if !model.samples.isEmpty {
-            // Existing history stays browsable after logging is turned off; flag that
-            // it won't keep growing.
             if !settings.loggingEnabled { loggingPausedNote }
             HistoryControls(range: $model.range, metric: $model.metric)
             HistoryChartCard(samples: model.samples, metric: model.metric, range: model.range)
@@ -80,8 +75,6 @@ struct HistoryView: View {
     }
 }
 
-// MARK: - Controls
-
 private struct HistoryControls: View {
     @Binding var range: HistoryRange
     @Binding var metric: HistoryView.Metric
@@ -93,7 +86,7 @@ private struct HistoryControls: View {
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             Spacer()
-            // A menu, not a segmented control: eight metrics would overflow a segment row.
+
             Picker(selection: $metric) {
                 ForEach(HistoryView.Metric.allCases) { m in
                     Label(m.title, systemImage: m.symbol).tag(m)
@@ -105,8 +98,6 @@ private struct HistoryControls: View {
         }
     }
 }
-
-// MARK: - Stats
 
 private struct HistoryStatsCard: View {
     @Environment(AppSettings.self) private var settings
@@ -132,8 +123,6 @@ private struct HistoryStatsCard: View {
         }
     }
 
-    /// The primary series for the selected metric (download for network, read for
-    /// disk). The chart shows both directions; the summary follows the headline one.
     private var values: [Double] {
         switch metric {
         case .temp:    return samples.map(\.hottestTemp)
@@ -158,8 +147,6 @@ private struct HistoryStatsCard: View {
         }
     }
 }
-
-// MARK: - Recent alerts
 
 private struct AlertHistoryCard: View {
     let events: [AlertEvent]

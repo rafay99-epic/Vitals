@@ -1,7 +1,4 @@
 #!/bin/zsh
-# Builds the CURRENT branch as the Dev channel and installs it next to Stable.
-# Stable (/Applications/Vitals.app) is never touched — break Dev all you like.
-# Usage: ./dev.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 

@@ -6,8 +6,6 @@ import Foundation
 @testable import VitalsMachine
 @testable import VitalsContracts
 
-/// Locks what a relaunch re-arms: a saved stay comes back with its screen
-/// choice, an expired one doesn't, and a settings round trip survives.
 @MainActor
 struct KeepAwakeRestoreTests {
     private func makeSettings() -> (AppSettings, UserDefaults) {
