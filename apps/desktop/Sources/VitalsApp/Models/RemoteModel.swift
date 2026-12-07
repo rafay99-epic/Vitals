@@ -744,7 +744,7 @@ final class RemoteModel {
     private func handleNotificationAction(_ action: NotificationManager.RemoteAction) {
         switch action {
         case let .cancelCommand(id): router.cancel(id)
-        case .calmDown: _ = calmDown()
+        case let .calmDown(alertId): _ = calmDown(alertId: alertId)
         case let .resolvePair(id, allow): Task { await resolvePairPrompt(id, allow: allow) }
         }
     }
@@ -762,8 +762,8 @@ final class RemoteModel {
             return nil
         case let .processes(actions):
             return apply(actions)
-        case .calmDown:
-            return calmDown()
+        case let .calmDown(alertId):
+            return calmDown(alertId: alertId)
         case .undoCalm:
             return undoCalm()
         case let .clipboardSet(text):
@@ -800,8 +800,11 @@ final class RemoteModel {
     }
 
     @discardableResult
-    func calmDown() -> String? {
-        let plan = RuleEngine.calmPlan(latestTable, classified: latestClassified)
+    func calmDown(alertId: String? = nil) -> String? {
+        let alert = alerts.active.first { $0.id == alertId }
+        if alertId != nil, alert == nil { return "That alert has already cleared" }
+        let rule = alert.flatMap { RuleEngine.Rule(rawValue: $0.rule) }
+        let plan = RuleEngine.calmPlan(latestTable, classified: latestClassified, for: rule)
         guard !plan.actions.isEmpty else { return "Nothing to calm right now" }
         let error = apply(plan.actions)
         calmActions += plan.actions

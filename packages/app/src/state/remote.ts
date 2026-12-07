@@ -102,6 +102,7 @@ export class Remote {
   private readonly stopSampleClock: (() => void) | null;
 
   private readonly stopNearbyWatch: () => void;
+  private readonly stopLocalWatch: () => void;
   private readonly stopTunnelWatch: () => void;
   private readonly relink: (next: Credentials) => void;
   private readonly stopBind: () => void;
@@ -150,6 +151,10 @@ export class Remote {
     this.flushTimer = setInterval(() => void this.flush(), FLUSH_MS);
     this.stopTunnelWatch = tunnel.subscribe(() => {
       if (tunnel.get()._tag === "Ready") this.connection.wake("network");
+    });
+    // Wi-Fi routes exist only on a local network; when that comes back, try them now rather than after the backoff.
+    this.stopLocalWatch = localNetwork.subscribe(() => {
+      if (localNetwork.get()) this.connection.wake("network");
     });
     this.stopNearbyWatch = nearby.subscribe(() => {
       const state = this.connection.state.get();
@@ -257,6 +262,7 @@ export class Remote {
   dispose(): void {
     this.disposed = true;
     this.stopNearbyWatch();
+    this.stopLocalWatch();
     this.stopTunnelWatch();
     this.stopBind();
     this.stopPush();

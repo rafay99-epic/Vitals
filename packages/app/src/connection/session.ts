@@ -392,6 +392,9 @@ if (Platform.OS !== "web") {
   if (AppState.currentState === "active") startNearby();
   AppState.addEventListener("change", (state) => {
     if (state !== "active") return stopNearby();
+    // Started while the phone dozed, the app can read "no network" and get no change event after
+    // it wakes, which would leave Wi-Fi out of the routes. Coming back to the front re-reads it.
+    void Network.getNetworkStateAsync().then(trackLocalNetwork, () => undefined);
     startNearby();
   });
 }
