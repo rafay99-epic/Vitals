@@ -53,9 +53,13 @@ export const outOfStepMessage = (side: OutdatedSide): string => {
 
 /** The protocol the Mac at `baseUrl` speaks, or null when it doesn't say. Pairing and the connection's Tailscale probe both ask here. */
 export const macProtocolAt = async (baseUrl: string, fetchImpl: typeof globalThis.fetch): Promise<number | null> => {
-  const response = await fetchImpl(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(2_500) }).catch(() => null);
-  const body: unknown = response?.ok === true ? await response.json().catch(() => null) : null;
-  return typeof body === "object" && body !== null && "protocol" in body && typeof body.protocol === "number" ? body.protocol : null;
+  try {
+    const response = await fetchImpl(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(2_500) });
+    const body: unknown = response.ok ? await response.json() : null;
+    return typeof body === "object" && body !== null && "protocol" in body && typeof body.protocol === "number" ? body.protocol : null;
+  } catch {
+    return null;
+  }
 };
 
 export type PairOutcome =
