@@ -71,9 +71,10 @@ const pair = HttpRouter.add(
     if (crossSite(request)) return failure(403, "origin", "Cross-site request refused");
     const body = yield* HttpServerRequest.schemaBodyJson(PairRequest).pipe(Effect.option);
     if (body._tag === "None") return failure(400, "invalid", "Invalid pairing request");
-    if (body.value.protocol !== PROTOCOL_VERSION) {
+    if (body.value.protocol !== undefined && body.value.protocol !== PROTOCOL_VERSION) {
       const update = sideToUpdate(body.value.protocol);
-      if (outOfStepGate(body.value.device.name)) yield* (yield* Bridge).send({ t: "phoneOutOfStep", phone: body.value.device.name, update });
+      const phone = body.value.device.name.slice(0, 40);
+      if (auth.checkIdentity(loginHeader(request)) === null && outOfStepGate(phone)) yield* (yield* Bridge).send({ t: "phoneOutOfStep", phone, update });
       return failure(426, "protocol_incompatible", outOfStepMessage(update));
     }
     const result = auth.pair(body.value, loginHeader(request));

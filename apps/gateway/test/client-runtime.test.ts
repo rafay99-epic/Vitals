@@ -7,6 +7,7 @@ import { PROTOCOL_VERSION } from "@vitals/contracts";
 import { fromBase64Url, generateKeyPair } from "@vitals/noise";
 import * as Schema from "effect/Schema";
 
+import { quietGate } from "../src/lan/outOfStep.ts";
 import { OWNER, adminOp, pairDevice, sample, startGateway } from "./harness.ts";
 
 let gateway: Awaited<ReturnType<typeof startGateway>> | null = null;
@@ -95,10 +96,10 @@ describe("phone and Mac on different protocols", () => {
         body: JSON.stringify(protocol === null ? { code: created.ok.code, device } : { code: created.ok.code, device, protocol }),
       });
     };
-    const older = await attempt("Old phone", null);
+    const older = await attempt("Old phone", PROTOCOL_VERSION - 1);
     expect(older.status).toBe(426);
     expect(decodeProblem(await older.json()).message).toContain("Update Vitals Remote on this phone");
-    expect((await attempt("Old phone", null)).status).toBe(426);
+    expect((await attempt("Old phone", PROTOCOL_VERSION - 1)).status).toBe(426);
     const newer = await attempt("New phone", PROTOCOL_VERSION + 1);
     expect(decodeProblem(await newer.json()).message).toContain("Update Vitals on the Mac");
     await until(() => running.app.received.filter((message) => message.t === "phoneOutOfStep").length === 2);
@@ -106,6 +107,7 @@ describe("phone and Mac on different protocols", () => {
       { t: "phoneOutOfStep", phone: "Old phone", update: "phone" },
       { t: "phoneOutOfStep", phone: "New phone", update: "mac" },
     ]);
+    expect((await attempt("Store build without the field", null)).status).toBe(200);
   });
 
   test("the phone checks the Mac's protocol before pairing and names the side to update", async () => {
@@ -481,5 +483,17 @@ describe("client runtime against the gateway", () => {
     answer();
     expect((await inFlight).ok).toBe(true);
     connection.dispose();
+  });
+});
+
+describe("out-of-step notices", () => {
+  test("one per phone per quiet period, and no more than three a minute in all", () => {
+    const gate = quietGate(600_000);
+    expect(gate("a", 0)).toBe(true);
+    expect(gate("a", 1_000)).toBe(false);
+    expect(gate("b", 2_000)).toBe(true);
+    expect(gate("c", 3_000)).toBe(true);
+    expect(gate("d", 4_000)).toBe(false);
+    expect(gate("d", 61_000)).toBe(true);
   });
 });

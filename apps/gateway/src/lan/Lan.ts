@@ -240,7 +240,7 @@ export const layer = Layer.effect(
       if (open.value.v !== PROTOCOL_VERSION) {
         refuse(socket, "other protocol", { protocol: open.value.v });
         if (outOfStepGate(lanKey)) {
-          const phone = open.value.t === "pair" ? open.value.device.name : (store.lanDevice(lanKey)?.name ?? "A phone");
+          const phone = (open.value.t === "pair" ? open.value.device.name : (store.lanDevice(lanKey)?.name ?? "A phone")).slice(0, 40);
           tell({ t: "phoneOutOfStep", phone, update: sideToUpdate(open.value.v) });
         }
         return accept(socket, answer, { t: "incompatible", protocol: PROTOCOL_VERSION });
