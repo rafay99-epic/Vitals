@@ -164,7 +164,7 @@ package struct RuleEngine {
             return Double(agents.memory) > Double(total) * 0.4
         case .emulatorStack:
             guard let pressure = inputs.pressureLevel else { return nil }
-            return Double(inputs.classified.totals(for: .emulators).count) >= threshold && pressure >= 1
+            return Double(Self.emulatorCount(inputs.table, classified: inputs.classified)) >= threshold && pressure >= 1
         case .thermal:
             return Double(inputs.thermalLevel) >= threshold
         case .overheat:
@@ -184,14 +184,14 @@ package struct RuleEngine {
 
     private func makeAlert(_ rule: Rule, inputs: Inputs) -> WireAlert {
         let agents = inputs.classified.totals(for: .agents)
-        let emulators = inputs.classified.totals(for: .emulators)
+        let emulators = Self.emulators(Self.emulatorCount(inputs.table, classified: inputs.classified))
         let summary: String
         switch rule {
-        case .memoryPressure: summary = "Memory pressure is high: \(agents.count) agent processes, \(emulators.count) emulator processes"
+        case .memoryPressure: summary = "Memory pressure is high: \(agents.count) agent processes, \(emulators)"
         case .swapGrowth: summary = "Swap is growing fast (\(Self.gigabytes(inputs.swapUsed ?? 0)) GB used)"
         case .cpuSaturated: summary = "CPU has been saturated for a minute"
         case .agentOverload: summary = "\(agents.count) agent processes are using \(Self.gigabytes(agents.memory)) GB"
-        case .emulatorStack: summary = "\(emulators.count) emulator processes running under memory pressure"
+        case .emulatorStack: summary = "\(emulators) running under memory pressure"
         case .thermal: summary = "Thermal pressure is up; macOS is throttling"
         case .overheat: summary = "CPU has stayed above \(overheat.label) for over 2 minutes"
         }
@@ -203,21 +203,31 @@ package struct RuleEngine {
             raisedAt: Int64(inputs.now.timeIntervalSince1970 * 1000),
             clearedAt: nil,
             groups: Self.wireTotals(inputs.classified),
-            plan: Self.calmPlan(inputs.table, classified: inputs.classified)
+            plan: Self.calmPlan(inputs.table, classified: inputs.classified, for: rule)
         )
     }
 
-    package static func calmPlan(_ table: [ProcessSampler.Row], classified: ProcessGroups.Classified) -> WireCalmPlan {
+    package static func emulatorCount(_ table: [ProcessSampler.Row], classified: ProcessGroups.Classified) -> Int {
+        table.filter { classified.group(of: $0.pid) == .emulators && ($0.name.hasPrefix("qemu-system") || $0.name == "launchd_sim") }.count
+    }
+
+    private static func emulators(_ count: Int) -> String {
+        "\(count) emulator\(count == 1 ? "" : "s")"
+    }
+
+    package static func calmPlan(_ table: [ProcessSampler.Row], classified: ProcessGroups.Classified, for rule: Rule? = nil) -> WireCalmPlan {
+        let calmsEmulators = rule != .agentOverload
+        let calmsAgents = rule != .emulatorStack
         var actions: [ProcessAction] = []
         var paused = 0
         var throttled = 0
         for row in table {
             let ref = ProcessRef(pid: row.pid, startTimeMs: row.startTimeMs)
             switch classified.group(of: row.pid) {
-            case .emulators where row.cpuPercent < 5 && (row.name.hasPrefix("qemu-system") || row.name == "emulator"):
+            case .emulators where calmsEmulators && row.cpuPercent < 5 && (row.name.hasPrefix("qemu-system") || row.name == "emulator"):
                 actions.append(ProcessAction(target: ref, action: .pause))
                 paused += 1
-            case .agents:
+            case .agents where calmsAgents:
                 actions.append(ProcessAction(target: ref, action: .throttle))
                 throttled += 1
             default:

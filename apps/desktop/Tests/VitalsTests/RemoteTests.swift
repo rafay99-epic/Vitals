@@ -291,6 +291,32 @@ struct RuleEngineTests {
         #expect(byPid[30] == nil)
     }
 
+    @Test func emulatorsAreCountedByInstanceNotByProcess() {
+        var rows = [
+            row(pid: 40, ppid: 1, name: "Simulator", cpu: 2),
+            row(pid: 41, ppid: 1, name: "launchd_sim", cpu: 1)
+        ]
+        rows += (0..<50).map { row(pid: pid_t(100 + $0), ppid: 41, name: "SpringBoard", cpu: 0.1) }
+        let one = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
+        #expect(one.totals(for: .emulators).count == 52)
+        #expect(RuleEngine.emulatorCount(rows, classified: one) == 1)
+        rows.append(row(pid: 50, ppid: 1, name: "qemu-system-aarch64", cpu: 30))
+        #expect(RuleEngine.emulatorCount(rows, classified: ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)) == 2)
+    }
+
+    @Test func eachAlertCalmsOnlyWhatItIsAbout() {
+        let rows = [
+            row(pid: 10, ppid: 1, name: "claude", cpu: 80),
+            row(pid: 20, ppid: 1, name: "qemu-system-aarch64", cpu: 1)
+        ]
+        let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
+        let pids = { (rule: RuleEngine.Rule?) in Set(RuleEngine.calmPlan(rows, classified: classified, for: rule).actions.map(\.target.pid)) }
+        #expect(pids(.emulatorStack) == [20])
+        #expect(pids(.agentOverload) == [10])
+        #expect(pids(.memoryPressure) == [10, 20])
+        #expect(pids(nil) == [10, 20])
+    }
+
     private func row(pid: pid_t, ppid: pid_t, name: String, cpu: Double, uid: uid_t = 501) -> ProcessSampler.Row {
         ProcessSampler.Row(pid: pid, ppid: ppid, uid: uid, startTimeMs: Int64(pid), name: name, path: "/usr/local/bin/\(name)", cpuPercent: cpu, memory: 100)
     }
