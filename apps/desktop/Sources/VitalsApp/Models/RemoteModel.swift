@@ -801,7 +801,9 @@ final class RemoteModel {
 
     @discardableResult
     func calmDown(alertId: String? = nil) -> String? {
-        let rule = alerts.active.first { $0.id == alertId }.flatMap { RuleEngine.Rule(rawValue: $0.rule) }
+        let alert = alerts.active.first { $0.id == alertId }
+        if alertId != nil, alert == nil { return "That alert has already cleared" }
+        let rule = alert.flatMap { RuleEngine.Rule(rawValue: $0.rule) }
         let plan = RuleEngine.calmPlan(latestTable, classified: latestClassified, for: rule)
         guard !plan.actions.isEmpty else { return "Nothing to calm right now" }
         let error = apply(plan.actions)
