@@ -744,7 +744,7 @@ final class RemoteModel {
     private func handleNotificationAction(_ action: NotificationManager.RemoteAction) {
         switch action {
         case let .cancelCommand(id): router.cancel(id)
-        case .calmDown: _ = calmDown()
+        case let .calmDown(alertId): _ = calmDown(alertId: alertId)
         case let .resolvePair(id, allow): Task { await resolvePairPrompt(id, allow: allow) }
         }
     }

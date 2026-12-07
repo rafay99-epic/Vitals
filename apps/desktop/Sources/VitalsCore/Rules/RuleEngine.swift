@@ -224,7 +224,7 @@ package struct RuleEngine {
         for row in table {
             let ref = ProcessRef(pid: row.pid, startTimeMs: row.startTimeMs)
             switch classified.group(of: row.pid) {
-            case .emulators where calmsEmulators && row.cpuPercent < 5 && (row.name.hasPrefix("qemu-system") || row.name == "emulator"):
+            case .emulators where calmsEmulators && row.cpuPercent < 5 && row.name.hasPrefix("qemu-system"):
                 actions.append(ProcessAction(target: ref, action: .pause))
                 paused += 1
             case .agents where calmsAgents:
