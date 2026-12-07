@@ -1,3 +1,4 @@
+import { outOfStepMessage } from "@vitals/client-runtime";
 import { PROTOCOL_VERSION, PairRequest } from "@vitals/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -9,13 +10,10 @@ import * as HttpStaticServer from "effect/http/HttpStaticServer";
 
 import { ActivityLog } from "../activity/ActivityLog.ts";
 import { Auth } from "../auth/Auth.ts";
-import { Bridge } from "../bridge/Bridge.ts";
 import { type Channel, GatewayConfig } from "../config.ts";
 import { EventLog } from "../events/EventLog.ts";
 import { loginHeader } from "../ws/route.ts";
-import { outOfStepMessage, quietGate, sideToUpdate } from "../lan/outOfStep.ts";
-
-const outOfStepGate = quietGate();
+import { OutOfStep, sideToUpdate } from "../lan/outOfStep.ts";
 
 const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
@@ -73,8 +71,8 @@ const pair = HttpRouter.add(
     if (body._tag === "None") return failure(400, "invalid", "Invalid pairing request");
     if (body.value.protocol !== undefined && body.value.protocol !== PROTOCOL_VERSION) {
       const update = sideToUpdate(body.value.protocol);
-      const phone = body.value.device.name.slice(0, 40);
-      if (auth.checkIdentity(loginHeader(request)) === null && outOfStepGate(phone)) yield* (yield* Bridge).send({ t: "phoneOutOfStep", phone, update });
+      (yield* ActivityLog).log("warn", "pairing.rejected", { reason: "other protocol", protocol: body.value.protocol });
+      if (auth.checkIdentity(loginHeader(request)) === null) yield* (yield* OutOfStep).notice(body.value.lanKey ?? body.value.device.name, body.value.device.name, update);
       return failure(426, "protocol_incompatible", outOfStepMessage(update));
     }
     const result = auth.pair(body.value, loginHeader(request));

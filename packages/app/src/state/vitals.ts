@@ -1,5 +1,5 @@
 import type { ConnectionState } from "@vitals/client-runtime";
-import type { Alert, AlertRuleKind, LiveSample } from "@vitals/contracts";
+import { type Alert, type AlertRuleKind, type LiveSample, type OutdatedSide, outdatedSide } from "@vitals/contracts";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 export interface Word {
@@ -69,6 +69,8 @@ export interface Link {
   readonly tone: LinkTone;
 }
 
+const OUT_OF_STEP_LABEL: Record<OutdatedSide, string> = { phone: "update this app", mac: "update the Mac", unknown: "update both apps" };
+
 export const linkOf = (state: ConnectionState): Link => {
   switch (state._tag) {
     case "Ready": {
@@ -86,7 +88,7 @@ export const linkOf = (state: ConnectionState): Link => {
     case "Revoked":
       return { label: "removed", tone: "off" };
     case "Incompatible":
-      return { label: "needs an update", tone: "off" };
+      return { label: OUT_OF_STEP_LABEL[outdatedSide(state.serverProtocol)], tone: "off" };
     case "Idle":
       return { label: "starting", tone: "quiet" };
   }

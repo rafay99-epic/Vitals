@@ -35,7 +35,7 @@ import { DropStore } from "../drop/DropStore.ts";
 import { loadTlsIdentity } from "../drop/tls.ts";
 import { Store } from "../persistence/Store.ts";
 import { LOOPBACK_HEADER } from "../ws/route.ts";
-import { quietGate, sideToUpdate } from "./outOfStep.ts";
+import { OutOfStep, protocolOf, sideToUpdate } from "./outOfStep.ts";
 
 export interface LanInfo {
   readonly port: number;
@@ -144,7 +144,7 @@ export const layer = Layer.effect(
       Effect.runFork(bridge.send(message));
     };
 
-    const outOfStepGate = quietGate();
+    const outOfStep = yield* OutOfStep;
 
     const advert = (): Promise<LanAdvert> =>
       Effect.runPromise(
@@ -232,17 +232,18 @@ export const layer = Layer.effect(
         socket.send(message);
         return transport;
       };
-      const open = decodeOpen(decoder.decode(first.payload));
+      const opening = decoder.decode(first.payload);
+      const open = decodeOpen(opening);
       if (open._tag === "None") {
         refuse(socket, "unreadable opening");
+        const claimed = protocolOf(opening);
+        if (claimed !== null && claimed !== PROTOCOL_VERSION) Effect.runFork(outOfStep.notice(lanKey, store.lanDevice(lanKey)?.name ?? "A phone", sideToUpdate(claimed)));
         return accept(socket, answer, { t: "incompatible", protocol: PROTOCOL_VERSION });
       }
       if (open.value.v !== PROTOCOL_VERSION) {
         refuse(socket, "other protocol", { protocol: open.value.v });
-        if (outOfStepGate(lanKey)) {
-          const phone = (open.value.t === "pair" ? open.value.device.name : (store.lanDevice(lanKey)?.name ?? "A phone")).slice(0, 40);
-          tell({ t: "phoneOutOfStep", phone, update: sideToUpdate(open.value.v) });
-        }
+        const phone = open.value.t === "pair" ? open.value.device.name : (store.lanDevice(lanKey)?.name ?? "A phone");
+        Effect.runFork(outOfStep.notice(lanKey, phone, sideToUpdate(open.value.v)));
         return accept(socket, answer, { t: "incompatible", protocol: PROTOCOL_VERSION });
       }
       if (open.value.t === "connect") {

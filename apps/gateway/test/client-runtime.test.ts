@@ -98,7 +98,7 @@ describe("phone and Mac on different protocols", () => {
     };
     const older = await attempt("Old phone", PROTOCOL_VERSION - 1);
     expect(older.status).toBe(426);
-    expect(decodeProblem(await older.json()).message).toContain("Update Vitals Remote on this phone");
+    expect(decodeProblem(await older.json()).message).toBe("This Mac runs a newer Vitals. Update this app, then pair again.");
     expect((await attempt("Old phone", PROTOCOL_VERSION - 1)).status).toBe(426);
     const newer = await attempt("New phone", PROTOCOL_VERSION + 1);
     expect(decodeProblem(await newer.json()).message).toContain("Update Vitals on the Mac");
@@ -123,6 +123,21 @@ describe("phone and Mac on different protocols", () => {
     const outcome = await pair({ baseUrl: "http://mac.test", code: "ABCDEFGH" }, { name: "Test phone", platform: "android", model: "Emu", appVersion: "1.0.0" }, olderMac);
     expect(outcome).toEqual({ ok: false, message: "This Mac runs an older Vitals. Update Vitals on the Mac (Settings, Check for Updates), then pair again." });
     expect(asked).toEqual(["/api/health"]);
+  });
+
+  test("against a newer Mac the phone still asks to pair, so the Mac can tell its owner, and names this app as behind", async () => {
+    const asked: Array<string> = [];
+    const newerMac: typeof fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        const url = String(input instanceof Request ? input.url : input);
+        asked.push(new URL(url).pathname);
+        return url.endsWith("/api/health") ? Response.json({ ok: true, protocol: PROTOCOL_VERSION + 1 }) : Response.json({ code: "protocol_incompatible", message: "x" }, { status: 426 });
+      },
+      { preconnect: fetch.preconnect },
+    );
+    const outcome = await pair({ baseUrl: "http://mac.test", code: "ABCDEFGH" }, { name: "Test phone", platform: "android", model: "Emu", appVersion: "1.0.0" }, newerMac);
+    expect(outcome).toEqual({ ok: false, message: "This Mac runs a newer Vitals. Update this app, then pair again." });
+    expect(asked).toEqual(["/api/health", "/api/pair"]);
   });
 });
 

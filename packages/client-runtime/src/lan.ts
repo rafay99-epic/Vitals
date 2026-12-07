@@ -256,7 +256,10 @@ export const pairOverLan = (options: LanPairOptions): { readonly outcome: Promis
         transport = finished.transport;
         const accept = finished.accept;
         if (accept?.t === "waiting") return options.onWaiting(matchCode(transport.handshakeHash), accept.expiresAt);
-        if (accept?.t === "incompatible") return settle({ ok: false, reason: "incompatible", detail: `the Mac speaks protocol ${String(accept.protocol)}`, macProtocol: accept.protocol });
+        if (accept?.t === "incompatible") {
+          const detail = `the Mac speaks protocol ${String(accept.protocol)}`;
+          return settle(accept.protocol === PROTOCOL_VERSION ? { ok: false, reason: "incompatible", detail } : { ok: false, reason: "incompatible", detail, macProtocol: accept.protocol });
+        }
         if (accept?.t === "busy") return fail("busy", "the Mac answered busy");
         return fail("mismatch", `the Mac answered ${accept?.t ?? "something unreadable"}`);
       }

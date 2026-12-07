@@ -53,7 +53,7 @@ export const outOfStepMessage = (side: OutdatedSide): string => {
 
 /** The protocol the Mac at `baseUrl` speaks, or null when it doesn't say. */
 const macProtocolAt = async (baseUrl: string, fetchImpl: typeof globalThis.fetch): Promise<number | null> => {
-  const response = await fetchImpl(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(5_000) }).catch(() => null);
+  const response = await fetchImpl(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(2_500) }).catch(() => null);
   const body: unknown = response?.ok === true ? await response.json().catch(() => null) : null;
   return typeof body === "object" && body !== null && "protocol" in body && typeof body.protocol === "number" ? body.protocol : null;
 };
@@ -69,13 +69,19 @@ export const pair = async (
   lanKey: string | null = null,
 ): Promise<PairOutcome> => {
   const macProtocol = await macProtocolAt(link.baseUrl, fetchImpl);
-  if (macProtocol !== null && macProtocol !== PROTOCOL_VERSION) return { ok: false, message: outOfStepMessage(outdatedSide(macProtocol)) };
-  const response = await fetchImpl(`${link.baseUrl}/api/pair`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ code: link.code, device, protocol: PROTOCOL_VERSION, ...(lanKey === null ? {} : { lanKey }) }),
-    signal: AbortSignal.timeout(15_000),
-  }).catch(() => null);
+  const request = () =>
+    fetchImpl(`${link.baseUrl}/api/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: link.code, device, protocol: PROTOCOL_VERSION, ...(lanKey === null ? {} : { lanKey }) }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => null);
+  if (macProtocol !== null && macProtocol !== PROTOCOL_VERSION) {
+    // A newer Mac refuses this pairing and tells its owner; an older one would pair, so it is never asked.
+    if (macProtocol > PROTOCOL_VERSION) await request();
+    return { ok: false, message: outOfStepMessage(outdatedSide(macProtocol)) };
+  }
+  const response = await request();
   if (response === null) return { ok: false, message: "Could not reach the Mac. Check that Tailscale is on, on both." };
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
