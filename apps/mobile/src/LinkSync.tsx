@@ -2,12 +2,19 @@ import { stayConnected } from "@vitals/app/connection/session.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import type { ConnectionState } from "@vitals/client-runtime";
+import { type OutdatedSide, outdatedSide } from "@vitals/contracts";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
 import { describeLink, holdLink, linkHeld, releaseLink } from "vitals-share";
 import { useMac } from "./lib/remote.ts";
 import { shareFiles } from "./lib/share.ts";
+
+const OUT_OF_STEP_LINE: Record<OutdatedSide, string> = {
+  phone: "Update Vitals Remote to connect",
+  mac: "Update Vitals on your Mac to connect",
+  unknown: "Update Vitals and this app to connect",
+};
 
 /** The notification's line for a connection state. Plain words, nothing the link can't back up. */
 const lineOf = (state: ConnectionState, sharing: boolean): string => {
@@ -24,7 +31,7 @@ const lineOf = (state: ConnectionState, sharing: boolean): string => {
     case "Revoked":
       return "Removed on the Mac";
     case "Incompatible":
-      return "Update Vitals Remote to connect";
+      return OUT_OF_STEP_LINE[outdatedSide(state.serverProtocol)];
   }
 };
 

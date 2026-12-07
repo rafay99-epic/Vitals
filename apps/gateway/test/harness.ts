@@ -248,7 +248,7 @@ export const pairDevice = async (gateway: Awaited<ReturnType<typeof startGateway
   const response = await fetch(`${gateway.base}/api/pair`, {
     method: "POST",
     headers: ownerHeaders,
-    body: JSON.stringify({ code: created.ok.code, device: { name: "Pixel 9", platform: "android", model: "Pixel 9", appVersion: "1.0.0" } }),
+    body: JSON.stringify({ code: created.ok.code, device: { name: "Pixel 9", platform: "android", model: "Pixel 9", appVersion: "1.0.0" }, protocol: PROTOCOL_VERSION }),
   });
   if (!response.ok) throw new Error(`pair failed ${response.status}`);
   const paired = decodePair(await response.json());

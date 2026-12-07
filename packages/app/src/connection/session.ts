@@ -2,6 +2,7 @@ import {
   type ConnectionOptions,
   deviceKeyText,
   macKeyBytes,
+  outOfStepMessage,
   pair,
   pairOverLan,
   parsePairingDeepLink,
@@ -10,6 +11,7 @@ import {
   Store,
   unpair,
 } from "@vitals/client-runtime";
+import { outdatedSide } from "@vitals/contracts";
 import type { FoundMac } from "@vitals/discovery";
 import type { KeyPair } from "@vitals/noise";
 import * as Network from "expo-network";
@@ -51,7 +53,6 @@ const NEARBY_FAILURES = {
   denied: "The Mac said no. Try again and click Allow on the Mac.",
   expired: "The Mac did not answer in time. Try again and click Allow on the Mac.",
   busy: "The Mac has too many requests waiting. Try again in a minute.",
-  incompatible: "Update Vitals on the Mac and on this phone, then try again.",
   unreachable: "Could not reach the Mac on this Wi-Fi. Check that Remote is on.",
   mismatch: "That Mac answered with a different key. Pair with the QR on the Mac instead.",
   cancelled: null,
@@ -238,7 +239,8 @@ class SessionManager {
     this.cancelNearby = null;
     if (!outcome.ok) {
       note("pair", `Wi-Fi pairing ${outcome.reason}: ${outcome.detail}`);
-      this.pairing.set({ busy: false, error: NEARBY_FAILURES[outcome.reason], nearby: null });
+      const error = outcome.reason === "incompatible" ? outOfStepMessage(outdatedSide(outcome.macProtocol ?? null)) : NEARBY_FAILURES[outcome.reason];
+      this.pairing.set({ busy: false, error, nearby: null });
       return false;
     }
     const found = { host: mac.host, port: mac.port };

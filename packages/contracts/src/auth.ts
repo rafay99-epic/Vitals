@@ -29,6 +29,12 @@ export const PairRequest = Schema.Struct({
   code: PairingCode,
   device: DeviceInfo,
   lanKey: Schema.optional(LanKey),
+  /**
+   * The protocol the pairing app speaks. A different one is refused. Missing means an app built before
+   * this field existed (protocol 2 store builds among them), so pairing goes on and the connection's own
+   * protocol check decides.
+   */
+  protocol: Schema.optional(Schema.Number),
 });
 export type PairRequest = typeof PairRequest.Type;
 
