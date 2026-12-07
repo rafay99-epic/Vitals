@@ -40,11 +40,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     enum RemoteAction: Equatable {
         case cancelCommand(String)
-        case calmDown
+        case calmDown(alertId: String?)
         case resolvePair(id: String, allow: Bool)
     }
 
     nonisolated static func pairNotificationId(_ promptId: String) -> String { "vitals.remote.pair.\(promptId)" }
+
+    nonisolated static func alertNotificationId(_ alertId: String) -> String { "vitals.alert.\(alertId)" }
 
     static let shared = NotificationManager()
 
@@ -173,7 +175,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     nonisolated static func remoteAction(_ action: String, identifier: String) -> RemoteAction? {
         switch action {
         case Action.cancelCommand: return .cancelCommand(identifier)
-        case Action.calmDown: return .calmDown
+        case Action.calmDown:
+            let prefix = alertNotificationId("")
+            return .calmDown(alertId: identifier.hasPrefix(prefix) ? String(identifier.dropFirst(prefix.count)) : nil)
         case Action.allowPair, Action.denyPair:
             let prefix = pairNotificationId("")
             guard identifier.hasPrefix(prefix) else { return nil }

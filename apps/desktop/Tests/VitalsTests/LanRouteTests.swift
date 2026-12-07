@@ -63,6 +63,12 @@ struct LanBridgeTests {
         #expect(NotificationManager.remoteAction(NotificationManager.Action.allowPair, identifier: "other") == nil)
     }
 
+    @Test func calmNotificationActionCarriesItsAlert() {
+        let id = NotificationManager.alertNotificationId("a1")
+        #expect(NotificationManager.remoteAction(NotificationManager.Action.calmDown, identifier: id) == .calmDown(alertId: "a1"))
+        #expect(NotificationManager.remoteAction(NotificationManager.Action.calmDown, identifier: "other") == .calmDown(alertId: nil))
+    }
+
     @Test func txtRecordIsLengthPrefixed() {
         let advert = LanAdvertiser.Advert(name: "Mac", port: 1, key: "K", channel: "dev")
         #expect(LanAdvertiser.txtRecord(advert) == [3] + Array("k=K".utf8) + [5] + Array("n=Mac".utf8) + [5] + Array("c=dev".utf8) + [3] + Array("v=1".utf8))

@@ -490,7 +490,7 @@ final class VitalsModel {
         }
     }
 
-    static func notificationID(_ alert: WireAlert) -> String { "vitals.alert.\(alert.id)" }
+    static func notificationID(_ alert: WireAlert) -> String { NotificationManager.alertNotificationId(alert.id) }
 
     private static func notificationTitle(_ alert: WireAlert) -> String {
         switch RuleEngine.Rule(rawValue: alert.rule) {
