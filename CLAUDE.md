@@ -380,6 +380,7 @@ Vitals Remote lets paired phones and browsers on the owner's tailnet watch and c
 Rules:
 - **Swift is the only collector.** The gateway never reads sensors; it asks through the stdio bridge, and remote topics join `currentNeeds` so there is never a second sampler.
 - **Contracts first.** Change `packages/contracts` before either side. Bridge changes update `fixtures/bridge/*.json`, which both `bun test` and `swift test` decode.
+- **One protocol, no backward compatibility.** The phone and the Mac must speak the same `PROTOCOL_VERSION` (`packages/contracts/src/system.ts`); any difference blocks, and `outdatedSide` names the side to update. The phone checks `/api/health` before QR pairing, Wi-Fi pairing reports the Mac's protocol, and the Mac tab says "Update Vitals on your Mac" or "Update Vitals Remote" (unknown: both). The Mac refuses pairing from another protocol (`/api/pair` 426, LAN `incompatible`) and tells the app with `phoneOutOfStep`, which posts one notification per phone per 10 minutes. The web client is served by the Mac, so it is never out of step. Bump `PROTOCOL_VERSION` whenever a wire change breaks the other side.
 - **Every RPC has a scope** (`RPC_SCOPES` is checked at compile time). Destructive commands need the `destructive` scope, which starts off for every device.
 - **No free-form shell.** Commands are a closed tagged union with fixed Swift implementations. Processes are addressed by pid plus start time, never by name.
 - **Honest readings.** Missing values are `null` on the wire, never 0.

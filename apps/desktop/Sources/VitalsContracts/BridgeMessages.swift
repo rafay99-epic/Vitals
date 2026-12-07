@@ -587,11 +587,17 @@ package enum ToApp: Equatable, Sendable {
     case status(GatewayStatus)
     case pairPrompt(PairPrompt)
     case pairPromptEnded(id: String)
+    case phoneOutOfStep(phone: String, update: OutOfStepSide)
     case clipStats(ClipStats)
     case drop(Drop)
     case dropRemoved(id: String)
     case dropReceived(id: String, from: DropPeer, files: [ReceivedDropFile], dest: String?)
     case terminals([MacTerminal])
+}
+
+package enum OutOfStepSide: String, Codable, Equatable, Sendable {
+    case phone
+    case mac
 }
 
 package struct MacTerminal: Codable, Equatable, Identifiable, Sendable {
@@ -625,7 +631,7 @@ package struct ClipStats: Codable, Equatable, Sendable {
 }
 
 extension ToApp: Decodable {
-    private enum Keys: String, CodingKey { case t, v, id, deviceId, deviceName, command, q, ok, error, status, prompt, stats, drop, from, files, dest, sessions }
+    private enum Keys: String, CodingKey { case t, v, id, deviceId, deviceName, command, q, ok, error, status, prompt, stats, drop, from, files, dest, sessions, phone, update }
 
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -650,6 +656,7 @@ extension ToApp: Decodable {
         case "status": self = .status(try c.decode(GatewayStatus.self, forKey: .status))
         case "pairPrompt": self = .pairPrompt(try c.decode(PairPrompt.self, forKey: .prompt))
         case "pairPromptEnded": self = .pairPromptEnded(id: try c.decode(String.self, forKey: .id))
+        case "phoneOutOfStep": self = .phoneOutOfStep(phone: try c.decode(String.self, forKey: .phone), update: try c.decode(OutOfStepSide.self, forKey: .update))
         case "clipStats": self = .clipStats(try c.decode(ClipStats.self, forKey: .stats))
         case "drop": self = .drop(try c.decode(Drop.self, forKey: .drop))
         case "dropRemoved": self = .dropRemoved(id: try c.decode(String.self, forKey: .id))

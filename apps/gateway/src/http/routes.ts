@@ -9,9 +9,13 @@ import * as HttpStaticServer from "effect/http/HttpStaticServer";
 
 import { ActivityLog } from "../activity/ActivityLog.ts";
 import { Auth } from "../auth/Auth.ts";
+import { Bridge } from "../bridge/Bridge.ts";
 import { type Channel, GatewayConfig } from "../config.ts";
 import { EventLog } from "../events/EventLog.ts";
 import { loginHeader } from "../ws/route.ts";
+import { outOfStepMessage, quietGate, sideToUpdate } from "../lan/outOfStep.ts";
+
+const outOfStepGate = quietGate();
 
 const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
@@ -67,6 +71,11 @@ const pair = HttpRouter.add(
     if (crossSite(request)) return failure(403, "origin", "Cross-site request refused");
     const body = yield* HttpServerRequest.schemaBodyJson(PairRequest).pipe(Effect.option);
     if (body._tag === "None") return failure(400, "invalid", "Invalid pairing request");
+    if (body.value.protocol !== PROTOCOL_VERSION) {
+      const update = sideToUpdate(body.value.protocol);
+      if (outOfStepGate(body.value.device.name)) yield* (yield* Bridge).send({ t: "phoneOutOfStep", phone: body.value.device.name, update });
+      return failure(426, "protocol_incompatible", outOfStepMessage(update));
+    }
     const result = auth.pair(body.value, loginHeader(request));
     if ("reason" in result) return failure(result.reason === "identity" ? 403 : 401, result.reason, result.message);
     if (body.value.device.platform !== "web") return json(result);

@@ -3,7 +3,9 @@ import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
 import { type ConnectionState, type Route, createConnection, knockOverLan, pair, pairOverLan, parsePairingUrl, probeLan } from "@vitals/client-runtime";
+import { PROTOCOL_VERSION } from "@vitals/contracts";
 import { fromBase64Url, generateKeyPair } from "@vitals/noise";
+import * as Schema from "effect/Schema";
 
 import { OWNER, adminOp, pairDevice, sample, startGateway } from "./harness.ts";
 
@@ -76,6 +78,51 @@ const until = async (check: () => boolean, ms = 4000) => {
     await Bun.sleep(20);
   }
 };
+
+const decodeProblem = Schema.decodeUnknownSync(Schema.Struct({ code: Schema.String, message: Schema.String }));
+
+describe("phone and Mac on different protocols", () => {
+  test("pairing from another protocol is refused with the side to update, and the Mac hears it once per phone", async () => {
+    const running = await startGateway();
+    gateway = running;
+    const attempt = async (name: string, protocol: number | null) => {
+      const created = await adminOp(running.app, { _tag: "CreatePairing" });
+      if (created.ok?._tag !== "CreatePairing") throw new Error("no pairing");
+      const device = { name, platform: "android", model: "Emu", appVersion: "0.75" };
+      return withOwner(`${running.base}/api/pair`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(protocol === null ? { code: created.ok.code, device } : { code: created.ok.code, device, protocol }),
+      });
+    };
+    const older = await attempt("Old phone", null);
+    expect(older.status).toBe(426);
+    expect(decodeProblem(await older.json()).message).toContain("Update Vitals Remote on this phone");
+    expect((await attempt("Old phone", null)).status).toBe(426);
+    const newer = await attempt("New phone", PROTOCOL_VERSION + 1);
+    expect(decodeProblem(await newer.json()).message).toContain("Update Vitals on the Mac");
+    await until(() => running.app.received.filter((message) => message.t === "phoneOutOfStep").length === 2);
+    expect(running.app.received.filter((message) => message.t === "phoneOutOfStep")).toEqual([
+      { t: "phoneOutOfStep", phone: "Old phone", update: "phone" },
+      { t: "phoneOutOfStep", phone: "New phone", update: "mac" },
+    ]);
+  });
+
+  test("the phone checks the Mac's protocol before pairing and names the side to update", async () => {
+    const asked: Array<string> = [];
+    const olderMac: typeof fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        const url = String(input instanceof Request ? input.url : input);
+        asked.push(new URL(url).pathname);
+        return Response.json({ ok: true, protocol: PROTOCOL_VERSION - 1 });
+      },
+      { preconnect: fetch.preconnect },
+    );
+    const outcome = await pair({ baseUrl: "http://mac.test", code: "ABCDEFGH" }, { name: "Test phone", platform: "android", model: "Emu", appVersion: "1.0.0" }, olderMac);
+    expect(outcome).toEqual({ ok: false, message: "This Mac runs an older Vitals. Update Vitals on the Mac (Settings, Check for Updates), then pair again." });
+    expect(asked).toEqual(["/api/health"]);
+  });
+});
 
 describe("client runtime against the gateway", () => {
   test("pairs from a QR link, reaches Ready, streams, suspends and wakes", async () => {

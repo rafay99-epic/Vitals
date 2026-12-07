@@ -35,6 +35,7 @@ import { DropStore } from "../drop/DropStore.ts";
 import { loadTlsIdentity } from "../drop/tls.ts";
 import { Store } from "../persistence/Store.ts";
 import { LOOPBACK_HEADER } from "../ws/route.ts";
+import { quietGate, sideToUpdate } from "./outOfStep.ts";
 
 export interface LanInfo {
   readonly port: number;
@@ -143,6 +144,8 @@ export const layer = Layer.effect(
       Effect.runFork(bridge.send(message));
     };
 
+    const outOfStepGate = quietGate();
+
     const advert = (): Promise<LanAdvert> =>
       Effect.runPromise(
         bridge.identity.pipe(
@@ -236,6 +239,10 @@ export const layer = Layer.effect(
       }
       if (open.value.v !== PROTOCOL_VERSION) {
         refuse(socket, "other protocol", { protocol: open.value.v });
+        if (outOfStepGate(lanKey)) {
+          const phone = open.value.t === "pair" ? open.value.device.name : (store.lanDevice(lanKey)?.name ?? "A phone");
+          tell({ t: "phoneOutOfStep", phone, update: sideToUpdate(open.value.v) });
+        }
         return accept(socket, answer, { t: "incompatible", protocol: PROTOCOL_VERSION });
       }
       if (open.value.t === "connect") {

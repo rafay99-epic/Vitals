@@ -29,6 +29,8 @@ export const PairRequest = Schema.Struct({
   code: PairingCode,
   device: DeviceInfo,
   lanKey: Schema.optional(LanKey),
+  /** The protocol the pairing app speaks. Missing means an app from before protocol 2, which the Mac refuses. */
+  protocol: Schema.optional(Schema.Number),
 });
 export type PairRequest = typeof PairRequest.Type;
 

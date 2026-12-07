@@ -133,6 +133,8 @@ export const ToApp = Schema.Union([
   Schema.Struct({ t: Schema.Literal("status"), status: GatewayStatus }),
   Schema.Struct({ t: Schema.Literal("pairPrompt"), prompt: PairPrompt }),
   Schema.Struct({ t: Schema.Literal("pairPromptEnded"), id: Schema.String }),
+  /** A phone speaking another protocol tried to pair or connect. `update` names the side that must update. */
+  Schema.Struct({ t: Schema.Literal("phoneOutOfStep"), phone: Schema.String, update: Schema.Literals(["phone", "mac"]) }),
   Schema.Struct({ t: Schema.Literal("clipStats"), stats: ClipStats }),
   Schema.Struct({ t: Schema.Literal("drop"), drop: Drop }),
   Schema.Struct({ t: Schema.Literal("dropRemoved"), id: DropId }),
