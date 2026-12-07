@@ -237,13 +237,14 @@ export const layer = Layer.effect(
       if (open._tag === "None") {
         refuse(socket, "unreadable opening");
         const claimed = protocolOf(opening);
-        if (claimed !== null && claimed !== PROTOCOL_VERSION) Effect.runFork(outOfStep.notice(lanKey, store.lanDevice(lanKey)?.name ?? "A phone", sideToUpdate(claimed)));
+        const known = store.lanDevice(lanKey);
+        if (known !== null && claimed !== null && claimed !== PROTOCOL_VERSION) Effect.runFork(outOfStep.notice(lanKey, known.name, sideToUpdate(claimed)));
         return accept(socket, answer, { t: "incompatible", protocol: PROTOCOL_VERSION });
       }
       if (open.value.v !== PROTOCOL_VERSION) {
         refuse(socket, "other protocol", { protocol: open.value.v });
-        const phone = open.value.t === "pair" ? open.value.device.name : (store.lanDevice(lanKey)?.name ?? "A phone");
-        Effect.runFork(outOfStep.notice(lanKey, phone, sideToUpdate(open.value.v)));
+        const known = store.lanDevice(lanKey);
+        if (known !== null) Effect.runFork(outOfStep.notice(lanKey, known.name, sideToUpdate(open.value.v)));
         return accept(socket, answer, { t: "incompatible", protocol: PROTOCOL_VERSION });
       }
       if (open.value.t === "connect") {

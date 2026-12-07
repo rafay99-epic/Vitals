@@ -21,6 +21,7 @@ import * as Socket from "effect/socket/Socket";
 import { authHeaders } from "./account.ts";
 import { BACKOFF_RESET_AFTER_MS, retryDelayMs } from "./backoff.ts";
 import { lanSocketUrl, macKeyBytes, openLanSocket, probeLan } from "./lan.ts";
+import { macProtocolAt } from "./pairing.ts";
 import { type ReadableStore, Store } from "./store.ts";
 
 export type VitalsClient = RpcClient.FromGroup<typeof VitalsRpc, RpcClientError.RpcClientError>;
@@ -197,12 +198,7 @@ export const createConnection = (options: ConnectionOptions): Connection => {
     return key === null || device === null ? null : { key, device };
   };
 
-  const health = (baseUrl: string) =>
-    Effect.tryPromise(async () => {
-      const response = await fetchImpl(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(2_500) });
-      const body: unknown = response.ok ? await response.json() : null;
-      return isRecord(body) && typeof body["protocol"] === "number" ? body["protocol"] : null;
-    }).pipe(Effect.orElseSucceed(() => null));
+  const health = (baseUrl: string) => Effect.promise(() => macProtocolAt(baseUrl, fetchImpl));
 
   type Probe =
     | { readonly _tag: "Ok" }

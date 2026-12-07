@@ -3,8 +3,8 @@ import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
 import { type ConnectionState, type Route, createConnection, knockOverLan, pair, pairOverLan, parsePairingUrl, probeLan } from "@vitals/client-runtime";
-import { PROTOCOL_VERSION } from "@vitals/contracts";
-import { fromBase64Url, generateKeyPair } from "@vitals/noise";
+import { LAN_PROLOGUE, PROTOCOL_VERSION } from "@vitals/contracts";
+import { type KeyPair, fromBase64Url, generateKeyPair, initiator } from "@vitals/noise";
 import * as Schema from "effect/Schema";
 
 import { quietGate } from "../src/lan/outOfStep.ts";
@@ -81,6 +81,18 @@ const until = async (check: () => boolean, ms = 4000) => {
 };
 
 const decodeProblem = Schema.decodeUnknownSync(Schema.Struct({ code: Schema.String, message: Schema.String }));
+
+const openWithProtocol = (port: number, macKey: string, device: KeyPair, v: number) =>
+  new Promise<void>((resolve) => {
+    const noise = initiator({ localStatic: device, remoteStatic: fromBase64Url(macKey), prologue: new TextEncoder().encode(LAN_PROLOGUE) });
+    const socket = rawSocket(`ws://127.0.0.1:${String(port)}/lan`);
+    socket.addEventListener("open", () => socket.send(noise.writeMessage1(new TextEncoder().encode(JSON.stringify({ t: "connect", v, client: "old" })))));
+    socket.addEventListener("message", () => {
+      socket.close();
+      resolve();
+    });
+    socket.addEventListener("close", () => resolve());
+  });
 
 describe("phone and Mac on different protocols", () => {
   test("pairing from another protocol is refused with the side to update, and the Mac hears it once per phone", async () => {
@@ -498,6 +510,20 @@ describe("client runtime against the gateway", () => {
     answer();
     expect((await inFlight).ok).toBe(true);
     connection.dispose();
+  });
+});
+
+describe("out-of-step notices over Wi-Fi", () => {
+  test("a paired phone on another protocol is refused and the Mac hears it by name; a stranger is refused silently", async () => {
+    const running = await startGateway();
+    gateway = running;
+    const paired = await pairByWifi(running, true);
+    if (!paired.outcome.ok) throw new Error("pairing failed");
+    await openWithProtocol(paired.port, paired.key, paired.device, PROTOCOL_VERSION - 1);
+    await openWithProtocol(paired.port, paired.key, generateKeyPair(), PROTOCOL_VERSION - 1);
+    await until(() => running.app.received.some((message) => message.t === "phoneOutOfStep"));
+    await Bun.sleep(100);
+    expect(running.app.received.filter((message) => message.t === "phoneOutOfStep")).toEqual([{ t: "phoneOutOfStep", phone: "Pixel 9", update: "phone" }]);
   });
 });
 

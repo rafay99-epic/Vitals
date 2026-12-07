@@ -71,8 +71,10 @@ const pair = HttpRouter.add(
     if (body._tag === "None") return failure(400, "invalid", "Invalid pairing request");
     if (body.value.protocol !== undefined && body.value.protocol !== PROTOCOL_VERSION) {
       const update = sideToUpdate(body.value.protocol);
-      (yield* ActivityLog).log("warn", "pairing.rejected", { reason: "other protocol", protocol: body.value.protocol });
-      if (auth.checkIdentity(loginHeader(request)) === null) yield* (yield* OutOfStep).notice(body.value.lanKey ?? body.value.device.name, body.value.device.name, update);
+      if (auth.checkIdentity(loginHeader(request)) === null) {
+        (yield* ActivityLog).log("warn", "pairing.rejected", { reason: "other protocol", protocol: body.value.protocol });
+        yield* (yield* OutOfStep).notice(body.value.lanKey ?? body.value.device.name, body.value.device.name, update);
+      }
       return failure(426, "protocol_incompatible", outOfStepMessage(update));
     }
     const result = auth.pair(body.value, loginHeader(request));
