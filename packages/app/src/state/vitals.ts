@@ -86,7 +86,7 @@ export const linkOf = (state: ConnectionState): Link => {
     case "Revoked":
       return { label: "removed", tone: "off" };
     case "Incompatible":
-      return { label: "out of step", tone: "off" };
+      return { label: "needs an update", tone: "off" };
     case "Idle":
       return { label: "starting", tone: "quiet" };
   }
