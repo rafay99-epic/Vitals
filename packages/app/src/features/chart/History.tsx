@@ -8,7 +8,7 @@ import { useStore } from "../../state/useStore.ts";
 import { hasSignal } from "../../state/vitals.ts";
 import { CHANNELS } from "./channels.ts";
 
-type Range = "1h" | "24h" | "7d";
+export type Range = "1h" | "24h" | "7d";
 
 const RANGE_OPTIONS: ReadonlyArray<Option<Range>> = [
   { value: "1h", label: "1 h" },
@@ -20,7 +20,7 @@ const SPAN: Record<Range, number> = { "1h": 3_600_000, "24h": 86_400_000, "7d": 
 
 const QUARTERS = [0, 1, 2, 3];
 
-const LABELS: Record<Range, (from: number) => ReadonlyArray<string>> = {
+export const LABELS: Record<Range, (from: number) => ReadonlyArray<string>> = {
   "1h": () => ["-60m", "-45m", "-30m", "-15m", "now"],
   "24h": (from) => [...QUARTERS.map((quarter) => new Date(from + (quarter * SPAN["24h"]) / 4).toLocaleTimeString([], { hour: "numeric" })), "now"],
   "7d": (from) => [...QUARTERS.map((quarter) => new Date(from + (quarter * SPAN["7d"]) / 4).toLocaleDateString([], { weekday: "short" })), "now"],
@@ -36,14 +36,14 @@ interface Loaded {
   readonly to: number;
 }
 
-type Status = { readonly _tag: "loading" } | { readonly _tag: "offline" } | { readonly _tag: "failed"; readonly message: string } | { readonly _tag: "loaded"; readonly data: Loaded };
+export type Status = { readonly _tag: "loading" } | { readonly _tag: "offline" } | { readonly _tag: "failed"; readonly message: string } | { readonly _tag: "loaded"; readonly data: Loaded };
 
-export function History({ channel }: { readonly channel: Channel }) {
+/** Loads one channel's logged history for a range, refetching when the range or the link changes. */
+export const useHistory = (channel: Channel, range: Range): Status => {
   const remote = useRemote();
   const { history, pair } = CHANNELS[channel];
   const pairHistory = pair?.history;
   const ready = hasSignal(useStore(remote.connection.state));
-  const [range, setRange] = useState<Range>("1h");
   const [result, setResult] = useState<{ readonly range: Range; readonly status: Status } | null>(null);
 
   useEffect(() => {
@@ -67,7 +67,12 @@ export function History({ channel }: { readonly channel: Channel }) {
   }, [remote, ready, range, history, pairHistory]);
 
   const current = result !== null && result.range === range ? result.status : LOADING;
-  const status = ready ? current : OFFLINE;
+  return ready ? current : OFFLINE;
+};
+
+export function History({ channel }: { readonly channel: Channel }) {
+  const [range, setRange] = useState<Range>("1h");
+  const status = useHistory(channel, range);
 
   return (
     <View className="pt-4">

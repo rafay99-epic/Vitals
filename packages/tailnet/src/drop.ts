@@ -1,4 +1,8 @@
-import { requireOptionalNativeModule } from "expo";
+import { NitroModules } from "react-native-nitro-modules";
+
+import type { DropSummary, VitalsDrop } from "./specs/Tailnet.nitro.ts";
+
+export type { DropSummary };
 
 export interface DropEndpoint {
   readonly url: string;
@@ -31,39 +35,46 @@ export type TransferEvent =
   | { readonly type: "done"; readonly job: string; readonly sha256: string; readonly uri: string | null }
   | { readonly type: "error"; readonly job: string; readonly message: string; readonly retryable: boolean };
 
-interface NativeDrop {
-  readonly canInstallApps: boolean;
-  upload(job: string): Promise<void>;
-  download(job: string): Promise<void>;
-  cancel(job: string): Promise<void>;
-  installApk(uri: string): Promise<void>;
-  openFile(uri: string, mime: string | null): Promise<void>;
-  addListener(event: "transfer", listener: (event: TransferEvent) => void): { remove(): void };
-}
+const native = NitroModules.createHybridObject<VitalsDrop>("VitalsDrop");
 
-const native = requireOptionalNativeModule<NativeDrop>("VitalsDrop");
+const transferListeners = new Set<(event: TransferEvent) => void>();
+const tokenListeners = new Set<(dropId: string, token: string) => void>();
 
-export const dropSupported = native !== null;
+const emit = (event: TransferEvent) => transferListeners.forEach((listener) => listener(event));
 
-export const canInstallApps = native?.canInstallApps ?? false;
+native.listen(
+  (job, done, total, route) => emit({ type: "progress", job, done, total, route }),
+  (job, sha256, uri) => emit({ type: "done", job, sha256, uri: uri ?? null }),
+  (job, message, retryable) => emit({ type: "error", job, message, retryable }),
+  (dropId, token) => tokenListeners.forEach((listener) => listener(dropId, token)),
+);
 
-const missing = (): never => {
-  throw new Error("File transfer is not in this build");
-};
+export const dropSupported = true;
 
-export const uploadFile = async (job: UploadJob): Promise<void> => (native === null ? missing() : native.upload(JSON.stringify(job)));
+export const canInstallApps = native.canInstallApps;
 
-export const downloadFile = async (job: DownloadJob): Promise<void> => (native === null ? missing() : native.download(JSON.stringify(job)));
+/** Uploads the native engine takes at once. The iPhone hands them all to iOS's background uploader, so it takes many. */
+export const uploadSlots = native.uploadSlots;
 
-export const cancelTransfer = async (job: string): Promise<void> => {
-  await native?.cancel(job);
-};
+export const summarizeDrop = (summary: DropSummary): void => native.summarize(summary);
 
-export const installApk = async (uri: string): Promise<void> => (native === null ? missing() : native.installApk(uri));
+export const uploadFile = (job: UploadJob): Promise<void> => native.upload(JSON.stringify(job));
 
-export const openFile = async (uri: string, mime: string | null): Promise<void> => (native === null ? missing() : native.openFile(uri, mime));
+export const downloadFile = (job: DownloadJob): Promise<void> => native.download(JSON.stringify(job));
+
+export const cancelTransfer = (job: string): Promise<void> => native.cancel(job);
+
+export const installApk = (uri: string): Promise<void> => native.installApk(uri);
+
+export const openFile = (uri: string, mime: string | null): Promise<void> => native.openFile(uri, mime ?? undefined);
 
 export const addTransferListener = (listener: (event: TransferEvent) => void): (() => void) => {
-  const subscription = native?.addListener("transfer", listener);
-  return () => subscription?.remove();
+  transferListeners.add(listener);
+  return () => transferListeners.delete(listener);
+};
+
+/** Each Live Activity's push token, which goes to the Mac so it can move the activity while the app sleeps. iPhone only. */
+export const addActivityTokenListener = (listener: (dropId: string, token: string) => void): (() => void) => {
+  tokenListeners.add(listener);
+  return () => tokenListeners.delete(listener);
 };

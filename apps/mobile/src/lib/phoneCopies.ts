@@ -4,7 +4,7 @@ import type { Remote } from "@vitals/app/state/remote.ts";
 import * as Clipboard from "expo-clipboard";
 import * as SecureStore from "expo-secure-store";
 
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 import { batchOf, pastedImage, sendBatch, textItem } from "./clips.ts";
 import { markSeen, wasSeen } from "./seenCopy.ts";
 

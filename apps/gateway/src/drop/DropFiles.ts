@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import { mkdir, open, readdir, rename, rm, stat, statfs } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const WRITE_BUFFER = 1024 * 1024;
 
@@ -15,12 +15,21 @@ export const dropFiles = (dataDir: string) => {
   const staged = (dropId: string, fileId: string) => join(dir, dropId, fileId);
   const part = (dropId: string, fileId: string) => join(dir, dropId, `${fileId}.part`);
 
-  const writePart = async (body: ReadableStream<Uint8Array> | null, path: string, start: number, length: number, keepGoing: () => boolean): Promise<PartWrite> => {
+  const writePart = async (
+    body: ReadableStream<Uint8Array> | null,
+    path: string,
+    start: number,
+    length: number,
+    keepGoing: () => boolean,
+    partBytes: number,
+    onPart: (offset: number, bytes: number) => void,
+  ): Promise<PartWrite> => {
     const handle = await open(path, constants.O_WRONLY | constants.O_CREAT, 0o600).catch((error: unknown): PartWrite => (isNoSpace(error) ? "full" : "broken"));
     if (typeof handle === "string") return handle;
     const buffer = Buffer.allocUnsafe(Math.min(WRITE_BUFFER, Math.max(1, length)));
     let filled = 0;
     let written = 0;
+    let announced = 0;
     const flush = async () => {
       let offset = 0;
       while (offset < filled) {
@@ -29,6 +38,12 @@ export const dropFiles = (dataDir: string) => {
       }
       written += filled;
       filled = 0;
+      const whole = written === length ? length : written - (written % partBytes);
+      while (announced < whole) {
+        const bytes = Math.min(partBytes, length - announced);
+        onPart(start + announced, bytes);
+        announced += bytes;
+      }
     };
     const reader = body?.getReader() ?? null;
     try {
@@ -68,7 +83,11 @@ export const dropFiles = (dataDir: string) => {
       await (await open(staged(dropId, fileId), "w", 0o600)).close();
     },
     removePart: (dropId: string, fileId: string) => rm(part(dropId, fileId), { force: true }).catch(() => undefined),
-    removeDrop: (dropId: string) => rm(folder(dropId), { recursive: true, force: true }).catch(() => undefined),
+    removeDrop: async (dropId: string): Promise<void> => {
+      const target = resolve(dir, dropId);
+      if (dirname(target) !== dir) return;
+      await rm(target, { recursive: true, force: true }).catch(() => undefined);
+    },
     hasStaged: async (dropId: string): Promise<boolean> => {
       const entries = await readdir(folder(dropId)).catch(() => []);
       return entries.length > 0;
@@ -98,7 +117,7 @@ export type DropFiles = ReturnType<typeof dropFiles>;
 
 export const partCount = (size: number, partBytes: number): number => Math.max(1, Math.ceil(size / partBytes));
 
-export type PartRange = { readonly _tag: "Empty" } | { readonly _tag: "Part"; readonly index: number; readonly start: number; readonly length: number };
+export type PartRange = { readonly _tag: "Empty" } | { readonly _tag: "Parts"; readonly start: number; readonly length: number };
 
 export const parseContentRange = (header: string | null, size: number, partBytes: number): PartRange | null => {
   const value = header?.trim() ?? "";
@@ -106,9 +125,9 @@ export const parseContentRange = (header: string | null, size: number, partBytes
   const match = /^bytes (\d{1,16})-(\d{1,16})\/(\d{1,16})$/.exec(value);
   if (match === null) return null;
   const [start, end, total] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  if (total !== size || start >= size || start % partBytes !== 0) return null;
-  if (end - start + 1 !== Math.min(partBytes, size - start)) return null;
-  return { _tag: "Part", index: start / partBytes, start, length: end - start + 1 };
+  if (total !== size || start >= size || end >= size || end < start || start % partBytes !== 0) return null;
+  if ((end + 1) % partBytes !== 0 && end !== size - 1) return null;
+  return { _tag: "Parts", start, length: end - start + 1 };
 };
 
 export type ByteRange = { readonly _tag: "Whole" } | { readonly _tag: "Slice"; readonly start: number; readonly end: number };

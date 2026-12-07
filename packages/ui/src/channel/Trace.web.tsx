@@ -19,7 +19,7 @@ const useValues = (source: TraceProps["source"]): ReadonlyArray<number> => {
   return values;
 };
 
-export function Trace({ channel, source, pair, height, min = 0, max = null, beats, flat = false }: TraceProps) {
+export function Trace({ channel, source, pair, height, min = 0, max = null, beats, flat = false, palette }: TraceProps) {
   const spec: ChannelSpec = channels[channel];
   const [width, setWidth] = useState(0);
   const values = useValues(source);
@@ -28,16 +28,16 @@ export function Trace({ channel, source, pair, height, min = 0, max = null, beat
   const paired = pair !== undefined && spec.pair !== undefined;
   const top = max ?? peakOf(paired ? [values, pairValues] : [values], count, min);
   const d = flat ? `M0 ${(height * 0.66).toFixed(1)} H${width}` : pathOf(spec.wave, values, width, height, min, top, count);
-  const color = flat ? colors.mute : spec.color;
+  const color = flat ? (palette?.mute ?? colors.mute) : (palette?.line ?? spec.color);
   return (
     <View style={{ height }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)} aria-hidden>
       {width === 0 ? null : (
         <svg width={width} height={height} style={{ overflow: "visible", display: "block" }}>
           {flat ? null : <path d={d} fill="none" stroke={color} strokeOpacity={0.16} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />}
           <path d={d} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
-          {paired && !flat ? <path d={pathOf("step", pairValues, width, height, min, top, count)} fill="none" stroke={spec.pair} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" /> : null}
+          {paired && !flat ? <path d={pathOf("step", pairValues, width, height, min, top, count)} fill="none" stroke={palette?.pair ?? spec.pair} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" /> : null}
           {flat || spec.wave === "bars" ? null : (
-            <path d={d} fill="none" stroke={colors.ink} strokeWidth={1.8} pathLength={1} strokeDasharray="0.1 1" strokeDashoffset={-0.9} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={d} fill="none" stroke={palette?.head ?? colors.ink} strokeWidth={1.8} pathLength={1} strokeDasharray="0.1 1" strokeDashoffset={-0.9} strokeLinejoin="round" strokeLinecap="round" />
           )}
         </svg>
       )}

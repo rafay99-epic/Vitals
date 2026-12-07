@@ -7,17 +7,17 @@ import { type ResolvedSharePayload, type SharePayload, useIncomingShare } from "
 import { useEffect, useRef } from "react";
 import { AppState, Linking, Platform, ToastAndroid } from "react-native";
 
-import { androidShare } from "../modules/vitals-share/index.ts";
+import { androidShare } from "vitals-share";
 
 import { autoCopy } from "./lib/autoCopy.ts";
 import { batchOf, copyToPhone, isFile, nameFromUri, type Picked, textItem } from "./lib/clips.ts";
 import { macFolder, openSaved, placeArrivals, relayedTo, savedTo } from "./lib/drops.ts";
 import { checkPhoneCopy, phoneCopy, sendClipboardNow } from "./lib/phoneCopies.ts";
 import { openClipboard, openFiles, openTransfers } from "./navigation.ts";
-import { sendSheet } from "./sheets/ClipSheets.tsx";
-import { askSheet } from "./sheets/FileSheets.tsx";
-import { sendToSheet } from "./sheets/FsSheets.tsx";
-import { sheet, toast } from "./ui/index.ts";
+import { sendSheet } from "./tabs/files/ClipSheets.tsx";
+import { sendToSheet } from "./tabs/files/FsSheets.tsx";
+import { sheet } from "./kit/sheet.tsx";
+import { toast } from "./kit/toast.tsx";
 
 const SHORT = 26;
 const ANSWER_WAIT_MS = 30_000;
@@ -186,7 +186,6 @@ function useDropNews() {
     [remote],
   );
   useEffect(() => {
-    const asked = new Set<string>();
     const posted = new Set<string>();
     return remote.drops.drops.subscribe(() => {
       const waiting = remote.drops.drops.get().filter((drop) => remote.drops.needsAnswer(drop));
@@ -202,10 +201,6 @@ function useDropNews() {
         posted.delete(id);
         void dismissTransfer(id).catch(() => undefined);
       }
-      const fresh = waiting.find((drop) => !asked.has(drop.id));
-      if (fresh === undefined) return;
-      asked.add(fresh.id);
-      sheet.open(askSheet(fresh));
     });
   }, [remote]);
   useEffect(

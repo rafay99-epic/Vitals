@@ -1,4 +1,6 @@
 .build/
+# Android CMake output
+.cxx/
 build/
 .swiftpm/
 

@@ -5,7 +5,7 @@ import type { ConnectionState } from "@vitals/client-runtime";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
-import { describeLink, holdLink, linkHeld, releaseLink } from "../modules/vitals-share/index.ts";
+import { describeLink, holdLink, linkHeld, releaseLink } from "vitals-share";
 import { useMac } from "./lib/remote.ts";
 import { shareFiles } from "./lib/share.ts";
 

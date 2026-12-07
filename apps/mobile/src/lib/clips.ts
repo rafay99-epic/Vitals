@@ -10,7 +10,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 import { markSeen } from "./seenCopy.ts";
 import { send } from "./remote.ts";
 
@@ -219,7 +219,12 @@ const sendToOldMac = async (remote: Remote, batch: Batch): Promise<boolean> => {
     toast.show("Update Vitals on your Mac to send photos and files", { tone: "bad" });
     return false;
   }
-  return send(remote, { _tag: "ClipboardSet", text: texts.map((item) => item.text).join("\n") }, "On your Mac's clipboard");
+  const text = texts.map((item) => item.text).join("\n");
+  if (text.length > 100_000) {
+    toast.show("Too long for this Mac. Update Vitals on your Mac to send it.", { tone: "bad" });
+    return false;
+  }
+  return send(remote, { _tag: "ClipboardSet", text }, "On your Mac's clipboard");
 };
 
 /** Sends a batch to the Mac and says where it landed, or `done` when given. Progress shows in the transfer strip. */
@@ -227,7 +232,10 @@ export const sendBatch = async (remote: Remote, batch: Batch, to: ClipDestinatio
   if (remote.clips.supported.get() === false) return sendToOldMac(remote, batch);
   let items: ReadonlyArray<Outgoing>;
   try {
-    items = await Promise.all(batch.items.map(outgoingOf));
+    // One at a time: the picker has no cap, so hashing every file at once could open hundreds of files.
+    const ready: Array<Outgoing> = [];
+    for (const item of batch.items) ready.push(await outgoingOf(item));
+    items = ready;
   } catch {
     toast.show("Vitals could not open that file", { tone: "bad" });
     return false;
@@ -268,9 +276,18 @@ export const nameFromUri = (uri: string, kind: PickedFile["kind"], mime: string 
   return ext === "" ? base : `${base}.${ext}`;
 };
 
-/** The system photo picker. No permission prompt: the picker runs outside the app on both platforms. */
+/**
+ * The system photo picker. No permission prompt: the picker runs outside the app on both platforms.
+ * `Current` hands over each photo and video as it is stored (HEIC, HEVC, ProRes), so nothing is converted or recompressed.
+ */
 export const pickPhotos = async (): Promise<Batch | null> => {
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: 20, quality: 1 });
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images", "videos"],
+    allowsMultipleSelection: true,
+    selectionLimit: 0,
+    quality: 1,
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+  });
   if (result.canceled || result.assets.length === 0) return null;
   const items = result.assets.map(
     (asset): PickedFile => ({

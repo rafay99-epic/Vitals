@@ -1,17 +1,18 @@
 import type { Remote } from "@vitals/app/state/remote.ts";
-import type { DropLive, DropTarget, OutgoingFile, SavedFile } from "@vitals/app/state/drops.ts";
+import type { DropLive, DropTarget, OutgoingFile, QueuedSend, SavedFile, SendResult } from "@vitals/app/state/drops.ts";
 import type { Destination, FsSource } from "@vitals/app/state/files.ts";
-import type { DropId, FsDevice } from "@vitals/contracts";
+import type { Drop, DropId, FsDevice } from "@vitals/contracts";
 import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { useStore } from "@vitals/app/state/useStore.ts";
+import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
 import { canInstallApps, dropSupported, installApk, openFile } from "@vitals/tailnet/drop";
 import { Directory, File } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
+import { useCallback } from "react";
 import { Platform } from "react-native";
 
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 import { type Batch, batchOf, isFile, type PickedFile } from "./clips.ts";
 
 export { canInstallApps };
@@ -20,7 +21,10 @@ export const savedTo = Platform.OS === "ios" ? "Files › On My iPhone › Vital
 
 export const macFolder = "Downloads › Vitals";
 
-export const keepsGoing = Platform.OS === "ios" ? "Keeps going if you leave Vitals. On iPhone, for about 30 seconds." : "Keeps going if you leave Vitals.";
+export const keepsGoing = Platform.OS === "ios" ? "Keeps going if you leave Vitals, over Wi-Fi or the Tailscale app." : "Keeps going if you leave Vitals.";
+
+export const transfersNote =
+  Platform.OS === "ios" ? "Sending keeps going if you leave Vitals. Getting files pauses about 30 seconds after you leave and picks up when you're back." : "Keeps going if you leave Vitals.";
 
 export type FileKind = "apk" | "video" | "image" | "doc";
 
@@ -64,19 +68,37 @@ export const BLOCK_NOTE: Readonly<Record<Exclude<FilesBlock, null>, string>> = {
   off: "Files are off for this phone. Turn them on in Vitals on the Mac.",
 };
 
-export const sendDrop = async (remote: Remote, batch: Batch, target: DropTarget = {}): Promise<boolean> => {
-  const files = batch.items.filter(isFile).map(outgoingOf);
-  return (await remote.drops.send(files, target)) !== null;
-};
+export const sendDrop = (remote: Remote, batch: Batch, target: DropTarget = {}): Promise<SendResult | null> => remote.drops.send(batch.items.filter(isFile).map(outgoingOf), target);
 
 const relayed = new Map<DropId, string>();
+const relayQueued = new Map<string, string>();
+const followed = new WeakSet<Remote>();
 
-/** Sends picked files through the Mac on to another phone. */
-export const sendToPhone = async (remote: Remote, batch: Batch, phone: FsDevice): Promise<boolean> => {
-  const drop = await remote.drops.send(batch.items.filter(isFile).map(outgoingOf), { relay: phone.deviceId });
-  if (drop !== null) relayed.set(drop.id, phone.name);
-  return drop !== null;
+/** Sends picked files through the Mac on to another phone. A send queued offline keeps the phone's name for when it starts. */
+export const sendToPhone = async (remote: Remote, batch: Batch, phone: FsDevice): Promise<SendResult | null> => {
+  const sent = await remote.drops.send(batch.items.filter(isFile).map(outgoingOf), { relay: phone.deviceId });
+  if (sent?._tag === "Started") relayed.set(sent.drop.id, phone.name);
+  if (sent?._tag === "Queued") {
+    relayQueued.set(sent.queued.id, phone.name);
+    if (!followed.has(remote)) {
+      followed.add(remote);
+      remote.drops.onFlushed((queuedId, drop) => {
+        const name = relayQueued.get(queuedId);
+        if (name === undefined) return;
+        relayQueued.delete(queuedId);
+        relayed.set(drop.id, name);
+      });
+      remote.drops.outbox.subscribe(() => {
+        const waiting = new Set(remote.drops.outbox.get().map((queued) => queued.id));
+        for (const id of relayQueued.keys()) if (!waiting.has(id)) relayQueued.delete(id);
+      });
+    }
+  }
+  return sent;
 };
+
+/** The toast for a send: it started, or it waits on this phone until the Mac is back. */
+export const sendNote = (sent: SendResult, what: string, where: string): string => (sent._tag === "Started" ? `Sending ${what} to ${where}` : `Can't reach your Mac. ${what} goes when it's back`);
 
 /** The phone a sent drop goes on to after the Mac, or null when it stays on the Mac. */
 export const relayedTo = (id: DropId): string | null => relayed.get(id) ?? null;
@@ -117,6 +139,33 @@ export const pickFolder = async (): Promise<Batch | null> => {
   return { ...batch, label: folder.name, to: "downloads" };
 };
 
+export const useDropLive = (id: DropId): DropLive | null => {
+  const remote = useRemote();
+  const pick = useCallback((live: ReadonlyMap<DropId, DropLive>) => live.get(id) ?? null, [id]);
+  return useSelect(remote.drops.live, pick);
+};
+
+export const useOnline = (): boolean => useStore(useRemote().connection.state)._tag === "Ready";
+
+/** Paused, or the connection is down and the engine says nothing moves. Bytes still moving on another route don't count. */
+export const isStopped = (drop: Drop, live: DropLive | null, online: boolean): boolean => drop.state === "paused" || (!online && drop.state === "running" && live?.stalled !== false);
+
+/** Why a drop isn't moving, or null while it moves. The card, the strip and the sheet all say it this way. */
+export const holdLine = (drop: Drop, live: DropLive | null, outgoing: boolean, online: boolean): string | null => {
+  if (drop.state === "paused") return "Paused";
+  if (isStopped(drop, live, online)) return "Paused · no connection";
+  if (drop.state === "asking") return outgoing ? "Waiting for your Mac to accept" : "Waiting for you to accept";
+  if (drop.state === "waiting") return outgoing ? "Waiting for your Mac" : "Waiting";
+  return null;
+};
+
+const QUEUED_LINE = "Waiting for your Mac · goes when it's back";
+
+/** The queued line, or the Mac's reason when it turned the send down; it's offered again either way. */
+export const queuedLine = (queued: QueuedSend): string => (queued.refused === undefined ? QUEUED_LINE : `Your Mac said: ${queued.refused.replace(/\.$/, "")}. Trying again later.`);
+
+export const queuedLabel = (queued: QueuedSend): string => (queued.files.length === 1 ? (queued.files[0]?.name ?? "1 file") : `${String(queued.files.length)} files`);
+
 export const liveLine = (live: DropLive | null, waiting: string | null): string => {
   if (waiting !== null) return waiting;
   if (live === null) return "Starting";
@@ -126,7 +175,6 @@ export const liveLine = (live: DropLive | null, waiting: string | null): string 
   return live.route === null ? amount : `${amount} · ${live.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
 };
 
-export const percent = (live: DropLive | null): string => `${String(live === null || live.total === 0 ? 0 : Math.round((live.done / live.total) * 100))}%`;
 
 export const openSaved = async (file: SavedFile): Promise<void> => {
   if (file.uri === null) return toast.show("Vitals can't find that file anymore", { tone: "bad" });

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["vitalsshare"],
+  "ios": { "iosModuleName": "VitalsShare" },
+  "android": { "androidNamespace": ["vitalsshare"], "androidCxxLibName": "VitalsShare" },
+  "autolinking": {
+    "VitalsFiles": {
+      "ios": { "language": "swift", "implementationClassName": "HybridVitalsFiles" },
+      "android": { "language": "kotlin", "implementationClassName": "HybridVitalsFiles" }
+    },
+    "VitalsShareAndroid": { "android": { "language": "kotlin", "implementationClassName": "HybridVitalsShareAndroid" } },
+    "VitalsShareIos": { "ios": { "language": "swift", "implementationClassName": "HybridVitalsShareIos" } }
+  },
+  "ignorePaths": ["**/node_modules", "android", "ios"]
+}

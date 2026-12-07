@@ -74,6 +74,15 @@ export const Drop = Schema.Struct({
 });
 export type Drop = typeof Drop.Type;
 
+/** A drop in a few words: its one file's name, the folder all its files share, or a count. */
+export const dropLabel = (drop: Pick<Drop, "files">): string => {
+  const first = drop.files[0];
+  if (drop.files.length === 1 && first !== undefined) return first.name;
+  const folder = first?.path?.split("/")[0];
+  if (folder !== undefined && folder !== "" && drop.files.every((file) => file.path?.split("/")[0] === folder)) return folder;
+  return `${String(drop.files.length)} files`;
+};
+
 export const DropEvent = Schema.Union([
   Schema.TaggedStruct("Snapshot", { drops: Schema.Array(Drop) }),
   Schema.TaggedStruct("Changed", { drop: Drop }),
@@ -91,6 +100,8 @@ export const DropOfferInput = Schema.Struct({
   files: Schema.Array(DropFileOffer).check(Schema.isMinLength(1), Schema.isMaxLength(DROP_LIMITS.files)),
   dest: Schema.optionalKey(FsPath),
   relay: Schema.optionalKey(DeviceId),
+  /** Picked by the device. Offering again with the same key returns the drop the first offer made, so a retry after a lost answer never makes two. */
+  key: Schema.optionalKey(Schema.String.check(Schema.isPattern(IdPattern))),
 });
 export type DropOfferInput = typeof DropOfferInput.Type;
 
@@ -99,6 +110,9 @@ export type DropOffered = typeof DropOffered.Type;
 
 export const DropIdInput = Schema.Struct({ id: DropId });
 export type DropIdInput = typeof DropIdInput.Type;
+
+export const DropPauseInput = Schema.Struct({ id: DropId, paused: Schema.Boolean });
+export type DropPauseInput = typeof DropPauseInput.Type;
 
 export const DropReceivedInput = Schema.Struct({ id: DropId, fileId: DropFileId, sha256: Schema.NullOr(Sha256) });
 export type DropReceivedInput = typeof DropReceivedInput.Type;

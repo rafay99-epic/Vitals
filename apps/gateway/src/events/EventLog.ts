@@ -12,6 +12,11 @@ import { Bridge } from "../bridge/Bridge.ts";
 
 const REPLAY_PAGE = 256;
 
+interface EventRow {
+  readonly seq: number;
+  readonly event_json: string;
+}
+
 const encodeEvent = Schema.encodeSync(Schema.fromJsonString(SystemEventSchema));
 const decodeEvent = Schema.decodeUnknownSync(Schema.fromJsonString(SystemEventSchema));
 
@@ -55,8 +60,8 @@ export const layer = (db: Database) =>
       const bridge = yield* Bridge;
       const hub = yield* PubSub.unbounded<SequencedEvent>();
       const insert = db.prepare("INSERT INTO system_events (at, event_json) VALUES (?, ?)");
-      const after = db.prepare("SELECT seq, event_json FROM system_events WHERE seq > ? ORDER BY seq LIMIT ?");
-      const latest = db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM system_events");
+      const after = db.prepare<EventRow, [number, number]>("SELECT seq, event_json FROM system_events WHERE seq > ? ORDER BY seq LIMIT ?");
+      const latest = db.prepare<{ seq: number }, []>("SELECT coalesce(max(seq), 0) AS seq FROM system_events");
 
       const append = (event: SystemEvent) =>
         Effect.gen(function* () {
@@ -78,7 +83,7 @@ export const layer = (db: Database) =>
           return sequenced;
         });
 
-      const alertRows = db.prepare(
+      const alertRows = db.prepare<EventRow, []>(
         "SELECT seq, event_json FROM system_events WHERE json_extract(event_json, '$._tag') IN ('AlertRaised', 'AlertCleared') ORDER BY seq",
       );
       const openAlerts = new Map<string, { readonly seq: number; readonly alert: Alert }>();
@@ -86,10 +91,10 @@ export const layer = (db: Database) =>
         if (event._tag === "AlertRaised") openAlerts.set(event.alert.id, { seq, alert: event.alert });
         if (event._tag === "AlertCleared") openAlerts.delete(event.alert.id);
       };
-      for (const row of alertRows.all() as ReadonlyArray<{ seq: number; event_json: string }>) {
+      for (const row of alertRows.all()) {
         track({ seq: row.seq, event: decodeEvent(row.event_json) });
       }
-      const lastSeq = Effect.sync(() => (latest.get() as { seq: number }).seq);
+      const lastSeq = Effect.sync(() => latest.get()?.seq ?? 0);
 
       const now = Date.now();
       for (const { alert } of openAlerts.values()) {
@@ -104,7 +109,7 @@ export const layer = (db: Database) =>
       const replayAfter = (afterSeq: number): Array<SequencedEvent> => {
         const rows: Array<SequencedEvent> = [];
         for (let cursor = afterSeq; ; ) {
-          const page = after.all(cursor, REPLAY_PAGE) as ReadonlyArray<{ seq: number; event_json: string }>;
+          const page = after.all(cursor, REPLAY_PAGE);
           for (const row of page) rows.push({ seq: row.seq, event: decodeEvent(row.event_json) });
           if (page.length < REPLAY_PAGE) return rows;
           cursor = rows.at(-1)?.seq ?? cursor;
@@ -115,8 +120,10 @@ export const layer = (db: Database) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(hub);
-            const replay = afterSeq === null ? [] : replayAfter(afterSeq);
-            const floor = replay.at(-1)?.seq ?? afterSeq ?? -1;
+            const newest = yield* lastSeq;
+            const from = afterSeq !== null && afterSeq > newest ? 0 : afterSeq;
+            const replay = from === null ? [] : replayAfter(from);
+            const floor = replay.at(-1)?.seq ?? from ?? -1;
             return Stream.concat(
               Stream.fromIterable(replay),
               Stream.fromSubscription(subscription).pipe(Stream.filter((item) => item.seq > floor)),
@@ -129,10 +136,10 @@ export const layer = (db: Database) =>
         subscribe,
         lastSeq,
         openAlerts: (afterSeq) =>
-          Effect.map(lastSeq, (seq) => ({
-            lastSeq: seq,
-            alerts: [...openAlerts.values()].filter((entry) => entry.seq > afterSeq).map((entry) => entry.alert),
-          })),
+          Effect.map(lastSeq, (seq) => {
+            const from = afterSeq > seq ? 0 : afterSeq;
+            return { lastSeq: seq, alerts: [...openAlerts.values()].filter((entry) => entry.seq > from).map((entry) => entry.alert) };
+          }),
         published: Stream.fromPubSub(hub),
       });
     }),

@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 
 import * as ActivityLog from "../src/activity/ActivityLog.ts";
 import { Auth, layer as authLayer } from "../src/auth/Auth.ts";
-import { ACTIVITY_MIGRATIONS, REMOTE_MIGRATIONS } from "../src/persistence/migrations.ts";
+import { ACTIVITY_SCHEMA, REMOTE_SCHEMA } from "../src/persistence/schema.ts";
 import { openDatabase } from "../src/persistence/sqlite.ts";
 import { Store, layer as storeLayer } from "../src/persistence/Store.ts";
 
@@ -17,8 +17,8 @@ const OWNER = "owner@example.com";
 const withAuth = async <A>(body: Effect.Effect<A, never, Auth | Store>) => {
   const dir = mkdtempSync(join(tmpdir(), "vitals-auth-"));
   const core = Layer.mergeAll(
-    storeLayer(openDatabase(join(dir, "remote.db"), REMOTE_MIGRATIONS)),
-    ActivityLog.layer(openDatabase(join(dir, "activity.db"), ACTIVITY_MIGRATIONS)),
+    storeLayer(openDatabase(join(dir, "remote.db"), REMOTE_SCHEMA)),
+    ActivityLog.layer(openDatabase(join(dir, "activity.db"), ACTIVITY_SCHEMA)),
   );
   try {
     return await Effect.runPromise(Effect.scoped(body.pipe(Effect.provide(authLayer(OWNER).pipe(Layer.provideMerge(core))))));

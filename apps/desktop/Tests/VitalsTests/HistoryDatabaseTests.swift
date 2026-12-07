@@ -2,10 +2,11 @@ import Testing
 import Foundation
 import SQLite3
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
-/// Locks the SQLite history store: rows round-trip with their optionals intact,
-/// range queries filter by time, duplicate timestamps are ignored, alerts
-/// persist, and older schemas migrate in place.
 struct HistoryDatabaseTests {
     private func tempFile() -> URL {
         FileManager.default.temporaryDirectory
@@ -38,7 +39,7 @@ struct HistoryDatabaseTests {
         #expect(rows.count == 1)
         let r = try #require(rows.first)
         #expect(r.avgTemp == 45.5)
-        #expect(r.gpuTemp == nil)          // NULL column → nil, not 0
+        #expect(r.gpuTemp == nil)
         #expect(r.fanRPM == 1200)
         #expect(r.batteryPercent == 87)
         #expect(r.thermalState == "Nominal")
@@ -46,7 +47,7 @@ struct HistoryDatabaseTests {
         #expect(r.netOutBps == 34_000)
         #expect(r.diskReadBps == 52_000_000)
         #expect(r.diskWriteBps == 9_500_000)
-        // Stored as epoch millis — round-trips to ms precision.
+
         #expect(abs(r.time.timeIntervalSince1970 - now.addingTimeInterval(-20).timeIntervalSince1970) < 0.001)
     }
 
@@ -54,8 +55,8 @@ struct HistoryDatabaseTests {
         let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
         let db = HistoryDatabase(file: url)
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        db.insert(sample(30, now: now))         // within the hour
-        db.insert(sample(7200, now: now))       // two hours ago — outside the hour
+        db.insert(sample(30, now: now))
+        db.insert(sample(7200, now: now))
 
         #expect(db.samples(range: .hour, now: now, maxPoints: 600).count == 1)
         #expect(db.samples(range: .all, now: now, maxPoints: 600).count == 2)
@@ -67,7 +68,7 @@ struct HistoryDatabaseTests {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let s = sample(10, now: now)
         db.insert(s)
-        db.insert(s)   // same ts → INSERT OR IGNORE drops it
+        db.insert(s)
         #expect(db.samples(range: .all, now: now, maxPoints: 600).count == 1)
     }
 
@@ -76,7 +77,7 @@ struct HistoryDatabaseTests {
         let db = HistoryDatabase(file: url)
         let t = Date(timeIntervalSince1970: 1_700_000_000)
         db.recordAlert(message: "CPU 92°C — above your 90°C alert.", at: t)
-        // Serial queue: this sync read runs after the async write.
+
         let recent = db.recentAlerts(limit: 10)
         #expect(recent.count == 1)
         #expect(recent.first?.message == "CPU 92°C — above your 90°C alert.")
@@ -87,110 +88,10 @@ struct HistoryDatabaseTests {
         let db = HistoryDatabase(file: url)
         let t = Date(timeIntervalSince1970: 1_700_000_000)
         db.recordAlert(message: "same", at: t)
-        db.recordAlert(message: "same", at: t)        // identical (ts, message) → ignored
-        db.recordAlert(message: "different", at: t)   // same ts, new message → kept
+        db.recordAlert(message: "same", at: t)
+        db.recordAlert(message: "different", at: t)
         #expect(db.recentAlerts(limit: 10).count == 2)
     }
-
-    /// The schema's first migration: a database created by v1 (no network
-    /// columns, `user_version=1`) must gain the columns in place — old rows keep
-    /// their data and read back honest nil network rates, new rows carry values.
-    @Test func migratesV1DatabaseInPlace() throws {
-        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
-        let now = Date()
-
-        // Build a genuine v1 file by hand: the exact pre-network schema, one row,
-        // stamped user_version=1 — what every existing install has on disk.
-        var raw: OpaquePointer?
-        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
-        let oldTs = Int64(now.addingTimeInterval(-60).timeIntervalSince1970 * 1000)
-        let v1 = """
-        CREATE TABLE samples (
-            id            INTEGER PRIMARY KEY,
-            ts            INTEGER NOT NULL UNIQUE,
-            avg_cpu       REAL NOT NULL,
-            hottest_cpu   REAL NOT NULL,
-            gpu_temp      REAL,
-            fan_rpm       REAL,
-            cpu_usage     REAL NOT NULL,
-            memory_gb     REAL NOT NULL,
-            thermal_state TEXT NOT NULL,
-            battery_pct   REAL,
-            gpu_usage     REAL,
-            gpu_mem_gb    REAL
-        );
-        INSERT INTO samples (ts, avg_cpu, hottest_cpu, cpu_usage, memory_gb, thermal_state)
-            VALUES (\(oldTs), 45.5, 52.0, 12.3, 10.4, 'Nominal');
-        PRAGMA user_version=1;
-        """
-        #expect(sqlite3_exec(raw, v1, nil, nil, nil) == SQLITE_OK)
-        sqlite3_close(raw)
-
-        let db = HistoryDatabase(file: url)
-        db.waitUntilReady()
-        db.insert(sample(20, now: now, netIn: 125_000, netOut: 34_000))
-
-        let rows = db.samples(range: .all, now: now, maxPoints: 600)
-        #expect(rows.count == 2)                       // the v1 row survived
-        #expect(rows.first?.avgTemp == 45.5)
-        #expect(rows.first?.netInBps == nil)           // pre-migration row: honest nil
-        #expect(rows.last?.netInBps == 125_000)        // post-migration row: logged
-        #expect(rows.last?.netOutBps == 34_000)
-    }
-
-    /// The schema's second migration: a database created by v2 (network
-    /// columns present, but no disk columns, `user_version=2`) must gain the
-    /// disk columns in place — old rows keep their data and read back honest
-    /// nil disk rates, new rows carry values.
-    @Test func migratesV2DatabaseInPlace() throws {
-        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
-        let now = Date()
-
-        // Build a genuine v2 file by hand: the exact pre-disk schema, one row,
-        // stamped user_version=2 — what every network-era install has on disk.
-        var raw: OpaquePointer?
-        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
-        let oldTs = Int64(now.addingTimeInterval(-60).timeIntervalSince1970 * 1000)
-        let v2 = """
-        CREATE TABLE samples (
-            id            INTEGER PRIMARY KEY,
-            ts            INTEGER NOT NULL UNIQUE,
-            avg_cpu       REAL NOT NULL,
-            hottest_cpu   REAL NOT NULL,
-            gpu_temp      REAL,
-            fan_rpm       REAL,
-            cpu_usage     REAL NOT NULL,
-            memory_gb     REAL NOT NULL,
-            thermal_state TEXT NOT NULL,
-            battery_pct   REAL,
-            gpu_usage     REAL,
-            gpu_mem_gb    REAL,
-            net_in_bps    REAL,
-            net_out_bps   REAL
-        );
-        INSERT INTO samples (ts, avg_cpu, hottest_cpu, cpu_usage, memory_gb, thermal_state, net_in_bps, net_out_bps)
-            VALUES (\(oldTs), 45.5, 52.0, 12.3, 10.4, 'Nominal', 125000, 34000);
-        PRAGMA user_version=2;
-        """
-        #expect(sqlite3_exec(raw, v2, nil, nil, nil) == SQLITE_OK)
-        sqlite3_close(raw)
-
-        let db = HistoryDatabase(file: url)
-        db.waitUntilReady()
-        db.insert(sample(20, now: now, netIn: 125_000, netOut: 34_000,
-                         diskRead: 52_000_000, diskWrite: 9_500_000))
-
-        let rows = db.samples(range: .all, now: now, maxPoints: 600)
-        #expect(rows.count == 2)                       // the v2 row survived
-        #expect(rows.first?.avgTemp == 45.5)
-        #expect(rows.first?.netInBps == 125_000)       // pre-migration row kept its network reading
-        #expect(rows.first?.diskReadBps == nil)        // pre-migration row: honest nil
-        #expect(rows.first?.diskWriteBps == nil)
-        #expect(rows.last?.diskReadBps == 52_000_000)  // post-migration row: logged
-        #expect(rows.last?.diskWriteBps == 9_500_000)
-    }
-
-    // MARK: v4 power columns, v5 drops app_energy
 
     @Test func roundTripsPowerColumns() throws {
         let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
@@ -203,46 +104,100 @@ struct HistoryDatabaseTests {
         #expect(r.batteryWatts == -8.5)
     }
 
-    /// An older database created at schema v3 (no soc_watts/battery_watts, no
-    /// app_energy table) must migrate cleanly on open and then accept v4 rows.
-    @Test func migratesV3DatabaseToCurrent() throws {
+    @Test func replacesAFileFromAnOlderSchema() throws {
         let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
-        let now = Date()   // real now, so the retention prune at open keeps these rows
-
-        // Build a minimal v3 `samples` table by hand (a recent row so it survives prune).
         var raw: OpaquePointer?
         #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
-        let oldTs = Int64(now.addingTimeInterval(-60).timeIntervalSince1970 * 1000)
-        let v3 = """
-        CREATE TABLE samples (
-          id INTEGER PRIMARY KEY, ts INTEGER NOT NULL UNIQUE,
-          avg_cpu REAL NOT NULL, hottest_cpu REAL NOT NULL, gpu_temp REAL, fan_rpm REAL,
-          cpu_usage REAL NOT NULL, memory_gb REAL NOT NULL, thermal_state TEXT NOT NULL,
-          battery_pct REAL, gpu_usage REAL, gpu_mem_gb REAL,
-          net_in_bps REAL, net_out_bps REAL, disk_read_bps REAL, disk_write_bps REAL);
-        INSERT INTO samples (ts, avg_cpu, hottest_cpu, cpu_usage, memory_gb, thermal_state)
-          VALUES (\(oldTs), 40, 50, 10, 8, 'Nominal');
-        CREATE TABLE app_energy (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, name TEXT NOT NULL);
-        PRAGMA user_version=3;
-        """
-        #expect(sqlite3_exec(raw, v3, nil, nil, nil) == SQLITE_OK)
+        #expect(sqlite3_exec(raw, "CREATE TABLE samples (id INTEGER PRIMARY KEY, ts INTEGER); PRAGMA user_version=6;", nil, nil, nil) == SQLITE_OK)
         sqlite3_close(raw)
 
-        // Open with the current code → migration adds the new columns, drops app_energy.
+        let now = Date()
         let db = HistoryDatabase(file: url)
-        db.insert(sample(0, now: now, socWatts: 12.0, batteryWatts: -5.0))
         db.waitUntilReady()
-
+        db.insert(sample(20, now: now, netIn: 125_000, netOut: 34_000))
         let rows = db.samples(range: .all, now: now, maxPoints: 600)
-        #expect(rows.count == 2)                                // old row survived, new row added
-        #expect(rows.contains { $0.socWatts == 12.0 })          // v4 column readable
+        #expect(rows.count == 1)
+        #expect(rows.first?.netInBps == 125_000)
+    }
+}
 
-        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
+struct HistoryDatabaseFileTests {
+    private func tempFile() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("vitals-history-\(UUID().uuidString).sqlite3")
+    }
+
+    private func pragma(_ name: String, at url: URL) -> Int64 {
+        var raw: OpaquePointer?
+        guard sqlite3_open(url.path, &raw) == SQLITE_OK else { return -1 }
         defer { sqlite3_close(raw) }
         var stmt: OpaquePointer?
-        #expect(sqlite3_prepare_v2(raw, "SELECT count(*) FROM sqlite_master WHERE name = 'app_energy';", -1, &stmt, nil) == SQLITE_OK)
+        guard sqlite3_prepare_v2(raw, "PRAGMA \(name);", -1, &stmt, nil) == SQLITE_OK else { return -1 }
         defer { sqlite3_finalize(stmt) }
-        #expect(sqlite3_step(stmt) == SQLITE_ROW)
-        #expect(sqlite3_column_int(stmt, 0) == 0)               // removed feature's table is gone
+        return sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : -1
+    }
+
+    @Test func aNewFileVacuumsIncrementally() {
+        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
+        let db = HistoryDatabase(file: url)
+        db.waitUntilReady()
+        #expect(pragma("auto_vacuum", at: url) == 2)
+    }
+
+    @Test func anUnreadableFileIsReplaced() throws {
+        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
+        try Data("not a database".utf8).write(to: url)
+        let db = HistoryDatabase(file: url)
+        db.waitUntilReady()
+        #expect(pragma("user_version", at: url) == 7)
+    }
+
+    @Test func aFileWithTablesButNoVersionIsReplaced() throws {
+        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
+        var raw: OpaquePointer?
+        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
+        #expect(sqlite3_exec(raw, "CREATE TABLE samples (id INTEGER PRIMARY KEY, ts INTEGER);", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(raw)
+
+        let now = Date()
+        let db = HistoryDatabase(file: url)
+        db.waitUntilReady()
+        db.insert(HistorySample(time: now, avgTemp: 40, hottestTemp: 50, gpuTemp: nil, fanRPM: nil,
+                                cpuUsage: 10, memoryGB: 8, thermalState: "Nominal", batteryPercent: nil,
+                                gpuUsage: nil, gpuMemoryGB: nil, netInBps: 1, netOutBps: nil,
+                                diskReadBps: nil, diskWriteBps: nil, socWatts: nil, batteryWatts: nil))
+        #expect(pragma("user_version", at: url) == 7)
+        #expect(db.samples(range: .all, now: now, maxPoints: 600).first?.netInBps == 1)
+    }
+
+    @Test func anEmptyFileWithAVersionGetsTables() throws {
+        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
+        var raw: OpaquePointer?
+        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
+        #expect(sqlite3_exec(raw, "PRAGMA user_version=7;", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(raw)
+
+        let now = Date()
+        let db = HistoryDatabase(file: url)
+        db.waitUntilReady()
+        db.insert(HistorySample(time: now, avgTemp: 40, hottestTemp: 50, gpuTemp: nil, fanRPM: nil,
+                                cpuUsage: 10, memoryGB: 8, thermalState: "Nominal", batteryPercent: nil,
+                                gpuUsage: nil, gpuMemoryGB: nil, netInBps: 1, netOutBps: nil,
+                                diskReadBps: nil, diskWriteBps: nil, socWatts: nil, batteryWatts: nil))
+        #expect(db.samples(range: .all, now: now, maxPoints: 600).first?.netInBps == 1)
+    }
+
+    @Test func aLockedFileIsKept() throws {
+        let url = tempFile(); defer { try? FileManager.default.removeItem(at: url) }
+        var raw: OpaquePointer?
+        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
+        #expect(sqlite3_exec(raw, "CREATE TABLE keep (id INTEGER); PRAGMA user_version=7; BEGIN EXCLUSIVE;", nil, nil, nil) == SQLITE_OK)
+
+        let db = HistoryDatabase(file: url)
+        db.waitUntilReady()
+        #expect(sqlite3_exec(raw, "COMMIT;", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(raw)
+        #expect(sqlite3_open(url.path, &raw) == SQLITE_OK)
+        defer { sqlite3_close(raw) }
+        #expect(sqlite3_exec(raw, "SELECT count(*) FROM keep;", nil, nil, nil) == SQLITE_OK)
     }
 }

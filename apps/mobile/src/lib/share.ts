@@ -10,7 +10,7 @@ import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
 import { AppState, Linking, Platform } from "react-native";
 
-import { androidShare, iosShare, nativeFiles, type NativeEntry, type NativePage, type PhotosAccess, type SharedFolder } from "../../modules/vitals-share/index.ts";
+import { androidShare, iosShare, nativeFiles, type NativeEntry, type NativePage, type PhotosAccess, type SharedFolder } from "vitals-share";
 
 const KEY = "vitals.remote.shareFiles";
 const PHOTOS_KEY = "vitals.remote.sharePhotos";
@@ -78,7 +78,7 @@ export const setSharePhotos = async (on: boolean): Promise<PhotosAccess | null> 
 /** Picks a folder in Files for `role`. A new Downloads or Documents folder replaces the old one. */
 export const pickSharedFolder = async (role: SharedFolder["role"]): Promise<SharedFolder | null> => {
   if (iosShare === null) return null;
-  const folder = await iosShare.pickFolder(role);
+  const folder = (await iosShare.pickFolder(role)) ?? null;
   if (folder !== null) sharedFolders.set(await iosShare.folders());
   return folder;
 };
@@ -95,7 +95,7 @@ const pathOf = (uri: string): string => decodeURIComponent(uri.replace(/^file:\/
 /** All files access on Android. Scoped storage lists the top folders even without it, so Android is asked when it can say. */
 export const hasFullStorage = (): boolean => {
   if (Platform.OS !== "android") return false;
-  const granted = androidShare?.fullStorage?.() ?? null;
+  const granted = androidShare?.fullStorage() ?? null;
   if (granted !== null) return granted;
   return probeFullStorage();
 };
@@ -147,19 +147,18 @@ const readable = async <A>(read: () => A | Promise<A>): Promise<A> => {
   }
 };
 
-/** Opens Vitals' own All files access switch. Builds without the native call open the list of every app instead. */
+/** Opens Vitals' own All files access switch, or else the list of every app. */
 export const askFullStorage = async (): Promise<void> => {
-  if (await (androidShare?.openFullStorage?.() ?? Promise.resolve(false)).catch(() => false)) return;
+  if (await (androidShare?.openFullStorage() ?? Promise.resolve(false)).catch(() => false)) return;
   await Linking.sendIntent("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION").catch(() => Linking.openSettings());
 };
 
 /**
  * Android: whether to explain, once ever, that battery limits freeze Vitals with the screen off so other
- * devices can't browse it. False once allowed or explained, and on builds without the calls.
+ * devices can't browse it. False once allowed or explained, and off Android.
  */
 export const shouldAskUnrestricted = async (): Promise<boolean> => {
-  const share = androidShare;
-  if (share?.unrestricted === undefined || share.askUnrestricted === undefined || share.unrestricted()) return false;
+  if (androidShare === null || androidShare.unrestricted()) return false;
   return (await SecureStore.getItemAsync(ASKED_UNRESTRICTED_KEY, KEYCHAIN_OPTIONS).catch(() => null)) !== "1";
 };
 
@@ -167,7 +166,7 @@ export const shouldAskUnrestricted = async (): Promise<boolean> => {
 export const askedUnrestricted = (): void => void SecureStore.setItemAsync(ASKED_UNRESTRICTED_KEY, "1", KEYCHAIN_OPTIONS).catch(() => undefined);
 
 /** Opens Android's prompt to lift Vitals' battery limits. False when no settings screen would open. */
-export const askUnrestricted = async (): Promise<boolean> => (await androidShare?.askUnrestricted?.().catch(() => false)) ?? false;
+export const askUnrestricted = async (): Promise<boolean> => (await androidShare?.askUnrestricted().catch(() => false)) ?? false;
 
 /** Android without All files access, where only Downloads › Vitals is shared. Never on iPhone. */
 const limitedStorage = (): boolean => Platform.OS === "android" && !hasFullStorage();
@@ -261,17 +260,17 @@ const entryOf = (item: Directory | File, dir: string): FsEntry | null => {
  */
 const listFolder = (dir: string): Promise<ReadonlyArray<FsEntry>> =>
   readable(async () => {
-    const list = nativeFiles?.list;
-    if (list === undefined) {
+    const files = nativeFiles;
+    if (files === null) {
       return new Directory(uriOf(dir))
         .list()
         .filter((item) => !item.name.startsWith("."))
         .map((item) => entryOf(item, dir))
         .filter((entry) => entry !== null);
     }
-    const { names, dirs, sizes, times } = await list(dir);
+    const { names, dirs, sizes, times } = await files.list(dir);
     return names.map((name, index): FsEntry => {
-      const folder = dirs[index] === true;
+      const folder = dirs[index] === 1;
       return { name, path: `${dir}/${name}`, kind: folder ? "folder" : "file", size: folder ? 0 : Math.max(0, Math.round(sizes[index] ?? 0)), modifiedAt: Math.max(0, Math.round(times[index] ?? 0)) };
     });
   });
@@ -334,7 +333,7 @@ export class PhoneShare {
 
   private async answer(request: FsServeRequest): Promise<void> {
     // One request usually means more are coming (pages, thumbnails, a send): stay awake for them.
-    androidShare?.stayAwake?.(AWAKE_MS);
+    androidShare?.stayAwake(AWAKE_MS);
     let result: FsServeResult | null = null;
     let error: string | null = null;
     try {
@@ -353,8 +352,8 @@ export class PhoneShare {
         return { _tag: "Thumbs", thumbs: await Promise.all(request.paths.map((path) => this.thumb(path))) };
       case "Send": {
         const files = await this.collect(request.paths);
-        const drop = await this.remote.drops.send(files, request.relay === null ? {} : { relay: request.relay });
-        if (drop === null) throw new Error("This phone couldn't start sending");
+        const sent = await this.remote.drops.send(files, request.relay === null ? {} : { relay: request.relay });
+        if (sent === null) throw new Error("This phone couldn't start sending");
         return { _tag: "Send", files: files.length };
       }
       case "Recent":
@@ -378,9 +377,9 @@ export class PhoneShare {
   private async read(path: string, offset: number, length: number): Promise<FsReadResult> {
     this.allowed(path);
     const local = isPhoto(path) ? pathOf(await this.exported(path)) : path;
-    const readChunk = nativeFiles?.readChunk;
-    if (readChunk !== undefined) {
-      const chunk = await readable(() => readChunk(local, offset, length));
+    const files = nativeFiles;
+    if (files !== null) {
+      const chunk = await readable(() => files.readChunk(local, offset, length));
       return { data: chunk.data, offset, total: chunk.total, done: offset + chunk.read >= chunk.total };
     }
     const handle = await readable(() => new File(uriOf(local)).open(FileMode.ReadOnly));
@@ -457,7 +456,7 @@ export class PhoneShare {
     try {
       this.allowed(path);
       const native = androidShare ?? iosShare;
-      if (native !== null && (isPhoto(path) || MEDIA.test(path))) return { path, jpeg: await native.thumbnail(path, FS_LIMITS.thumbPixels) };
+      if (native !== null && (isPhoto(path) || MEDIA.test(path))) return { path, jpeg: (await native.thumbnail(path, FS_LIMITS.thumbPixels)) ?? null };
       if (!IMAGE.test(path)) return { path, jpeg: null };
       const file = new File(uriOf(path));
       return { path, jpeg: file.size > 0 && file.size <= THUMB_BYTES && /\.jpe?g$/i.test(path) ? file.base64Sync() : null };

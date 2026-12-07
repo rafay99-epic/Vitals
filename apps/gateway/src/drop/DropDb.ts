@@ -1,4 +1,4 @@
-import type { Database, Statement } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import {
   type DeviceId,
   type DropFileId,
@@ -41,6 +41,7 @@ export interface DropRecord {
   readonly dest: string | null;
   readonly relay: DeviceId | null;
   readonly source: string | null;
+  readonly offerKey: string | null;
   state: DropState;
   route: DropRoute | null;
   updatedAt: number;
@@ -69,6 +70,7 @@ interface DropRow {
   readonly dest: string | null;
   readonly relay: string | null;
   readonly source: string | null;
+  readonly offer_key: string | null;
 }
 
 interface FileRow {
@@ -136,44 +138,34 @@ export const makeDrop = (fields: Omit<DropRecord, "byId">): DropRecord => ({
   byId: new Map(fields.files.map((file) => [file.id, file])),
 });
 
+const prepareAll = (db: Database) => ({
+  insertDrop: db.prepare(
+    `INSERT INTO drops (id, device_id, incoming, from_json, to_json, state, route, created_at, updated_at, started_at, error, dest, relay, source, offer_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ),
+  insertFile: db.prepare(
+    `INSERT INTO drop_files (drop_id, id, ord, name, path, size, mime, sha256, done, complete, parts, origin)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ),
+  saveDrop: db.prepare("UPDATE drops SET state = ?, route = ?, updated_at = ?, started_at = ?, error = ? WHERE id = ?"),
+  saveFile: db.prepare("UPDATE drop_files SET sha256 = ?, done = ?, complete = ?, parts = ? WHERE drop_id = ? AND id = ?"),
+  deleteDrop: db.prepare("DELETE FROM drops WHERE id = ?"),
+  insertTicket: db.prepare("INSERT INTO drop_tickets (hash, drop_id, device_id, expires_at) VALUES (?, ?, ?, ?)"),
+  trimTickets: db.prepare(
+    `DELETE FROM drop_tickets WHERE drop_id = ? AND hash NOT IN
+     (SELECT hash FROM drop_tickets WHERE drop_id = ? ORDER BY expires_at DESC LIMIT ?)`,
+  ),
+  findTicket: db.prepare<TicketRow, [Uint8Array]>("SELECT drop_id, device_id, expires_at FROM drop_tickets WHERE hash = ?"),
+  pruneTickets: db.prepare("DELETE FROM drop_tickets WHERE expires_at < ?"),
+});
+
 export class DropDb {
   private readonly db: Database;
-  private readonly statements: Record<
-    | "insertDrop"
-    | "insertFile"
-    | "saveDrop"
-    | "saveFile"
-    | "deleteDrop"
-    | "insertTicket"
-    | "trimTickets"
-    | "findTicket"
-    | "pruneTickets",
-    Statement
-  >;
+  private readonly statements: ReturnType<typeof prepareAll>;
 
   constructor(db: Database) {
     this.db = db;
-    const prepare = (sql: string) => db.prepare(sql);
-    this.statements = {
-      insertDrop: prepare(
-        `INSERT INTO drops (id, device_id, incoming, from_json, to_json, state, route, created_at, updated_at, started_at, error, dest, relay, source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ),
-      insertFile: prepare(
-        `INSERT INTO drop_files (drop_id, id, ord, name, path, size, mime, sha256, done, complete, parts, origin)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ),
-      saveDrop: prepare("UPDATE drops SET state = ?, route = ?, updated_at = ?, started_at = ?, error = ? WHERE id = ?"),
-      saveFile: prepare("UPDATE drop_files SET sha256 = ?, done = ?, complete = ?, parts = ? WHERE drop_id = ? AND id = ?"),
-      deleteDrop: prepare("DELETE FROM drops WHERE id = ?"),
-      insertTicket: prepare("INSERT INTO drop_tickets (hash, drop_id, device_id, expires_at) VALUES (?, ?, ?, ?)"),
-      trimTickets: prepare(
-        `DELETE FROM drop_tickets WHERE drop_id = ? AND hash NOT IN
-         (SELECT hash FROM drop_tickets WHERE drop_id = ? ORDER BY expires_at DESC LIMIT ?)`,
-      ),
-      findTicket: prepare("SELECT drop_id, device_id, expires_at FROM drop_tickets WHERE hash = ?"),
-      pruneTickets: prepare("DELETE FROM drop_tickets WHERE expires_at < ?"),
-    };
+    this.statements = prepareAll(db);
   }
 
   insert(drop: DropRecord): void {
@@ -193,6 +185,7 @@ export class DropDb {
         drop.dest,
         drop.relay,
         drop.source,
+        drop.offerKey,
       );
       drop.files.forEach((file, order) => {
         this.statements.insertFile.run(
@@ -252,6 +245,7 @@ export class DropDb {
           dest: row.dest,
           relay: row.relay === null ? null : decodeDeviceId(row.relay),
           source: row.source,
+          offerKey: row.offer_key,
         }),
       );
   }
@@ -264,7 +258,7 @@ export class DropDb {
   }
 
   ticket(hash: Uint8Array): TicketGrant | null {
-    const row = this.statements.findTicket.get(hash) as TicketRow | null;
+    const row = this.statements.findTicket.get(hash);
     return row === null ? null : { dropId: row.drop_id, deviceId: row.device_id, expiresAt: row.expires_at };
   }
 

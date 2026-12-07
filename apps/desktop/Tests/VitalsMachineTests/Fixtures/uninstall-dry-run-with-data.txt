@@ -1,0 +1,19 @@
+○ DRY RUN MODE, No app files or settings will be modified
+
+[2J[H◎ Matched 1 app(s):
+1. AnyDesk  64.8MB  |  Last: 5m ago
+
+
+Files to be removed:
+◎ AnyDesk · 64.8MB
+  ✓ /Applications/AnyDesk.app · 64.8MB
+  ◎ Review only: /Library/LaunchAgents/com.philandro.anydesk.Frontend.plist · 4KB
+  ◎ Review only: /Library/LaunchDaemons/com.philandro.anydesk.Helper.plist · 4KB
+  ◎ Review only: /Library/LaunchDaemons/com.philandro.anydesk.service.plist · 4KB
+  ◎ Review only: /Library/PrivilegedHelperTools/com.philandro.anydesk.Helper · 2.1MB
+
+Personal data to remove:
+  ✓ ~/Library/Preferences/com.philandro.anydesk.plist · 4KB
+
+
+Dry run complete; the list above is the plan and no apps were removed.

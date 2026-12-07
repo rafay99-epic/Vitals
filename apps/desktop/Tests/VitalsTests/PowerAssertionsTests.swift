@@ -1,10 +1,11 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
-/// Locks the sleep-assertion parser: it classifies system- vs display-sleep
-/// assertions, ignores unrelated types, and drops malformed / invalid entries —
-/// so the Battery hub's "keeping your Mac awake" list is trustworthy.
 struct PowerAssertionsTests {
     private func raw(_ dict: [Int32: [[String: Any]]]) -> [NSNumber: [[String: Any]]] {
         var out: [NSNumber: [[String: Any]]] = [:]
@@ -34,8 +35,6 @@ struct PowerAssertionsTests {
     }
 
     @Test func recognisesLegacyDisplaySleepType() {
-        // The legacy `NoDisplaySleepAssertion` must classify as a display blocker,
-        // not be dropped as unknown.
         let result = PowerAssertions.parse(raw([
             3: [["AssertType": "NoDisplaySleepAssertion"]],
         ]))
@@ -45,9 +44,9 @@ struct PowerAssertionsTests {
 
     @Test func ignoresUnrelatedAndMalformedEntries() {
         let result = PowerAssertions.parse(raw([
-            10: [["AssertType": "SomeUnrelatedAssertion"]],  // not a sleep type
-            11: [["AssertName": "no type key"]],             // missing required type
-            12: [],                                          // no assertions
+            10: [["AssertType": "SomeUnrelatedAssertion"]],
+            11: [["AssertName": "no type key"]],
+            12: [],
         ]))
         #expect(result[10] == nil)
         #expect(result[11] == nil)

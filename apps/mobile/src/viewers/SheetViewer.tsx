@@ -1,11 +1,13 @@
 import { LegendList } from "@legendapp/list/react-native";
 import type { File } from "expo-file-system";
 import { useEffect, useMemo, useState } from "react";
-import { type LayoutChangeEvent, ScrollView, StyleSheet, View } from "react-native";
+import { type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { readWorkbook } from "../lib/preview.ts";
 import { SHEET_ROWS, type SheetRows, type Workbook } from "../lib/sheet.ts";
-import { color, Empty, T, Tap } from "../ui/index.ts";
+import { Txt } from "../kit/Text.tsx";
+import { Empty } from "../kit/parts.tsx";
+import { useTheme } from "../kit/theme.ts";
 
 type Book = { readonly _tag: "loading" } | { readonly _tag: "failed"; readonly message: string } | { readonly _tag: "loaded"; readonly book: Workbook };
 
@@ -28,11 +30,12 @@ const keyOf = (_row: ReadonlyArray<string>, index: number): string => String(ind
 
 /** One sheet as a grid: row numbers on the left, every cell on one line. Scrolls both ways. */
 function Grid({ sheet, bottom }: { readonly sheet: SheetRows; readonly bottom: number }) {
+  const theme = useTheme();
   const widths = useMemo(() => widthsOf(sheet), [sheet]);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const width = GUTTER + widths.reduce((sum, column) => sum + column.width, 0);
   const measure = (event: LayoutChangeEvent) => setBox({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
-  if (sheet.rows.length === 0) return <Empty title="Empty" />;
+  if (sheet.rows.length === 0) return <Empty icon="gridFour" title="Empty" />;
   // The list mounts once its height is known: started at zero, it lays the rows out too low.
   return (
     <View style={styles.fill} onLayout={measure}>
@@ -46,23 +49,23 @@ function Grid({ sheet, bottom }: { readonly sheet: SheetRows; readonly bottom: n
               getFixedItemSize={() => ROW}
               estimatedItemSize={ROW}
               renderItem={({ item, index }) => (
-                <View style={styles.row}>
-                  <T v="mono" color={color.mute} style={[styles.cell, { width: GUTTER }]}>
+                <View style={[styles.row, { borderColor: theme.line }]}>
+                  <Txt variant="footnote" tone="text3" style={{ ...styles.cell, width: GUTTER }}>
                     {String(index + 1)}
-                  </T>
+                  </Txt>
                   {widths.map((column) => (
-                    <T key={column.id} v="mono" color={color.ink2} numberOfLines={1} style={[styles.cell, styles.border, { width: column.width }]}>
+                    <Txt key={column.id} variant="footnote" tone="text2" lines={1} style={{ ...styles.cell, ...styles.border, borderColor: theme.line, width: column.width }}>
                       {item[column.id] ?? ""}
-                    </T>
+                    </Txt>
                   ))}
                 </View>
               )}
               ListFooterComponent={
                 <View style={{ paddingBottom: bottom }}>
                   {sheet.cut ? (
-                    <T v="small" style={styles.note}>
+                    <Txt variant="footnote" tone="text3" style={styles.note}>
                       {`Showing the first ${SHEET_ROWS.toLocaleString()} rows and 60 columns`}
-                    </T>
+                    </Txt>
                   ) : null}
                 </View>
               }
@@ -92,19 +95,19 @@ export function SheetViewer({ file, bottom }: { readonly file: File; readonly bo
 
   const sheet = useMemo(() => (book._tag === "loaded" ? book.book.sheet(picked) : null), [book, picked]);
 
-  if (book._tag === "loading") return <Empty title="Opening" />;
-  if (book._tag === "failed") return <Empty title="Can't show this file" detail={book.message} />;
+  if (book._tag === "loading") return <Empty icon="hourglassMedium" title="Opening" />;
+  if (book._tag === "failed") return <Empty icon="warningCircle" title="Can't show this file" detail={book.message} />;
   return (
     <View style={styles.fill}>
       {book.book.names.length > 1 ? (
         // Sheet names are unique within a workbook, so each tab is keyed by its name.
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} accessibilityRole="tablist">
           {book.book.names.map((name, index) => (
-            <Tap key={name} onPress={() => setPicked(index)} accessibilityRole="tab" accessibilityState={{ selected: index === picked }} hitSlop={6}>
-              <T v="strong" color={index === picked ? color.ink : color.mute}>
+            <Pressable key={name} onPress={() => setPicked(index)} accessibilityRole="tab" accessibilityState={{ selected: index === picked }} hitSlop={6}>
+              <Txt variant="label" tone={index === picked ? "text" : "text3"}>
                 {name}
-              </T>
-            </Tap>
+              </Txt>
+            </Pressable>
           ))}
         </ScrollView>
       ) : null}
@@ -115,9 +118,9 @@ export function SheetViewer({ file, bottom }: { readonly file: File; readonly bo
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  tabs: { gap: 18, paddingHorizontal: 20, paddingBottom: 12 },
-  row: { flexDirection: "row", height: ROW, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.line2 },
-  cell: { paddingHorizontal: 8, lineHeight: ROW },
-  border: { borderLeftWidth: StyleSheet.hairlineWidth, borderColor: color.line2 },
+  tabs: { gap: 18, paddingHorizontal: 16, paddingBottom: 12 },
+  row: { flexDirection: "row", height: ROW, borderBottomWidth: StyleSheet.hairlineWidth },
+  cell: { paddingHorizontal: 8, fontSize: 13, lineHeight: ROW, fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }) },
+  border: { borderLeftWidth: StyleSheet.hairlineWidth },
   note: { paddingHorizontal: 16, paddingTop: 12 },
 });

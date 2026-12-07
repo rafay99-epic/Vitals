@@ -1,0 +1,8 @@
+[
+  {"name": "Hammerspoon", "bundle_id": "org.hammerspoon.Hammerspoon", "source": "Homebrew", "uninstall_name": "hammerspoon", "path": "/Applications/Hammerspoon.app", "size": "--"},
+  {"name": "Google Chrome", "bundle_id": "com.google.Chrome", "source": "App", "uninstall_name": "Google Chrome", "path": "/Applications/Google Chrome.app", "size": "--"},
+  {"name": "Claude Code URL Handler", "bundle_id": "com.anthropic.claude-code-url-handler", "source": "App", "uninstall_name": "Claude Code URL Handler", "path": "/Users/test/Applications/Claude Code URL Handler.app", "size": "--"},
+  {"name": "Runner", "bundle_id": "unknown", "source": "App", "uninstall_name": "Runner", "path": "/Applications/Runner.app", "size": "--"},
+  {"name": "‎WhatsApp", "bundle_id": "net.whatsapp.WhatsApp", "source": "App", "uninstall_name": "‎WhatsApp", "path": "/Applications/WhatsApp.app", "size": "--"},
+  {"name": "Spotify", "bundle_id": "com.spotify.client", "source": "App", "uninstall_name": "Spotify", "path": "/Applications/Spotify.app", "size": "--"}
+]

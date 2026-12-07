@@ -2,11 +2,9 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { Remote } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import type { Command, GuardRuleKind, MacInfo, ProcessGroupId } from "@vitals/contracts";
-import type { LinkTone, Tone } from "@vitals/ui";
+import type { AlertRuleKind, Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
 
-import { color } from "../ui/tokens.ts";
-import { toast } from "../ui/Toast.tsx";
+import { toast } from "../kit/toast.tsx";
 
 export interface Access {
   readonly operate: boolean;
@@ -59,13 +57,14 @@ export const send = async (remote: Remote, command: Command, done: string | null
 };
 
 /** Plain-language names for alarm rules. */
-export const ALERT_TITLE: Record<GuardRuleKind, string> = {
+export const ALERT_TITLE: Record<AlertRuleKind, string> = {
   memoryPressure: "Memory is full",
   swapGrowth: "Swap keeps growing",
   cpuSaturated: "CPU is maxed out",
   agentOverload: "Too many agents",
   emulatorStack: "Emulators fighting",
-  thermal: "Mac is running hot",
+  thermal: "Mac is throttling",
+  overheat: "Mac is running hot",
 };
 
 /** Plain-language names for process groups. */
@@ -76,33 +75,4 @@ export const GROUP_NAME: Record<ProcessGroupId, string> = {
   browsers: "Browser",
   other: "Background process",
   protected: "System process",
-};
-
-/** Maps the shared tone names to mobile colours. */
-export const TONE_COLOR: Record<Tone, string> = {
-  ink: color.ink,
-  ink2: color.ink2,
-  dim: color.dim,
-  mute: color.mute,
-  alarmHigh: color.red,
-  alarmMedium: color.orange,
-  alarmLow: color.blue,
-  black: color.bg,
-  pulse: color.green,
-  eeg: color.yellow,
-  press: color.pink,
-  temp: color.orange,
-  resp: color.blue,
-  oxy: color.violet,
-  drip: color.drip,
-  tele: color.tele,
-  disk: color.mint,
-};
-
-export const LINK_COLOR: Record<LinkTone, string> = {
-  live: color.green,
-  away: color.blue,
-  quiet: color.dim,
-  warn: color.orange,
-  off: color.mute,
 };

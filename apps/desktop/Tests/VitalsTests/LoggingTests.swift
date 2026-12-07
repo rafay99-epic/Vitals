@@ -1,16 +1,17 @@
 import Testing
 import Foundation
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
-/// Locks the structured-logging contract: severity ordering, the error-detail
-/// extraction that makes a log line diagnosable (domain/code/underlying), and
-/// the date grouping the console + shared report rely on.
 struct LoggingTests {
     @Test func levelsOrderBySeverity() {
         #expect(LogLevel.debug < LogLevel.notice)
         #expect(LogLevel.notice < LogLevel.error)
         #expect(LogLevel.error < LogLevel.fault)
-        // `off` is the highest stop, so "level >= off" is never true — nothing logs.
+
         #expect(LogLevel.fault < LogLevel.off)
     }
 
@@ -33,7 +34,7 @@ struct LoggingTests {
         #expect(info.description == "The file couldn't be opened.")
         #expect(info.underlying?.contains("No such file") == true)
         #expect(info.underlying?.contains("POSIXErrorDomain") == true)
-        // The inline form (console + os.Logger tail) carries the queryable bits.
+
         #expect(info.inline.contains("NSCocoaErrorDomain 260"))
     }
 
@@ -45,7 +46,6 @@ struct LoggingTests {
     }
 
     @Test func entryRoundTripsThroughJSON() throws {
-        // The console reads back what LogFile wrote, so encode/decode must match.
         let entry = Log.Entry(
             id: UUID(), time: Date(timeIntervalSince1970: 1_700_000_000), session: "abcd1234",
             level: .error, category: .updater, message: "boom",

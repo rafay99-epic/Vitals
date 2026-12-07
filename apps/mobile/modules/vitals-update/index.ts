@@ -1,18 +1,9 @@
-import { NativeModule, requireOptionalNativeModule } from "expo";
+import { Platform } from "react-native";
+import { NitroModules } from "react-native-nitro-modules";
 
-/** What Play knows about a newer build. `version` is its versionCode. */
-export interface PlayFacts {
-  readonly available: boolean;
-  readonly version: number;
-  readonly immediate: boolean;
-  readonly flexible: boolean;
-  readonly download: "idle" | "downloading" | "downloaded";
-}
+import type { PlayFacts, PlayOutcome, PlayStop, VitalsUpdate } from "./specs/VitalsUpdate.nitro.ts";
 
-export type PlayOutcome = "accepted" | "cancelled" | "failed";
-
-/** Why a Play download stopped: `blocked` is Android holding it for battery or storage. */
-export type PlayStop = "download" | "blocked" | "cancelled";
+export type { PlayFacts, PlayOutcome, PlayStop };
 
 type Events = {
   onProgress: (event: { readonly progress: number }) => void;
@@ -20,14 +11,8 @@ type Events = {
   onStopped: (event: { readonly reason: PlayStop }) => void;
 };
 
-declare class VitalsUpdateModule extends NativeModule<Events> {
-  check(): Promise<PlayFacts | null>;
-  start(immediate: boolean): Promise<PlayOutcome | null>;
-  complete(): void;
-}
-
 // Null on iOS: every call below is then a no-op.
-const native = requireOptionalNativeModule<VitalsUpdateModule>("VitalsUpdate");
+const native = Platform.OS === "android" ? NitroModules.createHybridObject<VitalsUpdate>("VitalsUpdate") : null;
 
 export const playModule = native !== null;
 
@@ -41,6 +26,10 @@ export const completePlayStore = (): void => native?.complete();
 
 export const onPlayStore = (on: Events): { readonly remove: () => void } => {
   if (native === null) return { remove: () => undefined };
-  const subscriptions = [native.addListener("onProgress", on.onProgress), native.addListener("onDownloaded", on.onDownloaded), native.addListener("onStopped", on.onStopped)];
-  return { remove: () => subscriptions.forEach((subscription) => subscription.remove()) };
+  native.listen(
+    (progress) => on.onProgress({ progress }),
+    () => on.onDownloaded(),
+    (reason) => on.onStopped({ reason }),
+  );
+  return { remove: () => native.unlisten() };
 };

@@ -1,11 +1,10 @@
 import type { Database, Statement } from "bun:sqlite";
-import type { ActivityLevel, ActivitySource } from "@vitals/contracts";
+import { type ActivityLevel, type ActivitySource, RETENTION_MS } from "@vitals/contracts";
 import { newId } from "@vitals/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import * as Schedule from "effect/Schedule";
 
 import { reportActivity } from "../reporting/Reporting.ts";
 
@@ -42,7 +41,7 @@ export interface ConnectionOpen {
 }
 
 const MAX_QUEUE = 20_000;
-const RETENTION = { frames: 72 * 3_600_000, events: 30 * 86_400_000, connections: 90 * 86_400_000 } as const;
+const RETENTION = { frames: 72 * 3_600_000, events: RETENTION_MS, connections: RETENTION_MS } as const;
 const MAX_BYTES = 512 * 1024 * 1024;
 const PRUNE_PAGE = 2_000;
 
@@ -115,7 +114,6 @@ class ActivityWriter {
     this.frames.push(frame);
   }
 
-  /** Counts a frame toward its connection's totals without keeping a row for it. */
   tally(frame: FrameRecord): void {
     this.onDirty();
     const delta = this.connectionDeltas.get(frame.connectionId) ?? { msgsIn: 0, msgsOut: 0, bytesIn: 0, bytesOut: 0 };
@@ -208,15 +206,15 @@ class ActivityWriter {
     ];
     for (const sql of oldestFirst) {
       while (this.sizeBytes() > MAX_BYTES && this.db.run(sql, [PRUNE_PAGE]).changes > 0) {
-        this.db.run("PRAGMA incremental_vacuum(256)");
+        this.db.run("PRAGMA incremental_vacuum");
       }
     }
-    this.db.run("PRAGMA incremental_vacuum(256)");
+    this.db.run("PRAGMA incremental_vacuum");
   }
 
   private sizeBytes(): number {
-    const count = (this.db.query("PRAGMA page_count").get() as { page_count: number }).page_count;
-    const size = (this.db.query("PRAGMA page_size").get() as { page_size: number }).page_size;
+    const count = this.db.query<{ page_count: number }, []>("PRAGMA page_count").get()?.page_count ?? 0;
+    const size = this.db.query<{ page_size: number }, []>("PRAGMA page_size").get()?.page_size ?? 0;
     return count * size;
   }
 }
@@ -225,13 +223,14 @@ export class ActivityLog extends Context.Service<
   ActivityLog,
   {
     readonly record: (event: ActivityEvent) => void;
+    readonly log: (level: ActivityLevel, kind: string, data?: Readonly<Record<string, unknown>>, deviceId?: string | null) => void;
     readonly frame: (frame: FrameRecord) => void;
-    /** For bulk traffic (clip chunks): counts bytes on the connection, keeps no frame row. */
     readonly tally: (frame: FrameRecord) => void;
     readonly connectionOpened: (open: ConnectionOpen) => void;
     readonly connectionClosed: (id: string, at: number, reason: string) => void;
     readonly clearClient: (deviceId: string | null) => number;
     readonly flush: Effect.Effect<void>;
+    readonly prune: Effect.Effect<void>;
   }
 >()("@vitals/gateway/ActivityLog") {}
 
@@ -250,19 +249,21 @@ export const layer = (db: Database) =>
         Effect.forever,
         Effect.forkScoped,
       );
-      yield* Effect.sync(() => writer.prune()).pipe(Effect.repeat(Schedule.spaced("1 hour")), Effect.forkScoped);
       yield* Effect.addFinalizer(() => flush);
+      const record = (event: ActivityEvent) => {
+        reportActivity(event);
+        writer.record(event);
+      };
       return ActivityLog.of({
-        record: (event) => {
-          reportActivity(event);
-          writer.record(event);
-        },
+        record,
+        log: (level, kind, data = {}, deviceId = null) => record({ at: Date.now(), source: "gateway", level, kind, deviceId, data }),
         frame: (frame) => writer.frame(frame),
         tally: (frame) => writer.tally(frame),
         connectionOpened: (open) => writer.connectionOpened(open),
         connectionClosed: (id, at, reason) => writer.connectionClosed(id, at, reason),
         clearClient: (deviceId) => writer.clearClient(deviceId),
         flush: Effect.asVoid(flush),
+        prune: Effect.sync(() => writer.prune()),
       });
     }),
   );

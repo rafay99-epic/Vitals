@@ -20,6 +20,7 @@ import { AppState } from "react-native";
 
 import { localNetwork, nearby, nearbyEndpoints } from "../connection/nearby.ts";
 import { tunnel } from "../connection/tunnel.ts";
+import { devicePushToken, pushTarget } from "../notifications/push";
 import { openShelf } from "../persistence/dropShelf";
 import { updateInfo } from "../features/updates/updateInfo";
 import type { Credentials } from "../persistence/credentialsSchema.ts";
@@ -104,6 +105,7 @@ export class Remote {
   private readonly stopTunnelWatch: () => void;
   private readonly relink: (next: Credentials) => void;
   private readonly stopBind: () => void;
+  private readonly stopPush: () => void;
 
   constructor(
     credentials: Credentials,
@@ -142,7 +144,7 @@ export class Remote {
     this.stopSampleClock = diagnostics.enabled ? this.live.latest.subscribe(() => diagnostics.sample(Date.now())) : null;
     this.events = new MacEvents(this.connection);
     this.clips = new MacClips(this.connection, (message) => this.show(message, "bad"));
-    this.drops = new MacDrops(this.connection, dropEngine, openShelf(), credentials.deviceId, () => dropEndpointsOf(this.link.get()), (message) => this.show(message, "bad"));
+    this.drops = new MacDrops(this.connection, dropEngine, openShelf(), credentials.deviceId, () => dropEndpointsOf(this.link.get()), (message) => this.show(message, "bad"), pushTarget);
     this.files = new MacFiles(this.connection);
     this.terminals = new MacTerminals(this.connection);
     this.flushTimer = setInterval(() => void this.flush(), FLUSH_MS);
@@ -166,6 +168,20 @@ export class Remote {
         if (!result.ok) return;
         relink({ ...this.link.get(), lanBound: true });
         this.connection.wake("network");
+      });
+    });
+    // Hands the Mac this phone's push token once per session, so it can push alerts and transfers while Vitals is closed.
+    let pushedFor: object | null = null;
+    this.stopPush = this.connection.state.subscribe(() => {
+      const state = this.connection.state.get();
+      const target = pushTarget;
+      if (target === null || state._tag !== "Ready" || state.hello === pushedFor) return;
+      const hello = state.hello;
+      // Heartbeats re-emit Ready with the same hello, so a token that wasn't there yet (notifications allowed later) is asked for again.
+      void devicePushToken().then(async (token) => {
+        if (token === null || pushedFor === hello) return;
+        const result = await this.connection.call((client) => client["push.register"]({ token, ...target }));
+        if (result.ok) pushedFor = hello;
       });
     });
   }
@@ -243,6 +259,7 @@ export class Remote {
     this.stopNearbyWatch();
     this.stopTunnelWatch();
     this.stopBind();
+    this.stopPush();
     this.stopSampleClock?.();
     clearInterval(this.flushTimer);
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);

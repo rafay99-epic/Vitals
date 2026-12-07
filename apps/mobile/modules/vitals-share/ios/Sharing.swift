@@ -22,29 +22,29 @@ final class FolderPicker: NSObject, UIDocumentPickerDelegate {
 enum SharedPhotos {
   static let prefix = "/photos/"
 
-  static func access() -> String {
+  static func access() -> PhotosAccess {
     switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
-    case .authorized: return "full"
-    case .limited: return "limited"
-    case .notDetermined: return "ask"
-    default: return "denied"
+    case .authorized: return .full
+    case .limited: return .limited
+    case .notDetermined: return .ask
+    default: return .denied
     }
   }
 
-  private static func fetch(kind: String) -> PHFetchResult<PHAsset>? {
+  private static func fetch(kind: PhotosKind) -> PHFetchResult<PHAsset>? {
     let options = PHFetchOptions()
     options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
     let media = NSPredicate(format: "mediaType == %d OR mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
     switch kind {
-    case "screenshots":
+    case .screenshots:
       guard let album = PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumScreenshots, options: nil).firstObject else { return nil }
       options.predicate = media
       return PHAsset.fetchAssets(in: album, options: options)
-    case "photos":
+    case .photos:
       let notShot = NSPredicate(format: "(mediaSubtypes & %d) == 0", PHAssetMediaSubtype.photoScreenshot.rawValue)
       options.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [media, notShot])
       return PHAsset.fetchAssets(with: options)
-    default:
+    case .all:
       options.predicate = media
       return PHAsset.fetchAssets(with: options)
     }
@@ -62,29 +62,29 @@ enum SharedPhotos {
   }
 
   /// One page, newest first. `kind` is photos, screenshots, or all.
-  static func page(kind: String, offset: Int, limit: Int) -> [String: Any] {
+  static func page(kind: PhotosKind, offset: Int, limit: Int) -> PhotosPage {
     guard let result = fetch(kind: kind), offset < result.count else {
-      return ["entries": [[String: Any]](), "more": false, "total": 0]
+      return PhotosPage(entries: [], more: false, total: 0)
     }
     let end = min(result.count, offset + limit)
-    var entries: [[String: Any]] = []
+    var entries: [NativeEntry] = []
     entries.reserveCapacity(end - offset)
     result.enumerateObjects(at: IndexSet(integersIn: offset ..< end), options: []) { asset, _, _ in
       let resource = resource(of: asset)
       let size = (resource?.value(forKey: "fileSize") as? Int64) ?? 0
       let at = asset.creationDate ?? asset.modificationDate ?? Date(timeIntervalSince1970: 0)
-      entries.append([
-        "path": prefix + asset.localIdentifier,
-        "name": resource?.originalFilename ?? (asset.mediaType == .video ? "Video.mov" : "Photo.heic"),
-        "size": Double(max(0, size)),
-        "modifiedAt": (at.timeIntervalSince1970 * 1000).rounded(),
-      ])
+      entries.append(NativeEntry(
+        path: prefix + asset.localIdentifier,
+        name: resource?.originalFilename ?? (asset.mediaType == .video ? "Video.mov" : "Photo.heic"),
+        size: Double(max(0, size)),
+        modifiedAt: (at.timeIntervalSince1970 * 1000).rounded()
+      ))
     }
-    return ["entries": entries, "more": end < result.count, "total": result.count]
+    return PhotosPage(entries: entries, more: end < result.count, total: Double(result.count))
   }
 
   /// Copies the original out of the library into a temp file, so it can be sent like any file.
-  static func export(path: String, done: @escaping (Result<[String: Any], Error>) -> Void) {
+  static func export(path: String, done: @escaping (Result<ExportedPhoto, Error>) -> Void) {
     guard let asset = asset(path: path), let resource = resource(of: asset) else {
       return done(.failure(NSError(domain: "VitalsShare", code: 1, userInfo: [NSLocalizedDescriptionKey: "That photo is gone"])))
     }
@@ -100,7 +100,7 @@ enum SharedPhotos {
     PHAssetResourceManager.default().writeData(for: resource, toFile: file, options: options) { error in
       if let error { return done(.failure(error)) }
       let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.doubleValue ?? 0
-      done(.success(["uri": file.absoluteString, "name": resource.originalFilename, "size": size]))
+      done(.success(ExportedPhoto(uri: file.absoluteString, name: resource.originalFilename, size: size)))
     }
   }
 }
@@ -164,23 +164,23 @@ enum SharedFolders {
     opened.removeValue(forKey: id)?.stopAccessingSecurityScopedResource()
   }
 
-  private static func describe(id: String, role: String, url: URL) -> [String: Any] {
-    ["id": id, "role": role, "name": url.lastPathComponent, "path": url.standardizedFileURL.path]
+  private static func describe(id: String, role: FolderRole, url: URL) -> SharedFolder {
+    SharedFolder(id: id, role: role, name: url.lastPathComponent, path: url.standardizedFileURL.path)
   }
 
-  static func add(url: URL, role: String) throws -> [String: Any] {
+  static func add(url: URL, role: FolderRole) throws -> SharedFolder {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     let bookmark = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
     let id = UUID().uuidString
     var items = stored()
-    if role != "other" {
-      for item in items where item["role"] as? String == role {
+    if role != .other {
+      for item in items where item["role"] as? String == role.stringValue {
         if let old = item["id"] as? String { close(id: old) }
       }
-      items.removeAll { $0["role"] as? String == role }
+      items.removeAll { $0["role"] as? String == role.stringValue }
     }
-    items.append(["id": id, "role": role, "bookmark": bookmark])
+    items.append(["id": id, "role": role.stringValue, "bookmark": bookmark])
     save(items)
     open(id: id, url: url)
     return describe(id: id, role: role, url: url)
@@ -192,11 +192,11 @@ enum SharedFolders {
   }
 
   /// Every folder that still resolves, opened for reading. Stale bookmarks are refreshed.
-  static func all() -> [[String: Any]] {
+  static func all() -> [SharedFolder] {
     var items = stored()
-    var out: [[String: Any]] = []
+    var out: [SharedFolder] = []
     for (index, item) in items.enumerated() {
-      guard let id = item["id"] as? String, let role = item["role"] as? String, let data = item["bookmark"] as? Data else { continue }
+      guard let id = item["id"] as? String, let role = (item["role"] as? String).flatMap(FolderRole.init(fromString:)), let data = item["bookmark"] as? Data else { continue }
       var stale = false
       guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { continue }
       open(id: id, url: url)

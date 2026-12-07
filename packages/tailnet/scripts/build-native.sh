@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the embedded Tailscale node (tsnet) into the native libraries the Expo
+# Builds the embedded Tailscale node (tsnet) into the native libraries the Nitro
 # module links: android/libs/tailnet.aar and ios/Tailnet.xcframework.
 # Needs Go, gomobile (go install golang.org/x/mobile/cmd/gomobile@latest) and the Android NDK.
 set -euo pipefail
@@ -17,4 +17,6 @@ unzip -o -q ../android/libs/tailnet.aar 'jni/*' -d ../android/libs/unpacked && c
 rm -rf ../android/libs/unpacked ../android/libs/tailnet.aar
 if [[ "$(uname)" == "Darwin" ]]; then
   gomobile bind -target=ios,iossimulator -ldflags="-s -w" -o ../ios/Tailnet.xcframework .
+  # Records which sources this framework came from, for release-ios.sh to check.
+  ../scripts/source-hash.sh > ../ios/Tailnet.xcframework/source-hash
 fi

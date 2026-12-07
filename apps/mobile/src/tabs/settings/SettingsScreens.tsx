@@ -1,0 +1,315 @@
+import { useFocusEffect } from "@react-navigation/native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { localNetwork, nearby, nearbyEndpoints } from "@vitals/app/connection/nearby.ts";
+import { startTunnel, tailnetSupported, tunnel } from "@vitals/app/connection/tunnel.ts";
+import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { deviceInfo } from "@vitals/app/lib/device.ts";
+import { hostOf } from "@vitals/app/lib/host.ts";
+import { TAILSCALE_STORE_URL } from "@vitals/app/lib/links.ts";
+import { isStoreBuild } from "@vitals/app/lib/variant.ts";
+import { notificationPermission, requestNotifications } from "@vitals/app/notifications/alerts.ts";
+import { startAlertWatch } from "@vitals/app/notifications/background.ts";
+import type { PermissionState } from "@vitals/app/notifications/permission.ts";
+import { CLIENT_VERSION } from "@vitals/app/state/remote.ts";
+import { useScopes } from "@vitals/app/state/useScopes.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
+import { useLink } from "@vitals/app/state/useVitals.ts";
+import type { Scope } from "@vitals/contracts";
+import { formatDateTime } from "@vitals/shared";
+import Constants from "expo-constants";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, AppState, Linking, Platform } from "react-native";
+
+import { sessions } from "@vitals/app/connection/session.ts";
+import type { LinkTone } from "@vitals/ui";
+import { holdsInBackground } from "vitals-share";
+
+import { openCheck } from "../../ConnectionCheck.tsx";
+import type { IconName } from "../../kit/Icon.tsx";
+import type { Tone } from "../../kit/Text.tsx";
+import { Button, Note, Row, Screen, Section, Status } from "../../kit/parts.tsx";
+import { appearance, useTheme } from "../../kit/theme.ts";
+import { toast } from "../../kit/toast.tsx";
+import { useMac } from "../../lib/remote.ts";
+import { errorReports, setErrorReports } from "../../lib/reporting.ts";
+import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSharedFolder, setSharePhotos, shareThisPhone, sharedFolders, shareFiles, sharePhotos } from "../../lib/share.ts";
+import type { SettingsStackParams } from "../../navigation.ts";
+import { useUpdateStatus } from "../../UpdateSync.tsx";
+import { DiagnosticsScreen } from "./DiagnosticsScreen.tsx";
+
+const LINK_TONE: Record<LinkTone, Tone> = { live: "success", away: "info", quiet: "text3", warn: "warning", off: "textDisabled" };
+
+const APPEARANCE_WORD = { system: "Match phone", light: "Light", dark: "Dark" } as const;
+
+const confirmUnpair = () =>
+  Alert.alert("Unpair this phone?", "You will need a new code from the Mac to connect again.", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Unpair", style: "destructive", onPress: () => void sessions.forget() },
+  ]);
+
+type Props<K extends keyof SettingsStackParams> = NativeStackScreenProps<SettingsStackParams, K>;
+
+const GB = 1024 ** 3;
+
+const PERMISSION: Record<PermissionState, string> = {
+  granted: "On",
+  prompt: "Off",
+  denied: "Blocked",
+  unsupported: "Not here",
+};
+
+const usePermission = (): [PermissionState | null, () => void] => {
+  const [permission, setPermission] = useState<PermissionState | null>(null);
+  const refresh = useCallback(() => void notificationPermission().then(setPermission), []);
+  useFocusEffect(refresh);
+  return [permission, refresh];
+};
+
+export function SettingsScreen({ navigation }: Props<"Settings">) {
+  const remote = useRemote();
+  const mac = useMac();
+  const link = useLink();
+  const update = useUpdateStatus();
+  const look = useStore(appearance);
+  const [permission] = usePermission();
+  return (
+    <Screen>
+      <Status icon="desktopTower" tone="neutral" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
+      <Section>
+        <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
+        <Row icon="bell" title="Notifications" trailing={{ kind: "value", text: permission === null ? "" : PERMISSION[permission] }} onPress={() => navigation.navigate("Notifications")} />
+        <Row icon="bellRinging" title="Alert rules" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("AlertRules")} />
+        <Row icon="circleHalf" title="Appearance" trailing={{ kind: "value", text: APPEARANCE_WORD[look] }} onPress={() => navigation.navigate("Appearance")} />
+        <Row icon="downloadSimple" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
+      </Section>
+      <Section>
+        <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: deviceInfo().name }} onPress={() => navigation.navigate("Phone")} />
+        <Row icon="question" title="Help" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Help")} />
+      </Section>
+      <Section>
+        <Row icon="xCircle" title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} onPress={confirmUnpair} />
+      </Section>
+    </Screen>
+  );
+}
+
+/** The innermost cause of a native error chain, without the Java wrapper text. */
+const causeOf = (reason: string): string => (reason.split(/Caused by:\s*/).at(-1) ?? reason).replace(/^[\w.$]+:\s*/, "").trim();
+
+function BuiltInTailscale() {
+  const remote = useRemote();
+  const state = useStore(tunnel);
+  const link = useStore(remote.link);
+  const press = () => {
+    if (state._tag === "NeedsLogin") return void Linking.openURL(state.url);
+    remote.setBuiltInTailscale(true);
+    void startTunnel({ ...link, builtInTailscale: true });
+  };
+  const value = { Off: "Turn on", Starting: "Starting", NeedsLogin: "Sign in", Ready: "On", Failed: "Try again" }[state._tag];
+  const idle = state._tag === "Ready" || state._tag === "Starting";
+  return <Row icon="deviceMobile" title="Built-in Tailscale" detail={state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed"} trailing={{ kind: "value", text: value, tone: state._tag === "Ready" ? "info" : "text" }} onPress={idle ? undefined : press} />;
+}
+
+interface RouteRow {
+  readonly detail: string;
+  readonly value: string;
+  readonly tone: Tone;
+}
+
+/** Plain-language status for each route, from the live connection and the saved pairing. */
+const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readonly latency: string | null; readonly hasAway: boolean } => {
+  const remote = useRemote();
+  const link = useStore(remote.link);
+  const state = useStore(remote.connection.state);
+  useStore(nearby);
+  // Off a local network the connection skips Wi-Fi, so the saved address alone doesn't make it ready.
+  const onLocal = useStore(localNetwork);
+  const route = state._tag === "Ready" ? state.route : null;
+  const lan = nearbyEndpoints(link.macKey)[0] ?? (onLocal ? link.lan?.[0] : undefined);
+  const wifiValue = route === "lan" ? "In use" : lan === undefined ? "Not on this Wi-Fi" : "Ready";
+  const awayValue = route === "tailnet" ? "In use" : link.baseUrl === null ? "Not set up" : "Ready as backup";
+  return {
+    wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, tone: route === "lan" ? "success" : "text3" },
+    away: { detail: link.baseUrl === null ? "Reach the Mac away from home" : hostOf(link.baseUrl), value: awayValue, tone: route === "tailnet" ? "info" : "text3" },
+    latency: state._tag === "Ready" && state.latencyMs !== null ? `${String(state.latencyMs)} ms` : null,
+    hasAway: link.baseUrl !== null,
+  };
+};
+
+export function ConnectionScreen() {
+  const { wifi, away, latency, hasAway } = useRoutes();
+  return (
+    <Screen>
+      <Section>
+        <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
+        <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
+        {latency === null ? null : <Row icon="clock" title="Round trip" trailing={{ kind: "value", text: latency }} />}
+        {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
+      </Section>
+      <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it switches to Tailscale on its own." : "At home Vitals uses Wi-Fi. To reach the Mac away from home, open Vitals on the Mac, then Remote, then Tailscale."}</Note>
+      <Section>
+        <Row icon="heartbeat" title="Check connection" trailing={{ kind: "chevron" }} onPress={openCheck} />
+        {hasAway && !tailnetSupported ? <Row icon="arrowSquareOut" title="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
+      </Section>
+    </Screen>
+  );
+}
+
+export function NotificationsScreen() {
+  const [permission, refresh] = usePermission();
+  // Back from the phone's Settings: read the permission again, and start the background watch once it's allowed.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]);
+  useEffect(() => {
+    if (permission === "granted") void startAlertWatch();
+  }, [permission]);
+  const allow = () =>
+    void requestNotifications().then(async (granted) => {
+      if (granted) await startAlertWatch();
+      refresh();
+    });
+  return (
+    <Screen>
+      <Section>
+        <Row icon="bell" title="Alerts from your Mac" detail="When memory, heat or agents need a hand" trailing={{ kind: "value", text: permission === null ? "" : PERMISSION[permission], tone: permission === "granted" ? "success" : permission === "denied" ? "warning" : "text3" }} />
+        {permission === "denied" ? <Row icon="arrowSquareOut" title="Open phone settings" detail="Notifications are blocked for Vitals there" onPress={() => void Linking.openSettings()} /> : null}
+      </Section>
+      {permission === "prompt" ? <Button label="Turn on notifications" onPress={allow} /> : null}
+      {permission === "unsupported" ? <Note>This phone can't show notifications from Vitals.</Note> : null}
+    </Screen>
+  );
+}
+
+const SCOPES: ReadonlyArray<{ readonly scope: Scope; readonly label: string; readonly icon: IconName }> = [
+  { scope: "read", label: "See readings", icon: "eye" },
+  { scope: "operate", label: "Control the Mac", icon: "slidersHorizontal" },
+  { scope: "destructive", label: "Shut down, restart, quit apps", icon: "power" },
+  { scope: "clipboard", label: "Read the Mac clipboard", icon: "clipboardText" },
+  { scope: "files", label: "Send and get files", icon: "paperPlaneTilt" },
+  { scope: "fsRead", label: "Browse the Mac's folders", icon: "folderSimple" },
+  { scope: "fsWrite", label: "Change the Mac's files", icon: "pencilSimple" },
+  { scope: "terminal", label: "Terminal", icon: "terminalWindow" },
+];
+
+export function PhoneScreen() {
+  const remote = useRemote();
+  const scopes = useScopes();
+  const autoAccept = useStore(remote.drops.autoAccept);
+  const startWithoutAsking = (on: boolean) => {
+    remote.drops.setAutoAccept(on);
+    toast.show(on ? "Files from your Mac start right away" : "Vitals asks before each transfer");
+  };
+  return (
+    <Screen>
+      <Section>
+        <Row icon="deviceMobile" title="Name" trailing={{ kind: "value", text: deviceInfo().name }} />
+        <Row icon="clock" title="Paired" trailing={{ kind: "value", text: formatDateTime(remote.credentials.pairedAt) }} />
+      </Section>
+      <Section title="What it can do">
+        {SCOPES.map((item) => (
+          <Row key={item.scope} icon={item.icon} title={item.label} trailing={{ kind: "value", text: scopes.includes(item.scope) ? "Allowed" : "Off", tone: scopes.includes(item.scope) ? "success" : "text3" }} />
+        ))}
+      </Section>
+      <Note>Change this in Vitals on the Mac, under Remote.</Note>
+      <Section title="Files from your Mac">
+        <Row icon="downloadSimple" title="Start without asking" detail={autoAccept ? "On: files start right away" : "Off: you accept each transfer"} trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
+      </Section>
+      <ShareSettings />
+    </Screen>
+  );
+}
+
+function ShareSettings() {
+  const sharing = useStore(shareFiles);
+  const [full, setFull] = useState(hasFullStorage);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => state === "active" && setFull(hasFullStorage()));
+    return () => subscription.remove();
+  }, []);
+  if (Platform.OS === "ios") return <ShareIphone sharing={sharing} />;
+  const roots = phoneRoots();
+  return (
+    <>
+      <Section title="What your Mac can see here">
+        <Row icon="shareNetwork" title="Let your Mac and other phones browse" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+        <Row icon="folderSimple" title="All files on this phone" trailing={{ kind: "value", text: full ? "Allowed" : "Off", tone: full ? "success" : "text3" }} onPress={() => void askFullStorage()} />
+      </Section>
+      <Note>{sharing ? `Shared ${holdsInBackground ? "until you turn this off, even with Vitals closed" : "while Vitals is open"}: ${roots.map((root) => root.label).join(", ")}.` : "Nothing on this phone is shared."}</Note>
+    </>
+  );
+}
+
+const showPhotos = (on: boolean) =>
+  void setSharePhotos(on).then((access) => {
+    if (access === "denied") toast.show("iOS keeps Photos from Vitals. Allow it in Settings.", { tone: "bad", action: "Open", onAction: () => void Linking.openSettings() });
+  });
+
+const pick = (role: "downloads" | "documents" | "other") =>
+  void pickSharedFolder(role).then((folder) => folder !== null && toast.show(`${folder.name} is shared`));
+
+/** iPhone: Photos through PhotoKit, plus folders picked once in Files. Only while Vitals is open. */
+function ShareIphone({ sharing }: { readonly sharing: boolean }) {
+  const photos = useStore(sharePhotos);
+  const folders = useStore(sharedFolders);
+  const downloads = folders.find((folder) => folder.role === "downloads");
+  const documents = folders.find((folder) => folder.role === "documents");
+  const others = folders.filter((folder) => folder.role === "other");
+  return (
+    <>
+      <Section title="Share this iPhone">
+        <Row icon="shareNetwork" title="Let your Mac and other phones browse" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+        <Row icon="image" title="Photos and screenshots" trailing={{ kind: "switch", on: photos, onChange: showPhotos }} />
+        <Row icon="downloadSimple" title="Downloads folder" trailing={{ kind: "value", text: downloads?.name ?? "Pick" }} onPress={() => pick("downloads")} />
+        <Row icon="fileText" title="Documents folder" trailing={{ kind: "value", text: documents?.name ?? "Pick" }} onPress={() => pick("documents")} />
+        {others.map((folder) => (
+          <Row key={folder.id} icon="folderSimple" title={folder.name} trailing={{ kind: "value", text: "Remove", tone: "error" }} onPress={() => void removeSharedFolder(folder.id)} />
+        ))}
+        <Row icon="plus" title="Add folder" detail="iCloud Drive or On My iPhone" onPress={() => pick("other")} />
+      </Section>
+      <Note>{sharing ? "Your Mac and other phones can see these only while Vitals is open here." : "Nothing on this iPhone is shared."}</Note>
+    </>
+  );
+}
+
+export function HelpScreen({ navigation }: Props<"Help">) {
+  const link = useLink();
+  return (
+    <Screen>
+      <Section>
+        <Row icon="info" title="App version" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
+        <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label }} />
+        {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
+      </Section>
+      <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on the Mac, with Remote turned on.</Note>
+      <ErrorReports />
+    </Screen>
+  );
+}
+
+function ErrorReports() {
+  const remote = useRemote();
+  const theme = useTheme();
+  const reports = useStore(errorReports);
+  const clear = () =>
+    Alert.alert("Clear error logs?", "Removes this phone's crash and error lines here and in your Mac's Activity log.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Clear", style: "destructive", onPress: () => void remote.clearLogs().then((removed) => toast.show(removed === null ? "Cleared on this phone. Connect to clear your Mac's copy." : "Cleared here and on your Mac")) },
+    ]);
+  return (
+    <>
+      <Section title="Errors">
+        <Row icon="warningCircle" title="Send error reports" trailing={{ kind: "switch", on: reports, onChange: setErrorReports }} />
+        <Row icon="trash" iconTone={theme.error} title="Clear error logs" titleTone="error" detail="On this phone and your Mac" onPress={clear} />
+      </Section>
+      <Note>Crashes and errors go to your Mac's Activity log for 30 days. With reports on, they also go to Sentry so we can fix them, with file names, folders and addresses removed.</Note>
+    </>
+  );
+}
+
+export function DiagnosticsRoute() {
+  return <DiagnosticsScreen />;
+}

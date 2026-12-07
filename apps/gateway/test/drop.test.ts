@@ -97,6 +97,29 @@ describe("drop: phone to Mac", () => {
     await macDrop(target.app, drop.id, "done");
   });
 
+  test("one PUT can carry several parts, and a cut one keeps every part that arrived whole", async () => {
+    const target = await started();
+    const { token } = await pairDevice(target);
+    const bytes = new Uint8Array(randomBytes(PART * 2 + 1_000));
+    const whole = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("whole.mov", bytes)] }));
+    const wholeUrl = fileUrl(target.base, whole.drop);
+    const sent = await put(wholeUrl, whole.ticket.ticket, bytes, 0, bytes.length);
+    expect(sent.status).toBe(204);
+    expect(sent.headers.get("x-vitals-done")).toBe(String(bytes.length));
+    await macDrop(target.app, whole.drop.id, "done");
+
+    const cut = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("cut.mov", bytes)] }));
+    const cutUrl = fileUrl(target.base, cut.drop);
+    const partial = await put(cutUrl, cut.ticket.ticket, bytes.subarray(0, PART + 5_000), 0, bytes.length, bytes.length);
+    expect(partial.status).toBe(400);
+    const after = await fetch(cutUrl, { method: "HEAD", headers: { authorization: `Drop ${cut.ticket.ticket}` } });
+    expect(after.headers.get("x-vitals-parts")).toBe("0");
+    expect((await put(cutUrl, cut.ticket.ticket, bytes.subarray(PART, PART + 10), PART, bytes.length, 10)).status).toBe(416);
+    expect((await put(cutUrl, cut.ticket.ticket, bytes.subarray(PART), PART, bytes.length)).status).toBe(204);
+    await macDrop(target.app, cut.drop.id, "done");
+    expect(Buffer.compare(readFileSync(join(target.dataDir, "drop", `${cut.drop.id}/0`)), bytes)).toBe(0);
+  });
+
   test("a file whose sha256 doesn't match is refused and starts over", async () => {
     const target = await started();
     const { token } = await pairDevice(target);
@@ -149,9 +172,77 @@ describe("drop: phone to Mac", () => {
 
     target.app.emit({ t: "dropPause", id: drop.id, paused: true });
     await macDrop(target.app, drop.id, "paused");
-    // Refused parts are read and dropped, so each answer arrives and the gateway still shuts down cleanly after.
     expect((await put(url, ticket.ticket, bytes.subarray(0, PART), 0, bytes.length)).status).toBe(423);
     expect((await put(url, "x".repeat(40), bytes.subarray(0, PART), 0, bytes.length)).status).toBe(401);
+  });
+
+  test("the sending phone pauses and resumes its own drop, and the Mac follows", async () => {
+    const target = await started();
+    const owner = await pairDevice(target);
+    const other = await pairDevice(target);
+    const bytes = new Uint8Array(randomBytes(PART + 10));
+    const { drop, ticket } = await withClient(target, owner.token, (client) => client["drop.offer"]({ files: [offered("p.bin", bytes)] }));
+    const url = fileUrl(target.base, drop);
+
+    const stranger = await withClient(target, other.token, (client) => Effect.flip(client["drop.pause"]({ id: drop.id, paused: true })));
+    expect(stranger).toMatchObject({ _tag: "Unavailable" });
+    target.app.emit({ t: "dropPolicy", policy: { autoAccept: false, askWeb: true, maxBytes: 1024 ** 3 } });
+    await Bun.sleep(50);
+    const unasked = await withClient(target, owner.token, (client) => client["drop.offer"]({ files: [offered("q.bin", bytes)] }));
+    const early = await withClient(target, owner.token, (client) => Effect.flip(client["drop.pause"]({ id: unasked.drop.id, paused: true })));
+    expect(early).toMatchObject({ _tag: "CommandRejected" });
+
+    const paused = await withClient(target, owner.token, (client) => client["drop.pause"]({ id: drop.id, paused: true }));
+    expect(paused.state).toBe("paused");
+    await macDrop(target.app, drop.id, "paused");
+    expect((await put(url, ticket.ticket, bytes.subarray(0, PART), 0, bytes.length)).status).toBe(423);
+    expect((await fetch(url, { method: "HEAD", headers: { authorization: `Drop ${ticket.ticket}` } })).status).toBe(423);
+
+    const resumed = await withClient(target, owner.token, (client) => client["drop.pause"]({ id: drop.id, paused: false }));
+    expect(resumed.state).toBe("running");
+    await macDrop(target.app, drop.id, "running");
+    expect((await put(url, ticket.ticket, bytes.subarray(0, PART), 0, bytes.length)).status).toBe(204);
+
+    await withClient(target, owner.token, (client) => client["drop.cancel"]({ id: drop.id }));
+    const late = await withClient(target, owner.token, (client) => Effect.flip(client["drop.pause"]({ id: drop.id, paused: false })));
+    expect(late).toMatchObject({ _tag: "CommandRejected" });
+  });
+
+  test("offering again with the same key returns the first drop instead of a second one", async () => {
+    const target = await started();
+    const { token } = await pairDevice(target);
+    const bytes = new Uint8Array(randomBytes(64));
+    const key = "0193a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6b";
+    const first = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("k.bin", bytes)], key }));
+    const again = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("k.bin", bytes)], key }));
+    expect(again.drop.id).toBe(first.drop.id);
+    const other = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("k.bin", bytes)] }));
+    expect(other.drop.id).not.toBe(first.drop.id);
+    await withClient(target, token, (client) => client["drop.cancel"]({ id: first.drop.id }));
+    const afterEnd = await withClient(target, token, (client) => client["drop.offer"]({ files: [offered("k.bin", bytes)], key }));
+    expect(afterEnd.drop.id).not.toBe(first.drop.id);
+  });
+
+  test("two offers with the same key at the same moment make one drop", async () => {
+    const target = await started();
+    const { token } = await pairDevice(target);
+    const bytes = new Uint8Array(randomBytes(64));
+    const key = "0193a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6d";
+    const offer = () => withClient(target, token, (client) => client["drop.offer"]({ files: [offered("c.bin", bytes)], key }));
+    const [first, second] = await Promise.all([offer(), offer()]);
+    expect(second.drop.id).toBe(first.drop.id);
+  });
+
+  test("an offer key still finds its drop after the gateway restarts", async () => {
+    const first = await started();
+    const { token } = await pairDevice(first);
+    const bytes = new Uint8Array(randomBytes(64));
+    const key = "0193a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6c";
+    const before = await withClient(first, token, (client) => client["drop.offer"]({ files: [offered("r.bin", bytes)], key }));
+    await first.stop(true);
+    gateway = await startGateway(first.dataDir);
+    const again = await withClient(gateway, token, (client) => client["drop.offer"]({ files: [offered("r.bin", bytes)], key }));
+    expect(again.drop.id).toBe(before.drop.id);
   });
 
   test("an offer bigger than the free space is refused in plain words", async () => {

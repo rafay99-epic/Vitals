@@ -72,7 +72,6 @@ export class FsService extends Context.Service<
     readonly recent: (input: FsRecentInput) => Effect.Effect<FsRecentResult, FsError>;
     readonly transfer: (caller: DropCaller, input: FsTransferInput) => Effect.Effect<FsPulled, FsError>;
     readonly read: (input: FsReadInput) => Effect.Effect<FsReadResult, FsError>;
-    /** Copies a phone's file into `<data dir>/preview` and returns where, for Quick Look on the Mac. */
     readonly preview: (device: DeviceId, path: string) => Effect.Effect<string, FsError>;
     readonly destination: (path: string) => Effect.Effect<string, FsError>;
   }
@@ -94,7 +93,6 @@ const THUMB_CACHE = 512;
 const STAT_BATCH = 128;
 const SEARCH_MS = 4_000;
 const PHONE_TIMEOUT = "15 seconds";
-/** Phones say hello every 15 s while awake, so this allows one missed hello. */
 const PHONE_QUIET_MS = 35_000;
 const RECENT_MS = 10_000;
 const RECENT_SCAN = 5_000;
@@ -111,7 +109,6 @@ const DOCUMENT_TYPES = [
   "org.idpf.epub-container",
 ];
 
-/** Spotlight queries for each kind the Mac answers from its index. Downloads is a plain folder listing. */
 const SPOTLIGHT: Readonly<Record<Exclude<FsRecentKind, "downloads">, string>> = {
   screenshots: `(kMDItemIsScreenCapture == 1 || kMDItemFSName == "Screenshot*"c || kMDItemFSName == "Screen Shot*"c || kMDItemFSName == "CleanShot*"c) && ${RECENT_WINDOW}`,
   photos: `kMDItemContentTypeTree == "public.image" && kMDItemIsScreenCapture != 1 && ${RECENT_WINDOW}`,
@@ -252,7 +249,7 @@ export const layer = Layer.effect(
     const recents = new Map<FsRecentKind, { readonly at: number; readonly entries: ReadonlyArray<FsEntry> }>();
 
     const log = (kind: string, caller: DropCaller, data: Record<string, unknown>) =>
-      activity.record({ at: Date.now(), source: "gateway", level: "info", kind, deviceId: caller.deviceId, data });
+      activity.log("info", kind, data, caller.deviceId);
 
     const folderRoots = async (): Promise<Array<FsRoot>> => {
       const found = await Promise.all(
@@ -318,7 +315,6 @@ export const layer = Layer.effect(
         const server = servers.get(device);
         const name = store.device(device)?.name ?? "That device";
         if (server === undefined) return yield* Effect.fail(unavailable(`${name} isn't open. Open Vitals on it to browse.`));
-        // A frozen phone keeps its socket but stops sending; answer now instead of after the timeout.
         if (connections.quietFor(device) > phoneQuietMs) return yield* Effect.fail(unavailable(`${name} is asleep. Open Vitals on it, then try again.`));
         const sent = request(newId());
         if (sent._tag === "Recent" && !server.recent) return yield* Effect.fail(rejected(`Update Vitals on ${name} to see its recent files`));

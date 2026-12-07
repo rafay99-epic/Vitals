@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import {
   Alert,
+  BRIDGE_VERSION,
   type CommandReceipt,
   type FromApp,
   type LiveSample,
@@ -12,8 +13,12 @@ import {
   type ToApp,
   DROP_LAN_TLS_OFFSET,
   FromApp as FromAppSchema,
+  OpenAlerts,
+  PairResponse,
+  SessionInfo,
   ToApp as ToAppSchema,
   VitalsRpc,
+  PROTOCOL_VERSION,
 } from "@vitals/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -25,7 +30,7 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 
-import { makeApp } from "../src/app.ts";
+import { type AppDependencies, makeApp } from "../src/app.ts";
 import { BridgeTransportService } from "../src/bridge/Bridge.ts";
 import type { GatewayConfigShape } from "../src/config.ts";
 
@@ -70,7 +75,6 @@ export class FakeApp {
   readonly holdCommands = new Set<string>();
   invalidReplies = false;
   silentQueries = false;
-  /** Answers queries the fake doesn't know; return null to fall through to the defaults. */
   answer: ((q: Query) => QueryResult | Promise<QueryResult> | null) | null = null;
   private readonly queue = Effect.runSync(Queue.unbounded<string>());
 
@@ -85,7 +89,7 @@ export class FakeApp {
     this.received.push(message);
     switch (message.t) {
       case "hello":
-        this.emit({ t: "hello", v: 1, mac: MAC, keepAwake: { active: false, display: false, until: null, whileProcess: null } });
+        this.emit({ t: "hello", v: BRIDGE_VERSION, mac: MAC, keepAwake: { active: false, display: false, until: null, whileProcess: null } });
         break;
       case "cmd": {
         const base: CommandReceipt = {
@@ -161,7 +165,12 @@ export class FakeApp {
 
 let nextPort = 48_200 + Math.floor(Math.random() * 500);
 
-export const startGateway = async (dataDir = mkdtempSync(join(tmpdir(), "vitals-gateway-")), homeDir?: string, overrides: Pick<GatewayConfigShape, "phoneQuietMs"> = {}) => {
+export const startGateway = async (
+  dataDir = mkdtempSync(join(tmpdir(), "vitals-gateway-")),
+  homeDir?: string,
+  overrides: Pick<GatewayConfigShape, "phoneQuietMs" | "retentionStartMs"> = {},
+  deps: Pick<AppDependencies, "apns"> = {},
+) => {
   const port = nextPort;
   nextPort += 1;
   const config: GatewayConfigShape = {
@@ -181,7 +190,7 @@ export const startGateway = async (dataDir = mkdtempSync(join(tmpdir(), "vitals-
   const transport = Layer.succeed(BridgeTransportService, { lines: app.lines, write: app.write, onClose: () => {} });
   const dispose = Effect.runFork(
     Layer.launch(
-      makeApp(config, { transport }),
+      makeApp(config, { transport, ...deps }),
     ),
   );
   const base = `http://127.0.0.1:${port}`;
@@ -228,6 +237,11 @@ export const alertFixture = (id: string) =>
     plan: { actions: [], summary: "Lower priority" },
   });
 
+export const decodePair = Schema.decodeUnknownSync(PairResponse);
+export const decodeSession = Schema.decodeUnknownSync(SessionInfo);
+export const decodeOpenAlerts = Schema.decodeUnknownSync(OpenAlerts);
+const decodeTicket = Schema.decodeUnknownSync(Schema.Struct({ ticket: Schema.String }));
+
 export const pairDevice = async (gateway: Awaited<ReturnType<typeof startGateway>>) => {
   const created = await adminOp(gateway.app, { _tag: "CreatePairing" });
   if (created.ok?._tag !== "CreatePairing") throw new Error("pairing not created");
@@ -237,7 +251,9 @@ export const pairDevice = async (gateway: Awaited<ReturnType<typeof startGateway
     body: JSON.stringify({ code: created.ok.code, device: { name: "Pixel 9", platform: "android", model: "Pixel 9", appVersion: "1.0.0" } }),
   });
   if (!response.ok) throw new Error(`pair failed ${response.status}`);
-  return (await response.json()) as { deviceId: string; token: string; scopes: Array<string> };
+  const paired = decodePair(await response.json());
+  if (paired.token === null) throw new Error("pairing returned no token");
+  return { ...paired, token: paired.token };
 };
 
 export const ticketFor = async (base: string, token: string) => {
@@ -246,7 +262,7 @@ export const ticketFor = async (base: string, token: string) => {
     headers: { ...ownerHeaders, authorization: `Bearer ${token}` },
   });
   if (!response.ok) throw new Error(`ticket failed ${response.status}`);
-  return ((await response.json()) as { ticket: string }).ticket;
+  return decodeTicket(await response.json()).ticket;
 };
 
 const bunWebSocketConstructor = Layer.succeed(Socket.WebSocketConstructor)((url, options) => {
@@ -261,7 +277,7 @@ export const clientLayer = (base: string, ticket: string) =>
   Layer.effect(RpcClient.Protocol, RpcClient.makeProtocolSocket({ retryTransientErrors: false })).pipe(
     Layer.provide(
       Layer.mergeAll(
-        Socket.layerWebSocket(`${base.replace("http", "ws")}/ws?v=1&ticket=${ticket}&client=test`, {
+        Socket.layerWebSocket(`${base.replace("http", "ws")}/ws?v=${String(PROTOCOL_VERSION)}&ticket=${ticket}&client=test`, {
           headers: { "tailscale-user-login": OWNER },
         }).pipe(Layer.provide(bunWebSocketConstructor)),
         RpcSerialization.layerJson,
@@ -273,7 +289,6 @@ export const makeClient = RpcClient.make(VitalsRpc);
 
 export type Gateway = Awaited<ReturnType<typeof startGateway>>;
 
-/** Runs `body` against a fresh RPC connection as the device holding `token`. */
 export const withClient = async <A>(
   gateway: Gateway,
   token: string,

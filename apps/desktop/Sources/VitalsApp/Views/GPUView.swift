@@ -1,0 +1,182 @@
+import SwiftUI
+import VitalsCore
+
+struct GPUView: View {
+    @Environment(VitalsModel.self) private var model
+
+    var body: some View {
+        MetricScroll {
+            if let gpu = model.gpu {
+                GPUHeroCard(gpu: gpu)
+                GPUUtilizationCard(gpu: gpu)
+                GPUMemoryCard(gpu: gpu)
+                GPUPowerCard()
+            } else {
+                EmptyStateView(
+                    symbol: "cpu.fill",
+                    tint: .purple,
+                    title: "No GPU detected",
+                    message: "Vitals couldn't read a GPU on this Mac. That's expected in a virtual machine or with restricted hardware access — details appear here once a GPU is available."
+                )
+            }
+        }
+    }
+}
+
+private struct GPUHeroCard: View {
+    let gpu: GPUSnapshot
+
+    var body: some View {
+        SectionCard(title: "GPU", symbol: "cpu.fill") {
+            VStack(alignment: .leading, spacing: 14) {
+                HeroReadout(
+                    value: gpu.utilization.map { String(format: "%.0f%%", $0) } ?? "—",
+                    caption: "utilization",
+                    large: true
+                ) {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let name = gpu.name {
+                            Text(name).font(.headline)
+                        }
+                        if let cores = gpu.coreCount {
+                            Text("\(cores)-core GPU").font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                utilizationBar(fraction: (gpu.utilization ?? 0) / 100, tint: .purple)
+            }
+        }
+    }
+}
+
+private struct GPUUtilizationCard: View {
+    @Environment(VitalsModel.self) private var model
+    let gpu: GPUSnapshot
+
+    var body: some View {
+        SectionCard(title: "Utilization", symbol: "chart.bar.fill") {
+            VStack(alignment: .leading, spacing: 14) {
+                meterRow("Device", gpu.utilization, tint: .purple)
+                if gpu.rendererUtilization != nil || gpu.tilerUtilization != nil {
+                    Divider()
+                    meterRow("Renderer", gpu.rendererUtilization, tint: .indigo)
+                    meterRow("Tiler", gpu.tilerUtilization, tint: .teal)
+                }
+                if model.chartHistory.hasReading(\.gpuUsage) {
+                    Divider()
+                    Deferred { history }.frame(height: 150)
+                }
+            }
+        }
+    }
+
+    private func meterRow(_ label: String, _ value: Double?, tint: Color) -> some View {
+        HStack(spacing: 12) {
+            Text(label)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(width: 78, alignment: .leading)
+            utilizationBar(fraction: (value ?? 0) / 100, tint: tint)
+            Text(value.map { String(format: "%.0f%%", $0) } ?? "—")
+                .font(.callout)
+                .monospacedDigit()
+                .numericTransition()
+                .frame(width: 44, alignment: .trailing)
+        }
+    }
+
+    private var history: some View {
+        MetricChart(
+            samples: model.chartHistory,
+            series: [.init(name: "GPU", color: .purple, area: 0.35) { $0.gpuUsage }],
+            yLabel: "%",
+            yDomain: 0...100
+        )
+    }
+}
+
+private struct GPUMemoryCard: View {
+    let gpu: GPUSnapshot
+
+    var body: some View {
+        SectionCard(title: "Memory", symbol: "memorychip") {
+            if gpu.memoryUsed != nil {
+                VStack(alignment: .leading, spacing: 12) {
+                    header
+                    bar
+                    legend
+                    Text("Unified memory shared with the system — the GPU draws from the same pool as the CPU.")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+            } else {
+                CardPlaceholder("GPU memory statistics unavailable.")
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(String(format: "%.2f GB", gigabytes(gpu.memoryUsed ?? 0)))
+                .font(.system(size: 26, weight: .semibold, design: .rounded))
+                .numericTransition()
+            Text("in use").font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            if let total = gpu.memoryTotal, total > 0 {
+                Text(String(format: "of %.0f GB working set", gigabytes(total)))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var bar: some View {
+        GeometryReader { geometry in
+            let total = max(Double(gpu.memoryTotal ?? gpu.memoryAllocated ?? gpu.memoryUsed ?? 1), 1)
+            let used = Double(gpu.memoryUsed ?? 0)
+            let allocated = max(Double(gpu.memoryAllocated ?? gpu.memoryUsed ?? 0), used)
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.secondary.opacity(0.15))
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(.purple.opacity(0.25))
+                    .frame(width: geometry.size.width * min(allocated / total, 1))
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(.purple)
+                    .frame(width: geometry.size.width * min(used / total, 1))
+            }
+        }
+        .frame(height: 14)
+    }
+
+    private var legend: some View {
+        HStack(spacing: 16) {
+            swatch(.purple, "In use", gpu.memoryUsed)
+            if let allocated = gpu.memoryAllocated {
+                swatch(.purple.opacity(0.25), "Allocated", allocated)
+            }
+            Spacer()
+        }
+        .font(.caption)
+    }
+
+    private func swatch(_ color: Color, _ label: String, _ bytes: UInt64?) -> some View {
+        HStack(spacing: 6) {
+            LegendSwatch(color: color, label: label).foregroundStyle(.secondary)
+            Text(bytes.map { String(format: "%.2f GB", gigabytes($0)) } ?? "—").monospacedDigit()
+        }
+    }
+}
+
+private struct GPUPowerCard: View {
+    @Environment(VitalsModel.self) private var model
+
+    var body: some View {
+        SectionCard(title: "Power", symbol: "bolt.fill") {
+            if let power = model.power {
+                PowerRails(power: power)
+            } else {
+                CardPlaceholder("Power readings appear in a moment, or aren't available on this Mac.")
+            }
+        }
+    }
+}

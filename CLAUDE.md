@@ -13,7 +13,7 @@ License: **GPL-3.0**.
    smooth, or invent values. A fan at 0 rpm says so. Empty states say "Empty" or
    "Nothing found", never a fabricated number. This applies to website mock data too.
 3. **Read freely, write carefully** — reading sensors is liberal; anything that writes
-   (fan control, uninstall, cleanup) gets maximum caution, confirmation, and reversibility.
+   (uninstall, cleanup) gets maximum caution, confirmation, and reversibility.
 4. **Layers that don't leak** — Services talk to hardware and know nothing about UI.
    Models (@MainActor ObservableObject) poll and publish. Views only display.
 5. **One system, not two** — when a surface (a card, a meter, a grid, a parser) shows up
@@ -44,6 +44,11 @@ Apple native design language below.
   release. Never hand-commit to `main` (it would diverge from `nightly` and conflict the
   next squash) or directly to `nightly`. Outside/fork PRs get CI checks only — they never
   publish (publishing needs write access a fork PR can't have).
+- **No comments in the desktop app or the gateway.** Swift, C and shell under `apps/desktop`
+  (outside the vendored `Resources/Mole`) and TypeScript under `apps/gateway` carry no comments,
+  doc comments or `MARK`s. Only tool directives stay (`swift-tools-version`, `swiftlint:`,
+  `@ts-expect-error`, `oxlint-disable`, shebangs). Names and tests carry the meaning; rules
+  that matter live in this file.
 - **No Claude attribution anywhere**: no `Co-Authored-By`, no "Generated with Claude"
   in commits, PR bodies, or app credits. The app is credited to Syntax Lab Technology /
   Abdul Rafay (rafay99.com).
@@ -102,9 +107,8 @@ Apple native design language below.
 - Everything channel-specific derives at runtime from the bundle via named `Channel`
   properties, not hardcoded `isDev` checks: `Channel.current` (reads the `VitalsChannel`
   Info.plist key), `displayName` / `badge` / `assetName` / `dataDirSuffix` / `isPrerelease`
-  / `updatesEnabled` / `ordersByBuildNumber`; plus `FanControl.label` / `supportDir` (so
-  each channel's fan helper + `/Library/Application Support/<displayName>` are isolated)
-  and `Updater.installPath` (= `Bundle.main.bundlePath`).
+  / `updatesEnabled` / `ordersByBuildNumber`; plus `Updater.installPath`
+  (= `Bundle.main.bundlePath`).
 - **Two release feeds (Dev publishes nothing).** Stable → `ci.yml` (push to `main`)
   publishes a normal release (`Vitals.dmg`, marked latest, ordered by version). Nightly →
   `nightly.yml` (push to the `nightly` branch) refreshes a **single rolling `nightly`
@@ -162,7 +166,7 @@ Nothing is ever signed ad-hoc.
   Gatekeeper, which is why notarization is required for the tap too.
 - **No Mac App Store build.** The store requires the App Sandbox, no private APIs and no root
   escalation, which rules out sensors via private IOKit HID / SMC, `PrivilegedShell`,
-  uninstall, deep clean, the self-updater and the bundled gateway. Developer ID is the channel.
+  uninstall, the self-updater and the bundled gateway. Developer ID is the channel.
 
 ## Commands
 
@@ -176,8 +180,10 @@ pnpm dmg                  # desktop app + DMG (macOS only)
 # remote stack: pnpm oxlint · pnpm knip · pnpm turbo typecheck --filter=@vitals/* · pnpm turbo test --filter=@vitals/gateway
 # web client: pnpm --filter @vitals/web export → apps/web/dist, served by the gateway; build.sh bundles it
 # android APK: pnpm --filter @vitals/mobile android:dev | android:prod (pnpm manages deps; Bun only compiles and tests the gateway)
+# iPhone to App Store Connect: pnpm --filter @vitals/mobile release:ios stable | nightly (add --archive-only to build without uploading)
 #   release builds sign with the shared upload key (Lumo's) when ~/.gradle/gradle.properties sets VITALS_UPLOAD_{STORE_FILE,STORE_PASSWORD,KEY_ALIAS,KEY_PASSWORD}; otherwise debug-signed. EAS reads the same key from gitignored apps/mobile/credentials.json
 # phone native libs: packages/tailnet/scripts/build-native.sh (Go + gomobile + NDK) builds the embedded Tailscale AAR/xcframework; run it before any native build (outputs are gitignored, so EAS cloud builds need it added first)
+# phone native modules are Nitro Modules: edit a `*.nitro.ts` spec, then `pnpm --filter @vitals/mobile specs` (or `--filter @vitals/tailnet` / `@vitals/discovery`) and commit `nitrogen/generated`
 # OTA update: pnpm --filter @vitals/mobile update:dev | update:prod (publishes the JS bundle to that channel)
 # website e2e locally: E2E_BROWSER="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" pnpm turbo test:e2e --filter=marketing
 ```
@@ -185,33 +191,53 @@ pnpm dmg                  # desktop app + DMG (macOS only)
 ## Remote routes (phone ↔ Mac)
 
 - Two routes to one device record. **Wi-Fi**: the gateway listens on `0.0.0.0` (`LAN_PORTS`: 47810 stable, 47811 nightly, 47812 dev), serves only `/.well-known/vitals` (public advert with the Mac's X25519 key) and `/lan`, a Noise IK channel (`@vitals/noise`, checked against the cacophony vectors). The proxy maps the phone's static key to its device and pipes decrypted frames into the loopback `/ws`, so auth, scopes, revocation and activity logging are shared. **Tailscale**: unchanged Serve HTTPS + owner identity + token.
-- The Swift app advertises `_vitals._tcp` over Bonjour (TXT `k` key, `n` name, `c` channel, `v`). New Wi-Fi pairings need a click on the Mac (A3 notification, 4-digit code from the handshake hash, 2 min expiry). QR pairing sends the phone's Wi-Fi key; older pairings bind it with `device.lanKey`.
+- The Swift app advertises `_vitals._tcp` over Bonjour (TXT `k` key, `n` name, `c` channel, `v`). New Wi-Fi pairings need a click on the Mac (A3 notification, 4-digit code from the handshake hash, 2 min expiry). QR pairing sends the phone's Wi-Fi key; `device.lanKey` rebinds it when the Mac's key changes or Wi-Fi reports an unknown phone.
 - `client-runtime` probes routes in parallel (Wi-Fi first, 1.2 s), moves a live session from Tailscale to Wi-Fi make-before-break (60 s check, network change, Bonjour sighting), holds a failed route off for 5 min, and reports route + latency in `Ready`. Wi-Fi is skipped off local networks and until the phone's key is enrolled.
 - macOS 15 must allow both the firewall prompt for `vitals-gateway` and Local Network for the app; the gateway self-tests its Wi-Fi address and reports `lan.reachable`, and Remote shows "waiting for macOS" until it passes. Shell tools run from a terminal are themselves subject to Local Network privacy, so `curl` to the Mac's own LAN IP is not a valid test.
 - Built-in Tailscale (`@vitals/tailnet`, tsnet via gomobile) makes the phone its own tailnet node and tunnels `127.0.0.1:<port>` to the Mac's Wi-Fi listener over the tailnet, so the same Noise route works away from home without the Tailscale app.
 
 ## Desktop architecture
 
-- `Sources/Vitals/Services/` — hardware + system access, UI-free:
-  `HIDSensors` (temps via private IOKit HID), `SMC` (fans; key-info cached),
-  `SensorSampler` (actor; **all sampling runs off the main thread**), `AppInventory`,
-  `LeftoverScanner`, `AppUninstaller`, `DiskCleaner`, `Battery`, `SystemStats`
-  (`machHost` cached — `mach_host_self()` leaks a port right per call), `FanDaemon`
-  (root helper via launchd; separate process **by design**), `HistoryDatabase`, `Updater`.
-- **History store** (`HistoryDatabase`): logged readings + fired alerts live in one
-  channel-aware **SQLite** DB (`~/.vitals*/history/history.sqlite3`, WAL mode, linked via
-  system `libsqlite3` — `import SQLite3`, **no SPM dep**), replacing the old append-only
-  CSV. Logging is **on by default** (SQLite makes it cheap); a one-time, persisted
-  `loggingDefaultedOnV2` flip in `AppSettings` enables it for users who predate the change,
-  then respects a later explicit opt-out. One connection on a serial queue: writes
-  (`append`, `recordAlert`) are fire-and-forget so the main-thread tick never blocks on disk;
-  reads (`samples`, `recentAlerts`, exports) run off-main. On first launch it imports the
-  legacy `history.csv` (+ rotated previous) and `alerts.log` — idempotent (`INSERT OR IGNORE`
-  on `ts UNIQUE` / `alerts UNIQUE(ts,message)`) — retiring each to `*.imported` **only once
-  data is safely in the table** (never deletes the only copy after a failed read/import), then
-  auto-deletes those backups after a **2-day grace**. `HistoryReader` / `HistoryExport` /
-  `AlertLog` are the view-facing API and delegate here (one storage seam); CSV export **streams**
-  from the DB in the legacy column format so it round-trips through `HistoryReader.parse`.
+- **Layers are SwiftPM targets** (`apps/desktop/Package.swift`); each may import only the
+  ones below it, and cross-target API uses the **`package`** access level, never `public`:
+  `PrivateSensors` (C shim) → `VitalsContracts` (Swift mirror of the wire types, decoded by
+  the same fixtures as `packages/contracts`) → `VitalsMachine` (hardware + OS access) →
+  `VitalsCore` (store, alert rules, commands, cleanup plans) → `VitalsBridge` (gateway
+  process, Bonjour) → `Vitals` (the SwiftUI app, at `Sources/VitalsApp`). Hardware code never
+  reaches up into the app; if a lower layer needs a type, move the type down. **The app never
+  imports `VitalsMachine`** (not a dependency in Package.swift, and the `app_uses_core` SwiftLint
+  rule fails the build): it reaches the Mac through Core's API (`VitalsCore/API/`: `Exports`
+  for plain values and infra, `Power`, `Transfers`, `Probe`; `Apps/Uninstaller` +
+  `Applications`; `Cleanup/DevCleanup`, `MoleCleanup`; `Commands/MacCommands`; `Sampler`).
+- `Sources/VitalsMachine/` — hardware + system access, UI-free. `Sensors/`: `HIDSensors`
+  (temps via private IOKit HID), `SMC` (fans; key-info cached), `SensorSampler` (actor; **all
+  sampling runs off the main thread**), `Battery`, `SystemStats` (`machHost` cached —
+  `mach_host_self()` leaks a port right per call). `System/`: `AppInventory`, power, processes,
+  pasteboard, emulators. `Cleaner/`: `AppUninstaller`, `DevJunkScanner`, and `Mole/` (the bundled Mole runner + parsers). `Infra/`: `Log`, `Channel`,
+  `AppInfo`, `DataHome`, `ErrorReporting`. `Privileged/`: `PrivilegedShell`.
+- `Sources/VitalsCore/` — `API/` (what the app may use), `Store/` (`HistoryDatabase`,
+  `AlertLog`, `ActivityStore`), `Rules/` (`RuleEngine` + `AlertCenter`: the one alert engine),
+  `Commands/` (`CommandRouter`, `MacCommands`), `Apps/` (uninstall staging and execution),
+  `Cleanup/` (`MoleCleanup`, `MoleUninstall`, `DevCleanup`), `Widgets/`.
+- **One alert engine.** `AlertCenter` (Core) runs `RuleEngine` on every sample whether or not
+  Remote is on: the Pressure Guard rules (`guardSettings`, edited from the phone too) plus a
+  Mac-only `overheat` rule (Settings' warning threshold + "notify when hot"). The Mac's
+  notifications, History's alert list and the gateway relay all subscribe. Alerts on the wire
+  use `AlertRuleKind` (the Guard rules plus `overheat`); the Mac's thermal toggle *is* the
+  thermal rule's switch.
+- **History store** (`HistoryDatabase`, Core): logged readings + fired alerts live in one
+  channel-aware **SQLite** DB (`~/.vitals*/history/history.sqlite3`, WAL mode, incremental
+  auto-vacuum, linked via system `libsqlite3`: `import SQLite3`, **no SPM dep**). Logging is on
+  by default. One connection on a serial queue: writes (`append`, `recordAlert`) are
+  fire-and-forget so the main-thread tick never blocks on disk; reads (`samples`,
+  `recentAlerts`) run off-main. **Everything keeps 30 days** (`HistoryDatabase.retentionDays`,
+  the same `RETENTION_DAYS` the gateway uses, pinned by a fixture test): a sweep runs a minute
+  after launch and every 6 hours, deletes in pages, and runs `PRAGMA incremental_vacuum`.
+  Settings → History has Clear History. There is no export. **No migrations:** the schema has
+  one version (`schemaVersion`); a file from any other version (tables without a version, or a version
+  without tables, counts) or a file SQLite reports as damaged is deleted and recreated, and a file it
+  can't read right now is left alone.
+  `HistoryReader` / `AlertLog` are the view-facing API and delegate here.
 - **Crash and error reports** (`ErrorReporting`, Sentry `vitals-macos-prod` for Stable, `vitals-macos-nightly` for Nightly and Dev, the app's one SPM
   package): crashes, hangs, uncaught NSExceptions, and every `Log` line at notice or above (notice
   as a Sentry log, error/fault also as an event, once per source line per launch). It ignores the
@@ -224,7 +250,7 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   upload it with the `SENTRY_AUTH_TOKEN` secret (skipped with a warning when absent).
 - `Sources/PrivateSensors/` — C shim for private APIs. CF-returning functions must be
   annotated `CF_RETURNS_RETAINED` so ARC manages them.
-- `Models/` — `VitalsModel` (tick → snapshot → publish; `chartHistory` downsampled to
+- `Sources/VitalsApp/Models/` — `VitalsModel` (tick → snapshot → publish; `chartHistory` downsampled to
   300 points), `AppsModel`, `CleanupModel`. Tab models are owned by `ContentView` as
   `@StateObject` so scans survive tab switches.
 - `Views/` — display only. Main shell is a **fixed left sidebar** (`ContentView`):
@@ -238,7 +264,9 @@ pnpm dmg                  # desktop app + DMG (macOS only)
   `SensorsView`, `AppsView`, …); there is **no second tab/segment level** — depth
   lives inside a panel (expandable cards, inline drill-down), never tabs-in-tabs.
 - Single window (`Window` scene, not `WindowGroup`) and single instance (guard in
-  `Main.swift`; the fan daemon's `.prohibited` activation policy excludes it).
+  `Main.swift`; it ignores `.prohibited` processes). Fan control is gone, but older builds left a
+  root KeepAlive LaunchDaemon (`<bundle id>.fand`) that launches this binary: started as root, the
+  binary deletes that plist and boots the job out, so launchd stops respawning it.
 
 ## Performance rules (each one was a shipped fix — don't regress)
 
@@ -262,11 +290,22 @@ pnpm dmg                  # desktop app + DMG (macOS only)
 
 ## Design language (all surfaces follow it: Dashboard, Applications, Cleanup, Storage, Settings, Help, menu-bar panel, and the desktop widgets)
 
-Desktop widgets live in `Sources/Vitals/Widgets/` — a `WidgetManager` of floating `NSPanel`s
-hosting SwiftUI bound to the **shared** `VitalsModel`/`AppSettings` (no separate polling).
-They're app-owned floating panels, *not* WidgetKit (a SwiftPM widget extension won't load on
-macOS 26, and App Groups need a provisioned App Group, which this SwiftPM build doesn't set up). Toggle them in
-Settings → Desktop Widgets.
+Desktop widgets are **WidgetKit** widgets (desktop + Notification Center), added from the macOS
+widget gallery. The extension (`Sources/VitalsWidgets`, an executable target) is sandboxed and
+reads only `widget.json` in the channel's App Group container: no sensors, no network. That file
+is a `WidgetSnapshot` (`Sources/VitalsSnapshot`, Foundation only, nil = no reading), written by
+`VitalsCore/Widgets/WidgetSnapshotWriter` from `VitalsModel.apply`: at most every 10 s, only while
+a Vitals widget is placed (`WidgetCenter` configurations, re-checked every minute), with
+`reloadTimelines` at most once a minute (WidgetKit budgets reloads). The GPU is sampled while a
+placed widget shows it. Every card shows its reading time ("as of 14:32"); past 30 minutes it says
+"Vitals isn't running" instead of old numbers. The extension must link with
+`-e _NSExtensionMain` (Package.swift): with Swift's own `main`, ExtensionFoundation traps and the
+gallery lists nothing, which is why the earlier SwiftPM attempt "didn't load". `build.sh` wraps it
+into `Contents/PlugIns/VitalsWidgets.appex` (`Resources/Widgets/Info.plist`, bundle id
+`<app id>.widgets`) and signs it before the app, each with entitlements carrying the channel's App
+Group `MGH5K382YN.<app bundle id>` (team-prefixed macOS groups need no provisioning profile; the
+app and extension both get `VitalsAppGroup` in Info.plist). The widget's formatting helpers
+mirror the app's (`WidgetFormat.swift`); change both together.
 
 - **Tabs/segments**: capsule container `.quaternary.opacity(0.45)`, selected segment
   `.quaternary` capsule with `matchedGeometryEffect` sliding indicator, spring
@@ -293,23 +332,31 @@ Settings → Desktop Widgets.
   surfaced for manual removal**, never force-deleted. The privileged removal
   runs `AppUninstaller.systemRemovalScript`, which re-validates every path
   (allowlisted root, no `..`, never `/System`, basename not `com.apple.*`) — the
-  test locks this. Leftover identity is gated: bundle ids validate as
-  reverse-DNS, and system name-matches require a distinctive (≥5-char,
-  non-generic) name (`LeftoverScanner`).
+  test locks this. **Leftovers come from Mole** (`MoleUninstall`, one
+  `mole uninstall --dry-run` per app): Mole refuses a real uninstall without a terminal and only
+  lists system files, so Vitals carries the plan out. Personal data Mole keeps (preferences,
+  containers it can't prove are the app's own) is listed in the sheet as "Kept on disk", never
+  removed silently and never hidden. A plan never returns the bundle itself,
+  a Vitals bundle or data folder, or anything under `/System` (test-locked).
+- **Mole** (github.com/tw93/mole, GPL-3.0) is vendored at a pinned tag in
+  `apps/desktop/Resources/Mole` (`Scripts/vendor-mole.sh <tag>` bumps it and rewrites
+  `MANIFEST.sha256`); `build.sh` ships it in `Contents/Resources/Mole`. The app verifies the
+  manifest before every run, never runs `mole update`/`remove`, runs Mole as the user with
+  stdin from `/dev/null` (Mole refuses to run as root), and parses its output strictly: an
+  unknown line refuses the whole plan. Recorded output in `Tests/VitalsMachineTests/Fixtures`
+  locks the parsers; re-record them when bumping Mole.
 - Cleanup deletes only regenerable data (caches/logs/trash).
-- Cleanup has two depths. **Quick** is user-domain only and stays strict: Apple
-  system caches and crash reports are never offered (`shouldOfferCache`/`shouldOfferLog`,
-  test-locked). **Deep** adds system categories that need one admin prompt and may remove
-  age-gated system caches, system logs, crash reports, system temp, and stale GPU caches —
-  but only via `DiskCleaner.systemCleanScript`, which is built from **fixed allowlisted
-  roots + `-mtime` age gates** (never UI paths). The script-safety test locks this: every
-  delete is age-gated and rooted, never `/System`, never a bare path.
+- Cleanup has two pages. **Quick** is Mole's own `clean`: a preview, Protect (adds to Mole's
+  whitelist at `~/.config/mole/whitelist`, shared with terminal Mole), then a clean that may
+  only run on a preview under 5 minutes old. Afterwards Mole's deletion log is compared with
+  the preview and anything extra is reported (`MoleCleanup`, test-locked); a preview that names
+  Vitals refuses; a stale preview refuses and rescans. Mole deletes permanently and empties the
+  Trash. **Developer** is `DevJunkScanner`: regenerable build output (`node_modules`, `target`,
+  `.next`, `DerivedData`…) per project, re-validated before each permanent delete (test-locked).
+  There is no system-level clean: the old Deep page found a few hundred MB and was removed.
 - Privileged work goes through `PrivilegedShell.runAsAdmin` (`do shell script … with
-  administrator privileges`) — the one place the app escalates (fan helper + deep clean).
+  administrator privileges`) — the one place the app escalates (uninstalling system files).
 - Never list or touch: anything under `/System`, `com.apple.*` app bundles, Vitals itself.
-- Leftover scanning is user-domain only; bundle ids must validate as reverse-DNS before
-  touching any path (`LeftoverScanner.isValidBundleID`).
-- Fan control: clamp to rated RPM range, admin auth, macOS thermal safety stays under.
 
 ## Remote (gateway, phone and web clients)
 
@@ -317,8 +364,9 @@ Vitals Remote lets paired phones and browsers on the owner's tailnet watch and c
 
 | Path | Role |
 | --- | --- |
-| `apps/desktop/Sources/Vitals/Remote/` | Bridge wire types, gateway process, command router, activity reader |
-| `apps/desktop/Sources/Vitals/Models/RemoteModel.swift` | Gateway lifecycle, routing, Pressure Guard loop, pairing admin |
+| `apps/desktop/Sources/VitalsContracts/`, `VitalsBridge/` | Bridge wire types; gateway process and Bonjour advert |
+| `apps/desktop/Sources/VitalsCore/` | Command router, alert engine, activity reader |
+| `apps/desktop/Sources/VitalsApp/Models/RemoteModel.swift` | Gateway lifecycle, routing, alert relay, pairing admin |
 | `apps/gateway` | Bun + Effect 4 server, compiled into `Contents/Helpers/vitals-gateway` |
 | `apps/mobile` | Expo SDK 58 native target (Android, iOS) |
 | `apps/web` | Expo SDK 58 web target, exported to `dist` and served by the gateway |
@@ -327,6 +375,7 @@ Vitals Remote lets paired phones and browsers on the owner's tailnet watch and c
 | `packages/client-runtime` | Connection supervisor, pairing, stores (shared by every client) |
 | `packages/ui` | Shared React Native components and Skia charts |
 | `packages/shared`, `packages/tailscale` | Formatting, ring buffer, ids; Tailscale CLI wrapper |
+| `packages/tailnet`, `packages/discovery`, `apps/mobile/modules/*` | The phone's native code as Nitro Modules (Tailnet + Drop, Bonjour, Share, Terminal, Play updates) |
 
 Rules:
 - **Swift is the only collector.** The gateway never reads sensors; it asks through the stdio bridge, and remote topics join `currentNeeds` so there is never a second sampler.
@@ -337,13 +386,18 @@ Rules:
 - **Local only.** The gateway binds 127.0.0.1; `tailscale serve` (port 7443 Stable, 7444 Nightly, 7445 Dev) is the only way in, and the `Tailscale-User-Login` header must match the owner.
 - **Sessions.** Native clients keep their token in the OS keychain (`expo-secure-store`). Browsers never see a token: `/api/pair` sets an `HttpOnly; Secure; SameSite=Strict` cookie named per channel (`vitals_session_<channel>`, path `/api`), `/api/session` reports it, `/api/unpair` revokes the device and expires it. No `localStorage`, `sessionStorage` or IndexedDB on web.
 - **Pairing links.** Browsers pair from `https://<mac>:<port>/pair#code=<code>`. Native apps also accept `<scheme>://pair?link=<url-encoded pairing link>` (`vitals` Stable, `vitals-nightly` Nightly, `vitals-dev` Dev), and pairing again revokes the device's previous session on the Mac. Discovery pairs Dev phones with Dev Macs, and Stable/Nightly phones with Stable/Nightly Macs; the LAN port fallback is the matching Mac channel's.
-- **Alerts have no third-party push.** While connected, clients get `AlertRaised` events over the socket and raise a local notification. Native clients also run an `expo-background-task` job (about every 15 minutes) that reads the open alerts from `/api/alerts` and notifies each alert id once while it stays open. One path, `syncAlerts`, makes the notification shade mirror the Mac's open alerts: each is posted once (quietly, with no banner or sound, while the app is on screen) and dismissed when it clears; nothing is marked posted until notifications are allowed. Posted ids live in the keychain. There is no Firebase or Expo push service. The EAS project is `@prometheus99/vitals-remote`; it hosts builds and OTA updates only, never push.
+- **Push only from the owner's own Mac.** If the owner installs an APNs key in the Mac's data folder (`apns.json` naming `keyId`, `teamId` and a `.p8` `keyFile`, next to `remote.db`; never shipped in the app, kept in EnvPilot), the gateway (`apps/gateway/src/push/`) pushes through Apple: Mac alerts, a transfer the Mac offers, a finished send, and Live Activity updates for a phone's send. iPhones register their tokens with `push.register` and `drop.activity`, only for the three Vitals Remote bundle ids. Pushes collapse on the same ids the phone's own notifications use and carry the same `alertId` / `dropId` data, and the phone skips or clears anything already in the shade (`packages/app/src/notifications/shade.ts`). Without a key nothing is pushed and everything below still works. No Firebase, no Expo push, no Syntax Labs server. Keep the privacy policy's section 7 in step.
+- **iPhone uploads keep going in the background.** `BackgroundUploads.swift` hands each upload to a background `URLSession` (one PUT from the file's first missing part to its end; the Mac keeps every whole part that lands), so sending carries on with Vitals closed or the phone locked, over Wi-Fi or the Tailscale app. Only the built-in Tailscale tunnel, which lives in the app, falls back to the Go engine. Downloads to the iPhone still pause about 30 s after leaving the app. iOS reports background-session events to the app delegate, which Nitro can't hook, so `apps/mobile/modules/vitals-uploads-delegate` (the one Expo module left) forwards them to `VitalsBackgroundUploads` through the Objective-C runtime.
+- **Transfers show on the system's live surfaces.** Each running drop sends a `DropSummary` (confirmed counts only) to the native module: an iPhone Live Activity and Dynamic Island (widget extension `VitalsActivity`, added by `packages/tailnet/live-activity/plugin.js`, picked design "Native"), and an Android Live Update notification. While Vitals sleeps, finished background uploads and the Mac's pushes move the Live Activity.
+- **Alerts reach the phone without a push service by default.** While connected, clients get `AlertRaised` events over the socket and raise a local notification. Native clients also run an `expo-background-task` job (about every 15 minutes) that reads the open alerts from `/api/alerts` and notifies each alert id once while it stays open. One path, `syncAlerts`, makes the notification shade mirror the Mac's open alerts: each is posted once (quietly, with no banner or sound, while the app is on screen) and dismissed when it clears; nothing is marked posted until notifications are allowed. Posted ids live in the keychain. The EAS project is `@prometheus99/vitals-remote`; it hosts builds and OTA updates only, never push.
 - **Three phone channels, like the Mac's.** `APP_VARIANT` picks one (anything else builds Dev); each is its own app, so all three install side by side:
-  - **`stable`** → "Vitals" (`com.syntaxlabtechnology.vitals.remote`), OTA channel `production`, built from `main`, shipped to Google Play / the App Store. The only channel that checks Google Play for updates.
+  - **`stable`** → "Vitals" (`com.syntaxlabtechnology.vitals.remote`), OTA channel `production`, built from `main`, shipped to Google Play / the App Store (as "Vitals Remote: Mac Monitor", App Store ID 6834494195; "Vitals Remote" on the iPhone home screen, because App Store Connect refuses the name "Vitals"). The only channel that checks Google Play for updates.
   - **`nightly`** → "Vitals Nightly" (`.nightly`, amber NIGHTLY icons `assets/*-nightly.png`), OTA channel `nightly`, built from `nightly`. Android ships as an APK on a **single rolling `android-nightly` pre-release** (`pnpm release:nightly` → `scripts/release-nightly.sh`: on `nightly`, matching origin, clean app code, upload key present). Every Nightly APK must be signed with the same upload key or Android refuses to update over it. The app (`src/lib/nightly.ts`) compares that release's `build <n>` title with the installed `versionCode` and offers the download. iOS Nightly goes through TestFlight. The release carries no DMG, so the Mac updater and the website's release list (`convex/lib/github.ts` skips DMG-less releases) ignore it.
   - **`dev`** → "Vitals Dev" (`.dev`), OTA channel `dev`, local only, never published.
+  - **iPhone releases** go through `pnpm --filter @vitals/mobile release:ios <stable|nightly>` (`scripts/release-ios.sh`): on the matching branch (`main` / `nightly`), matching origin, clean tree, Tailscale xcframework built from the current Go sources (`build-native.sh` stamps a source hash that the script checks). It prebuilds, sets the home-screen name in the generated Info.plist, archives with Xcode's automatic signing on the Syntax Labs team (`MGH5K382YN`, passed on the `xcodebuild` command line; neither lives in `app.config.ts`, because the Expo config feeds the Android fingerprint too), checks the bundle id, name, build number and OTA channel inside the archive, plus the share extension's name (prebuild leaves it as `expo-sharing-extension`, so the script gives it the app's name, again outside `app.config.ts`) and that the app and the extension are both signed into `group.<bundle id>`, then uploads to App Store Connect. That only gets the build into TestFlight: for Stable, attaching it to an App Store version and submitting it for review is a manual step in App Store Connect; Nightly stays on TestFlight. `--archive-only` builds and checks from any branch and uploads nothing.
   - Code reads the channel from `packages/app/src/lib/variant.ts` (`channel`, `isStoreBuild`), never ad hoc. Diagnostics show on Nightly and Dev.
 - **OTA, never blocking.** `expo-updates` uses the fingerprint runtime policy, so an update only reaches binaries with matching native code; native changes need a new build. The phone checks on launch and on foreground in the background, says so in a toast, and restarts into it from Settings → Updates (`apps/mobile/src/lib/updates.ts`). A channel nobody has published to yet reads as up to date. Publish with `pnpm update:stable` / `update:nightly` / `update:dev`. Switching variants locally needs `expo prebuild --clean` because the package name changes.
+- **Databases have one schema version, no migrations.** `remote.db` and `activity.db` (`apps/gateway/src/persistence/schema.ts`) are emptied in place and rebuilt when their `user_version` differs (in place, because the Mac holds a read-only handle on `activity.db`). A `remote.db` reset unpairs every phone; after an `activity.db` reset, an event cursor above the newest `seq` replays from 0.
 - **Activity log is desktop-only.** `~/.vitals*/remote/activity.db` is written by the gateway and read read-only by Vitals; no RPC exposes it to phones.
 - **Phone errors go two places.** `clientLog` (`packages/app/src/state/clientLog.ts`) writes crashes, uncaught errors and "bad" toasts to the on-disk outbox, which `Remote.flush` sends to the Mac's activity log (`activity.ingest`). `apps/mobile/src/lib/reporting.ts` also sends them to Sentry (org `syntax-lab-tecnology`, `vitals-remote-prod` for Stable, `vitals-remote-nightly` for Nightly and Dev), on unless turned off in Settings, Help, and loaded first from `index.ts`. Everything bound for Sentry passes `scrub.ts` (no paths, links, file names, addresses, device name); keep it that way and keep the privacy policy's section 8 in step. "Clear error logs" (`activity.clear`) deletes one phone's lines on the Mac, plus the phone's own outbox and connection journal; Activity's "Clear Phone Logs" (`ClearPhoneLogs`) deletes all. Source maps and dSYMs upload only with `SENTRY_AUTH_TOKEN`; `app.config.ts` sets `SENTRY_DISABLE_AUTO_UPLOAD` otherwise, never a plugin option (it would change the runtime fingerprint).
 - **Gateway reports** (`apps/gateway/src/reporting/Reporting.ts`, Sentry `vitals-gateway-prod` for Stable, `vitals-gateway-nightly` for Nightly and Dev, `@sentry/bun`): on only when the Mac passes `VITALS_ERROR_REPORTS=1`, so tests and fake-mac send nothing. Effect logs at Info+ go to Sentry Logs through a `Logger` layer (an Error/Fatal log with a Cause also raises it); `reportExit` raises whatever ends `main`; the RPC middleware sends defects as issues and typed failures (`_tag`) as log lines; `ActivityLog.record` forwards gateway-source lines (info without data). Request headers, cookies and bodies are never collected (`dataCollection`). Text goes through `scrubText` from `@vitals/shared`, the one TS scrubber the phone uses too.
@@ -433,9 +487,9 @@ Rules:
 ## License & credit (legal requirements)
 
 GPL-3.0 (`LICENSE` at root). The Mole project (github.com/tw93/mole) must stay credited
-in: README acknowledgements, `LeftoverScanner.swift` doc comment, the website (Terms §2 +
-footer), and the app's Settings → About. Functionality was informed by Mole; no code was
-copied.
+in: README acknowledgements, the website (Terms §2 + footer), and the app's Settings → About. Vitals bundles an unmodified, pinned copy of Mole
+(GPL-3.0, its LICENSE ships in `Resources/Mole`) for Quick clean and uninstall planning;
+keep the name "Mole" (its TRADEMARK.md asks forks to rename, and this copy is not a fork).
 
 ## Environment gotchas
 

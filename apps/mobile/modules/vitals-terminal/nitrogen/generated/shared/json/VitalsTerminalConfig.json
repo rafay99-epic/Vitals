@@ -1,0 +1,13 @@
+{
+  "uiViewClassName": "VitalsTerminal",
+  "supportsRawText": false,
+  "bubblingEventTypes": {},
+  "directEventTypes": {},
+  "validAttributes": {
+    "fontSize": true,
+    "theme": true,
+    "onInput": true,
+    "onResize": true,
+    "hybridRef": true
+  }
+}

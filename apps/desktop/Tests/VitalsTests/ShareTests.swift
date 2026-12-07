@@ -3,6 +3,10 @@ import Carbon.HIToolbox
 import Foundation
 import Testing
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
 private func tempDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory
@@ -147,10 +151,10 @@ struct DropSendTests {
     }
 
     @Test func labelsNameTheTopLevelItems() {
-        let names = DropFiles.topLevelNames([("a.jpg", "Trip/a.jpg"), ("b.jpg", "Trip/x/b.jpg"), ("c.pdf", nil)])
+        let names = ShareFormat.topLevelNames([("a.jpg", "Trip/a.jpg"), ("b.jpg", "Trip/x/b.jpg"), ("c.pdf", nil)])
         #expect(names == ["Trip", "c.pdf"])
-        #expect(DropFiles.label(names) == "Trip and 1 more")
-        #expect(DropFiles.label(["c.pdf"]) == "c.pdf")
+        #expect(ShareFormat.label(names) == "Trip and 1 more")
+        #expect(ShareFormat.label(["c.pdf"]) == "c.pdf")
         #expect(ShareFormat.progress(500_000_000, of: 1_400_000_000) == "0.5 of 1.4 GB")
         #expect(ShareFormat.progress(1_000_000, of: 8_600_000) == "1.0 of 8.6 MB")
         #expect(ShareFormat.size(61_400_000) == "61.4 MB")
@@ -231,11 +235,11 @@ struct DropReceiveTests {
     }
 
     @Test func appsAreTaggedAndApksAreNot() {
-        #expect(DropFiles.appKind("Vitals-Nightly.dmg") == .mac)
-        #expect(DropFiles.appKind("Installer.PKG") == .mac)
-        #expect(DropFiles.appKind("Tool.app") == .mac)
-        #expect(DropFiles.appKind("vitals-dev.apk") == .android)
-        #expect(DropFiles.appKind("IMG_2041.HEIC") == nil)
+        #expect(ShareFormat.appKind("Vitals-Nightly.dmg") == .mac)
+        #expect(ShareFormat.appKind("Installer.PKG") == .mac)
+        #expect(ShareFormat.appKind("Tool.app") == .mac)
+        #expect(ShareFormat.appKind("vitals-dev.apk") == .android)
+        #expect(ShareFormat.appKind("IMG_2041.HEIC") == nil)
     }
 }
 

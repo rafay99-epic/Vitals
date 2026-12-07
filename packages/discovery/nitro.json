@@ -1,0 +1,13 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["vitalsdiscovery"],
+  "ios": { "iosModuleName": "VitalsDiscovery" },
+  "android": { "androidNamespace": ["vitalsdiscovery"], "androidCxxLibName": "VitalsDiscovery" },
+  "autolinking": {
+    "VitalsDiscovery": {
+      "ios": { "language": "swift", "implementationClassName": "HybridVitalsDiscovery" },
+      "android": { "language": "kotlin", "implementationClassName": "HybridVitalsDiscovery" }
+    }
+  },
+  "ignorePaths": ["**/node_modules", "android", "ios"]
+}

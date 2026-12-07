@@ -1,0 +1,111 @@
+import SwiftUI
+import VitalsCore
+
+struct CPUView: View {
+    var body: some View {
+        MetricScroll {
+            CPUHeroCard()
+            CPUCoresCard()
+            CPUThermalPowerCard()
+        }
+    }
+}
+
+private struct CPUHeroCard: View {
+    @Environment(VitalsModel.self) private var model
+
+    var body: some View {
+        SectionCard(title: "CPU", symbol: "cpu") {
+            VStack(alignment: .leading, spacing: 14) {
+                HeroReadout(value: String(format: "%.0f%%", model.cpuUsage), caption: "load") {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(HardwareInfo.chipName).font(.headline)
+                        Text(coreSummary).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                utilizationBar(fraction: model.cpuUsage / 100, tint: .blue)
+            }
+        }
+    }
+
+    private var coreSummary: String {
+        let performance = model.cpuPerCore.filter(\.isPerformance).count
+        let efficiency = model.cpuPerCore.count - performance
+        if performance > 0 && efficiency > 0 {
+            return "\(performance) Performance · \(efficiency) Efficiency"
+        }
+        return "\(HardwareInfo.coreCount) cores"
+    }
+}
+
+private struct CPUCoresCard: View {
+    @Environment(VitalsModel.self) private var model
+
+    var body: some View {
+        if model.cpuClusters != nil || !model.cpuPerCore.isEmpty {
+            cores
+        }
+    }
+
+    private var cores: some View {
+        SectionCard(title: "Cores", symbol: "square.split.1x2") {
+            VStack(alignment: .leading, spacing: 14) {
+                if let clusters = model.cpuClusters {
+                    VStack(alignment: .leading, spacing: 7) {
+                        ClusterMeter(label: "Performance", percent: clusters.performance, tint: .accentColor)
+                        ClusterMeter(label: "Efficiency", percent: clusters.efficiency, tint: .teal)
+                    }
+                }
+
+                let performance = model.cpuPerCore.filter(\.isPerformance)
+                let efficiency = model.cpuPerCore.filter { !$0.isPerformance }
+                if !performance.isEmpty || !efficiency.isEmpty {
+                    Divider()
+                    coreGroup("Performance cores", performance, prefix: "P", tint: .accentColor)
+                    coreGroup("Efficiency cores", efficiency, prefix: "E", tint: .teal)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func coreGroup(_ title: String, _ cores: [CoreUsage], prefix: String, tint: Color) -> some View {
+        if !cores.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                ForEach(Array(cores.enumerated()), id: \.element.id) { index, core in
+                    ClusterMeter(label: "\(prefix)\(index)", percent: core.percent, tint: tint)
+                }
+            }
+        }
+    }
+}
+
+private struct CPUThermalPowerCard: View {
+    @Environment(VitalsModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        SectionCard(title: "Temperature", symbol: "thermometer.medium") {
+            if model.cpuSensors.isEmpty {
+                CardPlaceholder("Per-core temperatures unavailable on this Mac.")
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top, spacing: 24) {
+                        statColumn("Average", model.averageCPUTemp.map { settings.format($0) } ?? "—")
+                        statColumn("Hottest", model.hottestCPUSensor.map { settings.format($0.celsius) } ?? "—",
+                                   note: model.hottestCPUSensor?.label)
+                        if let power = model.power {
+                            statColumn("CPU power", wattsText(power.cpuWatts))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Divider()
+                    CoreTempGrid(sensors: model.cpuSensors)
+                }
+            }
+        }
+    }
+}

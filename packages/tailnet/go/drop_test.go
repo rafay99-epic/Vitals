@@ -297,6 +297,28 @@ func TestUploadSendsOnlyMissingParts(t *testing.T) {
 	}
 }
 
+func TestCancelWhileWaitingForASlot(t *testing.T) {
+	for range dropParts {
+		dropPartSlots <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for range dropParts {
+			<-dropPartSlots
+		}
+	})
+	content := random(2 * dropPart)
+	m := &fakeMac{data: make([]byte, len(content)), parts: map[int]bool{}}
+	url, pin := serve(t, m)
+	fd, _ := fdFor(t, content)
+	l := newListener()
+	DropUpload("j", job(len(content), lan(url, pin)), fd, l)
+	time.Sleep(200 * time.Millisecond)
+	DropCancel("j")
+	if r := l.wait(t); !r.failed || r.message != "Cancelled" || len(m.puts) != 0 {
+		t.Fatalf("%+v after puts %v", r, m.puts)
+	}
+}
+
 func TestEmptyUpload(t *testing.T) {
 	m := &fakeMac{parts: map[int]bool{}}
 	url, pin := serve(t, m)

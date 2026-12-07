@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 import type { PermissionState } from "./permission.ts";
+import { clearFromShade, inShade, type ShadeMatch } from "./shade.ts";
 import { TRANSFER_CATEGORY, TRANSFER_CHANNEL, transferActions } from "./transfers.ts";
 
 const CATEGORY = "pressure";
@@ -43,7 +44,13 @@ export const notificationPermission = async (): Promise<PermissionState> => {
 
 export const requestNotifications = async (): Promise<boolean> => (await Notifications.requestPermissionsAsync()).granted;
 
+const isAlert =
+  (id: string): ShadeMatch =>
+  (identifier, data) =>
+    identifier === id || data["alertId"] === id;
+
 export const notifyAlert = async (alert: Alert, quiet: boolean): Promise<void> => {
+  if (await inShade(isAlert(alert.id))) return;
   await Notifications.scheduleNotificationAsync({
     identifier: alert.id,
     content: {
@@ -56,7 +63,7 @@ export const notifyAlert = async (alert: Alert, quiet: boolean): Promise<void> =
   });
 };
 
-export const dismissAlert = (id: string): Promise<void> => Notifications.dismissNotificationAsync(id);
+export const dismissAlert = (id: string): Promise<void> => clearFromShade(isAlert(id));
 
 export const forgetCalmAction = (): Promise<void> => Notifications.clearLastNotificationResponseAsync();
 

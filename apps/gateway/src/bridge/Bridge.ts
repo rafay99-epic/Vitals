@@ -47,13 +47,8 @@ export class Bridge extends Context.Service<
   {
     readonly send: (message: ToApp) => Effect.Effect<void>;
     readonly messages: Stream.Stream<FromApp>;
-    /**
-     * Subscribes now rather than when a stream starts. Use it in a layer that must not miss what the
-     * Mac sends right after hello (`messages` subscribes lazily, once its fiber runs).
-     */
     readonly subscribe: Effect.Effect<PubSub.Subscription<FromApp>, never, Scope.Scope>;
     readonly identity: Effect.Effect<AppIdentity, Unavailable>;
-    /** Asks the Mac app something. Times out after 10 s unless a longer `timeout` is given. */
     readonly query: (q: Query, timeout?: Duration.Input) => Effect.Effect<QueryResult, Unavailable>;
     readonly serveAdmin: (handler: AdminHandler) => Effect.Effect<never>;
   }
@@ -76,9 +71,6 @@ export const layer = Layer.effect(
     const identity = yield* Ref.make<AppIdentity | null>(null);
     const pending = new Map<string, Deferred.Deferred<QueryResult, Unavailable>>();
 
-    const log = (level: "info" | "warn" | "error", kind: string, data: Record<string, unknown>) =>
-      activity.record({ at: Date.now(), source: "gateway", level, kind, data });
-
     const send = (message: ToApp) => Effect.sync(() => transport.write(encodeLine(message)));
 
     const handle = (message: FromApp) =>
@@ -86,7 +78,7 @@ export const layer = Layer.effect(
         switch (message.t) {
           case "hello":
             yield* Ref.set(identity, { mac: message.mac, keepAwake: message.keepAwake });
-            log("info", "bridge.up", { vitals: message.mac.vitalsVersion, channel: message.mac.channel });
+            activity.log("info", "bridge.up", { vitals: message.mac.vitalsVersion, channel: message.mac.channel });
             break;
           case "result": {
             const waiter = pending.get(message.id);
@@ -118,12 +110,12 @@ export const layer = Layer.effect(
       Stream.runForEach((line) => {
         if (line.length === 0) return Effect.void;
         if (line.length > MAX_BRIDGE_LINE_BYTES) {
-          log("warn", "bridge.oversized", { bytes: line.length });
+          activity.log("warn", "bridge.oversized", { bytes: line.length });
           return Effect.void;
         }
         const decoded = decodeLine(line);
         if (decoded._tag === "Failure") {
-          log("warn", "bridge.invalid", { preview: line.slice(0, 120), issue: String(decoded.failure).slice(0, 300) });
+          activity.log("warn", "bridge.invalid", { preview: line.slice(0, 120), issue: String(decoded.failure).slice(0, 300) });
           const reply = decodeResultId(line);
           const id = reply._tag === "Success" ? reply.success.id : "";
           const waiter = pending.get(id);
@@ -135,7 +127,7 @@ export const layer = Layer.effect(
       }),
       Effect.ensuring(
         Effect.sync(() => {
-          log("warn", "bridge.down", {});
+          activity.log("warn", "bridge.down", {});
           transport.onClose();
         }),
       ),
@@ -187,7 +179,6 @@ export const layer = Layer.effect(
   }),
 );
 
-/** Runs a bridge query and narrows the reply to the matching result tag. */
 export const ask = <Tag extends QueryResult["_tag"]>(
   bridge: Bridge["Service"],
   q: Extract<Query, { readonly _tag: Tag }>,

@@ -2,9 +2,11 @@ import Foundation
 import SQLite3
 import Testing
 @testable import Vitals
+@testable import VitalsBridge
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
 
-/// "Phones that tried to connect" groups the gateway's Wi-Fi refusals by address and reason,
-/// and keeps only the latest connection per device.
 struct ActivityAttemptsTests {
     @Test func groupsRefusalsAndKeepsTheLatestVisit() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("activity-\(UUID().uuidString).db")

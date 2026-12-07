@@ -27,7 +27,9 @@
     },
     "apps/mobile": {
       "entry": [
-        "fingerprint.config.js"
+        "fingerprint.config.js",
+        // Read by React Native's autolinking.
+        "modules/*/react-native.config.js"
       ],
       "ignoreDependencies": [
         "babel-plugin-react-compiler",

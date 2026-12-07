@@ -104,6 +104,7 @@ class SessionManager {
   }
 
   acceptOffer(): void {
+    if (this.pairing.get().busy) return;
     const link = this.offer.get();
     this.offer.set(null);
     void this.handleLink(link);
@@ -113,8 +114,9 @@ class SessionManager {
     this.offer.set(null);
   }
 
+  /** Pairs with a link once. Refuses while another pairing runs, so two never race to save credentials. */
   async handleLink(link: PairingLink | null, quiet = false): Promise<boolean> {
-    if (link === null || this.usedCodes.has(link.code)) return false;
+    if (link === null || this.usedCodes.has(link.code) || this.pairing.get().busy) return false;
     this.usedCodes.add(link.code);
     const paired = await this.pairWith(link, quiet);
     if (!paired) this.usedCodes.delete(link.code);
@@ -201,16 +203,27 @@ class SessionManager {
     return true;
   }
 
+  /** Pairs over Wi-Fi. Refuses while another pairing runs; Cancel works from the first moment, even while the device key loads. */
   async pairNearby(mac: FoundMac): Promise<boolean> {
+    if (this.pairing.get().busy) return false;
     const key = macKeyOf(mac);
+    const name = mac.txt["n"] ?? mac.name;
+    this.pairing.set({ busy: true, error: null, nearby: { name, code: null, expiresAt: null } });
+    let cancelled = false;
+    this.cancelNearby = () => {
+      cancelled = true;
+    };
     const device = await this.deviceKey();
+    this.cancelNearby = null;
+    if (cancelled) {
+      this.pairing.set({ busy: false, error: null, nearby: null });
+      return false;
+    }
     if (key === null || device === null) {
       this.pairing.set({ busy: false, error: "This phone cannot keep a Wi-Fi key. Pair with the QR instead.", nearby: null });
       return false;
     }
-    const name = mac.txt["n"] ?? mac.name;
     note("pair", `Wi-Fi pairing with ${name} at ${mac.host}:${String(mac.port)}`);
-    this.pairing.set({ busy: true, error: null, nearby: { name, code: null, expiresAt: null } });
     const attempt = pairOverLan({
       host: mac.host,
       port: mac.port,

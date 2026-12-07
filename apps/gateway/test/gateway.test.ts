@@ -2,13 +2,13 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { CommandId, EventId } from "@vitals/contracts";
+import { CommandId, EventId, PROTOCOL_VERSION } from "@vitals/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { MAX_FRAME_BYTES } from "../src/config.ts";
-import { adminOp, alertFixture, clientLayer, makeClient, ownerHeaders, pairDevice, sample, startGateway, ticketFor } from "./harness.ts";
+import { adminOp, alertFixture, clientLayer, decodeOpenAlerts, decodePair, decodeSession, makeClient, ownerHeaders, pairDevice, sample, startGateway, ticketFor } from "./harness.ts";
 
 const commandId = Schema.decodeUnknownSync(CommandId);
 const eventId = Schema.decodeUnknownSync(EventId);
@@ -38,7 +38,7 @@ describe("pairing and auth", () => {
     });
     const first = await fetch(`${gateway.base}/api/pair`, { method: "POST", headers: ownerHeaders, body });
     expect(first.status).toBe(200);
-    const paired = (await first.json()) as { scopes: Array<string> };
+    const paired = decodePair(await first.json());
     expect(paired.scopes).toEqual(["read", "operate", "files", "fsRead"]);
     const second = await fetch(`${gateway.base}/api/pair`, { method: "POST", headers: ownerHeaders, body });
     expect(second.status).toBe(401);
@@ -54,7 +54,7 @@ describe("pairing and auth", () => {
       body: JSON.stringify({ code: created.ok.code, device: { name: "Browser", platform: "web", model: "Mac", appVersion: "1" } }),
     });
     expect(paired.status).toBe(200);
-    expect(((await paired.json()) as { token: string | null }).token).toBeNull();
+    expect(decodePair(await paired.json()).token).toBeNull();
     const setCookie = paired.headers.get("set-cookie") ?? "";
     expect(setCookie).toMatch(/^vitals_session_dev=[^;]+;/);
     expect(setCookie).toContain("HttpOnly");
@@ -65,7 +65,7 @@ describe("pairing and auth", () => {
 
     const session = await fetch(`${gateway.base}/api/session`, { headers: cookie });
     expect(session.status).toBe(200);
-    expect(((await session.json()) as { scopes: Array<string> }).scopes).toEqual(["read", "operate", "files"]);
+    expect(decodeSession(await session.json()).scopes).toEqual(["read", "operate", "files"]);
     const crossSite = await fetch(`${gateway.base}/api/ws-ticket`, { method: "POST", headers: { ...cookie, "sec-fetch-site": "cross-site" } });
     expect(crossSite.status).toBe(403);
     const ticket = await fetch(`${gateway.base}/api/ws-ticket`, { method: "POST", headers: { ...cookie, "sec-fetch-site": "same-origin" } });
@@ -124,11 +124,12 @@ describe("pairing and auth", () => {
     await Bun.sleep(100);
     const read = async (after: number) => {
       const response = await fetch(`${gateway?.base}/api/alerts?after=${after}`, { headers: { ...ownerHeaders, authorization: `Bearer ${token}` } });
-      return (await response.json()) as { lastSeq: number; alerts: Array<{ id: string }> };
+      return decodeOpenAlerts(await response.json());
     };
     const all = await read(0);
-    expect(all.alerts.map((alert) => alert.id)).toEqual(["alert-b"]);
+    expect(all.alerts.map((alert) => alert.id)).toEqual([second.id]);
     expect((await read(all.lastSeq)).alerts).toEqual([]);
+    expect((await read(all.lastSeq + 1000)).alerts.map((alert) => alert.id)).toEqual([second.id]);
     expect((await fetch(`${gateway.base}/api/alerts`, { headers: ownerHeaders })).status).toBe(401);
     const hello = await withClient(token, (client) => client["server.hello"]({}));
     expect(hello.alerts.map((alert) => alert.id)).toEqual([second.id]);
@@ -148,12 +149,22 @@ describe("pairing and auth", () => {
     gateway = await startGateway();
     const wrongVersion = await fetch(`${gateway.base}/ws?v=999`, { headers: ownerHeaders });
     expect(wrongVersion.status).toBe(426);
-    const noTicket = await fetch(`${gateway.base}/ws?v=1`, { headers: ownerHeaders });
+    const noTicket = await fetch(`${gateway.base}/ws?v=${String(PROTOCOL_VERSION)}`, { headers: ownerHeaders });
     expect(noTicket.status).toBe(401);
   });
 });
 
 describe("rpc over websocket", () => {
+  test("the status sent to the Mac counts connected clients", async () => {
+    gateway = await startGateway();
+    const { token } = await pairDevice(gateway);
+    const counts = () => gateway?.app.received.flatMap((message) => (message.t === "status" ? [message.status.clients] : [])) ?? [];
+    await withClient(token, (client) => client["server.hello"]({}));
+    await Bun.sleep(100);
+    expect(counts()).toContain(1);
+    expect(counts().at(-1)).toBe(0);
+  });
+
   test("hello reports the Mac and live samples flow with only requested topics", async () => {
     gateway = await startGateway();
     const { token } = await pairDevice(gateway);
@@ -254,7 +265,7 @@ describe("rpc over websocket", () => {
     const { token } = await pairDevice(gateway);
     const open = async (payload: string) => {
       const ticket = await ticketFor(gateway?.base ?? "", token);
-      const socket = new WebSocket(`${gateway?.base.replace("http", "ws")}/ws?v=1&ticket=${ticket}&client=fuzz`, {
+      const socket = new WebSocket(`${gateway?.base.replace("http", "ws")}/ws?v=${String(PROTOCOL_VERSION)}&ticket=${ticket}&client=fuzz`, {
         headers: ownerHeaders,
       });
       await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
@@ -267,7 +278,7 @@ describe("rpc over websocket", () => {
     await open(JSON.stringify({ _tag: "Request", id: "1", tag: "no.such.method", payload: {}, headers: [] }));
     expect((await fetch(`${gateway.base}/api/health`)).status).toBe(200);
     const hello = await withClient(token, (client) => client["server.hello"]({}));
-    expect(hello.protocol).toBe(1);
+    expect(hello.protocol).toBe(PROTOCOL_VERSION);
   });
 
   test("revoking a device closes its live socket", async () => {
@@ -299,7 +310,7 @@ describe("rpc over websocket", () => {
     expect(cleared.removed).toBeGreaterThanOrEqual(2);
     const faults = () => {
       const db = new Database(join(started.dataDir, "activity.db"), { readonly: true });
-      const rows = db.query("SELECT event_id FROM events WHERE kind = 'client.app.fault'").all().map((row) => (row as { event_id: string }).event_id);
+      const rows = db.query<{ event_id: string }, []>("SELECT event_id FROM events WHERE kind = 'client.app.fault'").all().map((row) => row.event_id);
       db.close();
       return rows;
     };
@@ -321,10 +332,10 @@ describe("rpc over websocket", () => {
     expect([...replayed][0]?.event._tag).toBe("DidWake");
     await Bun.sleep(400);
     const db = new Database(join(gateway.dataDir, "activity.db"), { readonly: true });
-    const frames = db.query("SELECT count(*) AS n FROM frames").get() as { n: number };
-    const kinds = db.query("SELECT DISTINCT kind FROM events").all().map((row) => (row as { kind: string }).kind);
+    const frames = db.query<{ n: number }, []>("SELECT count(*) AS n FROM frames").get();
+    const kinds = db.query<{ kind: string }, []>("SELECT DISTINCT kind FROM events").all().map((row) => row.kind);
     db.close();
-    expect(frames.n).toBeGreaterThan(0);
+    expect(frames?.n).toBeGreaterThan(0);
     expect(kinds).toContain("ws.opened");
     expect(kinds).toContain("pairing.consumed");
     expect(kinds).toContain("mac.willSleep");

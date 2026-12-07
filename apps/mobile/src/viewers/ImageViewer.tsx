@@ -2,14 +2,12 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-
-import { curve } from "../ui/index.ts";
 
 const MAX_SCALE = 6;
 const DOUBLE_TAP_SCALE = 2.5;
-const SETTLE = { duration: 220, easing: curve.out };
+const SETTLE = { duration: 220, easing: Easing.bezier(0.2, 0.9, 0.3, 1) };
 
 /**
  * A picture filling the screen. Pinch to zoom, drag to pan while zoomed, double tap to zoom in or back out.

@@ -1,9 +1,4 @@
 #!/bin/zsh
-# Packages the built app into a polished drag-to-install disk image.
-#   VITALS_CHANNEL=stable (default) → build/Vitals.dmg         (Vitals.app)
-#   VITALS_CHANNEL=nightly          → build/Vitals-Nightly.dmg ("Vitals Nightly.app")
-# Dev is local-only and publishes no DMG (use ./dev.sh). Runs ./build.sh first
-# if the app is missing.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -42,7 +37,6 @@ rm -rf "$STAGE" "$RW_DMG" "$OUT_DMG"
 mkdir -p "$STAGE/.background"
 cp -R "$APP" "$STAGE/$APP_NAME.app"
 cp build/dmg-background.png "$STAGE/.background/background.png"
-# Use this channel's own icon as the volume icon.
 cp "$APP/Contents/Resources/AppIcon.icns" "$STAGE/.VolumeIcon.icns"
 ln -s /Applications "$STAGE/Applications"
 
@@ -53,14 +47,10 @@ echo "Mounting for Finder layout…"
 DEVICE=$(hdiutil attach "$RW_DMG" -noautoopen | awk '/\/Volumes\//{print $1; exit}')
 trap 'hdiutil detach "$DEVICE" >/dev/null 2>&1 || true' EXIT
 
-# Mark the volume as having a custom icon (.VolumeIcon.icns).
 if command -v SetFile >/dev/null 2>&1; then
   SetFile -a C "/Volumes/$VOLUME" || true
 fi
 
-# Window size, icon positions, and background. If Finder automation is not
-# permitted (e.g. some CI runners), the DMG still works with default layout.
-# Unquoted heredoc so $VOLUME / $APP_NAME interpolate (AppleScript has no $).
 if ! osascript <<EOF
 tell application "Finder"
 	tell disk "$VOLUME"
@@ -86,8 +76,6 @@ then
 fi
 
 sync
-# Finder or Spotlight can hold the volume for a few seconds after the layout
-# step ("Resource busy"), so retry before forcing it.
 for attempt in 1 2 3 4 5; do
   hdiutil detach "$DEVICE" >/dev/null 2>&1 && break
   [ "$attempt" = 5 ] && hdiutil detach "$DEVICE" -force >/dev/null
@@ -99,10 +87,6 @@ echo "Compressing…"
 hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$OUT_DMG" >/dev/null
 rm -f "$RW_DMG" build/dmg-background.png
 rm -rf "$STAGE"
-# Sign the disk image wrapper with the identity build.sh used. This does not
-# re-sign the .app inside (it keeps build.sh's hardened-runtime signature);
-# never --deep here, it would strip the gateway's entitlements. UNSIGNED=1 (CI's
-# PR packaging check) leaves it unsigned; that DMG never ships.
 if [ "${UNSIGNED:-0}" != 1 ]; then
   SIGN_IDENTITY="${CODESIGN_IDENTITY:-Developer ID Application: Syntax Labs (Private) Limited (MGH5K382YN)}"
   KEYCHAIN_ARGS=()
@@ -110,19 +94,12 @@ if [ "${UNSIGNED:-0}" != 1 ]; then
   codesign --force --timestamp "${KEYCHAIN_ARGS[@]}" --sign "$SIGN_IDENTITY" "$OUT_DMG"
 fi
 
-# Notarize when CI hands over an App Store Connect API key (setup-signing.sh
-# exports these on the publishing jobs). Apple checks the DMG and the app inside
-# it; stapling the ticket lets Gatekeeper pass it offline. A rejection fails the
-# build, so an un-notarized Developer ID build never ships.
 if [ -n "${NOTARY_KEY_PATH:-}" ]; then
   echo "Notarizing $OUT_DMG…"
   NOTARY=(--key "$NOTARY_KEY_PATH" --key-id "${NOTARY_KEY_ID:?}" --issuer "${NOTARY_ISSUER:?}")
   SUBMISSION="$(xcrun notarytool submit "$OUT_DMG" "${NOTARY[@]}" --output-format json)"
   ID="$(plutil -extract id raw -o - - <<< "$SUBMISSION")"
   echo "Submission $ID"
-  # Apple can take over 30 minutes, and a single status request can time out,
-  # which ends `notarytool wait`. Retry the wait so a dropped request isn't a
-  # failed release. All attempts share one 2-hour deadline.
   STATUS=""
   DEADLINE=$((SECONDS + 7200))
   for attempt in 1 2 3 4 5; do
@@ -143,10 +120,6 @@ if [ -n "${NOTARY_KEY_PATH:-}" ]; then
   xcrun stapler validate "$OUT_DMG"
 fi
 
-# Stamp the app icon onto the .dmg file itself so it shows in Finder/Downloads
-# instead of the generic disk-image icon. Done after signing and stapling: the icon is a
-# resource-fork xattr, not part of the signed image data. Non-fatal: if a
-# headless runner can't set it, the DMG still installs fine.
 echo "Setting DMG file icon…"
 swift Scripts/SetFileIcon.swift "$OUT_DMG" "$APP/Contents/Resources/AppIcon.icns" \
   || echo "warning: could not set the DMG file icon — using Finder's default"

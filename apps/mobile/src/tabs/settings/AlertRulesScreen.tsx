@@ -1,0 +1,144 @@
+import type { GuardRule, GuardRuleKind } from "@vitals/contracts";
+import { useState } from "react";
+
+import { Choice, List, Note, Row, Screen, Section } from "../../kit/parts.tsx";
+import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
+import { Txt } from "../../kit/Text.tsx";
+import { ALERT_TITLE, useAccess } from "../../lib/remote.ts";
+import { type Edit, useGuard } from "../alerts/guard.ts";
+
+/** A setting's preset values and how each reads. A value the Mac holds that isn't a preset is shown as it is, never rounded to one. */
+type Scale = { readonly values: ReadonlyArray<number>; readonly label: (value: number) => string };
+
+const named = (names: Readonly<Record<number, string>>) => (value: number): string => names[value] ?? `Level ${String(value)}`;
+const orMore = (value: number): string => `${String(value)} or more`;
+
+const plural = (count: number, unit: string): string => `${String(count)} ${unit}${count === 1 ? "" : "s"}`;
+const duration = (seconds: number): string => {
+  if (seconds === 0) return "At once";
+  if (seconds % 3600 === 0) return plural(seconds / 3600, "hour");
+  if (seconds % 60 === 0) return plural(seconds / 60, "minute");
+  return plural(seconds, "second");
+};
+
+const LIMITS: Record<GuardRuleKind, { readonly question: string; readonly scale: Scale }> = {
+  memoryPressure: { question: "When memory is", scale: { values: [1, 2], label: named({ 1: "Tight", 2: "Full" }) } },
+  swapGrowth: { question: "When swap is above", scale: { values: [2, 4, 8, 16], label: (gb) => `${String(gb)} GB and growing` } },
+  cpuSaturated: { question: "When CPU is above", scale: { values: [80, 90, 95], label: (percent) => `${String(percent)}%` } },
+  agentOverload: { question: "When this many agents run", scale: { values: [4, 6, 8, 12, 16], label: orMore } },
+  emulatorStack: { question: "When this many emulators run under pressure", scale: { values: [2, 3, 4], label: orMore } },
+  thermal: { question: "When the Mac is", scale: { values: [2, 3], label: named({ 1: "Warm", 2: "Hot", 3: "Too hot" }) } },
+};
+
+const HOLDS: Scale = { values: [0, 30, 60, 120, 300], label: duration };
+
+const REMIND: Scale = { values: [900, 1800, 3600, 10800], label: duration };
+
+/** The presets, plus the current value in order when it isn't one. */
+const choices = (scale: Scale, current: number): ReadonlyArray<number> => (scale.values.includes(current) ? scale.values : [...scale.values, current].sort((a, b) => a - b));
+
+const summary = (rule: GuardRule): string => `${LIMITS[rule.kind].question.replace(/^When /, "")} ${LIMITS[rule.kind].scale.label(rule.threshold).toLowerCase()}, ${duration(rule.holdSeconds).toLowerCase()}`;
+
+const withRule = (kind: GuardRuleKind, change: Partial<GuardRule>): Edit => (settings) => ({ ...settings, rules: settings.rules.map((rule) => (rule.kind === kind ? { ...rule, ...change } : rule)) });
+
+/** Picks a rule's limit and how long it has to last. Saves on each tap; the sheet stays so both can be set. */
+const ruleSheet = (kind: GuardRuleKind, update: (edit: Edit) => void, initial: GuardRule) =>
+  function RuleSheet() {
+    const [rule, setRule] = useState(initial);
+    const pick = (change: Partial<GuardRule>) => {
+      setRule((current) => ({ ...current, ...change }));
+      update(withRule(kind, change));
+    };
+    return (
+      <>
+        <SheetTitle title={ALERT_TITLE[kind]} />
+        <Txt variant="label" tone="text2">{LIMITS[kind].question}</Txt>
+        <List inset={0}>
+          {choices(LIMITS[kind].scale, rule.threshold).map((value) => (
+            <Choice key={value} label={LIMITS[kind].scale.label(value)} on={rule.threshold === value} onPress={() => pick({ threshold: value })} />
+          ))}
+        </List>
+        <Txt variant="label" tone="text2">For at least</Txt>
+        <List inset={0}>
+          {choices(HOLDS, rule.holdSeconds).map((value) => (
+            <Choice key={value} label={HOLDS.label(value)} on={rule.holdSeconds === value} onPress={() => pick({ holdSeconds: value })} />
+          ))}
+        </List>
+        <SheetActions>
+          <SheetCancel label="Done" />
+        </SheetActions>
+      </>
+    );
+  };
+
+const remindSheet = (update: (edit: Edit) => void, current: number) =>
+  function RemindSheet() {
+    return (
+      <>
+        <SheetTitle title="Remind again after" detail="How long an alert stays quiet before it can fire again" />
+        <List inset={0}>
+          {choices(REMIND, current).map((value) => (
+            <Choice
+              key={value}
+              label={REMIND.label(value)}
+              on={current === value}
+              onPress={() => {
+                update((settings) => ({ ...settings, cooldownSeconds: value }));
+                sheet.close();
+              }}
+            />
+          ))}
+        </List>
+        <SheetActions>
+          <SheetCancel />
+        </SheetActions>
+      </>
+    );
+  };
+
+/** Which problems raise an alert, at what limit, and how often. Saved on the Mac, so every paired phone shares them. */
+export function AlertRulesScreen() {
+  const access = useAccess();
+  const { state, fresh, update } = useGuard();
+  if (state === null) {
+    return (
+      <Screen>
+        <Section>
+          <Row title="Reading the rules" detail="They load once the Mac is connected" titleTone="text3" />
+        </Section>
+      </Screen>
+    );
+  }
+  const settings = state.settings;
+  const locked = !access.operate || !fresh;
+  return (
+    <Screen>
+      <Section>
+        <Row
+          icon="bellRinging"
+          title="Watch this Mac"
+          detail={settings.enabled ? "Alerts and calming are on" : "Off: no alerts, no calming"}
+          disabled={locked}
+          trailing={{ kind: "switch", on: settings.enabled, onChange: (enabled) => update((latest) => ({ ...latest, enabled })) }}
+        />
+      </Section>
+      <Section title="Tell me when">
+        {settings.rules.map((rule) => (
+          <Row
+            key={rule.kind}
+            title={ALERT_TITLE[rule.kind]}
+            detail={summary(rule)}
+            disabled={locked || !settings.enabled}
+            trailing={{ kind: "switch", on: rule.enabled, onChange: (enabled) => update(withRule(rule.kind, { enabled })) }}
+            onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
+          />
+        ))}
+        <Row title={ALERT_TITLE.overheat} detail="Limit and switch live in Vitals on the Mac" trailing={{ kind: "value", text: "On Mac" }} />
+      </Section>
+      <Section>
+        <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
+      </Section>
+      {access.operate ? <Note>Tap a rule to change its limit. Rules are saved on the Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac to change rules.</Note>}
+    </Screen>
+  );
+}
