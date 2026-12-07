@@ -21,6 +21,7 @@ import * as FsService from "./fs/FsService.ts";
 import * as TerminalService from "./terminal/TerminalService.ts";
 import { apiRoutes, staticRoutes } from "./http/routes.ts";
 import * as Lan from "./lan/Lan.ts";
+import * as OutOfStep from "./lan/outOfStep.ts";
 import * as Hubs from "./live/Hubs.ts";
 import { ACTIVITY_SCHEMA, REMOTE_SCHEMA } from "./persistence/schema.ts";
 import { openDatabase } from "./persistence/sqlite.ts";
@@ -50,7 +51,8 @@ const makeServices = (config: GatewayConfigShape, deps: AppDependencies) => {
     deps.transport,
   );
   const bridged = Bridge.layer.pipe(Layer.provideMerge(core));
-  const authed = Auth.layer(config.ownerLogin).pipe(Layer.provideMerge(bridged));
+  const noticed = OutOfStep.layer.pipe(Layer.provideMerge(bridged));
+  const authed = Auth.layer(config.ownerLogin).pipe(Layer.provideMerge(noticed));
   const dropped = DropStore.layer(remoteDb).pipe(Layer.provideMerge(authed));
   const lanned = Lan.layer.pipe(Layer.provideMerge(dropped));
   const evented = EventLog.layer(activityDb).pipe(Layer.provideMerge(lanned));

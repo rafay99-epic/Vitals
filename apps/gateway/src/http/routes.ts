@@ -1,3 +1,4 @@
+import { outOfStepMessage } from "@vitals/client-runtime";
 import { PROTOCOL_VERSION, PairRequest } from "@vitals/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import { Auth } from "../auth/Auth.ts";
 import { type Channel, GatewayConfig } from "../config.ts";
 import { EventLog } from "../events/EventLog.ts";
 import { loginHeader } from "../ws/route.ts";
+import { OutOfStep, sideToUpdate } from "../lan/outOfStep.ts";
 
 const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
@@ -67,6 +69,14 @@ const pair = HttpRouter.add(
     if (crossSite(request)) return failure(403, "origin", "Cross-site request refused");
     const body = yield* HttpServerRequest.schemaBodyJson(PairRequest).pipe(Effect.option);
     if (body._tag === "None") return failure(400, "invalid", "Invalid pairing request");
+    if (body.value.protocol !== undefined && body.value.protocol !== PROTOCOL_VERSION) {
+      const update = sideToUpdate(body.value.protocol);
+      if (auth.checkIdentity(loginHeader(request)) === null) {
+        (yield* ActivityLog).log("warn", "pairing.rejected", { reason: "other protocol", protocol: body.value.protocol });
+        yield* (yield* OutOfStep).notice(body.value.lanKey ?? body.value.device.name, body.value.device.name, update);
+      }
+      return failure(426, "protocol_incompatible", outOfStepMessage(update));
+    }
     const result = auth.pair(body.value, loginHeader(request));
     if ("reason" in result) return failure(result.reason === "identity" ? 403 : 401, result.reason, result.message);
     if (body.value.device.platform !== "web") return json(result);

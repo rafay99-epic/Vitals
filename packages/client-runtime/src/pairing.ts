@@ -1,4 +1,4 @@
-import { type DeviceInfo, PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairResponse } from "@vitals/contracts";
+import { type DeviceInfo, type OutdatedSide, PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PROTOCOL_VERSION, PairResponse, outdatedSide } from "@vitals/contracts";
 import * as Schema from "effect/Schema";
 
 const decodeResponse = Schema.decodeUnknownResult(PairResponse);
@@ -39,6 +39,29 @@ export const parsePairingDeepLink = (raw: string): PairingLink | null => {
   return link === null ? null : parsePairingUrl(link);
 };
 
+/** What to tell someone whose phone and Mac speak different protocols. There is no backward compatibility, so one side must update. */
+export const outOfStepMessage = (side: OutdatedSide): string => {
+  switch (side) {
+    case "phone":
+      return "This Mac runs a newer Vitals. Update this app, then pair again.";
+    case "mac":
+      return "This Mac runs an older Vitals. Update Vitals on the Mac (Settings, Check for Updates), then pair again.";
+    case "unknown":
+      return "Update Vitals on the Mac and this app to the latest version, then pair again.";
+  }
+};
+
+/** The protocol the Mac at `baseUrl` speaks, or null when it doesn't say. Pairing and the connection's Tailscale probe both ask here. */
+export const macProtocolAt = async (baseUrl: string, fetchImpl: typeof globalThis.fetch): Promise<number | null> => {
+  try {
+    const response = await fetchImpl(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(2_500) });
+    const body: unknown = response.ok ? await response.json() : null;
+    return typeof body === "object" && body !== null && "protocol" in body && typeof body.protocol === "number" ? body.protocol : null;
+  } catch {
+    return null;
+  }
+};
+
 export type PairOutcome =
   | { readonly ok: true; readonly response: PairResponse }
   | { readonly ok: false; readonly message: string };
@@ -49,12 +72,20 @@ export const pair = async (
   fetchImpl: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   lanKey: string | null = null,
 ): Promise<PairOutcome> => {
-  const response = await fetchImpl(`${link.baseUrl}/api/pair`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(lanKey === null ? { code: link.code, device } : { code: link.code, device, lanKey }),
-    signal: AbortSignal.timeout(15_000),
-  }).catch(() => null);
+  const macProtocol = await macProtocolAt(link.baseUrl, fetchImpl);
+  const request = () =>
+    fetchImpl(`${link.baseUrl}/api/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: link.code, device, protocol: PROTOCOL_VERSION, ...(lanKey === null ? {} : { lanKey }) }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => null);
+  if (macProtocol !== null && macProtocol !== PROTOCOL_VERSION) {
+    // A newer Mac refuses this pairing and tells its owner; an older one would pair, so it is never asked.
+    if (macProtocol > PROTOCOL_VERSION) await request();
+    return { ok: false, message: outOfStepMessage(outdatedSide(macProtocol)) };
+  }
+  const response = await request();
   if (response === null) return { ok: false, message: "Could not reach the Mac. Check that Tailscale is on, on both." };
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {

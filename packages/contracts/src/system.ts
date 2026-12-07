@@ -8,6 +8,15 @@ import { MacRoutes } from "./lan.ts";
 import { ThermalState } from "./stats.ts";
 
 export const PROTOCOL_VERSION = 2 as const;
+
+/**
+ * Which side is behind when the Mac speaks `macProtocol`. There is no backward compatibility:
+ * the phone and the Mac must speak the same protocol, so any difference blocks until one updates.
+ * Unknown, or the same protocol reported on a refusal, can't name a side.
+ */
+export type OutdatedSide = "phone" | "mac" | "unknown";
+export const outdatedSide = (macProtocol: number | null): OutdatedSide =>
+  macProtocol === null || macProtocol === PROTOCOL_VERSION ? "unknown" : macProtocol > PROTOCOL_VERSION ? "phone" : "mac";
 export const BRIDGE_VERSION = 1 as const;
 
 export const MacInfo = Schema.Struct({

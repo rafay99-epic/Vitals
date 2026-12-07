@@ -10,7 +10,7 @@ import { secondsLeft } from "@vitals/app/state/countdown.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useLatest, useLink, useNow, useSignal, useWord } from "@vitals/app/state/useVitals.ts";
 import { bytes, fixed, type Reading } from "@vitals/app/state/vitals.ts";
-import { type Command, type KeepAwakeState, type LiveSample, PROTOCOL_VERSION } from "@vitals/contracts";
+import type { Command, KeepAwakeState, LiveSample } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
 import { useEffect, useState } from "react";
@@ -22,7 +22,6 @@ import { type Theme, useTheme } from "../../kit/theme.ts";
 import { useMacReset } from "../../lib/macReset.ts";
 import { ALERT_TITLE, send, useAccess, useMac } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
-import { UpdateNeeded } from "../settings/UpdatesScreen.tsx";
 import { LinkSheet } from "../files/SendSheets.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 
@@ -219,7 +218,6 @@ export function MacScreen({ navigation }: Props) {
   const battery = useLatest(batteryOf) ?? mac?.hasBattery !== false;
   const title = mac?.name ?? "Mac";
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
-  if (state._tag === "Incompatible" && (state.serverProtocol ?? 0) > PROTOCOL_VERSION) return <UpdateNeeded who={title} />;
   if (isBroken(state)) return <LinkState state={state} who={title} />;
   const open = (channel: Channel) => navigation.navigate("Channel", { channel });
   const tiles = TILES.filter((tile) => (tile.channel !== "resp" || fans) && (tile.channel !== "oxy" || battery));

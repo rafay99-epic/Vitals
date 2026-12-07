@@ -306,6 +306,8 @@ final class RemoteModel {
         case let .pairPromptEnded(id):
             endPairPrompt(id)
             Task { await refreshDevices() }
+        case let .phoneOutOfStep(phone, update):
+            notifyOutOfStep(phone: phone, update: update)
         case let .clipStats(stats):
             clipStats = stats
         case let .drop(drop):
@@ -580,6 +582,23 @@ final class RemoteModel {
             try? await Task.sleep(for: .seconds(max(0, prompt.expiry.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
             self?.endPairPrompt(prompt.id)
+        }
+    }
+
+    private func notifyOutOfStep(phone: String, update: OutOfStepSide) {
+        switch update {
+        case .phone:
+            NotificationManager.shared.send(
+                title: "Update Vitals Remote on \(phone)",
+                body: "It's older than Vitals on this Mac, so it can't connect. Update it from the App Store or Google Play, then pair again.",
+                id: "remote-out-of-step-phone-\(phone)"
+            )
+        case .mac:
+            NotificationManager.shared.send(
+                title: "Update Vitals on this Mac",
+                body: "\(phone) runs a newer Vitals Remote, so it can't connect. Open Settings and choose Check for Updates, then pair again.",
+                id: "remote-out-of-step-mac-\(phone)"
+            )
         }
     }
 

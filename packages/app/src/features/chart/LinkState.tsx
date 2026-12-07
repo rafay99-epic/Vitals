@@ -23,11 +23,13 @@ function Removed() {
   );
 }
 
+/** The browser client is served by the Mac, so out of step means this tab predates a Mac update: reloading fetches the matching version. */
 function OutOfStep({ serverProtocol }: { readonly serverProtocol: number | null }) {
   return (
     <View className="pt-10">
       <View className="gap-4 px-[22px] pb-6">
-        <Sans tone="ink2">Update the app or Vitals to the same version.</Sans>
+        <Sans tone="ink2">Vitals on the Mac was updated after this page opened. Reload to get the matching version.</Sans>
+        <Button label="Reload" block onPress={() => globalThis.location?.reload()} />
       </View>
       <Row label="This app" value={`${CLIENT_VERSION} · protocol ${String(PROTOCOL_VERSION)}`} plain />
       <Row label="Vitals on the Mac" value={serverProtocol === null ? "protocol unknown" : `protocol ${String(serverProtocol)}`} valueTone="alarmMedium" plain />
@@ -37,7 +39,7 @@ function OutOfStep({ serverProtocol }: { readonly serverProtocol: number | null 
 
 const BROKEN: Record<BrokenLink["_tag"], { readonly link: string; readonly word: string }> = {
   Revoked: { link: "removed", word: "Removed." },
-  Incompatible: { link: "out of step", word: "Out of step." },
+  Incompatible: { link: "needs a reload", word: "Reload." },
 };
 
 export function LinkState({ state, who }: { readonly state: BrokenLink; readonly who: string }) {

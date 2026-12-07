@@ -35,6 +35,7 @@ import { DropStore } from "../drop/DropStore.ts";
 import { loadTlsIdentity } from "../drop/tls.ts";
 import { Store } from "../persistence/Store.ts";
 import { LOOPBACK_HEADER } from "../ws/route.ts";
+import { OutOfStep, protocolOf, sideToUpdate } from "./outOfStep.ts";
 
 export interface LanInfo {
   readonly port: number;
@@ -143,6 +144,8 @@ export const layer = Layer.effect(
       Effect.runFork(bridge.send(message));
     };
 
+    const outOfStep = yield* OutOfStep;
+
     const advert = (): Promise<LanAdvert> =>
       Effect.runPromise(
         bridge.identity.pipe(
@@ -229,13 +232,19 @@ export const layer = Layer.effect(
         socket.send(message);
         return transport;
       };
-      const open = decodeOpen(decoder.decode(first.payload));
+      const opening = decoder.decode(first.payload);
+      const open = decodeOpen(opening);
       if (open._tag === "None") {
         refuse(socket, "unreadable opening");
+        const claimed = protocolOf(opening);
+        const known = store.lanDevice(lanKey);
+        if (known !== null && claimed !== null && claimed !== PROTOCOL_VERSION) Effect.runFork(outOfStep.notice(lanKey, known.name, sideToUpdate(claimed)));
         return accept(socket, answer, { t: "incompatible", protocol: PROTOCOL_VERSION });
       }
       if (open.value.v !== PROTOCOL_VERSION) {
         refuse(socket, "other protocol", { protocol: open.value.v });
+        const known = store.lanDevice(lanKey);
+        if (known !== null) Effect.runFork(outOfStep.notice(lanKey, known.name, sideToUpdate(open.value.v)));
         return accept(socket, answer, { t: "incompatible", protocol: PROTOCOL_VERSION });
       }
       if (open.value.t === "connect") {

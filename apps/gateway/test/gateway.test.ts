@@ -35,6 +35,7 @@ describe("pairing and auth", () => {
     const body = JSON.stringify({
       code: created.ok.code,
       device: { name: "Pixel", platform: "android", model: "P9", appVersion: "1" },
+      protocol: PROTOCOL_VERSION,
     });
     const first = await fetch(`${gateway.base}/api/pair`, { method: "POST", headers: ownerHeaders, body });
     expect(first.status).toBe(200);
@@ -51,7 +52,7 @@ describe("pairing and auth", () => {
     const paired = await fetch(`${gateway.base}/api/pair`, {
       method: "POST",
       headers: ownerHeaders,
-      body: JSON.stringify({ code: created.ok.code, device: { name: "Browser", platform: "web", model: "Mac", appVersion: "1" } }),
+      body: JSON.stringify({ code: created.ok.code, device: { name: "Browser", platform: "web", model: "Mac", appVersion: "1" }, protocol: PROTOCOL_VERSION }),
     });
     expect(paired.status).toBe(200);
     expect(decodePair(await paired.json()).token).toBeNull();
@@ -76,7 +77,7 @@ describe("pairing and auth", () => {
     const repaired = await fetch(`${gateway.base}/api/pair`, {
       method: "POST",
       headers: cookie,
-      body: JSON.stringify({ code: second.ok.code, device: { name: "Browser", platform: "web", model: "Mac", appVersion: "1" } }),
+      body: JSON.stringify({ code: second.ok.code, device: { name: "Browser", platform: "web", model: "Mac", appVersion: "1" }, protocol: PROTOCOL_VERSION }),
     });
     expect(repaired.status).toBe(200);
     expect((await fetch(`${gateway.base}/api/session`, { headers: cookie })).status).toBe(204);
@@ -99,7 +100,7 @@ describe("pairing and auth", () => {
       return fetch(`${started.base}/api/pair`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ code: created.ok.code, device: { name: "Browser", platform: "web", model: "Mac", appVersion: "1" } }),
+        body: JSON.stringify({ code: created.ok.code, device: { name: "Browser", platform: "web", model: "Mac", appVersion: "1" }, protocol: PROTOCOL_VERSION }),
       });
     };
     const cookieOf = (response: Response) => ({ ...ownerHeaders, cookie: (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "" });

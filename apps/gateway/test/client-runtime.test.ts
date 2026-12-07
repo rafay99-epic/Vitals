@@ -3,8 +3,11 @@ import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
 import { type ConnectionState, type Route, createConnection, knockOverLan, pair, pairOverLan, parsePairingUrl, probeLan } from "@vitals/client-runtime";
-import { fromBase64Url, generateKeyPair } from "@vitals/noise";
+import { LAN_PROLOGUE, PROTOCOL_VERSION } from "@vitals/contracts";
+import { type KeyPair, fromBase64Url, generateKeyPair, initiator } from "@vitals/noise";
+import * as Schema from "effect/Schema";
 
+import { quietGate } from "../src/lan/outOfStep.ts";
 import { OWNER, adminOp, pairDevice, sample, startGateway } from "./harness.ts";
 
 let gateway: Awaited<ReturnType<typeof startGateway>> | null = null;
@@ -76,6 +79,79 @@ const until = async (check: () => boolean, ms = 4000) => {
     await Bun.sleep(20);
   }
 };
+
+const decodeProblem = Schema.decodeUnknownSync(Schema.Struct({ code: Schema.String, message: Schema.String }));
+
+const openWithProtocol = (port: number, macKey: string, device: KeyPair, v: number) =>
+  new Promise<void>((resolve) => {
+    const noise = initiator({ localStatic: device, remoteStatic: fromBase64Url(macKey), prologue: new TextEncoder().encode(LAN_PROLOGUE) });
+    const socket = rawSocket(`ws://127.0.0.1:${String(port)}/lan`);
+    socket.addEventListener("open", () => socket.send(noise.writeMessage1(new TextEncoder().encode(JSON.stringify({ t: "connect", v, client: "old" })))));
+    socket.addEventListener("message", () => {
+      socket.close();
+      resolve();
+    });
+    socket.addEventListener("close", () => resolve());
+  });
+
+describe("phone and Mac on different protocols", () => {
+  test("pairing from another protocol is refused with the side to update, and the Mac hears it once per phone", async () => {
+    const running = await startGateway();
+    gateway = running;
+    const attempt = async (name: string, protocol: number | null) => {
+      const created = await adminOp(running.app, { _tag: "CreatePairing" });
+      if (created.ok?._tag !== "CreatePairing") throw new Error("no pairing");
+      const device = { name, platform: "android", model: "Emu", appVersion: "0.75" };
+      return withOwner(`${running.base}/api/pair`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(protocol === null ? { code: created.ok.code, device } : { code: created.ok.code, device, protocol }),
+      });
+    };
+    const older = await attempt("Old phone", PROTOCOL_VERSION - 1);
+    expect(older.status).toBe(426);
+    expect(decodeProblem(await older.json()).message).toBe("This Mac runs a newer Vitals. Update this app, then pair again.");
+    expect((await attempt("Old phone", PROTOCOL_VERSION - 1)).status).toBe(426);
+    const newer = await attempt("New phone", PROTOCOL_VERSION + 1);
+    expect(decodeProblem(await newer.json()).message).toContain("Update Vitals on the Mac");
+    await until(() => running.app.received.filter((message) => message.t === "phoneOutOfStep").length === 2);
+    expect(running.app.received.filter((message) => message.t === "phoneOutOfStep")).toEqual([
+      { t: "phoneOutOfStep", phone: "Old phone", update: "phone" },
+      { t: "phoneOutOfStep", phone: "New phone", update: "mac" },
+    ]);
+    expect((await attempt("Store build without the field", null)).status).toBe(200);
+  });
+
+  test("the phone checks the Mac's protocol before pairing and names the side to update", async () => {
+    const asked: Array<string> = [];
+    const olderMac: typeof fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        const url = String(input instanceof Request ? input.url : input);
+        asked.push(new URL(url).pathname);
+        return Response.json({ ok: true, protocol: PROTOCOL_VERSION - 1 });
+      },
+      { preconnect: fetch.preconnect },
+    );
+    const outcome = await pair({ baseUrl: "http://mac.test", code: "ABCDEFGH" }, { name: "Test phone", platform: "android", model: "Emu", appVersion: "1.0.0" }, olderMac);
+    expect(outcome).toEqual({ ok: false, message: "This Mac runs an older Vitals. Update Vitals on the Mac (Settings, Check for Updates), then pair again." });
+    expect(asked).toEqual(["/api/health"]);
+  });
+
+  test("against a newer Mac the phone still asks to pair, so the Mac can tell its owner, and names this app as behind", async () => {
+    const asked: Array<string> = [];
+    const newerMac: typeof fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        const url = String(input instanceof Request ? input.url : input);
+        asked.push(new URL(url).pathname);
+        return url.endsWith("/api/health") ? Response.json({ ok: true, protocol: PROTOCOL_VERSION + 1 }) : Response.json({ code: "protocol_incompatible", message: "x" }, { status: 426 });
+      },
+      { preconnect: fetch.preconnect },
+    );
+    const outcome = await pair({ baseUrl: "http://mac.test", code: "ABCDEFGH" }, { name: "Test phone", platform: "android", model: "Emu", appVersion: "1.0.0" }, newerMac);
+    expect(outcome).toEqual({ ok: false, message: "This Mac runs a newer Vitals. Update this app, then pair again." });
+    expect(asked).toEqual(["/api/health", "/api/pair"]);
+  });
+});
 
 describe("client runtime against the gateway", () => {
   test("pairs from a QR link, reaches Ready, streams, suspends and wakes", async () => {
@@ -434,5 +510,31 @@ describe("client runtime against the gateway", () => {
     answer();
     expect((await inFlight).ok).toBe(true);
     connection.dispose();
+  });
+});
+
+describe("out-of-step notices over Wi-Fi", () => {
+  test("a paired phone on another protocol is refused and the Mac hears it by name; a stranger is refused silently", async () => {
+    const running = await startGateway();
+    gateway = running;
+    const paired = await pairByWifi(running, true);
+    if (!paired.outcome.ok) throw new Error("pairing failed");
+    await openWithProtocol(paired.port, paired.key, paired.device, PROTOCOL_VERSION - 1);
+    await openWithProtocol(paired.port, paired.key, generateKeyPair(), PROTOCOL_VERSION - 1);
+    await until(() => running.app.received.some((message) => message.t === "phoneOutOfStep"));
+    await Bun.sleep(100);
+    expect(running.app.received.filter((message) => message.t === "phoneOutOfStep")).toEqual([{ t: "phoneOutOfStep", phone: "Pixel 9", update: "phone" }]);
+  });
+});
+
+describe("out-of-step notices", () => {
+  test("one per phone per quiet period, and no more than three a minute in all", () => {
+    const gate = quietGate(600_000);
+    expect(gate("a", 0)).toBe(true);
+    expect(gate("a", 1_000)).toBe(false);
+    expect(gate("b", 2_000)).toBe(true);
+    expect(gate("c", 3_000)).toBe(true);
+    expect(gate("d", 4_000)).toBe(false);
+    expect(gate("d", 61_000)).toBe(true);
   });
 });
