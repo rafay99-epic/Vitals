@@ -37,6 +37,9 @@ import { LiveData } from "./live.ts";
 
 const makeCommandId = Schema.decodeUnknownSync(CommandId);
 const FLUSH_MS = 10_000;
+// This module loads with the app, so it stands in for launch when timing the first connect.
+const LAUNCHED_AT = Date.now();
+const FIRST_SAMPLE_WINDOW_MS = 30_000;
 
 const UPDATE = updateInfo();
 
@@ -100,6 +103,8 @@ export class Remote {
   private readonly flushTimer: ReturnType<typeof setInterval>;
   private flushing = false;
   private readonly stopSampleClock: (() => void) | null;
+  private readonly stopFirstSample: () => void;
+  private readonly stopMacMemory: () => void;
 
   private readonly stopNearbyWatch: () => void;
   private readonly stopLocalWatch: () => void;
@@ -115,6 +120,8 @@ export class Remote {
     onLink: (credentials: Credentials) => void,
   ) {
     this.link = new Store(credentials);
+    // When the last connect finished; cleared once its first reading arrives.
+    let connectedAt: number | null = null;
     const relink = (next: Credentials) => {
       if (JSON.stringify(next) === JSON.stringify(this.link.get())) return;
       this.link.set(next);
@@ -128,6 +135,10 @@ export class Remote {
         macKey: () => this.link.get().macKey ?? null,
         deviceKey,
         onRoutes: (routes, via) => relink(learnRoutes(this.link.get(), routes, via)),
+        onConnected: (timing) => {
+          connectedAt = Date.now();
+          this.record("info", "client.conn.ready", { ...timing, sinceLaunchMs: connectedAt - LAUNCHED_AT });
+        },
         lanEnrolled: () => this.link.get().lanBound === true,
         onLanUnknown: () => relink({ ...this.link.get(), lanBound: false }),
         clientVersion: CLIENT_VERSION,
@@ -143,6 +154,23 @@ export class Remote {
     );
     this.live = new LiveData(this.connection);
     this.stopSampleClock = diagnostics.enabled ? this.live.latest.subscribe(() => diagnostics.sample(Date.now())) : null;
+    this.stopFirstSample = this.live.latest.subscribe(() => {
+      if (connectedAt === null || this.live.receivedAt < connectedAt) return;
+      const now = Date.now();
+      // A reading that came much later belongs to a screen opened later, not to the connect.
+      if (now - connectedAt > FIRST_SAMPLE_WINDOW_MS) {
+        connectedAt = null;
+        return;
+      }
+      const state = this.connection.state.get();
+      this.record("info", "client.conn.firstSample", { afterConnectMs: now - connectedAt, sinceLaunchMs: now - LAUNCHED_AT, ...(state._tag === "Ready" ? { route: state.route } : {}) });
+      connectedAt = null;
+    });
+    // The Mac's name and model are kept with the pairing, so the next launch can show them before connecting.
+    this.stopMacMemory = this.connection.state.subscribe(() => {
+      const state = this.connection.state.get();
+      if (state._tag === "Ready" && state.hello.mac !== null) relink({ ...this.link.get(), mac: state.hello.mac });
+    });
     this.events = new MacEvents(this.connection);
     this.clips = new MacClips(this.connection, (message) => this.show(message, "bad"));
     this.drops = new MacDrops(this.connection, dropEngine, openShelf(), credentials.deviceId, () => dropEndpointsOf(this.link.get()), (message) => this.show(message, "bad"), pushTarget);
@@ -267,6 +295,8 @@ export class Remote {
     this.stopBind();
     this.stopPush();
     this.stopSampleClock?.();
+    this.stopFirstSample();
+    this.stopMacMemory();
     clearInterval(this.flushTimer);
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
     this.live.dispose();

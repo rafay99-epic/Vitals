@@ -51,9 +51,19 @@ const start = (): void => {
 if (errorReports.get()) start();
 const PRIVATE_TEXT = new Set(["client.ui.failure"]);
 
+const CRUMB_LEVEL: Record<ActivityLevel, Sentry.SeverityLevel> = { debug: "debug", info: "info", warn: "warning", error: "error" };
+
 clientLog.listen((event) => {
   if (!started || !errorReports.get() || event.kind === "client.app.fault") return;
-  LOG[event.level](event.kind, PRIVATE_TEXT.has(event.kind) ? {} : scrubRecord(event.data));
+  const data = PRIVATE_TEXT.has(event.kind) ? {} : scrubRecord(event.data);
+  LOG[event.level](event.kind, data);
+  // Connection steps ride along on any later crash or error, and the route tags every event.
+  if (!event.kind.startsWith("client.conn.")) return;
+  Sentry.addBreadcrumb({ category: "connection", message: event.kind, level: CRUMB_LEVEL[event.level], data });
+  const route = event.data["route"];
+  if (event.kind === "client.conn.ready" && typeof route === "string") Sentry.setTag("route", route);
+  // Off the link there is no route: a crash while reconnecting must not carry the last session's.
+  if (event.kind === "client.conn.state" && event.data["to"] !== "Ready") Sentry.setTag("route", "none");
 });
 
 export const setErrorReports = (on: boolean): void => {

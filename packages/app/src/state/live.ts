@@ -143,7 +143,11 @@ export class LiveData {
     );
   }
 
+  /** When the phone last received a live sample (its own clock), or 0. */
+  receivedAt = 0;
+
   ingest(sample: LiveSample): void {
+    this.receivedAt = Date.now();
     for (const key of SERIES_KEYS) {
       const value = EXTRACTORS[key](sample);
       if (typeof value === "number" && Number.isFinite(value)) this.buffers.get(key)?.push(value);
