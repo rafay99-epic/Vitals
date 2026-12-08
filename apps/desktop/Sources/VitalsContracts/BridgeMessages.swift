@@ -222,6 +222,8 @@ package enum BridgeQuery: Equatable, Sendable {
     case clipPut(items: [ClipPlacement], to: ClipDestination, folder: String?, deviceName: String)
     case fsThumbs(paths: [String], pixels: Int)
     case fsOpen(path: String)
+    case diskUsage
+    case diskSize
 }
 
 extension BridgeQuery: Decodable {
@@ -251,6 +253,8 @@ extension BridgeQuery: Decodable {
             self = .fsThumbs(paths: try c.decode([String].self, forKey: .paths), pixels: try c.decode(Int.self, forKey: .pixels))
         case "FsOpen":
             self = .fsOpen(path: try c.decode(String.self, forKey: .path))
+        case "DiskUsage": self = .diskUsage
+        case "DiskSize": self = .diskSize
         case let other:
             throw DecodingError.dataCorruptedError(forKey: ._tag, in: c, debugDescription: "unknown query \(other)")
         }

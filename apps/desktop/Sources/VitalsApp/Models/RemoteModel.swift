@@ -65,6 +65,7 @@ final class RemoteModel {
         return watcher
     }()
     @ObservationIgnored private var gateway: GatewayProcess?
+    @ObservationIgnored private lazy var disk = DiskUsageCenter(file: Self.dataDirectory.appendingPathComponent("disk.json"))
     @ObservationIgnored private var restartTask: Task<Void, Never>?
     @ObservationIgnored private var restartAttempt = 0
     @ObservationIgnored private var gatewayGeneration = 0
@@ -228,6 +229,7 @@ final class RemoteModel {
         lanAdvertiser.update(nil)
         endAllPairPrompts()
         updateVitalsNeeds()
+        disk.cancel()
         failAdminWaiters("Remote access is off")
     }
 
@@ -362,6 +364,11 @@ final class RemoteModel {
         case let .fsOpen(path):
             Transfers.reveal(path)
             send(.result(id: id, ok: .fsOpen, error: nil))
+        case .diskUsage:
+            send(.result(id: id, ok: .diskUsage(disk.report), error: nil))
+        case .diskSize:
+            disk.sizeNow()
+            send(.result(id: id, ok: .diskSize(disk.report), error: nil))
         }
     }
 
@@ -659,6 +666,9 @@ final class RemoteModel {
         if gateway != nil, !needs.topics.isEmpty {
             sampleSeq += 1
             send(.sample(vitals.wireSample(seq: sampleSeq, topics: Set(needs.topics), at: now)))
+        }
+        if gateway != nil {
+            disk.sampled(cpuPercent: vitals.cpuUsage, thermal: vitals.thermalState, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, now: now)
         }
         let thermal = vitals.thermalState
         if thermal != lastThermal {

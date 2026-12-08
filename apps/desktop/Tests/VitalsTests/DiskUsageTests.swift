@@ -1,0 +1,159 @@
+import Testing
+import Foundation
+@testable import VitalsCore
+@testable import VitalsMachine
+@testable import VitalsContracts
+
+struct DiskUsageTests {
+    private final class Home {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("VitalsDiskTest-\(UUID().uuidString)", isDirectory: true)
+        private var locked: [URL] = []
+
+        var layout: DiskLayout { DiskLayout(home: url, applications: [url.appendingPathComponent("Applications")]) }
+
+        @discardableResult
+        func file(_ path: String, bytes: Int = 8_192) throws -> URL {
+            let target = url.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 0x41, count: bytes).write(to: target)
+            return target
+        }
+
+        func lock(_ path: String) throws {
+            let target = url.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+            try Data(repeating: 0x41, count: 8_192).write(to: target.appendingPathComponent("secret.bin"))
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: target.path)
+            locked.append(target)
+        }
+
+        deinit {
+            locked.forEach { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: $0.path) }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    @Test func aFolderMacOSKeepsVitalsOutOfIsReportedNotCountedAsZero() throws {
+        let home = Home()
+        try home.file("Downloads/open.bin")
+        try home.lock("Downloads/locked")
+
+        let size = FolderSizer().measure(home.url.appendingPathComponent("Downloads"))
+        #expect(size.bytes >= 8_192)
+        #expect(size.unreadable.map(\.lastPathComponent) == ["locked"])
+    }
+
+    @Test func aCategoryNothingCouldBeReadInHasNoSize() throws {
+        let home = Home()
+        try home.lock("Library/Mail")
+
+        let mail = DiskSizing.Pass(layout: home.layout).size(.mail)
+        #expect(mail.bytes == nil)
+        #expect(mail.unreadable == ["Mail"])
+        #expect(mail.items.isEmpty)
+    }
+
+    @Test func aPartlyReadableCategoryCountsOnlyWhatItReadAndNamesTheRest() throws {
+        let home = Home()
+        try home.file("Library/Messages/Attachments/photo.heic", bytes: 20_000)
+        try home.lock("Library/Mail")
+
+        let mail = DiskSizing.Pass(layout: home.layout).size(.mail)
+        #expect((mail.bytes ?? 0) >= 20_000)
+        #expect(mail.items.map(\.name) == ["Messages"])
+        #expect(mail.unreadable == ["Mail"])
+    }
+
+    @Test func aCategoryWithNothingOnDiskIsAnHonestZero() {
+        let mail = DiskSizing.Pass(layout: Home().layout).size(.mail)
+        #expect(mail.bytes == 0)
+        #expect(mail.unreadable.isEmpty)
+    }
+
+    @Test func nodeModulesMoveFromDocumentsToDeveloper() throws {
+        let home = Home()
+        try home.file("Code/app/src/main.ts", bytes: 4_096)
+        try home.file("Code/app/node_modules/react/index.js", bytes: 40_000)
+        try home.file("Code/app/node_modules/react/node_modules/scheduler/index.js", bytes: 40_000)
+
+        let pass = DiskSizing.Pass(layout: home.layout)
+        let documents = pass.size(.documents)
+        let developer = pass.size(.developer)
+        let code = try #require(documents.items.first { $0.name == "Code" })
+        let modules = try #require(developer.items.first { $0.name == "node_modules" })
+        #expect(code.bytes < 40_000)
+        #expect(modules.bytes >= 80_000)
+        #expect(modules.note == "Installed packages in 1 project")
+    }
+
+    @Test func hardLinkedFilesCountOnce() throws {
+        let home = Home()
+        let original = try home.file("Documents/big.bin", bytes: 64_000)
+        let link = home.url.appendingPathComponent("Downloads/big.bin")
+        try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.linkItem(at: original, to: link)
+
+        let pass = DiskSizing.Pass(layout: home.layout)
+        #expect((pass.size(.documents).bytes ?? 0) >= 64_000)
+        #expect(pass.size(.downloads).bytes == 0)
+    }
+
+    @Test func manySmallItemsFoldIntoEverythingElse() throws {
+        let home = Home()
+        for index in 0..<10 { try home.file("Downloads/file\(index).bin", bytes: 8_192 * (index + 1)) }
+
+        let downloads = DiskSizing.Pass(layout: home.layout).size(.downloads)
+        #expect(downloads.items.count == DiskSizing.shownItems)
+        #expect(downloads.items.first?.name == "file9.bin")
+        #expect(downloads.items.last?.name == "Everything else")
+        #expect(downloads.items.reduce(0) { $0 + $1.bytes } == downloads.bytes)
+    }
+
+    @Test func everythingElseIsWhatTheNamedRowsLeaveAndCarriesTheUnreadableNames() {
+        let volume = StartupVolume(totalBytes: 500, freeBytes: 100, systemBytes: 30)
+        let categories = [
+            WireDiskCategory(id: .system, bytes: 30),
+            WireDiskCategory(id: .documents, bytes: 200, unreadable: ["Desktop"]),
+            WireDiskCategory(id: .mail, unreadable: ["Mail"])
+        ]
+        let other = DiskSizing.other(volume: volume, categories: categories)
+        #expect(other.bytes == 170)
+        #expect(other.unreadable == ["Desktop", "Mail"])
+
+        let overcounted = DiskSizing.other(volume: volume, categories: [WireDiskCategory(id: .documents, bytes: 900)])
+        #expect(overcounted.bytes == nil)
+        #expect(DiskSizing.other(volume: nil, categories: categories).bytes == nil)
+    }
+
+    @Test func sizingWaitsForAnIdleMac() {
+        #expect(DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .nominal, lowPower: false))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: 45, thermal: .nominal, lowPower: false))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .serious, lowPower: false))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .fair, lowPower: true))
+    }
+
+    @Test func sizingRunsAboutOnceAnHour() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let ms = { (date: Date) in Int64(date.timeIntervalSince1970 * 1000) }
+        #expect(DiskUsageCenter.isDue(sizedAt: nil, lastStart: nil, now: now))
+        #expect(!DiskUsageCenter.isDue(sizedAt: ms(now.addingTimeInterval(-600)), lastStart: nil, now: now))
+        #expect(DiskUsageCenter.isDue(sizedAt: ms(now.addingTimeInterval(-3_700)), lastStart: nil, now: now))
+        #expect(!DiskUsageCenter.isDue(sizedAt: nil, lastStart: now.addingTimeInterval(-60), now: now))
+    }
+
+    @MainActor
+    @Test func aSavedReportComesBackWithoutAStaleSizing() throws {
+        let home = Home()
+        let file = home.url.appendingPathComponent("disk.json")
+        var saved = DiskUsageCenter.empty
+        saved.sizedAt = 1_790_000_000_000
+        saved.sizing = WireDiskSizing(startedAt: 1, done: 2, total: 9)
+        try FileManager.default.createDirectory(at: home.url, withIntermediateDirectories: true)
+        try JSONEncoder().encode(saved).write(to: file)
+
+        let center = DiskUsageCenter(file: file, layout: home.layout)
+        #expect(center.report.sizedAt == 1_790_000_000_000)
+        #expect(center.report.sizing == nil)
+        #expect(center.report.categories.map(\.id) == DiskSizing.order)
+    }
+}

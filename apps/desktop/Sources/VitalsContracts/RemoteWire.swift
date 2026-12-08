@@ -661,6 +661,8 @@ package enum QueryResult: Equatable, Sendable {
     case clipPut(placed: Int)
     case fsThumbs([WireThumb])
     case fsOpen
+    case diskUsage(WireDiskReport)
+    case diskSize(WireDiskReport)
 }
 
 package struct WireThumb: Codable, Equatable, Sendable {
@@ -674,7 +676,7 @@ package struct WireThumb: Codable, Equatable, Sendable {
 }
 
 extension QueryResult: Encodable {
-    private enum Keys: String, CodingKey { case _tag, result, series, text, settings, stored, bytes, files, placed, thumbs }
+    private enum Keys: String, CodingKey { case _tag, result, series, text, settings, stored, bytes, files, placed, thumbs, report }
 
     package func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Keys.self)
@@ -705,6 +707,12 @@ extension QueryResult: Encodable {
             try c.encode(thumbs, forKey: .thumbs)
         case .fsOpen:
             try c.encode("FsOpen", forKey: ._tag)
+        case let .diskUsage(report):
+            try c.encode("DiskUsage", forKey: ._tag)
+            try c.encode(report, forKey: .report)
+        case let .diskSize(report):
+            try c.encode("DiskSize", forKey: ._tag)
+            try c.encode(report, forKey: .report)
         }
     }
 }
