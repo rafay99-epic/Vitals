@@ -9,7 +9,7 @@ import { notificationPermission } from "../../notifications/alerts";
 import type { PermissionState } from "../../notifications/permission.ts";
 import { scopeLine } from "../../state/commands.ts";
 import { useScopes } from "../../state/useScopes.ts";
-import { useStore } from "../../state/useStore.ts";
+import { macOf, useConnection } from "../../state/useVitals.ts";
 import { AlertsScreen } from "./AlertsScreen.tsx";
 import { FirstBeat } from "../../components/FirstBeat.tsx";
 
@@ -17,7 +17,7 @@ const ALERTS: Record<PermissionState, string> = { granted: "on", prompt: "ask ne
 
 export function WelcomeFlow() {
   const remote = useRemote();
-  const state = useStore(remote.connection.state);
+  const mac = useConnection(macOf);
   const scopes = useScopes();
   const [permission, setPermission] = useState<PermissionState | null>(null);
   const [step, setStep] = useState<"admitted" | "alerts">("admitted");
@@ -31,7 +31,6 @@ export function WelcomeFlow() {
 
   if (step === "alerts") return <AlertsScreen onDone={finish} />;
 
-  const mac = state._tag === "Ready" ? state.hello.mac : null;
   const next = () => (permission === "prompt" ? setStep("alerts") : finish());
 
   return (

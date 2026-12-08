@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { TerminalSession, TerminalSink } from "@vitals/app/state/terminal.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import { helloOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import { type Line, PALETTE, XtermScreen } from "@vitals/app/state/xtermScreen.ts";
 import { type TerminalId, type TerminalInfo, type TerminalSize, TERMINAL_LIMITS } from "@vitals/contracts";
 import * as Clipboard from "expo-clipboard";
@@ -340,8 +341,7 @@ export function TerminalScreen({ navigation }: Props) {
   const sessions = useStore(remote.terminals.sessions);
   const [unlocked, setUnlocked] = useState(() => Date.now() - unlockedAt < UNLOCK_MS);
   const [active, setActive] = useState<TerminalId | null>(null);
-  const state = useStore(remote.connection.state);
-  const supported = state._tag === "Ready" && state.hello.terminal === true;
+  const supported = useConnection(helloOf)?.terminal === true;
   const open = supported && unlocked && access.terminal;
 
   useEffect(() => {

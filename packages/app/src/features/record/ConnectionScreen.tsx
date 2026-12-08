@@ -10,6 +10,7 @@ import { hostOf } from "../../lib/host.ts";
 import { TAILSCALE_STORE_URL } from "../../lib/links.ts";
 import type { RecordStackParams } from "../../navigation/types.ts";
 import { useStore } from "../../state/useStore.ts";
+import { sessionOf, useConnection } from "../../state/useVitals.ts";
 
 type Props = NativeStackScreenProps<RecordStackParams, "Connection">;
 
@@ -80,13 +81,13 @@ function Step({ done, label, detail, action, onPress }: { readonly done: boolean
 export function ConnectionScreen({ navigation }: Props) {
   const remote = useRemote();
   const link = useStore(remote.link);
-  const state = useStore(remote.connection.state);
+  const session = useConnection(sessionOf);
   useStore(nearby);
   const [test, setTest] = useState<Test>({ _tag: "Idle" });
   const tailnet = link.baseUrl;
   const lan = [...nearbyEndpoints(link.macKey), ...(link.lan ?? [])];
-  const route = state._tag === "Ready" ? state.route : null;
-  const latency = state._tag === "Ready" && state.latencyMs !== null ? ` · ${String(state.latencyMs)} ms` : "";
+  const route = session?.route ?? null;
+  const latency = session !== null && session.latencyMs !== null ? ` · ${String(session.latencyMs)} ms` : "";
 
   const runTest = () => {
     if (tailnet === null) return;

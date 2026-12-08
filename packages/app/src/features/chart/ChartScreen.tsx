@@ -1,4 +1,5 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import type { ConnectionState } from "@vitals/client-runtime";
 import type { KeepAwakeState, LiveSample, MacInfo } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { type Channel, CHANNEL_ORDER, ChannelRow, channels, Screen, useWide } from "@vitals/ui";
@@ -8,7 +9,7 @@ import { TabHeader } from "../../components/TabHeader.tsx";
 import { useRemote } from "../../connection/useRemote.ts";
 import type { ChartStackParams } from "../../navigation/types.ts";
 import { useStore } from "../../state/useStore.ts";
-import { useLatest, useSignal } from "../../state/useVitals.ts";
+import { macOf, useConnection, useLatest, useSignal } from "../../state/useVitals.ts";
 import { ChartBanners } from "./ChartBanners.tsx";
 import { CHANNELS, CHART_COMPACT, CHART_FULL, LIVE_STATE, LIVE_TOPICS, rowState } from "./channels.ts";
 import { EventStrip } from "./EventStrip.tsx";
@@ -80,16 +81,17 @@ const HARDWARE_OF: Record<Hint, (sample: LiveSample | null) => Hardware> = {
   "false-false": hardware(false, false),
 };
 
+const brokenOf = (state: ConnectionState) => (isBroken(state) ? state : null);
+
 const hintOf = (mac: MacInfo | null): Hint => `${mac?.hasFans !== false}-${mac?.hasBattery !== false}`;
 
 export function ChartScreen({ navigation }: Props) {
   useLiveTopics(LIVE_TOPICS);
-  const remote = useRemote();
-  const state = useStore(remote.connection.state);
+  const broken = useConnection(brokenOf);
   const wide = useWide();
-  const mac = state._tag === "Ready" ? state.hello.mac : null;
+  const mac = useConnection(macOf);
   const missing = HARDWARE[useLatest(HARDWARE_OF[hintOf(mac)])];
-  if (isBroken(state)) return <LinkState state={state} who={mac?.name ?? "Your Mac"} />;
+  if (broken !== null) return <LinkState state={broken} who={mac?.name ?? "Your Mac"} />;
   const shown = (channel: Channel) => !missing.has(channel);
   const memoryMax = mac?.memoryBytes ?? null;
   const open = (channel: Channel) => navigation.navigate("Channel", { channel });

@@ -3,6 +3,7 @@ import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import type { Moving } from "@vitals/app/state/clips.ts";
 import { fraction, type Progress as TransferProgress } from "@vitals/app/state/transfer.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import { routeOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon } from "../../kit/Icon.tsx";
@@ -42,10 +43,10 @@ const amountLine = (moving: Moving, progress: TransferProgress): string => {
 function Moved({ moving, floating }: { readonly moving: Moving; readonly floating: boolean }) {
   const theme = useTheme();
   const progress = useStore(moving.transfer.progress);
-  const state = useStore(useRemote().connection.state);
+  const via = useConnection(routeOf);
   if (!visible(moving, progress)) return null;
   const canStop = progress.phase === "running" || progress.phase === "waiting";
-  const route = state._tag === "Ready" ? (state.route === "lan" ? "Wi-Fi" : "Tailscale") : null;
+  const route = via === null ? null : via === "lan" ? "Wi-Fi" : "Tailscale";
   const amount = amountLine(moving, progress);
   const live = route !== null && progress.phase === "running" && !preparing(moving, progress);
   const waiting = progress.phase === "waiting";

@@ -3,6 +3,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { channel } from "@vitals/app/lib/variant.ts";
 import { KEYCHAIN_OPTIONS } from "@vitals/app/persistence/credentials.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import { isReady, macOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import { Store } from "@vitals/client-runtime";
 import * as SecureStore from "expo-secure-store";
 import { useEffect } from "react";
@@ -29,16 +30,17 @@ const remember = (name: string): void => {
  */
 export const useMacReset = (): string | null => {
   const remote = useRemote();
-  const state = useStore(remote.connection.state);
+  const ready = useConnection(isReady);
+  const mac = useConnection(macOf);
   const found = useStore(nearby);
   const name = useStore(macName);
 
   useEffect(() => {
-    if (state._tag === "Ready" && state.hello.mac !== null) remember(state.hello.mac.name);
-  }, [state]);
+    if (mac !== null) remember(mac.name);
+  }, [mac]);
 
   const ours = remote.credentials.macKey ?? null;
-  if (state._tag === "Ready" || name === null || ours === null) return null;
+  if (ready || name === null || ours === null) return null;
   const here = found.filter((mac) => (mac.txt["c"] === "dev") === (channel === "dev"));
   if (here.some((mac) => macKeyOf(mac) === ours)) return null;
   return here.some((mac) => (mac.txt["n"] ?? mac.name) === name && macKeyOf(mac) !== null) ? name : null;

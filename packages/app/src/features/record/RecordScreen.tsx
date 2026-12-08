@@ -13,13 +13,12 @@ import { deviceInfo } from "../../lib/device.ts";
 import { haptics } from "../../lib/haptics";
 import { addressOf } from "../../lib/host.ts";
 import type { RecordStackParams } from "../../navigation/types.ts";
-import { linkOf } from "../../state/vitals.ts";
 import { notificationPermission, requestNotifications } from "../../notifications/alerts";
 import { startAlertWatch } from "../../notifications/background";
 import type { PermissionState } from "../../notifications/permission.ts";
 import { CONSENT_HINT, scopeLine } from "../../state/commands.ts";
 import { useScopes } from "../../state/useScopes.ts";
-import { useStore } from "../../state/useStore.ts";
+import { isReady, macOf, useConnection, useLink } from "../../state/useVitals.ts";
 import { DiagnosticsEntry } from "../diagnostics/DiagnosticsEntry";
 import { UpdatesSection } from "../updates/UpdatesSection";
 
@@ -46,7 +45,9 @@ function AppsPending({ error }: { readonly error: string | null }) {
 
 export function RecordScreen({ navigation }: Props) {
   const remote = useRemote();
-  const state = useStore(remote.connection.state);
+  const ready = useConnection(isReady);
+  const mac = useConnection(macOf);
+  const link = useLink();
   const scopes = useScopes();
   const destructive = scopes.includes("destructive");
   const operate = scopes.includes("operate");
@@ -56,7 +57,6 @@ export function RecordScreen({ navigation }: Props) {
   const [bundleId, setBundleId] = useState("");
   const [focus, setFocus] = useState<Focus | null>(null);
 
-  const ready = state._tag === "Ready";
   const [appsError, setAppsError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
@@ -91,7 +91,6 @@ export function RecordScreen({ navigation }: Props) {
       setPermission(await notificationPermission());
     });
 
-  const mac = state._tag === "Ready" ? state.hello.mac : null;
   const running = apps?.running ?? [];
   const emulators = apps?.emulators ?? [];
 
@@ -102,7 +101,7 @@ export function RecordScreen({ navigation }: Props) {
         <Row plain label="Model" value={mac === null ? "--" : `${mac.chip} · ${mac.model}`} />
         <Row plain label="macOS" value={mac?.os ?? "--"} />
         <Row plain label="Vitals" value={mac === null ? "--" : `${mac.vitalsVersion} (${mac.channel})`} />
-        <Row label="Connection" detail={addressOf(remote.credentials)} value={linkOf(state).label} onPress={() => navigation.navigate("Connection")} />
+        <Row label="Connection" detail={addressOf(remote.credentials)} value={link.label} onPress={() => navigation.navigate("Connection")} />
       </Section>
 
       <Section title="This device">
