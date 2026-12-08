@@ -23,7 +23,7 @@ package final class FolderSizer {
 
     private enum Read {
         case values(URLResourceValues)
-        case denied
+        case unreadable
         case missing
     }
 
@@ -36,7 +36,7 @@ package final class FolderSizer {
         let root: URLResourceValues
         switch Self.read(url) {
         case .values(let values): root = values
-        case .denied:
+        case .unreadable:
             size.unreadable.append(url)
             return size
         case .missing:
@@ -56,14 +56,14 @@ package final class FolderSizer {
         do {
             _ = try FileManager.default.contentsOfDirectory(atPath: dir.path)
         } catch {
-            if Self.isDenied(error) { size.unreadable.append(dir) }
+            if Self.isUnreadable(error, at: dir) { size.unreadable.append(dir) }
             return
         }
-        let denied = DeniedList()
+        let unreadable = UnreadableList()
         guard let enumerator = FileManager.default.enumerator(
             at: dir, includingPropertiesForKeys: Self.keys, options: [],
             errorHandler: { url, error in
-                if Self.isDenied(error) { denied.urls.append(url) }
+                if Self.isUnreadable(error, at: url) { unreadable.urls.append(url) }
                 return true
             }
         ) else { return }
@@ -72,7 +72,7 @@ package final class FolderSizer {
             let values: URLResourceValues
             switch Self.read(url) {
             case .values(let read): values = read
-            case .denied:
+            case .unreadable:
                 size.unreadable.append(url)
                 continue
             case .missing: continue
@@ -95,7 +95,7 @@ package final class FolderSizer {
             }
             size.bytes += allocated(values)
         }
-        size.unreadable += denied.urls
+        size.unreadable += unreadable.urls
     }
 
     private func allocated(_ values: URLResourceValues) -> UInt64 {
@@ -109,8 +109,12 @@ package final class FolderSizer {
         do {
             return .values(try url.resourceValues(forKeys: Set(keys)))
         } catch {
-            return isDenied(error) ? .denied : .missing
+            return isUnreadable(error, at: url) ? .unreadable : .missing
         }
+    }
+
+    package static func isUnreadable(_ error: Error, at url: URL) -> Bool {
+        isDenied(error) || FileManager.default.fileExists(atPath: url.path)
     }
 
     package static func isDenied(_ error: Error) -> Bool {
@@ -122,7 +126,7 @@ package final class FolderSizer {
     }
 }
 
-private final class DeniedList {
+private final class UnreadableList {
     var urls: [URL] = []
 }
 

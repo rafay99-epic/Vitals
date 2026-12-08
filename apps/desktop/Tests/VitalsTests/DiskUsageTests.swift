@@ -157,6 +157,15 @@ struct DiskUsageTests {
         #expect(system + data <= volume.totalBytes)
     }
 
+    @Test func anErrorOnAFolderThatStillExistsIsUnreadableNotZero() throws {
+        let home = Home()
+        let folder = try home.file("Documents/kept.bin").deletingLastPathComponent()
+        let ioError = NSError(domain: NSPOSIXErrorDomain, code: Int(EIO))
+        #expect(FolderSizer.isUnreadable(ioError, at: folder))
+        #expect(!FolderSizer.isUnreadable(ioError, at: home.url.appendingPathComponent("gone")))
+        #expect(FolderSizer.isUnreadable(NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES)), at: home.url.appendingPathComponent("gone")))
+    }
+
     @Test func sizingWaitsForAnIdleMac() {
         #expect(DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .nominal, lowPower: false))
         #expect(!DiskUsageCenter.isIdle(cpuPercent: 45, thermal: .nominal, lowPower: false))
