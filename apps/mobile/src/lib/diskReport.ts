@@ -2,34 +2,47 @@ import { Store } from "@vitals/client-runtime";
 import { readSavedDisk, type SavedDisk, worthKeeping } from "@vitals/app/state/disk.ts";
 import { File, Paths } from "expo-file-system";
 
-/**
- * The last disk report this phone got from the Mac, kept on disk so Disk opens on it at once and
- * still shows it, in grey, when the Mac can't be reached. One file for the current pairing; another
- * pairing's report is never shown.
- */
+/** The newest disk report this phone got from the Mac, which may be partway through a sizing. */
 export const savedDisk = new Store<SavedDisk | null>(null);
+
+/**
+ * The last finished report, kept on disk so Disk opens on it at once and shows it, in grey, when the
+ * Mac can't be reached. One file for the current pairing; another pairing's report is deleted.
+ */
+export const keptDisk = new Store<SavedDisk | null>(null);
 
 /** True while the Mac doesn't answer Disk's last request, so Disk and a category's breakdown grey out together. */
 export const diskUnanswered = new Store(false);
 
 const file = () => new File(Paths.document, "disk-v1.json");
 
-/** Loads the report kept for this pairing (`owner` is this phone's device id in it), once per owner. */
+/**
+ * Loads the report kept for this pairing (`owner` is this phone's device id in it), once per owner,
+ * and deletes a file kept for another pairing, so a replaced Mac's folder names don't stay on the phone.
+ */
 export const loadSavedDisk = (owner: string): void => {
   if (savedDisk.get()?.owner === owner) return;
+  let mine: SavedDisk | null = null;
   try {
     const target = file();
-    const saved = target.exists ? readSavedDisk(target.textSync()) : null;
-    savedDisk.set(saved?.owner === owner ? saved : null);
+    if (target.exists) {
+      const saved = readSavedDisk(target.textSync());
+      if (saved?.owner === owner) mine = saved;
+      else target.delete();
+    }
   } catch {
-    savedDisk.set(null);
+    mine = null;
   }
+  savedDisk.set(mine);
+  keptDisk.set(mine);
 };
 
-/** Shows `next` at once; writes it to disk only when `worthKeeping` says it's a new finished report. */
+/** Shows `next` at once; a finished one is also kept, and written to disk when `worthKeeping` says it's new. */
 export const keepDisk = (next: SavedDisk): void => {
-  const previous = savedDisk.get();
   savedDisk.set(next);
+  if (next.report.sizing !== null) return;
+  const previous = keptDisk.get();
+  keptDisk.set(next);
   if (!worthKeeping(previous, next)) return;
   try {
     file().write(JSON.stringify(next));
@@ -41,6 +54,7 @@ export const keepDisk = (next: SavedDisk): void => {
 /** Deletes the kept report, so a forgotten Mac's folder names don't stay on the phone. */
 export const clearSavedDisk = (): void => {
   savedDisk.set(null);
+  keptDisk.set(null);
   diskUnanswered.set(false);
   try {
     const target = file();

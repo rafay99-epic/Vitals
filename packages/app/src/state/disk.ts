@@ -84,7 +84,7 @@ export type SavedDisk = typeof SavedDisk.Type;
 const decodeSavedDisk = Schema.decodeUnknownOption(Schema.fromJsonString(SavedDisk));
 
 /** The report with no sizing in progress: what a sizing the phone can't follow any more leaves behind. */
-export const settled = (report: DiskReport): DiskReport => (report.sizing === null ? report : { ...report, sizing: null });
+const settled = (report: DiskReport): DiskReport => (report.sizing === null ? report : { ...report, sizing: null });
 
 /** A kept report read back from disk. A sizing it was following then is long over, so it comes back settled. */
 export const readSavedDisk = (text: string): SavedDisk | null => {

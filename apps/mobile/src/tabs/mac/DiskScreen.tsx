@@ -2,7 +2,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
-import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, settled, sizedAgo, sizeText } from "@vitals/app/state/disk.ts";
+import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, sizedAgo, sizeText } from "@vitals/app/state/disk.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useLatest, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { DiskCategoryId, DiskReport, LiveSample } from "@vitals/contracts";
@@ -14,7 +14,7 @@ import { Empty, MeterRow, Note, Progress, Row, Screen, Section } from "../../kit
 import { Txt } from "../../kit/Text.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
-import { diskUnanswered, keepDisk, loadSavedDisk, savedDisk } from "../../lib/diskReport.ts";
+import { diskUnanswered, keepDisk, keptDisk, loadSavedDisk, savedDisk } from "../../lib/diskReport.ts";
 import { useAccess } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
 
@@ -30,13 +30,26 @@ const NOTES: Partial<Record<DiskCategoryId, string>> = {
 const liveFree = (sample: LiveSample | null): number | null => sample?.disk?.freeBytes ?? null;
 const liveTotal = (sample: LiveSample | null): number | null => sample?.disk?.totalBytes ?? null;
 
-/** The kept report for this pairing, loaded from disk the first time a Disk screen opens. */
-const useSavedDisk = (): SavedDisk | null => {
+/**
+ * The report to show for this pairing: the newest one while the Mac answers, the last finished one when
+ * it doesn't, so a sizing cut short never shows half-new sizes under the older time.
+ */
+const useSavedDisk = (reachable: boolean): SavedDisk | null => {
   const owner = useRemote().credentials.deviceId;
   useEffect(() => loadSavedDisk(owner), [owner]);
-  const saved = useStore(savedDisk);
+  const live = useStore(savedDisk);
+  const kept = useStore(keptDisk);
+  const saved = reachable ? live : kept;
   return saved?.owner === owner ? saved : null;
 };
+
+function NoBrowse() {
+  return (
+    <Screen>
+      <Empty icon="hardDrives" title="This phone can't browse your Mac" detail="Disk names your folders, so it needs the same permission. Allow it in Vitals on the Mac, under Remote." />
+    </Screen>
+  );
+}
 
 /**
  * Asks the Mac for its disk report while the screen is in front and `allowed`: once on open, sizing at
@@ -135,15 +148,15 @@ type Props = NativeStackScreenProps<MacStackParams, "Disk">;
 
 export function DiskScreen({ navigation }: Props) {
   useLiveTopics(DISK_TOPICS);
-  const saved = useSavedDisk();
   const allowed = useAccess().browse;
   const { sizeNow, retry } = useDiskReport(allowed);
   const { reachable, trouble } = useReachable();
+  const saved = useSavedDisk(reachable);
   const now = useNow(60_000);
   const theme = useTheme();
   const free = useLatest(liveFree);
   const total = useLatest(liveTotal);
-  const report = saved === null ? null : reachable ? saved.report : settled(saved.report);
+  const report = saved?.report ?? null;
   const shownFree = reachable && free !== null ? free : (report?.freeBytes ?? null);
   const shownTotal = reachable && total !== null ? total : (report?.totalBytes ?? null);
   const used = shownFree === null || shownTotal === null ? null : Math.max(0, shownTotal - shownFree);
@@ -156,13 +169,7 @@ export function DiskScreen({ navigation }: Props) {
   const sizedAt = report?.sizedAt ?? null;
   const listMeta = !reachable && sizedAt !== null ? `From ${formatClock(sizedAt)}` : undefined;
 
-  if (!allowed) {
-    return (
-      <Screen>
-        <Empty icon="hardDrives" title="This phone can't browse your Mac" detail="Disk names your folders, so it needs the same permission. Allow it in Vitals on the Mac, under Remote." />
-      </Screen>
-    );
-  }
+  if (!allowed) return <NoBrowse />;
 
   return (
     <Screen>
@@ -206,12 +213,14 @@ export function DiskScreen({ navigation }: Props) {
 type CategoryProps = NativeStackScreenProps<MacStackParams, "DiskCategory">;
 
 export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
-  const saved = useSavedDisk();
+  const allowed = useAccess().browse;
   const { reachable } = useReachable();
+  const saved = useSavedDisk(reachable);
   const now = useNow(60_000);
   const category = saved?.report.categories.find((row) => row.id === route.params.category) ?? null;
   const title = category === null ? "Disk" : DISK_LABELS[category.id];
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
+  if (!allowed) return <NoBrowse />;
   if (category === null) {
     return (
       <Screen>
