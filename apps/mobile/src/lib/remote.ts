@@ -2,6 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { Remote } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import { macOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { AlertRuleKind, Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
 
 import { toast } from "../kit/toast.tsx";
@@ -32,10 +33,9 @@ export const useAccess = (): Access => {
 
 /** The paired Mac's hardware info: live once connected, otherwise as it last introduced itself. */
 export const useMac = (): MacInfo | null => {
-  const remote = useRemote();
-  const state = useStore(remote.connection.state);
-  const link = useStore(remote.link);
-  return state._tag === "Ready" && state.hello.mac !== null ? state.hello.mac : (link.mac ?? null);
+  const live = useConnection(macOf);
+  const link = useStore(useRemote().link);
+  return live ?? link.mac ?? null;
 };
 
 const LANDED: ReadonlySet<string> = new Set(["done", "running", "pending"]);
