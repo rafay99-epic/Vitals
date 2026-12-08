@@ -57,7 +57,7 @@ const planNote = (plan: ReadonlyArray<CalmPlanGroup>): string => {
 };
 
 /** Before calming: each group the plan touches, what will happen to it, and which uses the most. */
-function Plan({ alert, groups, canAct }: { readonly alert: Alert; readonly groups: ReadonlyArray<GroupTotals>; readonly canAct: boolean }) {
+function Plan({ alert, groups, refused, canAct }: { readonly alert: Alert; readonly groups: ReadonlyArray<GroupTotals>; readonly refused: number; readonly canAct: boolean }) {
   const remote = useRemote();
   const navigation = useNavigation<Nav>();
   const [busy, setBusy] = useState(false);
@@ -108,7 +108,7 @@ function Plan({ alert, groups, canAct }: { readonly alert: Alert; readonly group
           })
         )}
       </Section>
-      {failed ? <Note>Didn&apos;t reach your Mac. Nothing changed.</Note> : <Note>{planNote(plan)}</Note>}
+      {failed ? <Note>Didn&apos;t reach your Mac. Nothing changed.</Note> : refused > 0 ? <Note>{`macOS refused to change ${String(refused)} process${refused === 1 ? "" : "es"}, so nothing was calmed. Try again, or quit something on the Mac.`}</Note> : <Note>{planNote(plan)}</Note>}
       {canAct ? <Button label={busy ? "Calming" : failed ? "Try again" : "Calm it down"} busy={busy} onPress={calm} /> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note>}
     </>
   );
@@ -118,13 +118,17 @@ function Plan({ alert, groups, canAct }: { readonly alert: Alert; readonly group
 const notCalmedYet = (calm: CalmState, alert: Alert | undefined): ReadonlyArray<CalmPlanGroup> =>
   (alert?.plan.groups ?? []).filter((entry) => !calm.groups.some((group) => group.group === entry.group && group.action === entry.action && group.count > 0));
 
+/** True once at least one process is really paused or slowed; a calm macOS refused entirely is not one. */
+const calmedAny = (calm: CalmState | null): calm is CalmState => calm !== null && calm.groups.some((group) => group.count > 0);
+
 /** After calming: each calmed group as it is now, with its own Undo or Resume, and what the calm hasn't reached yet. */
 function Calmed({ calm, alert, groups, canAct }: { readonly calm: CalmState; readonly alert: Alert | undefined; readonly groups: ReadonlyArray<GroupTotals>; readonly canAct: boolean }) {
   const remote = useRemote();
   const navigation = useNavigation<Nav>();
   const since = formatClock(calm.at);
   const pending = notCalmedYet(calm, alert);
-  const calmThese = (done: string) => (canAct && alert !== undefined ? { kind: "custom" as const, node: <TextAction label="Calm these" onPress={() => void send(remote, { _tag: "CalmDown", alertId: alert.id }, done)} /> } : { kind: "none" as const });
+  const retry = alert === undefined ? [] : calm.groups.filter((group) => group.refused > 0);
+  const calmThese = (done: string, label = "Calm these") => (canAct && alert !== undefined ? { kind: "custom" as const, node: <TextAction label={label} onPress={() => void send(remote, { _tag: "CalmDown", alertId: alert.id }, done)} /> } : { kind: "none" as const });
   const total = calm.groups.reduce((sum, group) => sum + group.count, 0);
   const undoGroup = (group: ProcessGroupId, word: string) => void send(remote, { _tag: "UndoCalm", target: { _tag: "Group", group } }, `${GROUP[group].name}: ${word === "Resume" ? "resumed" : "back to normal priority"}`);
   return (
@@ -179,6 +183,19 @@ function Calmed({ calm, alert, groups, canAct }: { readonly calm: CalmState; rea
           );
         })}
       </Section>
+      {retry.length > 0 ? (
+        <Section title="macOS refused">
+          {retry.map((group) => (
+            <Row
+              key={`${group.group}-${group.action}`}
+              icon="shieldCheck"
+              title={GROUP[group.group].name}
+              detail={`${String(group.refused)} not ${group.action === "pause" ? "paused" : "slowed"}`}
+              trailing={calmThese(`${GROUP[group.group].name}: tried again`, "Try again")}
+            />
+          ))}
+        </Section>
+      ) : null}
       {canAct && total > 0 ? <Button type="secondary" label="Undo all" onPress={() => void send(remote, UNDO_ALL.command, UNDO_ALL.done)} /> : null}
       <Note>{alert === undefined ? "They stay calmed until you undo." : "Already calmed. If something new starts using the Mac, you can calm that too."}</Note>
       {alert === undefined ? null : (
@@ -262,7 +279,9 @@ export function AlertsScreen() {
   const open = guard?.active ?? events;
   const top = open.find((alert) => alert.severity === "critical") ?? open[0];
   const others = open.filter((alert) => alert !== top);
-  const calm = guard?.calm ?? null;
+  const reported = guard?.calm ?? null;
+  const calm = calmedAny(reported) ? reported : null;
+  const refusedAll = calm === null ? (reported?.groups.reduce((sum, group) => sum + group.refused, 0) ?? 0) : 0;
   const groups = guard?.groups ?? top?.groups ?? [];
   const watching = guard?.settings.enabled !== false;
   const touched = new Set<ProcessGroupId>([...(calm?.groups.map((group) => group.group) ?? []), ...(top?.plan.groups?.map((group) => group.group) ?? [])]);
@@ -292,7 +311,7 @@ export function AlertsScreen() {
           {access.operate ? <Button type="secondary" label="Undo all" onPress={() => void send(remote, UNDO_ALL.command, UNDO_ALL.done)} /> : null}
         </>
       ) : top === undefined ? null : (
-        <Plan alert={top} groups={groups} canAct={access.operate} />
+        <Plan alert={top} groups={groups} refused={refusedAll} canAct={access.operate} />
       )}
       {others.length === 0 ? null : (
         <Section title="Also">
@@ -302,18 +321,16 @@ export function AlertsScreen() {
         </Section>
       )}
       {top === undefined || (calm === null && top.plan.groups === undefined) ? null : <LeftAlone groups={groups} touched={touched} />}
-      {top === undefined && calm === null && guard !== null ? (
-        <>
-          <Section title="Right now">
-            <Grid columns={3}>
-              <Stat label="Memory" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
-              <Stat label="Swap" value={swapText} />
-              <Stat label="Heat" value={HEAT[guard.thermal].word} tone={HEAT[guard.thermal].tone} />
-            </Grid>
-          </Section>
-          <Usage groups={groups} />
-        </>
-      ) : null}
+      {guard === null ? null : (
+        <Section title="Right now">
+          <Grid columns={3}>
+            <Stat label="Memory" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
+            <Stat label="Swap" value={swapText} />
+            <Stat label="Heat" value={HEAT[guard.thermal].word} tone={HEAT[guard.thermal].tone} />
+          </Grid>
+        </Section>
+      )}
+      {top === undefined && calm === null && guard !== null ? <Usage groups={groups} /> : null}
       <Earlier />
       <Section title="Rules">
         <Row icon="slidersHorizontal" title="Alert rules" trailing={{ kind: "value", text: watching ? "On" : "Off" }} onPress={openRules} />

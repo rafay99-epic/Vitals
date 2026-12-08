@@ -219,25 +219,25 @@ package struct RuleEngine {
         let calmsEmulators = rule != .agentOverload
         let calmsAgents = rule != .emulatorStack
         let calmsDevServers = rule != .agentOverload && rule != .emulatorStack
-        var actions: [ProcessAction] = []
-        var counts: [(group: ProcessGroup, action: ProcessAction.Kind)] = []
+        var planned: [[(group: ProcessGroup, action: ProcessAction)]] = [[], [], []]
         for row in table {
             let ref = ProcessRef(pid: row.pid, startTimeMs: row.startTimeMs)
             guard !excluding.contains(ref) else { continue }
             let group = classified.group(of: row.pid)
             switch group {
             case .emulators where calmsEmulators && row.cpuPercent < 5 && row.name.hasPrefix("qemu-system"):
-                actions.append(ProcessAction(target: ref, action: .pause))
-                counts.append((group, .pause))
-            case .agents where calmsAgents, .devServers where calmsDevServers:
-                actions.append(ProcessAction(target: ref, action: .throttle))
-                counts.append((group, .throttle))
+                planned[0].append((group, ProcessAction(target: ref, action: .pause)))
+            case .agents where calmsAgents:
+                planned[1].append((group, ProcessAction(target: ref, action: .throttle)))
+            case .devServers where calmsDevServers:
+                planned[2].append((group, ProcessAction(target: ref, action: .throttle)))
             default:
                 break
             }
         }
-        let kept = Array(actions.prefix(64))
-        let keptCounts = counts.prefix(64)
+        let chosen = planned.joined().prefix(64)
+        let kept = chosen.map(\.action)
+        let keptCounts = chosen.map { (group: $0.group, action: $0.action.action) }
         var groups: [WireCalmPlanGroup] = []
         for group in ProcessGroup.allCases {
             for action in [ProcessAction.Kind.pause, .throttle] {

@@ -37,6 +37,16 @@ export function CalmedScreen() {
   const guard = useGuard().state;
   if (guard === null) return <Screen><Empty icon="clock" title="Asking your Mac" detail="The list shows once it answers." /></Screen>;
   const calm = guard.calm ?? null;
+  if (calm === null && guard.calmApplied) {
+    return (
+      <Screen>
+        <Section>
+          <Row icon="arrowDown" title="Some processes run at a lower priority" detail="Your Mac's Vitals is older and doesn't say which. Update it for the details." />
+        </Section>
+        {access.operate ? <Button type="secondary" label="Undo all" onPress={() => void send(remote, { _tag: "UndoCalm" }, "Back to normal priority")} /> : null}
+      </Screen>
+    );
+  }
   if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is calmed" detail="Every process runs at its normal priority." /></Screen>;
   const refusedCount = calm.groups.reduce((sum, group) => sum + group.refused, 0);
   const paused = bunch(calm.processes.filter((process) => process.action === "pause"));
@@ -61,7 +71,7 @@ export function CalmedScreen() {
     ));
   return (
     <Screen>
-      <Note>{`${pausedCount > 0 ? `${String(pausedCount)} paused, ` : ""}${String(slowedCount)} slowed since ${formatClock(calm.at)}. Nothing was closed.`}</Note>
+      <Note>{`${[pausedCount > 0 ? `${String(pausedCount)} paused` : null, slowedCount > 0 ? `${String(slowedCount)} slowed` : null].filter((part) => part !== null).join(", ") || "Nothing changed"} since ${formatClock(calm.at)}. Nothing was closed.`}</Note>
       {paused.length > 0 ? <Section title="Paused" action={String(pausedCount)}>{rows(paused)}</Section> : null}
       {slowed.length > 0 ? <Section title="Slowed" action={String(slowedCount)}>{rows(slowed)}</Section> : null}
       {calm.refused.length > 0 ? (

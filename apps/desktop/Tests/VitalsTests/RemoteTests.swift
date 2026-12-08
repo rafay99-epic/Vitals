@@ -330,6 +330,15 @@ struct RuleEngineTests {
         #expect(plan.summary == "Pause 1 idle emulator and slow 3 processes")
     }
 
+    @Test func calmPlanKeepsAgentsWhenDevServersFillTheCap() {
+        let servers = (0..<70).map { row(pid: Int32(100 + $0), ppid: 1, name: "node", cpu: 5) }
+        let rows = servers + [row(pid: 10, ppid: 1, name: "claude", cpu: 80)]
+        let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
+        let plan = RuleEngine.calmPlan(rows, classified: classified)
+        #expect(plan.actions.count == 64)
+        #expect(plan.actions.first?.target.pid == 10)
+    }
+
     @Test func calmPlanLeavesOutWhatIsAlreadyCalmed() {
         let rows = [row(pid: 10, ppid: 1, name: "claude", cpu: 80), row(pid: 30, ppid: 1, name: "node", cpu: 5)]
         let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
