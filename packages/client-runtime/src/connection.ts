@@ -56,7 +56,7 @@ export type ConnectionState =
 
 export type WakeReason = "foreground" | "network" | "manual";
 
-/** One successful connect: time spent waiting for the route's probe, opening the socket, and on the first hello. */
+/** One successful connect: when the route's probe answered, then opening the socket and the first hello; totalMs includes routes tried before it. */
 export interface ConnectTiming {
   readonly route: RouteKind;
   readonly routes: number;
@@ -365,9 +365,11 @@ export const createConnection = (options: ConnectionOptions): Connection => {
     const routes = options.routes();
     if (routes.length === 0) return { _tag: "Failed", kind: "failed", message: "No route to the Mac", failures: [] };
     const startedAt = Date.now();
-    // Every probe starts now, but each route is tried as soon as its own probe answers: a Wi-Fi Mac that answers
-    // in 50 ms is not held up by a Tailscale check that takes seconds. Probes still running when a route connects are dropped.
-    const probes = yield* Effect.forEach(routes, (route) => Effect.forkChild(probe(route)));
+    // Every probe starts now and routes are tried in order (Wi-Fi first), each as soon as its own probe and the ones
+    // before it have answered: a Wi-Fi Mac that answers in 50 ms is not held up by a Tailscale check that takes seconds.
+    // Probes still running when a route connects are dropped.
+    const timedProbe = (route: Route) => Effect.map(probe(route), (result) => ({ result, doneAt: Date.now() }));
+    const probes = yield* Effect.forEach(routes, (route) => Effect.forkChild(timedProbe(route)));
     const failures: Array<RouteFailure> = [];
     let unknownOnWifi = false;
     // Tailscale handed out a ticket, so the token is still good even if the socket then failed.
@@ -375,8 +377,8 @@ export const createConnection = (options: ConnectionOptions): Connection => {
     for (const [index, route] of routes.entries()) {
       const fiber = probes[index];
       if (fiber === undefined) continue;
-      const result = yield* Fiber.join(fiber);
-      const probeMs = Date.now() - startedAt;
+      const { result, doneAt } = yield* Fiber.join(fiber);
+      const probeMs = doneAt - startedAt;
       if (result._tag === "Incompatible") return { _tag: "Incompatible", protocol: result.protocol };
       if (result._tag === "Down") {
         failures.push({ kind: kindOf(route), reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) });

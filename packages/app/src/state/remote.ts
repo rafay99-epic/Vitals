@@ -154,7 +154,7 @@ export class Remote {
     this.live = new LiveData(this.connection);
     this.stopSampleClock = diagnostics.enabled ? this.live.latest.subscribe(() => diagnostics.sample(Date.now())) : null;
     this.stopFirstSample = this.live.latest.subscribe(() => {
-      if (connectedAt === null || this.live.latest.get() === null) return;
+      if (connectedAt === null || this.live.receivedAt < connectedAt) return;
       const now = Date.now();
       const state = this.connection.state.get();
       this.record("info", "client.conn.firstSample", { afterConnectMs: now - connectedAt, sinceLaunchMs: now - LAUNCHED_AT, ...(state._tag === "Ready" ? { route: state.route } : {}) });
