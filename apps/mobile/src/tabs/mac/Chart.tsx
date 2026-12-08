@@ -152,17 +152,17 @@ const sparkLine = (builder: ReturnType<typeof Skia.PathBuilder.Make>, values: Re
 };
 
 /**
- * Small lines of recent values, one per row of `source`, all in one canvas laid over their parent.
+ * Small lines of recent values, one per row of `source` up to `count`, all in one canvas laid over their parent.
  * Row i draws at `cells[i]` plus `offset` (where the line sits inside a cell); rows without a cell are skipped.
  * The path builds on the UI thread from the source, so a new sample never renders React.
  */
-export function SparkGrid({ source, cells, offset, color, width, height, max }: { readonly source: GridSource; readonly cells: ReadonlyArray<Spot | undefined>; readonly offset: Spot | null; readonly color: string; readonly width: number; readonly height: number; readonly max: number }) {
+export function SparkGrid({ source, count, cells, offset, color, width, height, max }: { readonly source: GridSource; readonly count: number; readonly cells: ReadonlyArray<Spot | undefined>; readonly offset: Spot | null; readonly color: string; readonly width: number; readonly height: number; readonly max: number }) {
   const rows = useGridValue(source);
   const path = useDerivedValue(() => {
     const builder = Skia.PathBuilder.Make();
     if (offset === null) return builder.build();
     const box = { width, height, max };
-    rows.get().forEach((values, index) => {
+    rows.get().slice(0, count).forEach((values, index) => {
       const cell = cells[index];
       if (cell !== undefined) sparkLine(builder, values, { x: cell.x + offset.x, y: cell.y + offset.y }, box);
     });

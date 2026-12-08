@@ -102,7 +102,7 @@ function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
       {cores.map((core, index) => (
         <CoreCell key={core.id} label={`${core.isPerformance ? "P" : "E"}${String(index + 1)}`} value={core.percent} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
       ))}
-      <SparkGrid source={remote.live.cores} cells={cells} offset={offset} color={channelColor(theme, "pulse")} width={SPARK.width} height={SPARK.height} max={100} />
+      <SparkGrid source={remote.live.cores} count={cores.length} cells={cells} offset={offset} color={channelColor(theme, "pulse")} width={SPARK.width} height={SPARK.height} max={100} />
     </View>
   );
 }
