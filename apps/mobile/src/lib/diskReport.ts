@@ -9,6 +9,9 @@ import { File, Paths } from "expo-file-system";
  */
 export const savedDisk = new Store<SavedDisk | null>(null);
 
+/** True while the Mac doesn't answer Disk's last request, so Disk and a category's breakdown grey out together. */
+export const diskUnanswered = new Store(false);
+
 const file = () => new File(Paths.document, "disk-v1.json");
 
 /** Loads the report kept for this pairing (`owner` is this phone's device id in it), once per owner. */
@@ -38,6 +41,7 @@ export const keepDisk = (next: SavedDisk): void => {
 /** Deletes the kept report, so a forgotten Mac's folder names don't stay on the phone. */
 export const clearSavedDisk = (): void => {
   savedDisk.set(null);
+  diskUnanswered.set(false);
   try {
     const target = file();
     if (target.exists) target.delete();

@@ -14,7 +14,7 @@ import { Empty, MeterRow, Note, Progress, Row, Screen, Section } from "../../kit
 import { Txt } from "../../kit/Text.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
-import { keepDisk, loadSavedDisk, savedDisk } from "../../lib/diskReport.ts";
+import { diskUnanswered, keepDisk, loadSavedDisk, savedDisk } from "../../lib/diskReport.ts";
 import { useAccess } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
 
@@ -42,14 +42,14 @@ const useSavedDisk = (): SavedDisk | null => {
  * Asks the Mac for its disk report while the screen is in front and `allowed`: once on open, sizing at
  * once when the last sizing is missing or over a day old, then every few seconds while a sizing runs.
  * `sizeNow` starts a sizing, and says so when the Mac sized moments ago and declines; `retry` asks
- * again after a failure. `failed` is true while the Mac doesn't answer.
+ * again after a failure. While the Mac doesn't answer, `diskUnanswered` says so.
  */
-const useDiskReport = (allowed: boolean): { readonly failed: boolean; readonly sizeNow: () => void; readonly retry: () => void } => {
+const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readonly retry: () => void } => {
   const remote = useRemote();
   const owner = remote.credentials.deviceId;
-  const [failed, setFailed] = useState(false);
   const [request, setRequest] = useState({ round: 0, size: false });
   const handled = useRef(0);
+  useEffect(() => diskUnanswered.set(false), []);
 
   useFocusEffect(
     useCallback(() => {
@@ -66,7 +66,7 @@ const useDiskReport = (allowed: boolean): { readonly failed: boolean; readonly s
       const ask = (size: boolean, byUser = false): void => {
         void remote.connection.call((client) => (size ? client["disk.size"]({}) : client["disk.usage"]({}))).then((result) => {
           if (!live) return;
-          setFailed(!result.ok);
+          diskUnanswered.set(!result.ok);
           if (!result.ok) return later(false, RETRY_MS);
           land(result.value);
           if (byUser && result.value.sizing === null) toast.show("Your Mac just sized its folders. Try again in a few minutes.");
@@ -86,7 +86,6 @@ const useDiskReport = (allowed: boolean): { readonly failed: boolean; readonly s
   );
 
   return {
-    failed,
     sizeNow: () => setRequest((last) => ({ round: last.round + 1, size: true })),
     retry: () => {
       remote.connection.wake("manual");
@@ -95,12 +94,13 @@ const useDiskReport = (allowed: boolean): { readonly failed: boolean; readonly s
   };
 };
 
-/** Whether the Mac answers: grey everything and offer Try now when it doesn't. */
-const useReachable = (failed: boolean): { readonly reachable: boolean; readonly trouble: boolean } => {
+/** Whether the Mac answers: both Disk screens grey everything when it doesn't, and Disk offers Try now. */
+const useReachable = (): { readonly reachable: boolean; readonly trouble: boolean } => {
   const remote = useRemote();
   const signal = useSignal();
+  const unanswered = useStore(diskUnanswered);
   const connecting = useStore(remote.connection.state)._tag === "Connecting";
-  const reachable = signal && !failed;
+  const reachable = signal && !unanswered;
   return { reachable, trouble: !reachable && !connecting };
 };
 
@@ -137,8 +137,8 @@ export function DiskScreen({ navigation }: Props) {
   useLiveTopics(DISK_TOPICS);
   const saved = useSavedDisk();
   const allowed = useAccess().browse;
-  const { failed, sizeNow, retry } = useDiskReport(allowed);
-  const { reachable, trouble } = useReachable(failed);
+  const { sizeNow, retry } = useDiskReport(allowed);
+  const { reachable, trouble } = useReachable();
   const now = useNow(60_000);
   const theme = useTheme();
   const free = useLatest(liveFree);
@@ -207,7 +207,7 @@ type CategoryProps = NativeStackScreenProps<MacStackParams, "DiskCategory">;
 
 export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
   const saved = useSavedDisk();
-  const signal = useSignal();
+  const { reachable } = useReachable();
   const now = useNow(60_000);
   const category = saved?.report.categories.find((row) => row.id === route.params.category) ?? null;
   const title = category === null ? "Disk" : DISK_LABELS[category.id];
@@ -220,9 +220,9 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
     );
   }
   const sizedAt = saved?.report.sizedAt ?? null;
-  const tone = signal ? "text" : "text3";
+  const tone = reachable ? "text" : "text3";
   const biggest = biggestOf(category.items.map((item) => item.bytes));
-  const when = sizedAt === null ? "" : signal ? ` · sized ${sizedAgo(sizedAt, now)}` : ` · from ${formatClock(sizedAt)}`;
+  const when = sizedAt === null ? "" : reachable ? ` · sized ${sizedAgo(sizedAt, now)}` : ` · from ${formatClock(sizedAt)}`;
   const note = NOTES[category.id];
   return (
     <Screen>
@@ -230,10 +230,10 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
       <Txt variant="footnote" tone="text3">{`Biggest folders${when}`}</Txt>
       <Section>
         {category.items.map((item) => (
-          <MeterRow key={item.name} title={item.name} value={sizeText(item.bytes)} detail={item.note ?? undefined} fraction={meterOf(item.bytes, biggest)} dim={!signal} />
+          <MeterRow key={item.name} title={item.name} value={sizeText(item.bytes)} detail={item.note ?? undefined} fraction={meterOf(item.bytes, biggest)} dim={!reachable} />
         ))}
         {category.unreadable.map((name) => (
-          <MeterRow key={`unreadable-${name}`} title={name} value="--" detail={`Vitals can't read this folder. ${PRIVACY_HELP}`} fraction={0} dim={!signal} />
+          <MeterRow key={`unreadable-${name}`} title={name} value="--" detail={`Vitals can't read this folder. ${PRIVACY_HELP}`} fraction={0} dim={!reachable} />
         ))}
       </Section>
       {note === undefined ? null : <Note>{note}</Note>}
