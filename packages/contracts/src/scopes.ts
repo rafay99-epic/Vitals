@@ -19,6 +19,8 @@ export const RPC_SCOPES = {
   "system.events": "read",
   "processes.watch": "read",
   "apps.list": "read",
+  "disk.usage": "read",
+  "disk.size": "read",
   "command.run": (payload) => (hasCommand(payload) ? commandScope(payload.command) : "destructive"),
   "command.cancel": "operate",
   "command.log": "read",

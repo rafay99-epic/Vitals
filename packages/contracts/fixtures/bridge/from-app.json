@@ -51,5 +51,6 @@
   { "t": "fsPolicy", "access": "everything" },
   { "t": "result", "id": "q-fs-1", "ok": { "_tag": "FsThumbs", "thumbs": [{ "path": "/Users/abdul/Downloads/IMG_0042.HEIC", "jpeg": "/9j/4AAQ" }, { "path": "/Users/abdul/Downloads/notes.bin", "jpeg": null }] }, "error": null },
   { "t": "terminalEnd", "id": null, "deviceId": "dev-1" },
+  { "t": "result", "id": "q-disk-1", "ok": { "_tag": "DiskUsage", "report": { "sizedAt": 1789996400000, "sizing": { "startedAt": 1790000000000, "done": 3, "total": 9 }, "freeBytes": 74000000000, "totalBytes": 494000000000, "categories": [{ "id": "applications", "bytes": 38000000000, "items": [{ "name": "Xcode", "bytes": 12000000000, "note": null }], "unreadable": [] }, { "id": "developer", "bytes": 96000000000, "items": [{ "name": "Xcode DerivedData", "bytes": 19000000000, "note": "Build output, rebuilt when needed" }], "unreadable": [] }, { "id": "mail", "bytes": null, "items": [], "unreadable": ["Mail", "Messages"] }, { "id": "other", "bytes": null, "items": [], "unreadable": [] }] } }, "error": null },
   { "t": "event", "event": { "_tag": "AlertRaised", "at": 1790000000000, "alert": { "id": "al-9", "rule": "overheat", "severity": "warning", "summary": "CPU has stayed above 85 °C for over 2 minutes", "raisedAt": 1790000000000, "clearedAt": null, "groups": [], "plan": { "actions": [], "summary": "" } } } }
 ]
