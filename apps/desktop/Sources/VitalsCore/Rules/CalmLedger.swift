@@ -72,7 +72,9 @@ package struct CalmLedger: Equatable, Sendable {
 
     package mutating func forget(_ entries: [Entry]) {
         for entry in entries { calmed.removeValue(forKey: entry.ref) }
-        if calmed.isEmpty { refused.removeAll() }
+        let undone = Set(entries.map(\.group))
+        let stillCalmed = Set(calmed.values.map(\.group))
+        refused = refused.filter { !undone.contains($0.value.group) || stillCalmed.contains($0.value.group) }
         settle()
     }
 
@@ -123,8 +125,8 @@ package struct CalmLedger: Equatable, Sendable {
         return WireCalmState(
             at: sinceMs,
             groups: groups,
-            processes: calmed.values.sorted { memory($0) > memory($1) }.prefix(64).map(wireEntry),
-            refused: refused.values.sorted { memory($0) > memory($1) }.prefix(16).map(wireEntry),
+            processes: calmed.values.sorted { memory($0) > memory($1) }.prefix(256).map(wireEntry),
+            refused: refused.values.sorted { memory($0) > memory($1) }.prefix(64).map(wireEntry),
             fresh: ProcessGroup.allCases.compactMap { group in fresh[group].map { WireNewSinceCalm(group: group.rawValue, count: $0.count, memoryBytes: $0.memory) } }
         )
     }

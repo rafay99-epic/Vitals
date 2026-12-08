@@ -220,7 +220,7 @@ package struct RuleEngine {
         let calmsAgents = rule != .emulatorStack
         let calmsDevServers = rule != .agentOverload && rule != .emulatorStack
         var actions: [ProcessAction] = []
-        var counts: [(group: ProcessGroup, action: String)] = []
+        var counts: [(group: ProcessGroup, action: ProcessAction.Kind)] = []
         for row in table {
             let ref = ProcessRef(pid: row.pid, startTimeMs: row.startTimeMs)
             guard !excluding.contains(ref) else { continue }
@@ -228,10 +228,10 @@ package struct RuleEngine {
             switch group {
             case .emulators where calmsEmulators && row.cpuPercent < 5 && row.name.hasPrefix("qemu-system"):
                 actions.append(ProcessAction(target: ref, action: .pause))
-                counts.append((group, "pause"))
+                counts.append((group, .pause))
             case .agents where calmsAgents, .devServers where calmsDevServers:
                 actions.append(ProcessAction(target: ref, action: .throttle))
-                counts.append((group, "throttle"))
+                counts.append((group, .throttle))
             default:
                 break
             }
@@ -240,13 +240,13 @@ package struct RuleEngine {
         let keptCounts = counts.prefix(64)
         var groups: [WireCalmPlanGroup] = []
         for group in ProcessGroup.allCases {
-            for action in ["pause", "throttle"] {
+            for action in [ProcessAction.Kind.pause, .throttle] {
                 let count = keptCounts.filter { $0.group == group && $0.action == action }.count
-                if count > 0 { groups.append(WireCalmPlanGroup(group: group.rawValue, action: action, count: count)) }
+                if count > 0 { groups.append(WireCalmPlanGroup(group: group.rawValue, action: action.rawValue, count: count)) }
             }
         }
-        let paused = keptCounts.filter { $0.action == "pause" }.count
-        let slowed = keptCounts.filter { $0.action == "throttle" }.count
+        let paused = keptCounts.filter { $0.action == .pause }.count
+        let slowed = keptCounts.filter { $0.action == .throttle }.count
         var parts: [String] = []
         if paused > 0 { parts.append("pause \(paused) idle emulator\(paused == 1 ? "" : "s")") }
         if slowed > 0 { parts.append("slow \(slowed) process\(slowed == 1 ? "" : "es")") }

@@ -29,9 +29,9 @@ const programs = (snapshot: ProcessesSnapshot, group: string): ReadonlyArray<Pro
   return [...byName.values()].sort((left, right) => right.memoryBytes - left.memoryBytes);
 };
 
-/** What one process group is made of right now, biggest first. Read only: actions live on Alerts and in Apps. */
 const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
 
+/** What one process group is made of right now, biggest first. Read only: actions live on Alerts and in Apps. */
 export function GroupScreen({ route, navigation }: Props) {
   // A deep link carries any string here, whatever the param type says.
   const raw: string = route.params.group;
@@ -51,7 +51,9 @@ function GroupList({ group, navigation }: { readonly group: ProcessGroupId; read
   return (
     <Screen>
       <Note>{`${reason === undefined ? "" : `${reason} `}${totals === undefined ? "" : `${percent(totals.cpuPercent)} CPU · ${gb(totals.memoryBytes)} in all.`}`}</Note>
-      {list.length === 0 ? (
+      {list.length === 0 && (totals?.count ?? 0) > 0 ? (
+        <Empty icon="info" title={`${String(totals?.count ?? 0)} running`} detail="None of them is among the busiest processes your Mac lists, so they aren't shown one by one." />
+      ) : list.length === 0 ? (
         <Empty icon="checkCircle" title="Nothing running" />
       ) : (
         <Section>

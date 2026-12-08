@@ -34,8 +34,11 @@ const plural = (count: number, one: string, many: string): string => `${String(c
 export function CalmedScreen() {
   const remote = useRemote();
   const access = useAccess();
-  const calm = useGuard().state?.calm ?? null;
+  const guard = useGuard().state;
+  if (guard === null) return <Screen><Empty icon="clock" title="Asking your Mac" detail="The list shows once it answers." /></Screen>;
+  const calm = guard.calm ?? null;
   if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is calmed" detail="Every process runs at its normal priority." /></Screen>;
+  const refusedCount = calm.groups.reduce((sum, group) => sum + group.refused, 0);
   const paused = bunch(calm.processes.filter((process) => process.action === "pause"));
   const slowed = bunch(calm.processes.filter((process) => process.action === "throttle"));
   const pausedCount = paused.reduce((sum, entry) => sum + entry.members.length, 0);
@@ -62,8 +65,8 @@ export function CalmedScreen() {
       {paused.length > 0 ? <Section title="Paused" action={String(pausedCount)}>{rows(paused)}</Section> : null}
       {slowed.length > 0 ? <Section title="Slowed" action={String(slowedCount)}>{rows(slowed)}</Section> : null}
       {calm.refused.length > 0 ? (
-        <Section title="Not slowed" action={String(calm.refused.length)}>
-          <Row icon="shieldCheck" title={plural(calm.refused.length, "process", "processes")} detail={`macOS refused to change these: ${calm.refused.map((process) => process.name).slice(0, 4).join(", ")}${calm.refused.length > 4 ? " and more" : ""}`} />
+        <Section title="Couldn't change" action={String(refusedCount)}>
+          <Row icon="shieldCheck" title={plural(refusedCount, "process", "processes")} detail={`macOS refused to change these: ${calm.refused.map((process) => process.name).slice(0, 4).join(", ")}${refusedCount > 4 ? " and more" : ""}`} />
         </Section>
       ) : null}
       {access.operate && pausedCount + slowedCount > 0 ? <Button type="secondary" label={`Undo all ${String(pausedCount + slowedCount)}`} onPress={() => void send(remote, { _tag: "UndoCalm" }, "Back to normal priority")} /> : null}

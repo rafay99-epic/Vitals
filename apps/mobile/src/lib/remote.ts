@@ -69,12 +69,12 @@ export const ALERT_TITLE: Record<AlertRuleKind, string> = {
   overheat: "Mac is running hot",
 };
 
-/** Plain-language names for process groups. */
+/** Plain-language names for one process of a group; the group names themselves live in tabs/alerts/groups.ts. */
 export const GROUP_NAME: Record<ProcessGroupId, string> = {
-  agents: "Agent",
+  agents: "AI agent",
   emulators: "Emulator",
   devServers: "Dev server",
   browsers: "Browser",
-  other: "Background process",
-  protected: "System process",
+  other: "Your app",
+  protected: "macOS process",
 };

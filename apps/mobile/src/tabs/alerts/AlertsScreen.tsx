@@ -48,6 +48,14 @@ const totalsOf = (groups: ReadonlyArray<GroupTotals>, group: ProcessGroupId): Gr
 const usageLine = (totals: GroupTotals | undefined): string =>
   totals === undefined ? "" : `${String(totals.count)} running · ${percent(totals.cpuPercent)} CPU · ${gb(totals.memoryBytes)}`;
 
+/** What the button will do, in the plan's own words. */
+const planNote = (plan: ReadonlyArray<CalmPlanGroup>): string => {
+  const pauses = plan.some((entry) => entry.action === "pause");
+  const slows = plan.filter((entry) => entry.action === "throttle").map((entry) => GROUP[entry.group].name.toLowerCase());
+  const doing = [pauses ? "pauses idle emulators" : null, slows.length > 0 ? `slows ${slows.join(" and ")}` : null].filter((part) => part !== null).join(" and ");
+  return `${doing === "" ? "Lowers the priority of what is using the Mac" : `${doing.charAt(0).toUpperCase()}${doing.slice(1)}`}, so macOS has room to catch up. Nothing is closed. Undo puts it all back.`;
+};
+
 /** Before calming: each group the plan touches, what will happen to it, and which uses the most. */
 function Plan({ alert, groups, canAct }: { readonly alert: Alert; readonly groups: ReadonlyArray<GroupTotals>; readonly canAct: boolean }) {
   const remote = useRemote();
@@ -100,7 +108,7 @@ function Plan({ alert, groups, canAct }: { readonly alert: Alert; readonly group
           })
         )}
       </Section>
-      {failed ? <Note>Didn&apos;t reach your Mac. Nothing changed.</Note> : <Note>Pauses emulators and slows the rest, which can slow it down. Nothing is closed. Undo puts it all back.</Note>}
+      {failed ? <Note>Didn&apos;t reach your Mac. Nothing changed.</Note> : <Note>{planNote(plan)}</Note>}
       {canAct ? <Button label={busy ? "Calming" : failed ? "Try again" : "Calm it down"} busy={busy} onPress={calm} /> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note>}
     </>
   );
@@ -132,7 +140,7 @@ function Calmed({ calm, alert, canAct }: { readonly calm: CalmState; readonly al
         {calm.groups.map((group) => {
           const detail =
             group.action === "pause"
-              ? `${String(group.count)} paused · ${gb(group.memoryBytes)}`
+              ? `${String(group.count)} paused${group.refused > 0 ? ` · macOS refused ${String(group.refused)}` : ""} · ${gb(group.memoryBytes)}`
               : group.refused > 0
                 ? `${String(group.count)} of ${String(group.count + group.refused)} slowed · macOS refused ${String(group.refused)}`
                 : `${String(group.count)} slowed · now ${percent(group.cpuPercent)} CPU · ${gb(group.memoryBytes)}`;
@@ -230,6 +238,7 @@ export function AlertsScreen() {
   const guard = useGuard().state;
   const open = guard?.active ?? events;
   const top = open.find((alert) => alert.severity === "critical") ?? open[0];
+  const others = open.filter((alert) => alert !== top);
   const calm = guard?.calm ?? null;
   const groups = guard?.groups ?? top?.groups ?? [];
   const watching = guard?.settings.enabled !== false;
@@ -250,8 +259,26 @@ export function AlertsScreen() {
   return (
     <Screen>
       {status()}
-      {calm !== null ? <Calmed calm={calm} alert={top} canAct={access.operate} /> : top === undefined ? null : <Plan alert={top} groups={groups} canAct={access.operate} />}
-      {top === undefined ? null : <LeftAlone groups={groups} touched={touched} />}
+      {calm !== null ? (
+        <Calmed calm={calm} alert={top} canAct={access.operate} />
+      ) : guard?.calmApplied === true ? (
+        <>
+          <Section title="Calmed">
+            <Row icon="arrowDown" title="Some processes run at a lower priority" detail="Your Mac's Vitals is older and doesn't say which. Update it for the details." />
+          </Section>
+          {access.operate ? <Button type="secondary" label="Undo all" onPress={() => void send(remote, UNDO_ALL.command, UNDO_ALL.done)} /> : null}
+        </>
+      ) : top === undefined ? null : (
+        <Plan alert={top} groups={groups} canAct={access.operate} />
+      )}
+      {others.length === 0 ? null : (
+        <Section title="Also">
+          {others.map((alert) => (
+            <Row key={alert.id} icon="warningCircle" title={ALERT_TITLE[alert.rule]} detail={alert.summary} trailing={{ kind: "value", text: formatClock(alert.raisedAt) }} />
+          ))}
+        </Section>
+      )}
+      {top === undefined || (calm === null && top.plan.groups === undefined) ? null : <LeftAlone groups={groups} touched={touched} />}
       {top === undefined && calm === null && guard !== null ? (
         <>
           <Section title="Right now">
