@@ -1,7 +1,7 @@
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import type { ProcessesSnapshot } from "@vitals/contracts";
+import type { ProcessesSnapshot, ProcessGroupId } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
 
 import { Empty, Note, Row, Screen, Section } from "../../kit/parts.tsx";
@@ -30,9 +30,17 @@ const programs = (snapshot: ProcessesSnapshot, group: string): ReadonlyArray<Pro
 };
 
 /** What one process group is made of right now, biggest first. Read only: actions live on Alerts and in Apps. */
+const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
+
 export function GroupScreen({ route, navigation }: Props) {
+  // A deep link carries any string here, whatever the param type says.
+  const raw: string = route.params.group;
+  if (!isGroup(raw)) return <Screen><Empty icon="question" title="Unknown group" detail="This link points at a group Vitals doesn't have." /></Screen>;
+  return <GroupList group={raw} navigation={navigation} />;
+}
+
+function GroupList({ group, navigation }: { readonly group: ProcessGroupId; readonly navigation: Props["navigation"] }) {
   const remote = useRemote();
-  const group = route.params.group;
   const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
   useEffect(() => navigation.setOptions({ title: GROUP[group].name }), [navigation, group]);
   useFocusEffect(useCallback(() => remote.connection.watch((client) => client["processes.watch"]({ sortBy: "memory", limit: 200 }), setSnapshot), [remote]));

@@ -63,7 +63,7 @@ export function CalmedScreen() {
       {slowed.length > 0 ? <Section title="Slowed" action={String(slowedCount)}>{rows(slowed)}</Section> : null}
       {calm.refused.length > 0 ? (
         <Section title="Not slowed" action={String(calm.refused.length)}>
-          <Row icon="shieldCheck" title={plural(calm.refused.length, "process", "processes")} detail={`System owned, macOS won't let them be slowed: ${calm.refused.map((process) => process.name).slice(0, 4).join(", ")}${calm.refused.length > 4 ? " and more" : ""}`} />
+          <Row icon="shieldCheck" title={plural(calm.refused.length, "process", "processes")} detail={`macOS refused to change these: ${calm.refused.map((process) => process.name).slice(0, 4).join(", ")}${calm.refused.length > 4 ? " and more" : ""}`} />
         </Section>
       ) : null}
       {access.operate && pausedCount + slowedCount > 0 ? <Button type="secondary" label={`Undo all ${String(pausedCount + slowedCount)}`} onPress={() => void send(remote, { _tag: "UndoCalm" }, "Back to normal priority")} /> : null}

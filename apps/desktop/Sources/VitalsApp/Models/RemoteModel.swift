@@ -796,13 +796,14 @@ final class RemoteModel {
         return result.error
     }
 
-    private func applyTracking(_ actions: [ProcessAction]) -> (error: String?, failed: Set<ProcessRef>) {
+    private func applyTracking(_ actions: [ProcessAction]) -> (error: String?, failed: Set<ProcessRef>, gone: Set<ProcessRef>) {
         var failures: [String] = []
         var failed: Set<ProcessRef> = []
+        var gone: Set<ProcessRef> = []
         for action in actions {
             if let failure = MacCommands.apply(action, classified: latestClassified) {
                 failures.append("\(action.target.pid): \(failure.message)")
-                failed.insert(action.target)
+                if failure == .gone { gone.insert(action.target) } else { failed.insert(action.target) }
                 continue
             }
             switch action.action {
@@ -815,7 +816,7 @@ final class RemoteModel {
                 paused.remove(action.target)
             }
         }
-        return (failures.isEmpty ? nil : failures.prefix(5).joined(separator: "; "), failed)
+        return (failures.isEmpty ? nil : failures.prefix(5).joined(separator: "; "), failed, gone)
     }
 
     @discardableResult
@@ -823,24 +824,25 @@ final class RemoteModel {
         let alert = alerts.active.first { $0.id == alertId }
         if alertId != nil, alert == nil { return "That alert has already cleared" }
         let rule = alert.flatMap { RuleEngine.Rule(rawValue: $0.rule) }
-        let plan = RuleEngine.calmPlan(latestTable, classified: latestClassified, for: rule, excluding: calm.touched)
+        let plan = RuleEngine.calmPlan(latestTable, classified: latestClassified, for: rule, excluding: Set(calm.calmed.keys))
         guard !plan.actions.isEmpty else { return "Nothing to calm right now" }
         let result = applyTracking(plan.actions)
-        calm.record(plan: plan.actions, failed: result.failed, table: latestTable, classified: latestClassified, at: Date())
+        let landed = plan.actions.filter { !result.gone.contains($0.target) }
+        calm.record(plan: landed, failed: result.failed, table: latestTable, classified: latestClassified, at: Date())
         log("info", "guard.calm.applied", ["actions": .number(Double(plan.actions.count)), "refused": .number(Double(result.failed.count))])
         updateGuardState()
-        return result.failed.count == plan.actions.count ? result.error : nil
+        return result.failed.count + result.gone.count == plan.actions.count ? result.error : nil
     }
 
     @discardableResult
     func undoCalm(_ target: CalmTarget? = nil) -> String? {
         let entries = calm.entries(for: target)
         guard !entries.isEmpty else { return nil }
-        _ = apply(CalmLedger.reversal(entries))
-        calm.forget(entries)
-        log("info", "guard.calm.undone", ["actions": .number(Double(entries.count))])
+        let result = applyTracking(CalmLedger.reversal(entries))
+        calm.forget(entries.filter { !result.failed.contains($0.ref) })
+        log("info", "guard.calm.undone", ["actions": .number(Double(entries.count)), "failed": .number(Double(result.failed.count))])
         updateGuardState()
-        return nil
+        return result.failed.isEmpty ? nil : result.error
     }
 
     static func savedKeepAwake(_ settings: AppSettings, now: Date = Date()) -> (until: Date?, display: Bool)? {

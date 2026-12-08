@@ -24,6 +24,18 @@ struct BridgeFixtureTests {
         return try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
     }
 
+    @Test func theCalmStateOnTheGuardRoundTrips() throws {
+        let entries = try fixture("from-app.json").compactMap { $0 as? [String: Any] }
+        let line = try #require(entries.first { ($0["data"] as? [String: Any])?["calm"] != nil })
+        let data = try JSONSerialization.data(withJSONObject: try #require(line["data"]))
+        let state = try JSONDecoder().decode(WireGuardState.self, from: data)
+        #expect(state.calm?.groups.map(\.count) == [28, 2])
+        #expect(state.calm?.refused.first?.name == "node")
+        #expect(state.calm?.fresh.first?.count == 6)
+        let again = try JSONDecoder().decode(WireGuardState.self, from: try JSONEncoder().encode(state))
+        #expect(again == state)
+    }
+
     @Test func everyGatewayMessageDecodes() throws {
         for entry in try fixture("to-app.json") {
             let data = try JSONSerialization.data(withJSONObject: entry)

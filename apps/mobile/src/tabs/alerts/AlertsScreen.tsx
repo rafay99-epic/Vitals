@@ -134,7 +134,7 @@ function Calmed({ calm, alert, canAct }: { readonly calm: CalmState; readonly al
             group.action === "pause"
               ? `${String(group.count)} paused · ${gb(group.memoryBytes)}`
               : group.refused > 0
-                ? `${String(group.count)} of ${String(group.count + group.refused)} slowed · ${String(group.refused)} ${group.refused === 1 ? "is" : "are"} system owned`
+                ? `${String(group.count)} of ${String(group.count + group.refused)} slowed · macOS refused ${String(group.refused)}`
                 : `${String(group.count)} slowed · now ${percent(group.cpuPercent)} CPU · ${gb(group.memoryBytes)}`;
           const word = UNDO_WORD[group.action];
           return (

@@ -29,8 +29,6 @@ package struct CalmLedger: Equatable, Sendable {
 
     package var isEmpty: Bool { calmed.isEmpty }
 
-    package var touched: Set<ProcessRef> { Set(calmed.keys).union(refused.keys) }
-
     package mutating func record(applied: [Entry], refused failed: [Entry], at date: Date) {
         if since == nil { since = date }
         for entry in applied {
