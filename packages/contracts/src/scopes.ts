@@ -19,6 +19,9 @@ export const RPC_SCOPES = {
   "system.events": "read",
   "processes.watch": "read",
   "apps.list": "read",
+  // The report names the folders and files in Documents, Downloads, Pictures and the rest, so it is a folder listing.
+  "disk.usage": "fsRead",
+  "disk.size": "fsRead",
   "command.run": (payload) => (hasCommand(payload) ? commandScope(payload.command) : "destructive"),
   "command.cancel": "operate",
   "command.log": "read",

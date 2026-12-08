@@ -22,4 +22,9 @@ describe("command scopes", () => {
     expect(requiredScope("command.run", null)).toBe("destructive");
     expect(requiredScope("clipboard.get", {})).toBe("clipboard");
   });
+
+  test("the disk report needs fsRead, because it names the Mac's folders and files", () => {
+    expect(requiredScope("disk.usage", {})).toBe("fsRead");
+    expect(requiredScope("disk.size", {})).toBe("fsRead");
+  });
 });

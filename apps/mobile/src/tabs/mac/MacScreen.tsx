@@ -43,13 +43,14 @@ const TILES: ReadonlyArray<TileDef> = [
   { channel: "oxy", label: "Battery", icon: "batteryHigh", accent: "battery" },
 ];
 
-type MiniDef = { readonly label: string; readonly channel: Channel; readonly reading: (sample: LiveSample | null) => Reading };
+/** A small reading row. It opens its channel's screen, or `screen` when it has a page of its own. */
+type MiniDef = { readonly label: string; readonly reading: (sample: LiveSample | null) => Reading } & ({ readonly channel: Channel } | { readonly screen: "Disk" });
 
 const MINIS: ReadonlyArray<MiniDef> = [
   { label: "Power", channel: "drip", reading: CHANNELS.drip.reading },
   { label: "Swap", channel: "press", reading: (sample) => bytes(sample?.memory?.swapUsedBytes) },
   { label: "Wi-Fi", channel: "tele", reading: (sample) => ({ value: fixed(sample?.network?.wifiRssi), unit: typeof sample?.network?.wifiRssi === "number" ? "dBm" : "" }) },
-  { label: "Free", channel: "disk", reading: (sample) => bytes(sample?.disk?.freeBytes, 0) },
+  { label: "Free", screen: "Disk", reading: (sample) => bytes(sample?.disk?.freeBytes, 0) },
 ];
 
 const accentOf = (theme: Theme, accent: Accent): string => (accent === "info" ? theme.info : theme.chart[accent]);
@@ -88,10 +89,10 @@ function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly 
   );
 }
 
-function Mini({ def, freshness, onOpen }: { readonly def: MiniDef; readonly freshness: Freshness; readonly onOpen: (channel: Channel) => void }) {
+function Mini({ def, freshness, onOpen }: { readonly def: MiniDef; readonly freshness: Freshness; readonly onOpen: (def: MiniDef) => void }) {
   const reading = useLastReading(def.reading);
   const text = shows(freshness) && reading.value !== "--" ? `${reading.value}${reading.unit === "" ? "" : ` ${reading.unit}`}` : "--";
-  return <Row title={def.label} trailing={{ kind: "value", text, tone: freshness.kind === "live" ? "text2" : "text3" }} accessibilityLabel={readingLabel(def.label, text)} onPress={() => onOpen(def.channel)} />;
+  return <Row title={def.label} trailing={{ kind: "value", text, tone: freshness.kind === "live" ? "text2" : "text3" }} accessibilityLabel={readingLabel(def.label, text)} onPress={() => onOpen(def)} />;
 }
 
 const HOUR = 3_600_000;
@@ -335,6 +336,7 @@ export function MacScreen({ navigation }: Props) {
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
   if (isBroken(state)) return <LinkState state={state} who={title} />;
   const open = (channel: Channel) => navigation.navigate("Channel", { channel });
+  const openMini = (mini: MiniDef) => ("screen" in mini ? navigation.navigate(mini.screen) : open(mini.channel));
   const tiles = TILES.filter((tile) => (tile.channel !== "resp" || fans) && (tile.channel !== "oxy" || battery));
   const heading = readingsTitle(freshness, now);
   return (
@@ -350,7 +352,7 @@ export function MacScreen({ navigation }: Props) {
       </Section>
       <Section>
         {MINIS.map((mini) => (
-          <Mini key={mini.label} def={mini} freshness={freshness} onOpen={open} />
+          <Mini key={mini.label} def={mini} freshness={freshness} onOpen={openMini} />
         ))}
       </Section>
       <KeepAwake live={live} />

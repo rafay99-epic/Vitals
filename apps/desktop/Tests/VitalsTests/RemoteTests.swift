@@ -107,6 +107,26 @@ struct BridgeFixtureTests {
         #expect(dest == "/Users/abdul/Documents")
     }
 
+    @Test func diskReportMatchesTheContractFixture() throws {
+        let expected = try fixture("from-app.json").compactMap { $0 as? NSDictionary }.first { ($0["id"] as? String) == "q-disk-1" }
+        let report = WireDiskReport(
+            sizedAt: 1_789_996_400_000,
+            sizing: WireDiskSizing(startedAt: 1_790_000_000_000, done: 3, total: 9),
+            freeBytes: 74_000_000_000,
+            totalBytes: 494_000_000_000,
+            categories: [
+                WireDiskCategory(id: .applications, bytes: 38_000_000_000, items: [WireDiskItem(name: "Xcode", bytes: 12_000_000_000)]),
+                WireDiskCategory(id: .developer, bytes: 96_000_000_000, items: [WireDiskItem(name: "Xcode DerivedData", bytes: 19_000_000_000, note: "Build output, rebuilt when needed")]),
+                WireDiskCategory(id: .mail, unreadable: ["Mail", "Messages"]),
+                WireDiskCategory(id: .other)
+            ]
+        )
+        #expect(try encoded(.result(id: "q-disk-1", ok: .diskUsage(report), error: nil)) == expected)
+        let queries = try fixture("to-app.json").compactMap { $0 as? NSDictionary }.filter { (($0["id"] as? String) ?? "").hasPrefix("q-disk") }
+        let decoded = try queries.map { try JSONDecoder().decode(ToApp.self, from: JSONSerialization.data(withJSONObject: $0)) }
+        #expect(decoded == [.query(id: "q-disk-1", query: .diskUsage), .query(id: "q-disk-2", query: .diskSize)])
+    }
+
     @Test func unreadExtrasAreOmitted() throws {
         var sample = WireSample(seq: 1, at: 5)
         sample.disk = WireDisk(readBytesPerSec: 0, writeBytesPerSec: 0)
