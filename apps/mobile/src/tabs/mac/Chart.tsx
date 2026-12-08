@@ -1,6 +1,6 @@
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { type Channel, type GridSource, useGridValue } from "@vitals/ui";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { useDerivedValue } from "react-native-reanimated";
 
@@ -95,8 +95,10 @@ export function HistoryChart({
   const [width, setWidth] = useState(0);
   const color = channelColor(theme, channel);
   const second = pairColor(theme, channel);
-  const top = ceiling ?? Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg));
-  const shapes = geometry(buckets, pair, from, to, width, height, floor, top);
+  const shapes = useMemo(() => {
+    const top = ceiling ?? Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg));
+    return geometry(buckets, pair, from, to, width, height, floor, top);
+  }, [buckets, pair, from, to, width, height, floor, ceiling]);
   return (
     <View style={{ gap: 6 }}>
       <View style={{ height: 18 }}>
