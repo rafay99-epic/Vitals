@@ -416,13 +416,89 @@ package struct WireProcesses: Codable, Equatable, Sendable {
     }
 }
 
+package struct WireCalmPlanGroup: Codable, Equatable, Sendable {
+    package let group: String
+    package let action: String
+    package let count: Int
+
+    package init(group: String, action: String, count: Int) {
+        self.group = group
+        self.action = action
+        self.count = count
+    }
+}
+
 package struct WireCalmPlan: Codable, Equatable, Sendable {
     package let actions: [ProcessAction]
     package let summary: String
+    package let groups: [WireCalmPlanGroup]?
 
-    package init(actions: [ProcessAction], summary: String) {
+    package init(actions: [ProcessAction], summary: String, groups: [WireCalmPlanGroup]? = nil) {
         self.actions = actions
         self.summary = summary
+        self.groups = groups
+    }
+}
+
+package struct WireCalmedProcess: Codable, Equatable, Sendable {
+    package let process: ProcessRef
+    package let name: String
+    package let group: String
+    package let action: String
+    package let memoryBytes: Double
+
+    package init(process: ProcessRef, name: String, group: String, action: String, memoryBytes: Double) {
+        self.process = process
+        self.name = name
+        self.group = group
+        self.action = action
+        self.memoryBytes = memoryBytes
+    }
+}
+
+package struct WireCalmedGroup: Codable, Equatable, Sendable {
+    package let group: String
+    package let action: String
+    package let count: Int
+    package let refused: Int
+    package let memoryBytes: Double
+    package let cpuPercent: Double
+
+    package init(group: String, action: String, count: Int, refused: Int, memoryBytes: Double, cpuPercent: Double) {
+        self.group = group
+        self.action = action
+        self.count = count
+        self.refused = refused
+        self.memoryBytes = memoryBytes
+        self.cpuPercent = cpuPercent
+    }
+}
+
+package struct WireNewSinceCalm: Codable, Equatable, Sendable {
+    package let group: String
+    package let count: Int
+    package let memoryBytes: Double
+
+    package init(group: String, count: Int, memoryBytes: Double) {
+        self.group = group
+        self.count = count
+        self.memoryBytes = memoryBytes
+    }
+}
+
+package struct WireCalmState: Codable, Equatable, Sendable {
+    package let at: Int64
+    package let groups: [WireCalmedGroup]
+    package let processes: [WireCalmedProcess]
+    package let refused: [WireCalmedProcess]
+    package let fresh: [WireNewSinceCalm]
+
+    package init(at: Int64, groups: [WireCalmedGroup], processes: [WireCalmedProcess], refused: [WireCalmedProcess], fresh: [WireNewSinceCalm]) {
+        self.at = at
+        self.groups = groups
+        self.processes = processes
+        self.refused = refused
+        self.fresh = fresh
     }
 }
 
@@ -456,8 +532,9 @@ package struct WireGuardState: Codable, Equatable, Sendable {
     package let groups: [WireGroupTotals]
     package let active: [WireAlert]
     package let calmApplied: Bool
+    package let calm: WireCalmState?
 
-    package init(settings: GuardSettings, pressure: String, thermal: String, swapUsedBytes: Double, groups: [WireGroupTotals], active: [WireAlert], calmApplied: Bool) {
+    package init(settings: GuardSettings, pressure: String, thermal: String, swapUsedBytes: Double, groups: [WireGroupTotals], active: [WireAlert], calmApplied: Bool, calm: WireCalmState? = nil) {
         self.settings = settings
         self.pressure = pressure
         self.thermal = thermal
@@ -465,6 +542,7 @@ package struct WireGuardState: Codable, Equatable, Sendable {
         self.groups = groups
         self.active = active
         self.calmApplied = calmApplied
+        self.calm = calm
     }
 }
 

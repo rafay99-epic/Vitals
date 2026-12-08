@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { AlertId, CommandId, DeviceId, EpochMs, Fraction, NonNegativeInt, PositiveInt, ProcessRef } from "./ids.ts";
+import { ProcessGroupId } from "./processes.ts";
 
 const Grace = NonNegativeInt.check(Schema.isLessThanOrEqualTo(60));
 
@@ -25,6 +26,13 @@ export const AppRef = Schema.Struct({
   bundleId: Schema.NullOr(Schema.String),
 });
 export type AppRef = typeof AppRef.Type;
+
+/** What an undo puts back: one calmed group, or one calmed process. Without a target, everything. */
+export const CalmTarget = Schema.Union([
+  Schema.TaggedStruct("Group", { group: ProcessGroupId }),
+  Schema.TaggedStruct("Process", { process: ProcessRef }),
+]);
+export type CalmTarget = typeof CalmTarget.Type;
 
 export const EmulatorKind = Schema.Literals(["android", "ios"]);
 export type EmulatorKind = typeof EmulatorKind.Type;
@@ -56,7 +64,7 @@ export const Command = Schema.Union([
   Schema.TaggedStruct("OpenUrl", { url: Schema.String.check(Schema.isPattern(/^https?:\/\/\S+$/)) }),
   Schema.TaggedStruct("Locate", {}),
   Schema.TaggedStruct("CalmDown", { alertId: Schema.NullOr(AlertId) }),
-  Schema.TaggedStruct("UndoCalm", {}),
+  Schema.TaggedStruct("UndoCalm", { target: Schema.optionalKey(CalmTarget) }),
 ]);
 export type Command = typeof Command.Type;
 export type CommandTag = Command["_tag"];
