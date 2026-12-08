@@ -12,7 +12,7 @@ import { AppState } from "react-native";
 const SAVE_EVERY_MS = 30_000;
 
 /** One file per pairing, in documents (the cache folder can be emptied by the system), so switching back to a Mac opens on its own reading. */
-const file = (owner: string) => new File(Paths.document, `live-v1-${owner}.json`);
+const file = (owner: string) => new File(Paths.document, `live-v1-${encodeURIComponent(owner)}.json`);
 
 const keepLiveSnapshot = (remote: Remote): (() => void) => {
   const owner = remote.credentials.deviceId;
