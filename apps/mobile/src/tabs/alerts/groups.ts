@@ -9,15 +9,15 @@ export const GROUP: Record<ProcessGroupId, { readonly name: string; readonly ico
   devServers: { name: "Dev servers", icon: "terminalWindow" },
   emulators: { name: "Emulators", icon: "deviceMobile" },
   browsers: { name: "Browsers", icon: "appWindow" },
-  other: { name: "Your apps", icon: "gridFour" },
-  protected: { name: "macOS", icon: "desktopTower" },
+  other: { name: "Other apps", icon: "gridFour" },
+  protected: { name: "System", icon: "desktopTower" },
 };
 
 /** Why Calm it down leaves a group alone. */
 export const LEFT_ALONE_REASON: Partial<Record<ProcessGroupId, string>> = {
   other: "Slowing these could lose your work.",
   browsers: "Slowing these could lose your work.",
-  protected: "macOS needs these.",
+  protected: "These keep macOS and Vitals running.",
 };
 
 export const WILL: Record<CalmAction, string> = { pause: "Will pause", throttle: "Will slow" };

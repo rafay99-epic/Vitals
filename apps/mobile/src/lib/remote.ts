@@ -75,6 +75,6 @@ export const GROUP_NAME: Record<ProcessGroupId, string> = {
   emulators: "Emulator",
   devServers: "Dev server",
   browsers: "Browser",
-  other: "Your app",
-  protected: "macOS process",
+  other: "Background process",
+  protected: "System process",
 };
