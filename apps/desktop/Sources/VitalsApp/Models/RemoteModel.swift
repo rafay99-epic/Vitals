@@ -65,6 +65,7 @@ final class RemoteModel {
         return watcher
     }()
     @ObservationIgnored private var gateway: GatewayProcess?
+    @ObservationIgnored private lazy var disk = DiskUsageCenter(file: Self.dataDirectory.appendingPathComponent("disk.json"))
     @ObservationIgnored private var restartTask: Task<Void, Never>?
     @ObservationIgnored private var restartAttempt = 0
     @ObservationIgnored private var gatewayGeneration = 0
@@ -79,7 +80,7 @@ final class RemoteModel {
     private var latestClassified: ClassifiedProcesses { alerts.latestClassified }
     @ObservationIgnored private var throttled: Set<ProcessRef> = []
     @ObservationIgnored private var paused: Set<ProcessRef> = []
-    @ObservationIgnored private var calmActions: [ProcessAction] = []
+    @ObservationIgnored private var calm = CalmLedger()
     @ObservationIgnored private var lastGuardSent: WireGuardState?
     @ObservationIgnored private var lastThermal = ProcessInfo.processInfo.thermalState
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -228,6 +229,7 @@ final class RemoteModel {
         lanAdvertiser.update(nil)
         endAllPairPrompts()
         updateVitalsNeeds()
+        disk.cancel()
         failAdminWaiters("Remote access is off")
     }
 
@@ -362,6 +364,11 @@ final class RemoteModel {
         case let .fsOpen(path):
             Transfers.reveal(path)
             send(.result(id: id, ok: .fsOpen, error: nil))
+        case .diskUsage:
+            send(.result(id: id, ok: .diskUsage(disk.report), error: nil))
+        case .diskSize:
+            disk.requested()
+            send(.result(id: id, ok: .diskSize(disk.report), error: nil))
         }
     }
 
@@ -660,6 +667,9 @@ final class RemoteModel {
             sampleSeq += 1
             send(.sample(vitals.wireSample(seq: sampleSeq, topics: Set(needs.topics), at: now)))
         }
+        if gateway != nil {
+            disk.sampled(cpuPercent: vitals.tickCPUUsage, thermal: vitals.thermalState, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, now: now)
+        }
         let thermal = vitals.thermalState
         if thermal != lastThermal {
             lastThermal = thermal
@@ -699,6 +709,7 @@ final class RemoteModel {
 
     private func updateGuardState() {
         guard let memory = vitals.memory else { return }
+        calm.prune(table: latestTable)
         let next = WireGuardState(
             settings: alerts.settings,
             pressure: memory.pressure.wireName,
@@ -706,7 +717,8 @@ final class RemoteModel {
             swapUsedBytes: Double(memory.swapUsed),
             groups: RuleEngine.wireTotals(latestClassified),
             active: alerts.active,
-            calmApplied: !calmActions.isEmpty
+            calmApplied: !calm.isEmpty,
+            calm: calm.wire(table: latestTable, classified: latestClassified)
         )
         if next != guardState { guardState = next }
         if needs.guardState, next != lastGuardSent {
@@ -764,8 +776,8 @@ final class RemoteModel {
             return apply(actions)
         case let .calmDown(alertId):
             return calmDown(alertId: alertId)
-        case .undoCalm:
-            return undoCalm()
+        case let .undoCalm(target):
+            return undoCalm(target)
         case let .clipboardSet(text):
             let error = MacCommands.setClipboard(text)
             clipWatcher.noteOwnWrite()
@@ -780,10 +792,18 @@ final class RemoteModel {
     }
 
     private func apply(_ actions: [ProcessAction]) -> String? {
+        let result = applyTracking(actions)
+        return result.error
+    }
+
+    private func applyTracking(_ actions: [ProcessAction]) -> (error: String?, failed: Set<ProcessRef>, gone: Set<ProcessRef>) {
         var failures: [String] = []
+        var failed: Set<ProcessRef> = []
+        var gone: Set<ProcessRef> = []
         for action in actions {
             if let failure = MacCommands.apply(action, classified: latestClassified) {
                 failures.append("\(action.target.pid): \(failure.message)")
+                if failure == .gone { gone.insert(action.target) } else { failed.insert(action.target) }
                 continue
             }
             switch action.action {
@@ -796,7 +816,7 @@ final class RemoteModel {
                 paused.remove(action.target)
             }
         }
-        return failures.isEmpty ? nil : failures.prefix(5).joined(separator: "; ")
+        return (failures.isEmpty ? nil : failures.prefix(5).joined(separator: "; "), failed, gone)
     }
 
     @discardableResult
@@ -804,28 +824,25 @@ final class RemoteModel {
         let alert = alerts.active.first { $0.id == alertId }
         if alertId != nil, alert == nil { return "That alert has already cleared" }
         let rule = alert.flatMap { RuleEngine.Rule(rawValue: $0.rule) }
-        let plan = RuleEngine.calmPlan(latestTable, classified: latestClassified, for: rule)
+        let plan = RuleEngine.calmPlan(latestTable, classified: latestClassified, for: rule, excluding: Set(calm.calmed.keys))
         guard !plan.actions.isEmpty else { return "Nothing to calm right now" }
-        let error = apply(plan.actions)
-        calmActions += plan.actions
-        log("info", "guard.calm.applied", ["actions": .number(Double(plan.actions.count))])
-        return error
+        let result = applyTracking(plan.actions)
+        let landed = plan.actions.filter { !result.gone.contains($0.target) }
+        calm.record(plan: landed, failed: result.failed, table: latestTable, classified: latestClassified, at: Date())
+        log("info", "guard.calm.applied", ["actions": .number(Double(plan.actions.count)), "refused": .number(Double(result.failed.count))])
+        updateGuardState()
+        return result.failed.count + result.gone.count == plan.actions.count ? result.error : nil
     }
 
     @discardableResult
-    func undoCalm() -> String? {
-        let reversed = calmActions.compactMap { action -> ProcessAction? in
-            switch action.action {
-            case .throttle: return ProcessAction(target: action.target, action: .unthrottle)
-            case .pause: return ProcessAction(target: action.target, action: .resume)
-            default: return nil
-            }
-        }
-        calmActions.removeAll()
-        guard !reversed.isEmpty else { return nil }
-        _ = apply(reversed)
-        log("info", "guard.calm.undone", ["actions": .number(Double(reversed.count))])
-        return nil
+    func undoCalm(_ target: CalmTarget? = nil) -> String? {
+        let entries = calm.entries(for: target)
+        guard !entries.isEmpty else { return nil }
+        let result = applyTracking(CalmLedger.reversal(entries))
+        calm.forget(entries.filter { !result.failed.contains($0.ref) })
+        log("info", "guard.calm.undone", ["actions": .number(Double(entries.count)), "failed": .number(Double(result.failed.count))])
+        updateGuardState()
+        return result.failed.isEmpty ? nil : result.error
     }
 
     static func savedKeepAwake(_ settings: AppSettings, now: Date = Date()) -> (until: Date?, display: Bool)? {

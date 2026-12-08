@@ -1,9 +1,7 @@
 import { ScreenHeader, type Tone } from "@vitals/ui";
 import type { ReactNode } from "react";
 
-import { useRemote } from "../connection/useRemote.ts";
-import { useLink, useWord } from "../state/useVitals.ts";
-import { useStore } from "../state/useStore.ts";
+import { macOf, useConnection, useLink, useWord } from "../state/useVitals.ts";
 
 export interface TabHeaderProps {
   readonly title?: string | undefined;
@@ -18,10 +16,9 @@ function WordTitle({ meta, metaTone }: Pick<TabHeaderProps, "meta" | "metaTone">
 }
 
 function Header({ word, tone, meta, metaTone }: { readonly word: string; readonly tone: Tone } & Pick<TabHeaderProps, "meta" | "metaTone">) {
-  const remote = useRemote();
-  const state = useStore(remote.connection.state);
+  const mac = useConnection(macOf);
   const link = useLink();
-  const who = state._tag === "Ready" && state.hello.mac !== null ? state.hello.mac.name : "Your Mac";
+  const who = mac?.name ?? "Your Mac";
   return <ScreenHeader who={who} link={link.label} linkTone={link.tone} word={word} wordTone={tone} meta={meta} metaTone={metaTone} />;
 }
 

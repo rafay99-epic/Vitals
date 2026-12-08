@@ -4,8 +4,7 @@ import { View } from "react-native";
 
 import { useRemote } from "../../connection/useRemote.ts";
 import type { ChartStackParams } from "../../navigation/types.ts";
-import { useStore } from "../../state/useStore.ts";
-import { useSignal } from "../../state/useVitals.ts";
+import { memoryOf, useConnection, useSignal } from "../../state/useVitals.ts";
 import { CHANNEL_DETAILS } from "./ChannelDetails.tsx";
 import { CHANNELS, isChannel, titleOf } from "./channels.ts";
 import { History } from "./History.tsx";
@@ -21,8 +20,7 @@ function ChannelBody({ channel }: { readonly channel: Channel }) {
   const spec = channels[channel];
   const def = CHANNELS[channel];
   const signal = useSignal();
-  const state = useStore(remote.connection.state);
-  const memoryMax = state._tag === "Ready" ? (state.hello.mac?.memoryBytes ?? null) : null;
+  const memoryMax = useConnection(memoryOf);
   const Details = CHANNEL_DETAILS[channel];
   return (
     <>

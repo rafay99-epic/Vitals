@@ -10,7 +10,7 @@ import { isPending, secondsLeft } from "../../state/countdown.ts";
 import { useRemote } from "../../connection/useRemote.ts";
 import { TAILSCALE_STORE_URL } from "../../lib/links.ts";
 import type { TabParams } from "../../navigation/types.ts";
-import { useNow } from "../../state/useVitals.ts";
+import { useConnection, useNow } from "../../state/useVitals.ts";
 import { useStore } from "../../state/useStore.ts";
 
 function BackoffBar({ state }: { readonly state: Extract<ConnectionState, { readonly _tag: "Backoff" }> }) {
@@ -48,15 +48,17 @@ function MoreAlarms({ count }: { readonly count: number }) {
   return <Row plain label={`${String(count)} more open in Alarms`} onPress={() => navigation.navigate("Alarms")} />;
 }
 
+const backoffOf = (state: ConnectionState) => (state._tag === "Backoff" ? state : null);
+
 export function ChartBanners() {
   const remote = useRemote();
   const alerts = useStore(remote.events.alerts);
   const pending = useStore(remote.events.receipts).filter(isPending);
-  const state = useStore(remote.connection.state);
+  const backoff = useConnection(backoffOf);
   return (
     <View>
-      {state._tag === "Backoff" ? <BackoffBar state={state} /> : null}
-      {state._tag === "Backoff" && state.failures.length > 0 ? <RouteFailures state={state} /> : null}
+      {backoff === null ? null : <BackoffBar state={backoff} />}
+      {backoff !== null && backoff.failures.length > 0 ? <RouteFailures state={backoff} /> : null}
       {alerts.slice(0, SHOWN).map((alert) => (
         <AlertBanner key={alert.id} alert={alert} />
       ))}

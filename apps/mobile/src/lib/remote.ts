@@ -2,6 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { Remote } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import { macOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { AlertRuleKind, Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
 
 import { toast } from "../kit/toast.tsx";
@@ -30,10 +31,11 @@ export const useAccess = (): Access => {
   };
 };
 
-/** The paired Mac's hardware info, once connected. */
+/** The paired Mac's hardware info: live once connected, otherwise as it last introduced itself. */
 export const useMac = (): MacInfo | null => {
-  const state = useStore(useRemote().connection.state);
-  return state._tag === "Ready" ? state.hello.mac : null;
+  const live = useConnection(macOf);
+  const link = useStore(useRemote().link);
+  return live ?? link.mac ?? null;
 };
 
 const LANDED: ReadonlySet<string> = new Set(["done", "running", "pending"]);
@@ -67,9 +69,9 @@ export const ALERT_TITLE: Record<AlertRuleKind, string> = {
   overheat: "Mac is running hot",
 };
 
-/** Plain-language names for process groups. */
+/** Plain-language names for one process of a group; the group names themselves live in tabs/alerts/groups.ts. */
 export const GROUP_NAME: Record<ProcessGroupId, string> = {
-  agents: "Agent",
+  agents: "AI agent",
   emulators: "Emulator",
   devServers: "Dev server",
   browsers: "Browser",

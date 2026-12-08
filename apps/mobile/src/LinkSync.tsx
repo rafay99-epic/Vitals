@@ -1,13 +1,13 @@
 import { stayConnected } from "@vitals/app/connection/session.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import { isReady, macOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { ConnectionState } from "@vitals/client-runtime";
 import { type OutdatedSide, outdatedSide } from "@vitals/contracts";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
 import { describeLink, holdLink, linkHeld, releaseLink } from "vitals-share";
-import { useMac } from "./lib/remote.ts";
 import { shareFiles } from "./lib/share.ts";
 
 const OUT_OF_STEP_LINE: Record<OutdatedSide, string> = {
@@ -17,10 +17,10 @@ const OUT_OF_STEP_LINE: Record<OutdatedSide, string> = {
 };
 
 /** The notification's line for a connection state. Plain words, nothing the link can't back up. */
-const lineOf = (state: ConnectionState, sharing: boolean): string => {
+const lineOf = (state: ConnectionState): string => {
   switch (state._tag) {
     case "Ready":
-      return `Connected over ${state.route === "lan" ? "Wi-Fi" : "Tailscale"}${sharing ? " · sharing files" : ""}`;
+      return `Connected over ${state.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
     case "Idle":
     case "Connecting":
       return "Connecting";
@@ -35,17 +35,21 @@ const lineOf = (state: ConnectionState, sharing: boolean): string => {
   }
 };
 
+const endedOf = (state: ConnectionState): boolean => state._tag === "Revoked" || state._tag === "Incompatible";
+
 /**
  * Keeps the link to the Mac alive while paired, even with the app closed (Android), behind one
  * ongoing notification. It starts each time the app opens; Disconnect in the notification stops it
  * until the next open. The Mac removing this phone stops it for good.
  */
 export function LinkSync() {
-  const remote = useRemote();
-  const state = useStore(remote.connection.state);
-  const mac = useMac();
+  const line = useConnection(lineOf);
+  const ready = useConnection(isReady);
+  const ended = useConnection(endedOf);
+  const saved = useStore(useRemote().link).mac;
+  // Off the link the Mac still has a name: the one it last introduced itself with.
+  const name = (useConnection(macOf) ?? saved)?.name ?? "Your Mac";
   const sharing = useStore(shareFiles);
-  const ended = state._tag === "Revoked" || state._tag === "Incompatible";
 
   useEffect(() => {
     if (ended) return;
@@ -62,7 +66,7 @@ export function LinkSync() {
   // Held means stay connected. Let go with the app in the background (Disconnect) and the session pauses it.
   useEffect(() => linkHeld.subscribe(() => stayConnected.set(linkHeld.get())), []);
 
-  useEffect(() => describeLink(mac?.name ?? "Your Mac", lineOf(state, sharing)), [mac?.name, state, sharing]);
+  useEffect(() => describeLink(name, ready && sharing ? `${line} · sharing files` : line), [name, line, ready, sharing]);
 
   return null;
 }

@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { CommandId, EventId, PROTOCOL_VERSION } from "@vitals/contracts";
+import { CommandId, type DiskReport, EventId, PROTOCOL_VERSION } from "@vitals/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -259,6 +259,28 @@ describe("rpc over websocket", () => {
     const error = await withClient(token, (client) => Effect.flip(client["apps.list"]({})));
     expect(error._tag).toBe("Unavailable");
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  test("disk usage and sizing ask Vitals and pass its report through unchanged", async () => {
+    gateway = await startGateway();
+    const { token } = await pairDevice(gateway);
+    const report = {
+      sizedAt: null,
+      sizing: { startedAt: 1_790_000_000_000, done: 1, total: 9 },
+      freeBytes: null,
+      totalBytes: null,
+      categories: [
+        { id: "system", bytes: 31_000_000_000, items: [], unreadable: [] },
+        { id: "mail", bytes: null, items: [], unreadable: ["Mail"] },
+      ],
+    } satisfies DiskReport;
+    gateway.app.answer = (q) => (q._tag === "DiskUsage" || q._tag === "DiskSize" ? { _tag: q._tag, report } : null);
+    const [usage, sized] = await withClient(token, (client) => Effect.all([client["disk.usage"]({}), client["disk.size"]({})]));
+    expect(usage).toEqual(report);
+    expect(sized).toEqual(report);
+    const asked = gateway.app.received.flatMap((message) => (message.t === "query" ? [message.q._tag] : []));
+    expect(asked).toContain("DiskUsage");
+    expect(asked).toContain("DiskSize");
   });
 
   test("an oversized or garbage frame drops that socket and nothing else", async () => {

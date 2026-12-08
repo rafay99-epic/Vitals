@@ -10,6 +10,7 @@ import { useRemote } from "../../connection/useRemote.ts";
 import { haptics } from "../../lib/haptics";
 import { useScopes } from "../../state/useScopes.ts";
 import { useStore } from "../../state/useStore.ts";
+import { isReady, useConnection } from "../../state/useVitals.ts";
 import { bytes } from "../../state/vitals.ts";
 import { WARD_NAMES } from "../../state/wards.ts";
 import { PRESSURE_TONE, RULES, THERMAL_TONE } from "./rules.ts";
@@ -144,7 +145,7 @@ export function AlarmsScreen() {
   const wide = useWide();
   const alerts = useStore(remote.events.alerts);
   const [watched, setWatched] = useState<GuardState | null>(null);
-  const ready = useStore(remote.connection.state)._tag === "Ready";
+  const ready = useConnection(isReady);
   const guard = ready ? watched : null;
   const locked = !useScopes().includes("operate");
   const confirmed = useRef<GuardSettings | null>(null);

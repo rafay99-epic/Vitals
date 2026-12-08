@@ -6,7 +6,7 @@ import { View } from "react-native";
 import { useRemote } from "../../connection/useRemote.ts";
 import { haptics } from "../../lib/haptics";
 import { CONSENT_HINT } from "../../state/commands.ts";
-import { useStore } from "../../state/useStore.ts";
+import { macOf, useConnection } from "../../state/useVitals.ts";
 import { GRACE_SECONDS } from "./labels.ts";
 
 export type Discharge = "Restart" | "LogOut" | "ShutDown";
@@ -46,8 +46,7 @@ export function ConsentSheet({ order, onClose }: { readonly order: Discharge | n
   }, [order, remote]);
 
   const spec = order === null ? null : DISCHARGE[order];
-  const mac = useStore(remote.connection.state);
-  const name = mac._tag === "Ready" && mac.hello.mac !== null ? mac.hello.mac.name : "your Mac";
+  const name = useConnection(macOf)?.name ?? "your Mac";
 
   return (
     <Sheet visible={spec !== null} title={spec?.question ?? ""} detail={`${name} · ${String(GRACE_SECONDS)} s to cancel after`} onClose={onClose}>

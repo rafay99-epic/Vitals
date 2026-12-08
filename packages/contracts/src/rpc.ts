@@ -19,6 +19,7 @@ import {
   ClipsReadInput,
   ClipsRemoveInput,
 } from "./clips.ts";
+import { DiskReport } from "./disk.ts";
 import { DropEvent, DropIdInput, DropOffered, DropOfferInput, DropPauseInput, DropReceivedInput, DropTicket, Drop } from "./drop.ts";
 import { DropActivityInput, PushTarget } from "./push.ts";
 import { CommandCancelInput, CommandReceipt, CommandRunInput } from "./commands.ts";
@@ -92,6 +93,18 @@ export const ProcessesWatch = Rpc.make("processes.watch", {
 export const AppsList = Rpc.make("apps.list", {
   payload: Empty,
   success: AppsSnapshot,
+  error: Schema.Union([AuthError, Unavailable]),
+});
+
+export const DiskUsage = Rpc.make("disk.usage", {
+  payload: Empty,
+  success: DiskReport,
+  error: Schema.Union([AuthError, Unavailable]),
+});
+
+export const DiskSize = Rpc.make("disk.size", {
+  payload: Empty,
+  success: DiskReport,
   error: Schema.Union([AuthError, Unavailable]),
 });
 
@@ -216,6 +229,8 @@ export const VitalsRpc = RpcGroup.make(
   SystemAudio,
   ProcessesWatch,
   AppsList,
+  DiskUsage,
+  DiskSize,
   CommandRun,
   CommandCancel,
   CommandLog,

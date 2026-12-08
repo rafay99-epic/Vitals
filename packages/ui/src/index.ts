@@ -2,6 +2,7 @@ export * from "./channel/ChannelRow.tsx";
 export * from "./channel/HistoryChart.tsx";
 export * from "./channel/Spark";
 export * from "./channel/Trace";
+export * from "./channel/useSeriesValue.ts";
 export * from "./controls/BeatSwitch";
 export * from "./controls/Button.tsx";
 export * from "./controls/Chips.tsx";

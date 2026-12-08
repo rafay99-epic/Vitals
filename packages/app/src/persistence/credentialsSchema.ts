@@ -1,4 +1,4 @@
-import { DeviceId, LanEndpoint, LanKey, LanTls, Scope } from "@vitals/contracts";
+import { DeviceId, LanEndpoint, LanKey, LanTls, MacInfo, Scope } from "@vitals/contracts";
 import * as Schema from "effect/Schema";
 
 export const Credentials = Schema.Struct({
@@ -13,6 +13,8 @@ export const Credentials = Schema.Struct({
   lanBound: Schema.optional(Schema.Boolean),
   builtInTailscale: Schema.optional(Schema.Boolean),
   tls: Schema.optional(LanTls),
+  /** The Mac as it last introduced itself, so its name shows before the connection is up. */
+  mac: Schema.optional(MacInfo),
 });
 export type Credentials = typeof Credentials.Type;
 

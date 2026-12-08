@@ -75,7 +75,7 @@ package enum RemoteCommand: Equatable, Sendable {
     case openURL(String)
     case locate
     case calmDown(alertId: String?)
-    case undoCalm
+    case undoCalm(CalmTarget?)
 
     package var tag: String {
         switch self {
@@ -111,9 +111,25 @@ package enum RemoteCommand: Equatable, Sendable {
     }
 }
 
+package enum CalmTarget: Equatable, Sendable, Decodable {
+    case group(String)
+    case process(ProcessRef)
+
+    private enum Keys: String, CodingKey { case _tag, group, process }
+
+    package init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        switch try c.decode(String.self, forKey: ._tag) {
+        case "Group": self = .group(try c.decode(String.self, forKey: .group))
+        case "Process": self = .process(try c.decode(ProcessRef.self, forKey: .process))
+        default: throw DecodingError.dataCorruptedError(forKey: ._tag, in: c, debugDescription: "unknown calm target")
+        }
+    }
+}
+
 extension RemoteCommand: Decodable {
     private enum Keys: String, CodingKey {
-        case _tag, until, display, whileProcess, graceSeconds, actions, app, bundleId, kind, id, level, muted, text, url, alertId
+        case _tag, until, display, whileProcess, graceSeconds, actions, app, bundleId, kind, id, level, muted, text, url, alertId, target
     }
 
     package init(from decoder: Decoder) throws {
@@ -146,7 +162,7 @@ extension RemoteCommand: Decodable {
         case "OpenUrl": self = .openURL(try c.decode(String.self, forKey: .url))
         case "Locate": self = .locate
         case "CalmDown": self = .calmDown(alertId: try c.decodeIfPresent(String.self, forKey: .alertId))
-        case "UndoCalm": self = .undoCalm
+        case "UndoCalm": self = .undoCalm(try c.decodeIfPresent(CalmTarget.self, forKey: .target))
         default:
             throw DecodingError.dataCorruptedError(forKey: ._tag, in: c, debugDescription: "unknown command \(tag)")
         }
@@ -222,6 +238,8 @@ package enum BridgeQuery: Equatable, Sendable {
     case clipPut(items: [ClipPlacement], to: ClipDestination, folder: String?, deviceName: String)
     case fsThumbs(paths: [String], pixels: Int)
     case fsOpen(path: String)
+    case diskUsage
+    case diskSize
 }
 
 extension BridgeQuery: Decodable {
@@ -251,6 +269,8 @@ extension BridgeQuery: Decodable {
             self = .fsThumbs(paths: try c.decode([String].self, forKey: .paths), pixels: try c.decode(Int.self, forKey: .pixels))
         case "FsOpen":
             self = .fsOpen(path: try c.decode(String.self, forKey: .path))
+        case "DiskUsage": self = .diskUsage
+        case "DiskSize": self = .diskSize
         case let other:
             throw DecodingError.dataCorruptedError(forKey: ._tag, in: c, debugDescription: "unknown query \(other)")
         }

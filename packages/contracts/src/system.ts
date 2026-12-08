@@ -7,7 +7,7 @@ import { Alert } from "./guard.ts";
 import { MacRoutes } from "./lan.ts";
 import { ThermalState } from "./stats.ts";
 
-export const PROTOCOL_VERSION = 2 as const;
+export const PROTOCOL_VERSION = 3 as const;
 
 /**
  * Which side is behind when the Mac speaks `macProtocol`. There is no backward compatibility:

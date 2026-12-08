@@ -24,6 +24,15 @@ export class MacEvents {
   readonly alerts = new Store<ReadonlyArray<Alert>>([]);
   readonly receipts = new Store<ReadonlyArray<CommandReceipt>>([]);
   readonly calmed = new Store<boolean>(false);
+  /** The alert the last Calm it down from this phone was for, so a newer alert isn't shown as calmed. */
+  readonly calmedAlert = new Store<string | null>(null);
+  // Calm it down orders still on their way, by receipt id, so a later done receipt knows which alert it calmed.
+  private readonly pendingCalms = new Map<string, string | null>();
+
+  /** Remembers which alert a Calm it down order is for, until its receipt says it finished. */
+  expectCalm(receiptId: string, alertId: string | null): void {
+    this.pendingCalms.set(receiptId, alertId);
+  }
   readonly log = new Store<ReadonlyArray<AlarmEntry>>([]);
   private calmTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSeq: number | null = null;
@@ -77,6 +86,13 @@ export class MacEvents {
     this.calmTimer = setTimeout(() => this.calmed.set(false), left);
   }
 
+  private clearCalmed(): void {
+    if (this.calmTimer !== null) clearTimeout(this.calmTimer);
+    this.calmTimer = null;
+    this.calmed.set(false);
+    this.calmedAlert.set(null);
+  }
+
   private logRaised(alert: Alert): void {
     this.log.update((entries) => (entries.some((entry) => entry.id === alert.id) ? entries : [entryOf(alert), ...entries].slice(0, LOG_KEPT)));
   }
@@ -90,7 +106,12 @@ export class MacEvents {
   }
 
   receipt(receipt: CommandReceipt): void {
-    if (receipt.kind === "CalmDown" && receipt.status === "done") this.markCalmed(receipt.finishedAt ?? receipt.createdAt);
+    if (receipt.kind === "UndoCalm" && receipt.status === "done") this.clearCalmed();
+    if (receipt.kind === "CalmDown" && receipt.status === "done") {
+      this.markCalmed(receipt.finishedAt ?? receipt.createdAt);
+      if (this.pendingCalms.has(receipt.id)) this.calmedAlert.set(this.pendingCalms.get(receipt.id) ?? null);
+    }
+    if (receipt.status === "done" || receipt.status === "failed" || receipt.status === "cancelled" || receipt.status === "rejected") this.pendingCalms.delete(receipt.id);
     this.receipts.update((current) => [receipt, ...current.filter((item) => item.id !== receipt.id)].slice(0, RECEIPTS_KEPT));
   }
 

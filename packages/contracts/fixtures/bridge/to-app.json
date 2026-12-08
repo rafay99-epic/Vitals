@@ -9,6 +9,9 @@
   { "t": "cmd", "id": "cmd-5", "deviceId": "dev-1", "deviceName": "Pixel 9", "command": { "_tag": "SetVolume", "level": 0.4 } },
   { "t": "cmd", "id": "cmd-6", "deviceId": "dev-1", "deviceName": "Pixel 9", "command": { "_tag": "StopEmulator", "kind": "android", "id": "emulator-5554" } },
   { "t": "cmd", "id": "cmd-7", "deviceId": "dev-1", "deviceName": "Pixel 9", "command": { "_tag": "CalmDown", "alertId": null } },
+  { "t": "cmd", "id": "cmd-7b", "deviceId": "dev-1", "deviceName": "Pixel 9", "command": { "_tag": "UndoCalm" } },
+  { "t": "cmd", "id": "cmd-7c", "deviceId": "dev-1", "deviceName": "Pixel 9", "command": { "_tag": "UndoCalm", "target": { "_tag": "Group", "group": "emulators" } } },
+  { "t": "cmd", "id": "cmd-7d", "deviceId": "dev-1", "deviceName": "Pixel 9", "command": { "_tag": "UndoCalm", "target": { "_tag": "Process", "process": { "pid": 4242, "startTimeMs": 1789990000000 } } } },
   { "t": "cancel", "id": "cmd-1" },
   { "t": "query", "id": "q-1", "q": { "_tag": "History", "input": { "series": ["cpu", "cpuTemp"], "from": 1789990000000, "to": 1790000000000, "points": 120 } } },
   { "t": "query", "id": "q-2", "q": { "_tag": "Apps" } },
@@ -31,6 +34,8 @@
   { "t": "dropRemoved", "id": "0199a1b2-c3d4-7e5f-8a6b-1c2d3e4f5b02" },
   { "t": "query", "id": "q-fs-1", "q": { "_tag": "FsThumbs", "paths": ["/Users/abdul/Downloads/IMG_0042.HEIC"], "pixels": 192 } },
   { "t": "query", "id": "q-fs-3", "q": { "_tag": "FsOpen", "path": "/Users/abdul/Documents/plan.pdf" } },
+  { "t": "query", "id": "q-disk-1", "q": { "_tag": "DiskUsage" } },
+  { "t": "query", "id": "q-disk-2", "q": { "_tag": "DiskSize" } },
   { "t": "dropReceived", "id": "0199a1b2-c3d4-7e5f-8a6b-1c2d3e4f5b03", "from": { "_tag": "Device", "deviceId": "dev-1", "name": "Pixel 9" }, "files": [{ "stored": "0199a1b2-c3d4-7e5f-8a6b-1c2d3e4f5b03/0", "name": "scan.pdf", "path": null, "size": 2048 }], "dest": "/Users/abdul/Documents" },
   { "t": "terminals", "sessions": [{ "id": "01a173b5-eb03-71ad-ac2e-aa6f5ef2cc9e", "title": "zsh", "deviceId": "dev-1", "deviceName": "Pixel 9", "startedAt": 1790000000000, "attached": 1 }] }
 ]

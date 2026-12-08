@@ -52,6 +52,18 @@ const tagOf = (error: unknown): string => {
 
 const messageOf = (error: unknown): string => scrubText(error instanceof Error ? error.message : String(error));
 
+const SAFE_INFO_KEYS: ReadonlySet<string> = new Set(["clientVersion", "route", "reason", "durationMs"]);
+
+export const safeInfo = (data: Readonly<Record<string, unknown>> | null | undefined): Record<string, string | number | boolean> => {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(data ?? {})) {
+    if (!SAFE_INFO_KEYS.has(key)) continue;
+    if (typeof value === "number" || typeof value === "boolean") out[key] = value;
+    else if (typeof value === "string") out[key] = scrubText(value).slice(0, 80);
+  }
+  return out;
+};
+
 const reportCause = (cause: Cause.Cause<unknown>, tags: Record<string, string>): void => {
   if (!running || Cause.hasInterruptsOnly(cause)) return;
   const error = Cause.squash(cause);
@@ -75,7 +87,7 @@ export const reportActivity = (event: ActivityEvent): void => {
   if (!running || event.source !== "gateway") return;
   const level = ACTIVITY_LEVEL[event.level];
   if (level === null) return;
-  const attributes = { kind: event.kind, ...(event.rpc === null || event.rpc === undefined ? {} : { rpc: event.rpc }), ...(level === "info" ? {} : scrubRecord(event.data ?? {})) };
+  const attributes = { kind: event.kind, ...(event.rpc === null || event.rpc === undefined ? {} : { rpc: event.rpc }), ...(level === "info" ? safeInfo(event.data) : scrubRecord(event.data ?? {})) };
   Sentry.logger[level](event.kind, attributes);
   if (level !== "error" || raised.has(event.kind)) return;
   raised.add(event.kind);

@@ -1,16 +1,16 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useLatest } from "@vitals/app/state/useVitals.ts";
 import { bytes, fixed } from "@vitals/app/state/vitals.ts";
-import type { LiveSample } from "@vitals/contracts";
+import type { CoreSample, LiveSample } from "@vitals/contracts";
 import { formatCelsius, formatPercent, formatRpm } from "@vitals/shared";
 import type { Channel } from "@vitals/ui";
-import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 
 import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Empty, Grid, Row, Section } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { channelColor, type Part, Spark, StackBar } from "./Chart.tsx";
+import { channelColor, type Part, SparkGrid, type Spot, StackBar } from "./Chart.tsx";
 
 type Stat = { readonly key: string; readonly value: string; readonly unit?: string | undefined; readonly tone?: Tone };
 
@@ -63,21 +63,52 @@ const systemWattsOf = (sample: LiveSample | null) => sample?.systemWatts ?? null
 const networkOf = (sample: LiveSample | null) => sample?.network ?? null;
 const diskOf = (sample: LiveSample | null) => sample?.disk ?? null;
 
-function CoreCell({ label, values, value }: { readonly label: string; readonly values: ReadonlyArray<number>; readonly value: number }) {
+const SPARK = { width: 56, height: 20 } as const;
+
+type Place = (event: LayoutChangeEvent) => void;
+
+/** One core's label and value, with an empty slot where `Cores` draws its line. */
+function CoreCell({ label, value, onLayout, onSpark }: { readonly label: string; readonly value: number; readonly onLayout: Place; readonly onSpark: Place | undefined }) {
   const theme = useTheme();
   return (
-    <View style={[styles.core, { borderBottomColor: theme.line }]} accessible accessibilityLabel={`Core ${label}, ${formatPercent(value)}`}>
+    <View style={[styles.core, { borderBottomColor: theme.line }]} onLayout={onLayout} accessible accessibilityLabel={`Core ${label}, ${formatPercent(value)}`}>
       <Txt variant="caption" tone="text3" style={{ width: 28 }}>{label}</Txt>
-      <Spark values={values} color={channelColor(theme, "pulse")} width={56} height={20} max={100} />
+      <View style={SPARK} onLayout={onSpark} />
       <Txt variant="callout" tabular style={{ marginLeft: "auto" }}>{fixed(value)}</Txt>
     </View>
   );
 }
 
-function PulseDetail() {
+const spotOf = (event: LayoutChangeEvent): Spot => ({ x: event.nativeEvent.layout.x, y: event.nativeEvent.layout.y });
+
+/** Every core in a two-column grid. All the lines share one canvas over the grid, placed from the cells' layout. */
+function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
   const remote = useRemote();
+  const theme = useTheme();
+  const [cells, setCells] = useState<ReadonlyArray<Spot | undefined>>([]);
+  const [offset, setOffset] = useState<Spot | null>(null);
+  const place = (index: number) => (event: LayoutChangeEvent) => {
+    const spot = spotOf(event);
+    setCells((previous) => {
+      const known = previous[index];
+      if (known !== undefined && known.x === spot.x && known.y === spot.y) return previous;
+      const next = [...previous];
+      next[index] = spot;
+      return next;
+    });
+  };
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
+      {cores.map((core, index) => (
+        <CoreCell key={core.id} label={`${core.isPerformance ? "P" : "E"}${String(index + 1)}`} value={core.percent} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
+      ))}
+      <SparkGrid source={remote.live.cores} count={cores.length} cells={cells} offset={offset} color={channelColor(theme, "pulse")} width={SPARK.width} height={SPARK.height} max={100} />
+    </View>
+  );
+}
+
+function PulseDetail() {
   const cpu = useLatest(cpuOf);
-  const rows = remote.live.cores.rows();
   const performance = cpu?.perCore.filter((core) => core.isPerformance).length ?? 0;
   return (
     <>
@@ -91,11 +122,7 @@ function PulseDetail() {
       />
       {cpu === null || cpu.perCore.length === 0 ? null : (
         <Section title="Cores">
-          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
-            {cpu.perCore.map((core, index) => (
-              <CoreCell key={core.id} label={`${core.isPerformance ? "P" : "E"}${String(index + 1)}`} values={rows[index] ?? []} value={core.percent} />
-            ))}
-          </View>
+          <Cores cores={cpu.perCore} />
         </Section>
       )}
     </>

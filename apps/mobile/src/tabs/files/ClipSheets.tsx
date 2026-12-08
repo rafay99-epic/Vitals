@@ -1,7 +1,7 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { clipMeta, clipSize, KIND_NAME } from "@vitals/app/features/clips/format.ts";
 import type { Remote } from "@vitals/app/state/remote.ts";
-import { useStore } from "@vitals/app/state/useStore.ts";
+import { routeOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import { type Clip, type ClipDestination, DROP_LIMITS } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 import { Image } from "expo-image";
@@ -195,7 +195,7 @@ export const sendSheet = (batch: Batch, onDone?: () => void): ComponentType =>
   function SendSheet() {
     const remote = useRemote();
     const access = useAccess();
-    const state = useStore(remote.connection.state);
+    const via = useConnection(routeOf);
     const block = useFilesBlock();
     const fits = batch.bytes <= DROP_LIMITS.clipboardBytes;
     const [to, setTo] = useState<ClipDestination>(fits ? batch.to : "downloads");
@@ -212,7 +212,7 @@ export const sendSheet = (batch: Batch, onDone?: () => void): ComponentType =>
       sheet.close();
       void (drop ? sendDrop(remote, batch) : sendBatch(remote, batch, to)).finally(() => onDone?.());
     };
-    const route = state._tag === "Ready" ? (state.route === "lan" ? "Over Wi-Fi now." : "Over Tailscale now.") : "Waiting for your Mac.";
+    const route = via === null ? "Waiting for your Mac." : via === "lan" ? "Over Wi-Fi now." : "Over Tailscale now.";
     const foot = drop ? keepsGoing : `${route} If the connection drops, it picks up where it stopped.`;
     return (
       <>

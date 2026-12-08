@@ -5,6 +5,7 @@ import type { Drop, DropId, FsDevice } from "@vitals/contracts";
 import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
+import { helloOf, isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import { canInstallApps, dropSupported, installApk, openFile } from "@vitals/tailnet/drop";
 import { Directory, File } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
@@ -54,10 +55,10 @@ export type FilesBlock = "oldApp" | "oldMac" | "off" | null;
 
 export const useFilesBlock = (): FilesBlock => {
   const remote = useRemote();
-  const state = useStore(remote.connection.state);
+  const hello = useConnection(helloOf);
   const supported = useStore(remote.drops.supported);
   if (!dropSupported) return "oldApp";
-  if (state._tag === "Ready" && state.hello.drop !== true) return "oldMac";
+  if (hello !== null && hello.drop !== true) return "oldMac";
   if (supported === false) return "off";
   return null;
 };
@@ -145,7 +146,7 @@ export const useDropLive = (id: DropId): DropLive | null => {
   return useSelect(remote.drops.live, pick);
 };
 
-export const useOnline = (): boolean => useStore(useRemote().connection.state)._tag === "Ready";
+export const useOnline = (): boolean => useConnection(isReady);
 
 /** Paused, or the connection is down and the engine says nothing moves. Bytes still moving on another route don't count. */
 export const isStopped = (drop: Drop, live: DropLive | null, online: boolean): boolean => drop.state === "paused" || (!online && drop.state === "running" && live?.stalled !== false);

@@ -14,6 +14,7 @@ import { Drop, DropId, DropPeer, DropPolicy, MacDropFile, ReceivedDropFile } fro
 import { FsAccess, FsDevice, FsListResult, FsPath, FsRecentKind, FsRecentResult, FsRoot, FsThumb } from "./fs.ts";
 import { MacTerminal, TerminalId } from "./terminal.ts";
 import { Device } from "./auth.ts";
+import { DiskReport } from "./disk.ts";
 
 const RequestId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64));
 
@@ -33,6 +34,10 @@ export const Query = Schema.Union([
   }),
   Schema.TaggedStruct("FsThumbs", { paths: Schema.Array(FsPath), pixels: PositiveInt }),
   Schema.TaggedStruct("FsOpen", { path: FsPath }),
+  /** The last disk sizing, and the one running now. */
+  Schema.TaggedStruct("DiskUsage", {}),
+  /** Starts sizing the disk now unless it already is, then answers like `DiskUsage`. */
+  Schema.TaggedStruct("DiskSize", {}),
 ]);
 export type Query = typeof Query.Type;
 
@@ -45,6 +50,8 @@ export const QueryResult = Schema.Union([
   Schema.TaggedStruct("ClipPut", { placed: NonNegativeInt }),
   Schema.TaggedStruct("FsThumbs", { thumbs: Schema.Array(FsThumb) }),
   Schema.TaggedStruct("FsOpen", {}),
+  Schema.TaggedStruct("DiskUsage", { report: DiskReport }),
+  Schema.TaggedStruct("DiskSize", { report: DiskReport }),
 ]);
 export type QueryResult = typeof QueryResult.Type;
 
