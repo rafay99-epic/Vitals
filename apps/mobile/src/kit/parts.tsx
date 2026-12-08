@@ -26,7 +26,8 @@ export function Hairline({ inset = 36 }: { readonly inset?: number }) {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.line, marginLeft: inset }} />;
 }
 
-export function Section({ title, action, onAction, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly children: ReactNode }) {
+/** A titled group of rows. `action` is a tappable word on the right; `meta` is plain grey text there instead. */
+export function Section({ title, action, onAction, meta, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; readonly children: ReactNode }) {
   return (
     <View style={{ marginTop: title === undefined ? 0 : 16 }}>
       {title === undefined ? null : (
@@ -39,6 +40,7 @@ export function Section({ title, action, onAction, children }: { readonly title?
               <Txt variant="label" tone="brandText">{action}</Txt>
             </Pressable>
           )}
+          {action === undefined && meta !== undefined ? <Txt variant="label" tone="text3">{meta}</Txt> : null}
         </View>
       )}
       <List>{children}</List>
@@ -290,6 +292,39 @@ export function Progress({ value, tone }: { readonly value: number; readonly ton
   );
 }
 
+/**
+ * A size in a list: name and size, a grey line under it, then a thin meter against the biggest row in
+ * the list. A chevron shows when it opens something. `dim` greys a saved reading the Mac can't confirm.
+ */
+export function MeterRow({ title, value, detail, fraction, dim = false, onPress }: { readonly title: string; readonly value: string; readonly detail?: string | undefined; readonly fraction: number; readonly dim?: boolean; readonly onPress?: (() => void) | undefined }) {
+  const theme = useTheme();
+  const tone: Tone = dim ? "text3" : "text";
+  const label = [`${title}, ${value === "--" ? "not sized" : value}`, detail].filter((part) => part !== undefined).join(". ");
+  const body = (
+    <View style={styles.meterRow}>
+      <View style={styles.meterHead}>
+        <Txt tone={tone} lines={1} style={{ flex: 1 }}>{title}</Txt>
+        <Txt variant="callout" tone={tone} tabular>{value}</Txt>
+        {onPress === undefined ? null : <Icon name="caretRight" size={16} color={theme.text3} />}
+      </View>
+      {detail === undefined ? null : <Txt variant="footnote" tone="text3" lines={2}>{detail}</Txt>}
+      <Progress value={fraction} tone={dim ? theme.text3 : theme.text} />
+    </View>
+  );
+  if (onPress === undefined) {
+    return (
+      <View accessible accessibilityLabel={label}>
+        {body}
+      </View>
+    );
+  }
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.meterPress, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
+      {body}
+    </Pressable>
+  );
+}
+
 export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; readonly value: T; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
   const theme = useTheme();
   return (
@@ -333,6 +368,9 @@ const styles = StyleSheet.create({
   statusLine: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 2, paddingBottom: 8 },
   notice: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   segmented: { flexDirection: "row", borderRadius: radius.full },
+  meterRow: { gap: 6, paddingVertical: 12 },
+  meterHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  meterPress: { marginHorizontal: -16, paddingHorizontal: 16 },
   segment: { flex: 1, minHeight: 36, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },

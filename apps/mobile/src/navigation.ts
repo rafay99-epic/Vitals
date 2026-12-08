@@ -8,6 +8,8 @@ export type MacStackParams = {
   Channel: { readonly channel: Channel };
   Apps: undefined;
   Terminal: undefined;
+  Disk: undefined;
+  DiskCategory: { readonly category: string };
 };
 
 export type FilesStackParams = {

@@ -37,6 +37,7 @@ import { ClipboardScreen } from "./tabs/files/ClipboardScreen.tsx";
 import { AlertsScreen } from "./tabs/alerts/AlertsScreen.tsx";
 import { AppsScreen } from "./tabs/mac/AppsScreen.tsx";
 import { ChannelScreen } from "./tabs/mac/ChannelScreen.tsx";
+import { DiskCategoryScreen, DiskScreen } from "./tabs/mac/DiskScreen.tsx";
 import { FilesScreen } from "./tabs/files/FilesScreen.tsx";
 import { TransferBar } from "./tabs/files/TransferBar.tsx";
 import { FolderScreen } from "./tabs/files/FolderScreen.tsx";
@@ -72,7 +73,7 @@ const linking: LinkingOptions<TabParams> = {
   },
   config: {
     screens: {
-      MacTab: { path: "mac", screens: { Mac: "", Channel: "reading/:channel", Apps: "apps", Terminal: "terminal" } },
+      MacTab: { path: "mac", screens: { Mac: "", Channel: "reading/:channel", Apps: "apps", Terminal: "terminal", Disk: "disk", DiskCategory: "disk/:category" } },
       FilesTab: { path: "files", screens: { Files: "", Clipboard: "clipboard", Transfers: "transfers" } },
       AlertsTab: { path: "alerts", screens: { Alerts: "" } },
       SettingsTab: { path: "settings", screens: { Settings: "", Connection: "connection", Notifications: "notifications", Appearance: "appearance", AlertRules: "alert-rules", Updates: "updates", Phone: "phone", Help: "help", ...(isStoreBuild ? {} : { Diagnostics: "diagnostics" }) } },
@@ -113,6 +114,8 @@ function MacNavigator() {
       <MacStack.Screen name="Channel" component={ChannelScreen} options={{ headerLargeTitle: false }} />
       <MacStack.Screen name="Apps" component={AppsScreen} options={{ headerLargeTitle: false, title: "Apps" }} />
       <MacStack.Screen name="Terminal" component={TerminalScreen} options={{ headerLargeTitle: false, title: "Terminal" }} />
+      <MacStack.Screen name="Disk" component={DiskScreen} options={{ headerLargeTitle: false, title: "Disk" }} />
+      <MacStack.Screen name="DiskCategory" component={DiskCategoryScreen} options={{ headerLargeTitle: false, title: "Disk" }} />
     </MacStack.Navigator>
   );
 }
