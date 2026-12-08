@@ -72,6 +72,8 @@ export const handlersLayer = (session: Session, connectionId: string) =>
         "system.events": ({ afterSeq }) => events.subscribe(afterSeq),
         "processes.watch": (input) => hubs.processes(input),
         "apps.list": () => ask(bridge, { _tag: "Apps" }).pipe(Effect.map((result) => result.result)),
+        "disk.usage": () => ask(bridge, { _tag: "DiskUsage" }).pipe(Effect.map((result) => result.report)),
+        "disk.size": () => ask(bridge, { _tag: "DiskSize" }).pipe(Effect.map((result) => result.report)),
         "command.run": (input) => commands.run(caller, input),
         "command.cancel": ({ commandId }) => commands.cancel(caller, commandId),
         "command.log": () => commands.log,
