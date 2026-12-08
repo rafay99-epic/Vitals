@@ -1,13 +1,14 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
-import { type ConnectionState, type Route, createConnection, knockOverLan, pair, pairOverLan, parsePairingUrl, probeLan } from "@vitals/client-runtime";
+import { type ConnectionState, type ConnectTiming, type Route, createConnection, knockOverLan, pair, pairOverLan, parsePairingUrl, probeLan } from "@vitals/client-runtime";
 import { LAN_PROLOGUE, PROTOCOL_VERSION } from "@vitals/contracts";
 import { type KeyPair, fromBase64Url, generateKeyPair, initiator } from "@vitals/noise";
 import * as Schema from "effect/Schema";
 
 import { quietGate } from "../src/lan/outOfStep.ts";
+import { STALE_SAMPLE_MS } from "../src/live/Hubs.ts";
 import { OWNER, adminOp, pairDevice, sample, startGateway } from "./harness.ts";
 
 let gateway: Awaited<ReturnType<typeof startGateway>> | null = null;
@@ -256,6 +257,34 @@ describe("client runtime against the gateway", () => {
     connection.dispose();
   });
 
+  test("a new live stream gets the last sample only while it is fresh", async () => {
+    gateway = await startGateway();
+    const running = gateway;
+    const { outcome, device, key, port } = await pairByWifi(running, true);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const connection = createConnection({ routes: () => [{ _tag: "Lan", host: "127.0.0.1", port }], token: outcome.result.token, macKey: () => key, deviceKey: device, clientVersion: "test", webSocket: rawSocket });
+    await until(() => connection.state.get()._tag === "Ready");
+    running.app.emit({ t: "sample", data: sample(7) });
+    await Bun.sleep(50);
+    const fresh: Array<number> = [];
+    const stopFresh = connection.watch((client) => client["stats.live"]({ topics: ["cpu"] }), (value) => fresh.push(value.seq));
+    await until(() => fresh.includes(7));
+    stopFresh();
+    setSystemTime(new Date(Date.now() + STALE_SAMPLE_MS + 1_000));
+    try {
+      const late: Array<number> = [];
+      const stopLate = connection.watch((client) => client["stats.live"]({ topics: ["cpu"] }), (value) => late.push(value.seq));
+      await Bun.sleep(300);
+      expect(late).toEqual([]);
+      running.app.emit({ t: "sample", data: sample(8) });
+      await until(() => late.includes(8));
+      stopLate();
+    } finally {
+      setSystemTime();
+    }
+    connection.dispose();
+  });
+
   test("a denied Wi-Fi pairing creates no device", async () => {
     gateway = await startGateway();
     const { outcome } = await pairByWifi(gateway, false);
@@ -285,6 +314,39 @@ describe("client runtime against the gateway", () => {
     const second = fallback.state.get();
     expect(second._tag === "Ready" ? second.route : null).toBe("tailnet");
     fallback.dispose();
+  });
+
+  test("connects over Wi-Fi as soon as it answers, without waiting for a slow Tailscale check", async () => {
+    gateway = await startGateway();
+    const running = gateway;
+    const { outcome, device, key, port } = await pairByWifi(running, true);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const slowTailnet: typeof fetch = Object.assign(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        if (String(input).startsWith(running.base)) await Bun.sleep(2_000);
+        return withOwner(input, init);
+      },
+      { preconnect: fetch.preconnect },
+    );
+    const timings: Array<ConnectTiming> = [];
+    const startedAt = Date.now();
+    const connection = createConnection({
+      routes: () => [{ _tag: "Lan", host: "127.0.0.1", port }, { _tag: "Tailnet", baseUrl: running.base }],
+      token: outcome.result.token,
+      macKey: () => key,
+      deviceKey: device,
+      clientVersion: "test",
+      webSocket: ownerSocket,
+      fetch: slowTailnet,
+      onConnected: (timing) => timings.push(timing),
+    });
+    await until(() => connection.state.get()._tag === "Ready");
+    expect(Date.now() - startedAt).toBeLessThan(1_500);
+    expect(timings).toHaveLength(1);
+    expect(timings[0]?.route).toBe("lan");
+    expect(timings[0]?.routes).toBe(2);
+    expect(timings[0]?.probeMs ?? Infinity).toBeLessThan(1_500);
+    connection.dispose();
   });
 
   test("a phone pinned to a different Mac key never connects over Wi-Fi", async () => {

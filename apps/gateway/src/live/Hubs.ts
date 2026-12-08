@@ -9,6 +9,7 @@ import { Bridge } from "../bridge/Bridge.ts";
 
 const LIVE_INTERVAL_MS = 1000;
 const IDLE_INTERVAL_MS = 2000;
+export const STALE_SAMPLE_MS = 5000;
 
 export class Hubs extends Context.Service<
   Hubs,
@@ -44,6 +45,7 @@ export const layer = Layer.effect(
     const guardStates = yield* PubSub.sliding<GuardState>({ capacity: 1, replay: 1 });
     const audioStates = yield* PubSub.sliding<AudioState>({ capacity: 1, replay: 1 });
 
+    const receivedAt = new WeakMap<LiveSample, number>();
     const topicCounts = new Map<Topic, number>();
     const processWatchers = new Map<symbol, ProcessesWatchInput>();
     let guardWatchers = 0;
@@ -69,6 +71,7 @@ export const layer = Layer.effect(
       Stream.runForEach((message) => {
         switch (message.t) {
           case "sample":
+            receivedAt.set(message.data, Date.now());
             return PubSub.publish(samples, message.data);
           case "processes":
             return PubSub.publish(processSnapshots, message.data);
@@ -101,7 +104,10 @@ export const layer = Layer.effect(
                 return pushNeed;
               }),
           );
-          return Stream.fromPubSub(samples).pipe(Stream.map((sample) => project(sample, wanted)));
+          return Stream.fromPubSub(samples).pipe(
+            Stream.filter((sample) => Date.now() - (receivedAt.get(sample) ?? 0) < STALE_SAMPLE_MS),
+            Stream.map((sample) => project(sample, wanted)),
+          );
         }),
       );
     };

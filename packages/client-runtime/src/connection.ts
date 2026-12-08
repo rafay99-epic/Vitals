@@ -56,6 +56,16 @@ export type ConnectionState =
 
 export type WakeReason = "foreground" | "network" | "manual";
 
+/** One successful connect: time spent waiting for the route's probe, opening the socket, and on the first hello. */
+export interface ConnectTiming {
+  readonly route: RouteKind;
+  readonly routes: number;
+  readonly probeMs: number;
+  readonly openMs: number;
+  readonly helloMs: number;
+  readonly totalMs: number;
+}
+
 export interface ConnectionOptions {
   readonly routes: () => ReadonlyArray<Route>;
   readonly token: string | null;
@@ -69,6 +79,8 @@ export interface ConnectionOptions {
   readonly random?: () => number;
   readonly onTransition?: (from: ConnectionState, to: ConnectionState) => void;
   readonly onRoutes?: (routes: MacRoutes, via: RouteKind) => void;
+  /** How long a successful connect took, step by step, for error reports. */
+  readonly onConnected?: (timing: ConnectTiming) => void;
   /** Whether the Mac has accepted this phone's Wi-Fi key. Then Wi-Fi saying "unknown" with no Tailscale answer means the phone was removed. Defaults to true. */
   readonly lanEnrolled?: () => boolean;
   /** Wi-Fi does not know this phone but Tailscale still accepts its token, so the Wi-Fi key can be bound again. */
@@ -115,6 +127,8 @@ interface Established {
   readonly disconnected: Deferred.Deferred<void>;
   readonly route: RouteKind;
   readonly latencyMs: number;
+  /** From asking for the socket to the first hello being sent. */
+  readonly openMs: number;
   /** Calls running on this session; a replaced session closes once it reaches 0. */
   readonly calls: SubscriptionRef.SubscriptionRef<number>;
 }
@@ -136,6 +150,8 @@ const CONNECT_TIMEOUT = "15 seconds";
 const PING_TIMEOUT = "15 seconds";
 // One slow answer on cellular or a relayed Tailscale path is not a lost Mac.
 const HEARTBEAT_TIMEOUT = "10 seconds";
+// Back from the background a socket is often dead; find out fast instead of waiting the full heartbeat.
+const FOREGROUND_TIMEOUT = { lan: "2500 millis", tailnet: "5 seconds" } as const;
 const HEARTBEAT_MS = 15_000;
 // Network changes and seeing the Mac on Wi-Fi trigger an upgrade at once; this is only the safety net.
 const UPGRADE_EVERY_MS = 5 * 60_000;
@@ -307,6 +323,7 @@ export const createConnection = (options: ConnectionOptions): Connection => {
 
   const attempt = (route: Route): Effect.Effect<Established, AttemptFailed> =>
     Effect.gen(function* () {
+      const startedAt = Date.now();
       const plan = yield* socketPlan(route);
       const scope = yield* Scope.fork(root);
       return yield* Effect.gen(function* () {
@@ -323,7 +340,8 @@ export const createConnection = (options: ConnectionOptions): Connection => {
         const client = yield* RpcClient.make(VitalsRpc).pipe(Effect.provide(context), Scope.provide(scope));
         const { hello, latencyMs } = yield* timedHello(client, kindOf(route));
         const calls = yield* SubscriptionRef.make(0);
-        return { scope, client, hello, disconnected, route: kindOf(route), latencyMs, calls };
+        const openMs = Math.max(0, Date.now() - startedAt - latencyMs);
+        return { scope, client, hello, disconnected, route: kindOf(route), latencyMs, openMs, calls };
       }).pipe(
         Effect.catchCause((cause) => {
           if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);
@@ -346,14 +364,19 @@ export const createConnection = (options: ConnectionOptions): Connection => {
   const connect: Effect.Effect<Connect> = Effect.gen(function* () {
     const routes = options.routes();
     if (routes.length === 0) return { _tag: "Failed", kind: "failed", message: "No route to the Mac", failures: [] };
-    const probes = yield* Effect.forEach(routes, probe, { concurrency: "unbounded" });
+    const startedAt = Date.now();
+    // Every probe starts now, but each route is tried as soon as its own probe answers: a Wi-Fi Mac that answers
+    // in 50 ms is not held up by a Tailscale check that takes seconds. Probes still running when a route connects are dropped.
+    const probes = yield* Effect.forEach(routes, (route) => Effect.forkChild(probe(route)));
     const failures: Array<RouteFailure> = [];
     let unknownOnWifi = false;
     // Tailscale handed out a ticket, so the token is still good even if the socket then failed.
     let tokenAccepted = false;
     for (const [index, route] of routes.entries()) {
-      const result = probes[index];
-      if (result === undefined) continue;
+      const fiber = probes[index];
+      if (fiber === undefined) continue;
+      const result = yield* Fiber.join(fiber);
+      const probeMs = Date.now() - startedAt;
       if (result._tag === "Incompatible") return { _tag: "Incompatible", protocol: result.protocol };
       if (result._tag === "Down") {
         failures.push({ kind: kindOf(route), reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) });
@@ -362,6 +385,8 @@ export const createConnection = (options: ConnectionOptions): Connection => {
       const established = yield* attempt(route).pipe(Effect.exit);
       if (Exit.isSuccess(established)) {
         if (unknownOnWifi && route._tag === "Tailnet") lanUnknown();
+        const { latencyMs, openMs } = established.value;
+        safely(() => options.onConnected?.({ route: kindOf(route), routes: routes.length, probeMs, openMs, helloMs: latencyMs, totalMs: Date.now() - startedAt }));
         return { _tag: "Ready", established: established.value };
       }
       const error = failureOf(established);
@@ -403,19 +428,22 @@ export const createConnection = (options: ConnectionOptions): Connection => {
       return null;
     });
 
-  const holdSession = (established: Established): Effect.Effect<Ended> => {
+  const holdSession = (established: Established, since: number): Effect.Effect<Ended> => {
     let latencyMs = established.latencyMs;
     let lastUpgradeAt = Date.now();
-    const ready = () =>
-      transition({ _tag: "Ready", hello: established.hello, since: Date.now(), route: established.route, latencyMs });
+    const ready = () => transition({ _tag: "Ready", hello: established.hello, since, route: established.route, latencyMs });
     const listen = Effect.gen(function* () {
       while (true) {
         const signal = yield* Queue.take(signals).pipe(Effect.timeoutOption(HEARTBEAT_MS));
         // A burst of wakes asks for one check, not one each.
         if (signal._tag === "Some") yield* Queue.clear(signals);
         if (suspended) return { _tag: "Suspended" } satisfies Ended;
+        const foreground = signal._tag === "Some" && signal.value._tag === "Wake" && signal.value.reason === "foreground";
         const startedAt = Date.now();
-        const beat = yield* established.client["server.hello"]({}).pipe(Effect.timeout(HEARTBEAT_TIMEOUT), Effect.exit);
+        const beat = yield* established.client["server.hello"]({}).pipe(
+          Effect.timeout(foreground ? FOREGROUND_TIMEOUT[established.route] : HEARTBEAT_TIMEOUT),
+          Effect.exit,
+        );
         if (Exit.isFailure(beat)) return { _tag: "Lost", message: "The Mac stopped answering" } satisfies Ended;
         const routes = beat.value.routes;
         if (routes !== undefined) safely(() => options.onRoutes?.(routes, established.route));
@@ -440,17 +468,14 @@ export const createConnection = (options: ConnectionOptions): Connection => {
     }
   });
 
+  /** Makes a session the live one; returns when it became Ready. */
   const adopt = (established: Established) =>
     Effect.gen(function* () {
       sessionCounter += 1;
       yield* SubscriptionRef.set(session, { client: established.client, id: sessionCounter, calls: established.calls });
-      transition({
-        _tag: "Ready",
-        hello: established.hello,
-        since: Date.now(),
-        route: established.route,
-        latencyMs: established.latencyMs,
-      });
+      const since = Date.now();
+      transition({ _tag: "Ready", hello: established.hello, since, route: established.route, latencyMs: established.latencyMs });
+      return since;
     });
 
   const close = (established: Established) => Scope.close(established.scope, Exit.void);
@@ -484,6 +509,7 @@ export const createConnection = (options: ConnectionOptions): Connection => {
     let failures = 0;
     // A session an upgrade already adopted; it is held next.
     let upgraded: Established | null = null;
+    let upgradedSince = 0;
     while (true) {
       if (suspended) {
         if (upgraded !== null) {
@@ -502,6 +528,7 @@ export const createConnection = (options: ConnectionOptions): Connection => {
         continue;
       }
       let established: Established | null = upgraded;
+      let since = upgradedSince;
       upgraded = null;
       if (established === null) {
         transition({ _tag: "Connecting", attempt: failures + 1 });
@@ -517,17 +544,17 @@ export const createConnection = (options: ConnectionOptions): Connection => {
           continue;
         }
         established = result.established;
-        yield* adopt(established);
+        since = yield* adopt(established);
       }
       const current: Established = established;
       const readyAt = Date.now();
-      const ended: Ended = yield* holdSession(current).pipe(
+      const ended: Ended = yield* holdSession(current, since).pipe(
         Effect.onError(() => Effect.andThen(SubscriptionRef.set(session, null), close(current))),
       );
       const lasted = Date.now() - readyAt >= BACKOFF_RESET_AFTER_MS;
       if (lasted) failures = 0;
       if (ended._tag === "Upgrade") {
-        yield* adopt(ended.next);
+        upgradedSince = yield* adopt(ended.next);
         yield* retire(current);
         upgraded = ended.next;
         continue;

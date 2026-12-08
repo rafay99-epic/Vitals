@@ -143,8 +143,9 @@ export const wsRoute = HttpRouter.add(
     const connectionId = newId();
     const deviceId = session.device.id;
     const clientVersion = url.value.searchParams.get("client");
-    activity.connectionOpened({ id: connectionId, deviceId, openedAt: Date.now(), tsLogin: loopback ? "wifi" : login, clientVersion });
-    activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "ws.opened", deviceId, connectionId, data: { clientVersion } });
+    const openedAt = Date.now();
+    activity.connectionOpened({ id: connectionId, deviceId, openedAt, tsLogin: loopback ? "wifi" : login, clientVersion });
+    activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "ws.opened", deviceId, connectionId, data: { clientVersion, route: loopback ? "wifi" : "tailnet" } });
 
     const served = Effect.gen(function* () {
       const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
@@ -169,7 +170,7 @@ export const wsRoute = HttpRouter.add(
           yield* connections.remove(connectionId);
           const reason = exit._tag === "Success" ? "closed" : "error";
           activity.connectionClosed(connectionId, Date.now(), reason);
-          activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "ws.closed", deviceId, connectionId, data: { reason } });
+          activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "ws.closed", deviceId, connectionId, data: { reason, durationMs: Date.now() - openedAt } });
         }),
     );
   }).pipe(Effect.scoped),

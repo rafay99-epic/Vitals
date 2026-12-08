@@ -30,10 +30,12 @@ export const useAccess = (): Access => {
   };
 };
 
-/** The paired Mac's hardware info, once connected. */
+/** The paired Mac's hardware info: live once connected, otherwise as it last introduced itself. */
 export const useMac = (): MacInfo | null => {
-  const state = useStore(useRemote().connection.state);
-  return state._tag === "Ready" ? state.hello.mac : null;
+  const remote = useRemote();
+  const state = useStore(remote.connection.state);
+  const link = useStore(remote.link);
+  return state._tag === "Ready" ? state.hello.mac : (link.mac ?? null);
 };
 
 const LANDED: ReadonlySet<string> = new Set(["done", "running", "pending"]);

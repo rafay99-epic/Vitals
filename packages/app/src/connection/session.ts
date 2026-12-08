@@ -129,9 +129,9 @@ class SessionManager {
     this.started = true;
     note("app", `opened ${CLIENT_VERSION} on ${Platform.OS} ${String(Platform.Version)}`);
     void (async () => {
-      const credentials = await loadCredentials();
+      // Three independent reads; none waits for another, so the Mac tab can show sooner.
+      const [credentials, launched, device] = await Promise.all([loadCredentials(), launchPairingLink(), this.deviceKey()]);
       note("app", credentials === null ? "not paired" : `paired with ${credentials.lan?.map((lan) => `${lan.host}:${String(lan.port)}`).join(", ") || "no Wi-Fi address"}${credentials.baseUrl === null ? "" : `, ${credentials.baseUrl}`}`);
-      const launched = await launchPairingLink();
       if (Platform.OS === "web") {
         // The browser opened this page on the pairing link the user followed. If that stale link
         // fails on a reload, keep the saved pairing instead of flashing the pairing screen.
@@ -142,7 +142,7 @@ class SessionManager {
       }
       if (this.session.get().status === "paired") return;
       if (credentials === null) this.session.set({ status: "unpaired" });
-      else this.open(credentials, await this.deviceKey());
+      else this.open(credentials, device);
     })().catch((error: unknown) => {
       note("app", `could not read the saved pairing: ${error instanceof Error ? error.message : String(error)}`);
       this.pairing.set({ busy: false, error: error instanceof Error ? error.message : "Could not read this device's pairing. Pair again." });
