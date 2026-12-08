@@ -180,9 +180,9 @@ export class LiveData {
       this.coreBuffers[index] = buffer;
       buffer.push(core.percent);
     });
-    // A CPU reading without per-core values means the Mac stopped sending them: drop the old lines instead of drawing them on.
-    const coresGone = sample.cpu !== undefined && perCore.length === 0 && this.coreBuffers.length > 0;
-    if (coresGone) this.coreBuffers.length = 0;
+    // A CPU reading with fewer per-core values (or none) drops the lines it no longer carries instead of drawing them on.
+    const coresGone = sample.cpu !== undefined && this.coreBuffers.length > perCore.length;
+    if (coresGone) this.coreBuffers.length = perCore.length;
     if (perCore.length > 0 || coresGone) {
       this.coreRows = null;
       changed.push("cores");

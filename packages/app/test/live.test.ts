@@ -56,6 +56,9 @@ describe("LiveData listeners", () => {
     live.ingest(sample({ cpu: { overall: 30, performance: 30, efficiency: 30, perCore: [] } }));
     expect(woke).toEqual(["cores", "cores"]);
     expect(live.cores.rows()).toEqual([]);
+    live.ingest(sample({ cpu: { overall: 30, performance: 30, efficiency: 30, perCore: [{ id: 0, percent: 1, isPerformance: true }, { id: 1, percent: 2, isPerformance: true }] } }));
+    live.ingest(sample(cpu(5)));
+    expect(live.cores.rows()).toEqual([[1, 5]]);
     live.dispose();
   });
 });
