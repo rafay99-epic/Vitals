@@ -32,7 +32,9 @@ export function Section({ title, action, onAction, children }: { readonly title?
       {title === undefined ? null : (
         <View style={styles.sectionHead}>
           <Txt variant="title">{title}</Txt>
-          {action === undefined ? null : (
+          {action === undefined ? null : onAction === undefined ? (
+            <Txt variant="label" tone="text3">{action}</Txt>
+          ) : (
             <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button">
               <Txt variant="label" tone="brandText">{action}</Txt>
             </Pressable>
