@@ -144,6 +144,7 @@ export const wsRoute = HttpRouter.add(
     const deviceId = session.device.id;
     const clientVersion = url.value.searchParams.get("client");
     const openedAt = Date.now();
+    const openedTick = performance.now();
     activity.connectionOpened({ id: connectionId, deviceId, openedAt, tsLogin: loopback ? "wifi" : login, clientVersion });
     activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "ws.opened", deviceId, connectionId, data: { clientVersion, route: loopback ? "wifi" : "tailnet" } });
 
@@ -170,7 +171,7 @@ export const wsRoute = HttpRouter.add(
           yield* connections.remove(connectionId);
           const reason = exit._tag === "Success" ? "closed" : "error";
           activity.connectionClosed(connectionId, Date.now(), reason);
-          activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "ws.closed", deviceId, connectionId, data: { reason, durationMs: Date.now() - openedAt } });
+          activity.record({ at: Date.now(), source: "gateway", level: "info", kind: "ws.closed", deviceId, connectionId, data: { reason, durationMs: Math.round(performance.now() - openedTick) } });
         }),
     );
   }).pipe(Effect.scoped),

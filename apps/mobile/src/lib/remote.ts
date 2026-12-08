@@ -35,7 +35,7 @@ export const useMac = (): MacInfo | null => {
   const remote = useRemote();
   const state = useStore(remote.connection.state);
   const link = useStore(remote.link);
-  return state._tag === "Ready" ? state.hello.mac : (link.mac ?? null);
+  return state._tag === "Ready" && state.hello.mac !== null ? state.hello.mac : (link.mac ?? null);
 };
 
 const LANDED: ReadonlySet<string> = new Set(["done", "running", "pending"]);

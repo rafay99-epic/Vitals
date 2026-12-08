@@ -127,7 +127,7 @@ interface Established {
   readonly disconnected: Deferred.Deferred<void>;
   readonly route: RouteKind;
   readonly latencyMs: number;
-  /** From asking for the socket to the first hello being sent. */
+  /** From asking for the socket to the first hello being sent; for Tailscale this includes fetching its ticket. */
   readonly openMs: number;
   /** Calls running on this session; a replaced session closes once it reaches 0. */
   readonly calls: SubscriptionRef.SubscriptionRef<number>;
@@ -370,6 +370,15 @@ export const createConnection = (options: ConnectionOptions): Connection => {
     // Probes still running when a route connects are dropped.
     const timedProbe = (route: Route) => Effect.map(probe(route), (result) => ({ result, doneAt: Date.now() }));
     const probes = yield* Effect.forEach(routes, (route) => Effect.forkChild(timedProbe(route)));
+    return yield* tryRoutes(routes, probes, startedAt).pipe(Effect.ensuring(Effect.forEach(probes, (fiber) => Fiber.interrupt(fiber), { discard: true })));
+  });
+
+  const tryRoutes = (
+    routes: ReadonlyArray<Route>,
+    probes: ReadonlyArray<Fiber.Fiber<{ readonly result: Probe; readonly doneAt: number }>>,
+    startedAt: number,
+  ): Effect.Effect<Connect> =>
+    Effect.gen(function* () {
     const failures: Array<RouteFailure> = [];
     let unknownOnWifi = false;
     // Tailscale handed out a ticket, so the token is still good even if the socket then failed.
@@ -420,10 +429,15 @@ export const createConnection = (options: ConnectionOptions): Connection => {
     Effect.gen(function* () {
       const target = upgradeTarget(current);
       if (target === null) return null;
+      const startedAt = Date.now();
       const reachable = yield* probe(target);
       if (reachable._tag !== "Ok") return null;
+      const probeMs = Date.now() - startedAt;
       const next = yield* attempt(target).pipe(Effect.exit);
-      if (Exit.isSuccess(next)) return next.value;
+      if (Exit.isSuccess(next)) {
+        safely(() => options.onConnected?.({ route: kindOf(target), routes: 1, probeMs, openMs: next.value.openMs, helloMs: next.value.latencyMs, totalMs: Date.now() - startedAt }));
+        return next.value;
+      }
       // The current Tailscale session can bind the Wi-Fi key again.
       if (failureOf(next)?.reason === "unknown") lanUnknown();
       heldOff.set(keyOf(target), Date.now() + HOLD_OFF_MS);

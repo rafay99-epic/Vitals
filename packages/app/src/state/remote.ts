@@ -39,6 +39,7 @@ const makeCommandId = Schema.decodeUnknownSync(CommandId);
 const FLUSH_MS = 10_000;
 // This module loads with the app, so it stands in for launch when timing the first connect.
 const LAUNCHED_AT = Date.now();
+const FIRST_SAMPLE_WINDOW_MS = 30_000;
 
 const UPDATE = updateInfo();
 
@@ -156,6 +157,11 @@ export class Remote {
     this.stopFirstSample = this.live.latest.subscribe(() => {
       if (connectedAt === null || this.live.receivedAt < connectedAt) return;
       const now = Date.now();
+      // A reading that came much later belongs to a screen opened later, not to the connect.
+      if (now - connectedAt > FIRST_SAMPLE_WINDOW_MS) {
+        connectedAt = null;
+        return;
+      }
       const state = this.connection.state.get();
       this.record("info", "client.conn.firstSample", { afterConnectMs: now - connectedAt, sinceLaunchMs: now - LAUNCHED_AT, ...(state._tag === "Ready" ? { route: state.route } : {}) });
       connectedAt = null;

@@ -62,6 +62,8 @@ clientLog.listen((event) => {
   Sentry.addBreadcrumb({ category: "connection", message: event.kind, level: CRUMB_LEVEL[event.level], data });
   const route = event.data["route"];
   if (event.kind === "client.conn.ready" && typeof route === "string") Sentry.setTag("route", route);
+  // Off the link there is no route: a crash while reconnecting must not carry the last session's.
+  if (event.kind === "client.conn.state" && event.data["to"] !== "Ready") Sentry.setTag("route", "none");
 });
 
 export const setErrorReports = (on: boolean): void => {
