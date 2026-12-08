@@ -1,7 +1,8 @@
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
-import type { Channel } from "@vitals/ui";
+import { type Channel, type GridSource, useGridValue } from "@vitals/ui";
 import { useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
+import { useDerivedValue } from "react-native-reanimated";
 
 import { Txt } from "../../kit/Text.tsx";
 import { radius, type Theme, useTheme } from "../../kit/theme.ts";
@@ -124,20 +125,50 @@ export function HistoryChart({
   );
 }
 
-/** A small line of recent values. */
-export function Spark({ values, color, width, height, max }: { readonly values: ReadonlyArray<number>; readonly color: string; readonly width: number; readonly height: number; readonly max?: number }) {
-  const top = Math.max(max ?? 0, ...values, 1e-6);
-  const step = width / Math.max(values.length - 1, 1);
-  const builder = Skia.PathBuilder.Make();
+export interface Spot {
+  readonly x: number;
+  readonly y: number;
+}
+
+interface SparkBox {
+  readonly width: number;
+  readonly height: number;
+  readonly max: number;
+}
+
+const sparkLine = (builder: ReturnType<typeof Skia.PathBuilder.Make>, values: ReadonlyArray<number>, at: Spot, box: SparkBox): void => {
+  "worklet";
+  let top = Math.max(box.max, 1e-6);
+  for (const value of values) top = Math.max(top, value);
+  const step = box.width / Math.max(values.length - 1, 1);
   values.forEach((value, index) => {
-    const x = index * step;
-    const y = height - 2 - (Math.max(value, 0) / top) * (height - 4);
+    const x = at.x + index * step;
+    const y = at.y + box.height - 2 - (Math.max(value, 0) / top) * (box.height - 4);
     if (index === 0) builder.moveTo(x, y);
     else builder.lineTo(x, y);
   });
+};
+
+/**
+ * Small lines of recent values, one per row of `source`, all in one canvas laid over their parent.
+ * Row i draws at `cells[i]` plus `offset` (where the line sits inside a cell); rows without a cell are skipped.
+ * The path builds on the UI thread from the source, so a new sample never renders React.
+ */
+export function SparkGrid({ source, cells, offset, color, width, height, max }: { readonly source: GridSource; readonly cells: ReadonlyArray<Spot | undefined>; readonly offset: Spot | null; readonly color: string; readonly width: number; readonly height: number; readonly max: number }) {
+  const rows = useGridValue(source);
+  const path = useDerivedValue(() => {
+    const builder = Skia.PathBuilder.Make();
+    if (offset === null) return builder.build();
+    const box = { width, height, max };
+    rows.get().forEach((values, index) => {
+      const cell = cells[index];
+      if (cell !== undefined) sparkLine(builder, values, { x: cell.x + offset.x, y: cell.y + offset.y }, box);
+    });
+    return builder.build();
+  });
   return (
-    <Canvas style={{ width, height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Path path={builder.build()} style="stroke" strokeWidth={1.5} color={color} strokeJoin="round" />
+    <Canvas style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Path path={path} style="stroke" strokeWidth={1.5} color={color} strokeJoin="round" />
     </Canvas>
   );
 }
