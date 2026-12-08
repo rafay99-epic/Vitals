@@ -2,7 +2,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
-import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, sizedAgo, sizeText } from "@vitals/app/state/disk.ts";
+import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, settled, sizedAgo, sizeText } from "@vitals/app/state/disk.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useLatest, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { DiskCategoryId, DiskReport, LiveSample } from "@vitals/contracts";
@@ -13,7 +13,9 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Empty, MeterRow, Note, Progress, Row, Screen, Section } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { useTheme } from "../../kit/theme.ts";
+import { toast } from "../../kit/toast.tsx";
 import { keepDisk, loadSavedDisk, savedDisk } from "../../lib/diskReport.ts";
+import { useAccess } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
 
 const DISK_TOPICS = ["disk"] as const;
@@ -37,11 +39,12 @@ const useSavedDisk = (): SavedDisk | null => {
 };
 
 /**
- * Asks the Mac for its disk report while the screen is in front: once on open, sizing at once when
- * the last sizing is missing or over a day old, then every few seconds while a sizing runs. `sizeNow`
- * starts a sizing; `retry` asks again after a failure. `failed` is true while the Mac doesn't answer.
+ * Asks the Mac for its disk report while the screen is in front and `allowed`: once on open, sizing at
+ * once when the last sizing is missing or over a day old, then every few seconds while a sizing runs.
+ * `sizeNow` starts a sizing, and says so when the Mac sized moments ago and declines; `retry` asks
+ * again after a failure. `failed` is true while the Mac doesn't answer.
  */
-const useDiskReport = (): { readonly failed: boolean; readonly sizeNow: () => void; readonly retry: () => void } => {
+const useDiskReport = (allowed: boolean): { readonly failed: boolean; readonly sizeNow: () => void; readonly retry: () => void } => {
   const remote = useRemote();
   const owner = remote.credentials.deviceId;
   const [failed, setFailed] = useState(false);
@@ -60,24 +63,26 @@ const useDiskReport = (): { readonly failed: boolean; readonly sizeNow: () => vo
         const mac = state._tag === "Ready" ? (state.hello.mac?.name ?? null) : null;
         keepDisk({ owner, mac: mac ?? savedDisk.get()?.mac ?? null, report });
       };
-      const ask = (size: boolean): void => {
+      const ask = (size: boolean, byUser = false): void => {
         void remote.connection.call((client) => (size ? client["disk.size"]({}) : client["disk.usage"]({}))).then((result) => {
           if (!live) return;
           setFailed(!result.ok);
           if (!result.ok) return later(false, RETRY_MS);
           land(result.value);
+          if (byUser && result.value.sizing === null) toast.show("Your Mac just sized its folders. Try again in a few minutes.");
           if (!size && needsSizing(result.value, Date.now())) return ask(true);
           if (result.value.sizing !== null) later(false, POLL_MS);
         });
       };
+      if (!allowed) return;
       const size = request.size && handled.current !== request.round;
       handled.current = request.round;
-      ask(size);
+      ask(size, size);
       return () => {
         live = false;
         if (timer !== null) clearTimeout(timer);
       };
-    }, [remote, owner, request]),
+    }, [remote, owner, request, allowed]),
   );
 
   return {
@@ -131,13 +136,14 @@ type Props = NativeStackScreenProps<MacStackParams, "Disk">;
 export function DiskScreen({ navigation }: Props) {
   useLiveTopics(DISK_TOPICS);
   const saved = useSavedDisk();
-  const { failed, sizeNow, retry } = useDiskReport();
+  const allowed = useAccess().browse;
+  const { failed, sizeNow, retry } = useDiskReport(allowed);
   const { reachable, trouble } = useReachable(failed);
   const now = useNow(60_000);
   const theme = useTheme();
   const free = useLatest(liveFree);
   const total = useLatest(liveTotal);
-  const report = saved?.report ?? null;
+  const report = saved === null ? null : reachable ? saved.report : settled(saved.report);
   const shownFree = reachable && free !== null ? free : (report?.freeBytes ?? null);
   const shownTotal = reachable && total !== null ? total : (report?.totalBytes ?? null);
   const used = shownFree === null || shownTotal === null ? null : Math.max(0, shownTotal - shownFree);
@@ -149,6 +155,14 @@ export function DiskScreen({ navigation }: Props) {
   const canSize = reachable && sizing === null;
   const sizedAt = report?.sizedAt ?? null;
   const listMeta = !reachable && sizedAt !== null ? `From ${formatClock(sizedAt)}` : undefined;
+
+  if (!allowed) {
+    return (
+      <Screen>
+        <Empty icon="hardDrives" title="This phone can't browse your Mac" detail="Disk names your folders, so it needs the same permission. Allow it in Vitals on the Mac, under Remote." />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>

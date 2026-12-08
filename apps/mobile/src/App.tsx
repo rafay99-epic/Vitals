@@ -20,6 +20,7 @@ import { ShareSync } from "./ShareSync.tsx";
 import { CopyStrip } from "./tabs/files/CopyStrip.tsx";
 import { useBrowseCache } from "./lib/browseCache.ts";
 import { useLiveSnapshot } from "./lib/liveSnapshot.ts";
+import { clearSavedDisk } from "./lib/diskReport.ts";
 import { checkPlay } from "./lib/play.ts";
 import { checkForUpdate } from "./lib/updates.ts";
 import { type AlertsStackParams, type FilesStackParams, type MacStackParams, navigationRef, type SettingsStackParams, type TabParams } from "./navigation.ts";
@@ -236,6 +237,7 @@ function Root() {
   useEffect(() => sessions.start(), []);
   useEffect(() => {
     if (session.status === "paired") finishOnboarding();
+    if (session.status === "unpaired") clearSavedDisk();
   }, [session.status]);
   if (session.status === "loading") return <View style={styles.fill} />;
   if (session.status === "unpaired") return <Unpaired />;

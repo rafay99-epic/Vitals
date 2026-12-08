@@ -1,6 +1,6 @@
 import { createNavigationContainerRef, type NavigatorScreenParams, StackActions } from "@react-navigation/native";
 import type { FsSource } from "@vitals/app/state/files.ts";
-import type { FsEntry, FsRecentKind } from "@vitals/contracts";
+import type { DiskCategoryId, FsEntry, FsRecentKind } from "@vitals/contracts";
 import type { Channel } from "@vitals/ui";
 
 export type MacStackParams = {
@@ -9,7 +9,7 @@ export type MacStackParams = {
   Apps: undefined;
   Terminal: undefined;
   Disk: undefined;
-  DiskCategory: { readonly category: string };
+  DiskCategory: { readonly category: DiskCategoryId };
 };
 
 export type FilesStackParams = {

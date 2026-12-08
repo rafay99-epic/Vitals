@@ -1,5 +1,5 @@
 import { Store } from "@vitals/client-runtime";
-import { decodeSavedDisk, type SavedDisk } from "@vitals/app/state/disk.ts";
+import { readSavedDisk, type SavedDisk, worthKeeping } from "@vitals/app/state/disk.ts";
 import { File, Paths } from "expo-file-system";
 
 /**
@@ -16,18 +16,32 @@ export const loadSavedDisk = (owner: string): void => {
   if (savedDisk.get()?.owner === owner) return;
   try {
     const target = file();
-    const saved = target.exists ? decodeSavedDisk(target.textSync()) : null;
-    savedDisk.set(saved?._tag === "Some" && saved.value.owner === owner ? saved.value : null);
+    const saved = target.exists ? readSavedDisk(target.textSync()) : null;
+    savedDisk.set(saved?.owner === owner ? saved : null);
   } catch {
     savedDisk.set(null);
   }
 };
 
+/** Shows `next` at once; writes it to disk only when `worthKeeping` says it's a new finished report. */
 export const keepDisk = (next: SavedDisk): void => {
+  const previous = savedDisk.get();
   savedDisk.set(next);
+  if (!worthKeeping(previous, next)) return;
   try {
     file().write(JSON.stringify(next));
   } catch {
     // The report still shows; only the copy for the next launch is missing.
+  }
+};
+
+/** Deletes the kept report, so a forgotten Mac's folder names don't stay on the phone. */
+export const clearSavedDisk = (): void => {
+  savedDisk.set(null);
+  try {
+    const target = file();
+    if (target.exists) target.delete();
+  } catch {
+    // Nothing kept, or the file is already gone.
   }
 };

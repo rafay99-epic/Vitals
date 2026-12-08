@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DiskReport } from "@vitals/contracts";
 import * as Schema from "effect/Schema";
 
-import { decodeSavedDisk, diskDetail, diskRows, needsSizing, opensBreakdown, RESIZE_AFTER_MS } from "../src/state/disk.ts";
+import { diskDetail, diskRows, needsSizing, opensBreakdown, readSavedDisk, RESIZE_AFTER_MS, type SavedDisk, worthKeeping } from "../src/state/disk.ts";
 
 const GB = 1024 ** 3;
 
@@ -74,8 +74,24 @@ describe("needsSizing", () => {
   });
 });
 
-test("a saved report decodes, and a damaged one is ignored", () => {
-  const saved = JSON.stringify({ owner: "dev-1", mac: "Prometheus", report: Schema.encodeSync(DiskReport)(report({})) });
-  expect(decodeSavedDisk(saved)._tag).toBe("Some");
-  expect(decodeSavedDisk("{")._tag).toBe("None");
+describe("the kept report", () => {
+  const kept = (extra: Record<string, unknown>): SavedDisk => ({ owner: "dev-1", mac: "Prometheus", report: report(extra) });
+  const text = (extra: Record<string, unknown>) => JSON.stringify({ ...kept({}), report: Schema.encodeSync(DiskReport)(report(extra)) });
+
+  test("reads back, and a damaged one is ignored", () => {
+    expect(readSavedDisk(text({}))?.report.sizedAt).toBe(1_000);
+    expect(readSavedDisk("{")).toBeNull();
+  });
+
+  test("comes back without the sizing it was following, so it never reads Sizing forever", () => {
+    expect(readSavedDisk(text({ sizing: { startedAt: 2_000, done: 3, total: 9 } }))?.report.sizing).toBeNull();
+  });
+
+  test("is written only when a finished report is new", () => {
+    expect(worthKeeping(null, kept({}))).toBe(true);
+    expect(worthKeeping(kept({}), kept({}))).toBe(false);
+    expect(worthKeeping(kept({}), kept({ sizedAt: 9_000 }))).toBe(true);
+    expect(worthKeeping(kept({}), { ...kept({}), mac: "Studio" })).toBe(true);
+    expect(worthKeeping(kept({}), kept({ sizing: { startedAt: 2_000, done: 3, total: 9 } }))).toBe(false);
+  });
 });

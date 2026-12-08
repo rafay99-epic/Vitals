@@ -81,4 +81,21 @@ export const sizedAgo = (at: number, now: number): string => {
 export const SavedDisk = Schema.Struct({ owner: Schema.String, mac: Schema.NullOr(Schema.String), report: DiskReport });
 export type SavedDisk = typeof SavedDisk.Type;
 
-export const decodeSavedDisk = Schema.decodeUnknownOption(Schema.fromJsonString(SavedDisk));
+const decodeSavedDisk = Schema.decodeUnknownOption(Schema.fromJsonString(SavedDisk));
+
+/** The report with no sizing in progress: what a sizing the phone can't follow any more leaves behind. */
+export const settled = (report: DiskReport): DiskReport => (report.sizing === null ? report : { ...report, sizing: null });
+
+/** A kept report read back from disk. A sizing it was following then is long over, so it comes back settled. */
+export const readSavedDisk = (text: string): SavedDisk | null => {
+  const saved = decodeSavedDisk(text);
+  return saved._tag === "Some" ? { ...saved.value, report: settled(saved.value.report) } : null;
+};
+
+/**
+ * Whether `next` is worth writing to disk over `previous`: only a finished report, and only when it is
+ * new (another pairing, Mac name or sizing). Polls during a sizing update the screen, not the file.
+ */
+export const worthKeeping = (previous: SavedDisk | null, next: SavedDisk): boolean =>
+  next.report.sizing === null &&
+  (previous === null || previous.owner !== next.owner || previous.mac !== next.mac || previous.report.sizedAt !== next.report.sizedAt);

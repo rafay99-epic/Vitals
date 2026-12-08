@@ -299,7 +299,7 @@ export function Progress({ value, tone }: { readonly value: number; readonly ton
 export function MeterRow({ title, value, detail, fraction, dim = false, onPress }: { readonly title: string; readonly value: string; readonly detail?: string | undefined; readonly fraction: number; readonly dim?: boolean; readonly onPress?: (() => void) | undefined }) {
   const theme = useTheme();
   const tone: Tone = dim ? "text3" : "text";
-  const label = [`${title}, ${value === "--" ? "not sized" : value}`, detail].filter((part) => part !== undefined).join(". ");
+  const label = [`${title}, ${value === "--" ? "no size" : value}`, detail].filter((part) => part !== undefined).join(". ");
   const body = (
     <View style={styles.meterRow}>
       <View style={styles.meterHead}>
