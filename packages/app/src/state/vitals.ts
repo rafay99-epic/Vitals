@@ -112,3 +112,21 @@ export const bytes = (value: number | null | undefined, digits = 1): Reading => 
 
 export const fixed = (value: number | null | undefined, digits = 0): string =>
   value === null || value === undefined || !Number.isFinite(value) ? "--" : value.toFixed(digits);
+
+/** A live reading this quiet is shown as old. */
+const QUIET_MS = 10_000;
+/** A kept reading this old is not shown at all. */
+const STALE_MS = 30 * 60_000;
+
+export type Freshness =
+  | { readonly kind: "live" }
+  | { readonly kind: "saved"; readonly at: number }
+  | { readonly kind: "old"; readonly at: number }
+  | { readonly kind: "none" };
+
+/** How current a reading taken at `at` is as of `now`, given whether it came during the live session. */
+export const freshnessOf = (live: boolean, at: number | null, now: number): Freshness => {
+  if (at === null) return { kind: "none" };
+  if (live && now - at < QUIET_MS) return { kind: "live" };
+  return now - at < STALE_MS ? { kind: "saved", at } : { kind: "old", at };
+};

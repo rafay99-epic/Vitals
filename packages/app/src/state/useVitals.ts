@@ -3,7 +3,7 @@ import type { Hello, LiveSample, MacInfo } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
 
 import { useRemote } from "../connection/useRemote.ts";
-import { hasSignal, type Link, linkOf, sampleWord, stateWord, type Word } from "./vitals.ts";
+import { type Freshness, freshnessOf, hasSignal, type Link, linkOf, sampleWord, stateWord, type Word } from "./vitals.ts";
 import { useSelect, useStore } from "./useStore.ts";
 
 /**
@@ -47,24 +47,13 @@ export const useLatest = <S>(select: (sample: LiveSample | null) => S): S => {
 /** The last reading, live or kept from earlier; pair it with `useFreshness` to show how old it is. */
 export const useLastReading = <S>(select: (sample: LiveSample | null) => S): S => useSelect(useRemote().live.latest, select);
 
-/** A live reading this quiet is shown as old. */
-const QUIET_MS = 10_000;
-/** A kept reading this old is not shown at all. */
-const STALE_MS = 30 * 60_000;
-
-export type Freshness =
-  | { readonly kind: "live" }
-  | { readonly kind: "saved"; readonly at: number }
-  | { readonly kind: "old"; readonly at: number }
-  | { readonly kind: "none" };
-
 /** How current the reading on screen is, as of `now`. */
+export type { Freshness };
+
 export const useFreshness = (now: number): Freshness => {
   const live = useLive();
   const at = useStore(useRemote().live.readingAt);
-  if (at === null) return { kind: "none" };
-  if (live && now - at < QUIET_MS) return { kind: "live" };
-  return now - at < STALE_MS ? { kind: "saved", at } : { kind: "old", at };
+  return freshnessOf(live, at, now);
 };
 
 export const useLink = (): Link => useConnection(linkOf);

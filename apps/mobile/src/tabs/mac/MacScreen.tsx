@@ -215,7 +215,9 @@ function Unreachable({ who }: { readonly who: string }) {
 function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: number }) {
   const remote = useRemote();
   const access = useAccess();
-  const calmed = useStore(remote.events.calmed);
+  const calmedRecently = useStore(remote.events.calmed);
+  const calmedAlert = useStore(remote.events.calmedAlert);
+  const calmed = calmedRecently && calmedAlert === alert.id;
   const [busy, setBusy] = useState(false);
   const extra = more > 0 ? ` · ${String(more)} more` : "";
   const title = ALERT_TITLE[alert.rule];
@@ -273,10 +275,13 @@ function Attention({ who, live }: { readonly who: string; readonly live: boolean
 
 /** "Connecting", but only after half a second: a fast connect never flashes it. The line keeps its height either way. */
 function Connecting() {
-  const [startedAt] = useState(Date.now);
-  const now = useNow(250);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 500);
+    return () => clearTimeout(timer);
+  }, []);
   return (
-    <View style={{ opacity: now - startedAt < 500 ? 0 : 1 }}>
+    <View style={{ opacity: shown ? 1 : 0 }} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>
       <StatusLine icon="clock" tone="neutral" text="Connecting" />
     </View>
   );

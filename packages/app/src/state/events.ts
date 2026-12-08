@@ -24,6 +24,8 @@ export class MacEvents {
   readonly alerts = new Store<ReadonlyArray<Alert>>([]);
   readonly receipts = new Store<ReadonlyArray<CommandReceipt>>([]);
   readonly calmed = new Store<boolean>(false);
+  /** The alert the last Calm it down from this phone was for, so a newer alert isn't shown as calmed. */
+  readonly calmedAlert = new Store<string | null>(null);
   readonly log = new Store<ReadonlyArray<AlarmEntry>>([]);
   private calmTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSeq: number | null = null;
