@@ -215,30 +215,43 @@ package struct RuleEngine {
         "\(count) emulator\(count == 1 ? "" : "s")"
     }
 
-    package static func calmPlan(_ table: [ProcessSampler.Row], classified: ProcessGroups.Classified, for rule: Rule? = nil) -> WireCalmPlan {
+    package static func calmPlan(_ table: [ProcessSampler.Row], classified: ProcessGroups.Classified, for rule: Rule? = nil, excluding: Set<ProcessRef> = []) -> WireCalmPlan {
         let calmsEmulators = rule != .agentOverload
         let calmsAgents = rule != .emulatorStack
-        var actions: [ProcessAction] = []
-        var paused = 0
-        var throttled = 0
+        let calmsDevServers = rule != .agentOverload && rule != .emulatorStack
+        var planned: [[(group: ProcessGroup, action: ProcessAction)]] = [[], [], []]
         for row in table {
             let ref = ProcessRef(pid: row.pid, startTimeMs: row.startTimeMs)
-            switch classified.group(of: row.pid) {
+            guard !excluding.contains(ref) else { continue }
+            let group = classified.group(of: row.pid)
+            switch group {
             case .emulators where calmsEmulators && row.cpuPercent < 5 && row.name.hasPrefix("qemu-system"):
-                actions.append(ProcessAction(target: ref, action: .pause))
-                paused += 1
+                planned[0].append((group, ProcessAction(target: ref, action: .pause)))
             case .agents where calmsAgents:
-                actions.append(ProcessAction(target: ref, action: .throttle))
-                throttled += 1
+                planned[1].append((group, ProcessAction(target: ref, action: .throttle)))
+            case .devServers where calmsDevServers:
+                planned[2].append((group, ProcessAction(target: ref, action: .throttle)))
             default:
                 break
             }
         }
+        let chosen = planned.joined().prefix(64)
+        let kept = chosen.map(\.action)
+        let keptCounts = chosen.map { (group: $0.group, action: $0.action.action) }
+        var groups: [WireCalmPlanGroup] = []
+        for group in ProcessGroup.allCases {
+            for action in [ProcessAction.Kind.pause, .throttle] {
+                let count = keptCounts.filter { $0.group == group && $0.action == action }.count
+                if count > 0 { groups.append(WireCalmPlanGroup(group: group.rawValue, action: action.rawValue, count: count)) }
+            }
+        }
+        let paused = keptCounts.filter { $0.action == .pause }.count
+        let slowed = keptCounts.filter { $0.action == .throttle }.count
         var parts: [String] = []
         if paused > 0 { parts.append("pause \(paused) idle emulator\(paused == 1 ? "" : "s")") }
-        if throttled > 0 { parts.append("lower priority of \(throttled) agent process\(throttled == 1 ? "" : "es")") }
-        let summary = parts.isEmpty ? "Nothing to calm right now" : parts.joined(separator: ", ").capitalizedFirst
-        return WireCalmPlan(actions: Array(actions.prefix(64)), summary: summary)
+        if slowed > 0 { parts.append("slow \(slowed) process\(slowed == 1 ? "" : "es")") }
+        let summary = parts.isEmpty ? "Nothing to calm right now" : parts.joined(separator: " and ").capitalizedFirst
+        return WireCalmPlan(actions: kept, summary: summary, groups: groups)
     }
 
     package static func wireTotals(_ classified: ProcessGroups.Classified) -> [WireGroupTotals] {

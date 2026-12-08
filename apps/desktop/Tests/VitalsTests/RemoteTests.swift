@@ -24,6 +24,19 @@ struct BridgeFixtureTests {
         return try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
     }
 
+    @Test func theCalmStateOnTheGuardRoundTrips() throws {
+        let entries = try fixture("from-app.json").compactMap { $0 as? [String: Any] }
+        let line = try #require(entries.first { ($0["data"] as? [String: Any])?["calm"] != nil })
+        let data = try JSONSerialization.data(withJSONObject: try #require(line["data"]))
+        let state = try JSONDecoder().decode(WireGuardState.self, from: data)
+        #expect(state.calm?.groups.map(\.count) == [1, 1])
+        #expect(state.calm?.processes.count == 2)
+        #expect(state.calm?.refused.first?.name == "node")
+        #expect(state.calm?.fresh.first?.count == 6)
+        let again = try JSONDecoder().decode(WireGuardState.self, from: try JSONEncoder().encode(state))
+        #expect(again == state)
+    }
+
     @Test func everyGatewayMessageDecodes() throws {
         for entry in try fixture("to-app.json") {
             let data = try JSONSerialization.data(withJSONObject: entry)
@@ -293,7 +306,7 @@ struct RuleEngineTests {
         #expect(engine.evaluate(inputs(at: 100, pressure: 2)).isEmpty)
     }
 
-    @Test func calmPlanThrottlesAgentsAndPausesIdleEmulators() {
+    @Test func calmPlanSlowsAgentsAndDevServersAndPausesIdleEmulators() {
         let rows = [
             row(pid: 10, ppid: 1, name: "claude", cpu: 80),
             row(pid: 11, ppid: 10, name: "node", cpu: 20),
@@ -308,7 +321,62 @@ struct RuleEngineTests {
         #expect(byPid[11] == .throttle)
         #expect(byPid[20] == .pause)
         #expect(byPid[21] == nil)
-        #expect(byPid[30] == nil)
+        #expect(byPid[30] == .throttle)
+        #expect(plan.groups == [
+            WireCalmPlanGroup(group: "agents", action: "throttle", count: 2),
+            WireCalmPlanGroup(group: "emulators", action: "pause", count: 1),
+            WireCalmPlanGroup(group: "devServers", action: "throttle", count: 1)
+        ])
+        #expect(plan.summary == "Pause 1 idle emulator and slow 3 processes")
+    }
+
+    @Test func calmPlanKeepsAgentsWhenDevServersFillTheCap() {
+        let servers = (0..<70).map { row(pid: Int32(100 + $0), ppid: 1, name: "node", cpu: 5) }
+        let rows = servers + [row(pid: 10, ppid: 1, name: "claude", cpu: 80)]
+        let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
+        let plan = RuleEngine.calmPlan(rows, classified: classified)
+        #expect(plan.actions.count == 64)
+        #expect(plan.actions.first?.target.pid == 10)
+    }
+
+    @Test func calmPlanLeavesOutWhatIsAlreadyCalmed() {
+        let rows = [row(pid: 10, ppid: 1, name: "claude", cpu: 80), row(pid: 30, ppid: 1, name: "node", cpu: 5)]
+        let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
+        let plan = RuleEngine.calmPlan(rows, classified: classified, excluding: [ProcessRef(pid: 10, startTimeMs: 10)])
+        #expect(plan.actions.map(\.target.pid) == [30])
+    }
+
+    @Test func theCalmLedgerTracksGroupsRefusalsNewProcessesAndUndo() {
+        var rows = [
+            row(pid: 10, ppid: 1, name: "claude", cpu: 40),
+            row(pid: 11, ppid: 10, name: "node", cpu: 4),
+            row(pid: 20, ppid: 1, name: "qemu-system-aarch64", cpu: 1)
+        ]
+        let classified = ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999)
+        let ref = { (pid: pid_t) in ProcessRef(pid: pid, startTimeMs: Int64(pid)) }
+        var ledger = CalmLedger()
+        #expect(ledger.wire(table: rows, classified: classified) == nil)
+        ledger.record(
+            applied: [
+                .init(ref: ref(10), name: "claude", group: .agents, action: .throttle),
+                .init(ref: ref(20), name: "qemu-system-aarch64", group: .emulators, action: .pause)
+            ],
+            refused: [.init(ref: ref(11), name: "node", group: .agents, action: .throttle)],
+            at: Date(timeIntervalSince1970: 0.0625)
+        )
+        rows.append(row(pid: 90, ppid: 10, name: "node", cpu: 2))
+        let state = ledger.wire(table: rows, classified: ProcessGroups.classify(rows, ownUid: 501, ownPid: 9999))
+        #expect(state?.at == 62)
+        #expect(state?.groups.map { "\($0.group) \($0.action) \($0.count) \($0.refused)" } == ["agents throttle 1 1", "emulators pause 1 0"])
+        #expect(state?.refused.map(\.name) == ["node"])
+        #expect(state?.fresh.map { "\($0.group) \($0.count)" } == ["agents 1"])
+        let emulators = ledger.entries(for: .group("emulators"))
+        #expect(CalmLedger.reversal(emulators) == [ProcessAction(target: ref(20), action: .resume)])
+        ledger.forget(emulators)
+        #expect(ledger.entries(for: nil).map(\.ref) == [ref(10)])
+        ledger.forget(ledger.entries(for: .process(ref(10))))
+        #expect(ledger.isEmpty)
+        #expect(ledger.wire(table: rows, classified: classified) == nil)
     }
 
     @Test func emulatorsAreCountedByInstanceNotByProcess() {

@@ -36,6 +36,8 @@ import { PairOffer } from "./PairOffer.tsx";
 import { PendingStrip } from "./PendingStrip.tsx";
 import { ClipboardScreen } from "./tabs/files/ClipboardScreen.tsx";
 import { AlertsScreen } from "./tabs/alerts/AlertsScreen.tsx";
+import { CalmedScreen } from "./tabs/alerts/CalmedScreen.tsx";
+import { GroupScreen } from "./tabs/alerts/GroupScreen.tsx";
 import { AppsScreen } from "./tabs/mac/AppsScreen.tsx";
 import { ChannelScreen } from "./tabs/mac/ChannelScreen.tsx";
 import { DiskCategoryScreen, DiskScreen } from "./tabs/mac/DiskScreen.tsx";
@@ -76,7 +78,7 @@ const linking: LinkingOptions<TabParams> = {
     screens: {
       MacTab: { path: "mac", screens: { Mac: "", Channel: "reading/:channel", Apps: "apps", Terminal: "terminal", Disk: "disk", DiskCategory: "disk/:category" } },
       FilesTab: { path: "files", screens: { Files: "", Clipboard: "clipboard", Transfers: "transfers" } },
-      AlertsTab: { path: "alerts", screens: { Alerts: "" } },
+      AlertsTab: { path: "alerts", screens: { Alerts: "", Calmed: "calmed", Group: "group/:group" } },
       SettingsTab: { path: "settings", screens: { Settings: "", Connection: "connection", Notifications: "notifications", Appearance: "appearance", AlertRules: "alert-rules", Updates: "updates", Phone: "phone", Help: "help", ...(isStoreBuild ? {} : { Diagnostics: "diagnostics" }) } },
     },
   },
@@ -141,6 +143,8 @@ function AlertsNavigator() {
   return (
     <AlertsStack.Navigator screenOptions={native}>
       <AlertsStack.Screen name="Alerts" component={AlertsScreen} options={{ title: "Alerts" }} />
+      <AlertsStack.Screen name="Calmed" component={CalmedScreen} options={{ title: "Calmed", headerLargeTitle: false }} />
+      <AlertsStack.Screen name="Group" component={GroupScreen} options={{ title: "", headerLargeTitle: false }} />
     </AlertsStack.Navigator>
   );
 }
