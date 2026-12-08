@@ -19,6 +19,7 @@ import { LinkSync } from "./LinkSync.tsx";
 import { ShareSync } from "./ShareSync.tsx";
 import { CopyStrip } from "./tabs/files/CopyStrip.tsx";
 import { useBrowseCache } from "./lib/browseCache.ts";
+import { useLiveSnapshot } from "./lib/liveSnapshot.ts";
 import { checkPlay } from "./lib/play.ts";
 import { checkForUpdate } from "./lib/updates.ts";
 import { type AlertsStackParams, type FilesStackParams, type MacStackParams, navigationRef, type SettingsStackParams, type TabParams } from "./navigation.ts";
@@ -196,6 +197,7 @@ function ShellTabs() {
 
 function Shell() {
   useRemoteToasts();
+  useLiveSnapshot();
   useBrowseCache();
   return (
     <View style={styles.fill}>

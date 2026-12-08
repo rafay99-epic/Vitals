@@ -1,0 +1,53 @@
+import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { decodeLiveSnapshot, type LiveSnapshot } from "@vitals/app/state/live.ts";
+import type { Remote } from "@vitals/app/state/remote.ts";
+import { File, Paths } from "expo-file-system";
+import { useLayoutEffect } from "react";
+import { AppState } from "react-native";
+
+/**
+ * The Mac's last reading, kept on disk so the next launch opens on it (shown as old) instead of
+ * a screen of "--" while the connection comes up. Belongs to one pairing: another one's is ignored.
+ */
+const SAVE_EVERY_MS = 30_000;
+
+const file = () => new File(Paths.cache, "live-v1.json");
+
+const keepLiveSnapshot = (remote: Remote): (() => void) => {
+  const owner = remote.credentials.deviceId;
+  try {
+    const target = file();
+    const saved = target.exists ? decodeLiveSnapshot(target.textSync()) : null;
+    if (saved?._tag === "Some" && saved.value.owner === owner) remote.live.restore(saved.value.sample, saved.value.at);
+  } catch {
+    // Nothing kept, or an unreadable file: the screen starts empty and fills when the Mac answers.
+  }
+  let savedAt = 0;
+  const save = () => {
+    const sample = remote.live.latest.get();
+    const at = remote.live.readingAt.get();
+    if (sample === null || at === null || at <= savedAt) return;
+    try {
+      const snapshot: LiveSnapshot = { owner, at, sample };
+      file().write(JSON.stringify(snapshot));
+      savedAt = at;
+    } catch {
+      // Keeping it is best effort; the next save tries again.
+    }
+  };
+  const stopReading = remote.live.readingAt.subscribe(() => {
+    if (Date.now() - savedAt >= SAVE_EVERY_MS) save();
+  });
+  const appState = AppState.addEventListener("change", (next) => next !== "active" && save());
+  return () => {
+    stopReading();
+    appState.remove();
+    save();
+  };
+};
+
+/** Restores the last reading before the first paint and keeps it current while the app shell is up. */
+export const useLiveSnapshot = (): void => {
+  const remote = useRemote();
+  useLayoutEffect(() => keepLiveSnapshot(remote), [remote]);
+};

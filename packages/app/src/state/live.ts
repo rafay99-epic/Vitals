@@ -1,10 +1,16 @@
 import type { Connection } from "@vitals/client-runtime";
 import { Store } from "@vitals/client-runtime";
-import type { LiveSample, Topic } from "@vitals/contracts";
+import { LiveSample, type Topic } from "@vitals/contracts";
 import { RingBuffer } from "@vitals/shared";
 import type { GridSource, SeriesSource } from "@vitals/ui";
+import * as Schema from "effect/Schema";
 
 const CAPACITY = 60;
+
+/** The last reading as the phone keeps it on disk between launches, for one pairing (`owner` is this phone's device id). */
+const LiveSnapshot = Schema.Struct({ owner: Schema.String, at: Schema.Number, sample: LiveSample });
+export type LiveSnapshot = typeof LiveSnapshot.Type;
+export const decodeLiveSnapshot = Schema.decodeUnknownOption(Schema.fromJsonString(LiveSnapshot));
 
 export type SeriesKey =
   | "cpu"
@@ -74,7 +80,6 @@ export class LiveData {
   private stopWatch: (() => void) | null = null;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly connection: Connection;
-  private readonly stopState: () => void;
 
   /** Every core's recent values. The rows are copied once per sample that carries cores, then shared by every reader. */
   readonly cores: GridSource = {
@@ -85,13 +90,26 @@ export class LiveData {
     subscribe: (listener) => this.listen("cores", listener),
   };
 
+  /**
+   * When the reading in `latest` was taken, on the phone's clock: the moment a live sample landed, or the
+   * time a saved one was kept. Screens use it to show old readings as old instead of hiding them.
+   */
+  readonly readingAt = new Store<number | null>(null);
+
   constructor(connection: Connection) {
     this.connection = connection;
-    // Off the link, the last numbers are old: show no signal until a new session sends fresh ones.
-    this.stopState = connection.state.subscribe(() => {
-      if (connection.state.get()._tag !== "Ready" && this.latest.get() !== null) this.latest.set(null);
-    });
   }
+
+  /** Shows a reading kept from an earlier run until a live one arrives. Ignored once live data flows. */
+  restore(sample: LiveSample, at: number): void {
+    if (this.latest.get() !== null) return;
+    this.latest.set(sample);
+    this.readingAt.set(at);
+    this.fromSaved = true;
+  }
+
+  // The reading on screen came from `restore`; the first live sample replaces it instead of merging into it.
+  private fromSaved = false;
 
   /** One reading's recent values. Its listeners wake only for samples that carry that reading. */
   series(key: SeriesKey): SeriesSource {
@@ -122,7 +140,6 @@ export class LiveData {
   }
 
   dispose(): void {
-    this.stopState();
     this.stopWatch?.();
     if (this.restartTimer !== null) clearTimeout(this.restartTimer);
   }
@@ -187,7 +204,9 @@ export class LiveData {
       this.coreRows = null;
       changed.push("cores");
     }
-    this.latest.update((previous) => (previous === null ? sample : { ...previous, ...sample }));
+    this.latest.update((previous) => (previous === null || this.fromSaved ? sample : { ...previous, ...sample }));
+    this.fromSaved = false;
+    this.readingAt.set(this.receivedAt);
     for (const feed of changed) for (const listener of this.listeners.get(feed) ?? []) listener();
   }
 }
