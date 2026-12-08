@@ -13,6 +13,7 @@ package final class DiskUsageCenter {
     private var task: Task<Void, Never>?
     private var pass = 0
     private var lastStart: Date?
+    private var cooldownFrom: Date?
     private var settled: WireDiskReport
 
     package init(file: URL?, layout: DiskLayout = .current) {
@@ -30,8 +31,9 @@ package final class DiskUsageCenter {
 
     package var isSizing: Bool { task != nil }
 
-    nonisolated package static func isIdle(cpuPercent: Double, thermal: ProcessInfo.ThermalState, lowPower: Bool) -> Bool {
-        cpuPercent < idleCPUPercent && (thermal == .nominal || thermal == .fair) && !lowPower
+    nonisolated package static func isIdle(cpuPercent: Double?, thermal: ProcessInfo.ThermalState, lowPower: Bool) -> Bool {
+        guard let cpuPercent else { return false }
+        return cpuPercent < idleCPUPercent && (thermal == .nominal || thermal == .fair) && !lowPower
     }
 
     nonisolated package static func isDue(sizedAt: Int64?, lastStart: Date?, now: Date) -> Bool {
@@ -40,7 +42,7 @@ package final class DiskUsageCenter {
         return now.timeIntervalSince(Date(timeIntervalSince1970: Double(sizedAt) / 1000)) >= interval
     }
 
-    package func sampled(cpuPercent: Double, thermal: ProcessInfo.ThermalState, lowPower: Bool, now: Date = Date()) {
+    package func sampled(cpuPercent: Double?, thermal: ProcessInfo.ThermalState, lowPower: Bool, now: Date = Date()) {
         guard task == nil,
               Self.isDue(sizedAt: report.sizedAt, lastStart: lastStart, now: now),
               Self.isIdle(cpuPercent: cpuPercent, thermal: thermal, lowPower: lowPower) else { return }
@@ -50,7 +52,7 @@ package final class DiskUsageCenter {
     package static let requestCooldown: TimeInterval = 5 * 60
 
     package func requested(now: Date = Date()) {
-        if let lastStart, now.timeIntervalSince(lastStart) < Self.requestCooldown { return }
+        if let cooldownFrom, now.timeIntervalSince(cooldownFrom) < Self.requestCooldown { return }
         sizeNow(now: now)
     }
 
@@ -60,6 +62,7 @@ package final class DiskUsageCenter {
         let current = pass
         let layout = layout
         lastStart = now
+        cooldownFrom = now
         settled = report
         report.sizing = WireDiskSizing(startedAt: Self.ms(now), done: 0, total: DiskSizing.order.count)
         task = Task.detached(priority: .background) { [weak self] in

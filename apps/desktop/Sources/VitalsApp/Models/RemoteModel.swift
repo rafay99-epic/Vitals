@@ -668,7 +668,7 @@ final class RemoteModel {
             send(.sample(vitals.wireSample(seq: sampleSeq, topics: Set(needs.topics), at: now)))
         }
         if gateway != nil {
-            disk.sampled(cpuPercent: vitals.cpuUsage, thermal: vitals.thermalState, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, now: now)
+            disk.sampled(cpuPercent: vitals.tickCPUUsage, thermal: vitals.thermalState, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, now: now)
         }
         let thermal = vitals.thermalState
         if thermal != lastThermal {

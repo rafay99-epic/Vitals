@@ -162,6 +162,7 @@ struct DiskUsageTests {
         #expect(!DiskUsageCenter.isIdle(cpuPercent: 45, thermal: .nominal, lowPower: false))
         #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .serious, lowPower: false))
         #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .fair, lowPower: true))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: nil, thermal: .nominal, lowPower: false))
     }
 
     @Test func sizingRunsAboutOnceAnHour() {
@@ -225,6 +226,25 @@ struct DiskUsageTests {
         center.cancel()
         #expect(center.report == before)
         #expect(!center.isSizing)
+    }
+
+    @MainActor
+    @Test func aCancelledSizingKeepsTheCooldownButNotTheHourlyWait() async throws {
+        let home = Home()
+        let slow = DiskLayout(home: home.url, applications: [URL(fileURLWithPath: "/System/Library")])
+        let center = DiskUsageCenter(file: nil, layout: slow)
+        let start = Date()
+        center.requested(now: start)
+        #expect(center.isSizing)
+        center.cancel()
+
+        center.requested(now: start.addingTimeInterval(60))
+        #expect(!center.isSizing)
+        center.sampled(cpuPercent: nil, thermal: .nominal, lowPower: false, now: start.addingTimeInterval(60))
+        #expect(!center.isSizing)
+        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, now: start.addingTimeInterval(60))
+        #expect(center.isSizing)
+        center.cancel()
     }
 
     @MainActor

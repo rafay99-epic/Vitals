@@ -23,6 +23,7 @@ final class VitalsModel {
 
     private(set) var chartHistory: [Sample] = []
     private(set) var cpuUsage: Double = 0
+    @ObservationIgnored private(set) var tickCPUUsage: Double?
 
     private(set) var cpuClusters: (performance: Double, efficiency: Double)?
 
@@ -303,6 +304,7 @@ final class VitalsModel {
         assignIfChanged(&fans, to: snapshot.fans)
         assignIfChanged(&hasSMC, to: snapshot.hasSMC)
         assignIfChanged(&thermalState, to: ProcessInfo.processInfo.thermalState)
+        tickCPUUsage = snapshot.cpuUsage?.overall
         if let usage = snapshot.cpuUsage {
             cpuUsage = usage.overall
             if let performance = usage.performance, let efficiency = usage.efficiency {
