@@ -1,7 +1,7 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { decodeLiveSnapshot, type LiveSnapshot } from "@vitals/app/state/live.ts";
 import type { Remote } from "@vitals/app/state/remote.ts";
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { useLayoutEffect } from "react";
 import { AppState } from "react-native";
 
@@ -14,8 +14,21 @@ const SAVE_EVERY_MS = 30_000;
 /** One file per pairing, in documents (the cache folder can be emptied by the system), so switching back to a Mac opens on its own reading. */
 const file = (owner: string) => new File(Paths.document, `live-v1-${encodeURIComponent(owner)}.json`);
 
+/** Deletes readings kept for any other pairing, so an unpaired Mac's numbers don't stay on the phone. */
+const forgetOthers = (owner: string): void => {
+  try {
+    const mine = file(owner).name;
+    for (const entry of new Directory(Paths.document).list()) {
+      if (entry instanceof File && entry.name.startsWith("live-v1-") && entry.name !== mine) entry.delete();
+    }
+  } catch {
+    // Best effort: a file left behind is retried on the next launch.
+  }
+};
+
 const keepLiveSnapshot = (remote: Remote): (() => void) => {
   const owner = remote.credentials.deviceId;
+  forgetOthers(owner);
   try {
     const target = file(owner);
     const saved = target.exists ? decodeLiveSnapshot(target.textSync()) : null;

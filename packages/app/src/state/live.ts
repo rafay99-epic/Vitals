@@ -104,7 +104,8 @@ export class LiveData {
   restore(sample: LiveSample, at: number): void {
     if (this.latest.get() !== null) return;
     this.latest.set(sample);
-    this.readingAt.set(at);
+    // A clock that moved back must not make a kept reading look newer than this launch, and so live.
+    this.readingAt.set(Math.min(at, Date.now()));
     this.fromSaved = true;
   }
 

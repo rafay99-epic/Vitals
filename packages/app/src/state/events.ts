@@ -86,6 +86,13 @@ export class MacEvents {
     this.calmTimer = setTimeout(() => this.calmed.set(false), left);
   }
 
+  private clearCalmed(): void {
+    if (this.calmTimer !== null) clearTimeout(this.calmTimer);
+    this.calmTimer = null;
+    this.calmed.set(false);
+    this.calmedAlert.set(null);
+  }
+
   private logRaised(alert: Alert): void {
     this.log.update((entries) => (entries.some((entry) => entry.id === alert.id) ? entries : [entryOf(alert), ...entries].slice(0, LOG_KEPT)));
   }
@@ -99,6 +106,7 @@ export class MacEvents {
   }
 
   receipt(receipt: CommandReceipt): void {
+    if (receipt.kind === "UndoCalm" && receipt.status === "done") this.clearCalmed();
     if (receipt.kind === "CalmDown" && receipt.status === "done") {
       this.markCalmed(receipt.finishedAt ?? receipt.createdAt);
       if (this.pendingCalms.has(receipt.id)) this.calmedAlert.set(this.pendingCalms.get(receipt.id) ?? null);
