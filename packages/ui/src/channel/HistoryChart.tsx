@@ -1,5 +1,5 @@
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { type LayoutChangeEvent, View } from "react-native";
 
 import { type Channel, type ChannelSpec, channels, colors } from "../theme.ts";
@@ -73,8 +73,10 @@ export function HistoryChart({ channel, buckets, pair = NO_BUCKETS, from, to, la
   const [width, setWidth] = useState(0);
   const spec: ChannelSpec = channels[channel];
   const color = spec.color;
-  const top = ceiling ?? Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg));
-  const shapes = geometry(buckets, pair, from, to, width, height, floor, top);
+  const shapes = useMemo(() => {
+    const top = ceiling ?? Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg));
+    return geometry(buckets, pair, from, to, width, height, floor, top);
+  }, [buckets, pair, from, to, width, height, floor, ceiling]);
   return (
     <View>
       <View className="mb-1 h-4 flex-row">

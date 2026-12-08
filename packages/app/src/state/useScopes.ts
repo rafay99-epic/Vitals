@@ -1,10 +1,13 @@
+import type { ConnectionState } from "@vitals/client-runtime";
 import type { Scope } from "@vitals/contracts";
 
 import { useRemote } from "../connection/useRemote.ts";
-import { useStore } from "./useStore.ts";
+import { helloOf, useConnection } from "./useVitals.ts";
 
+const scopesOf = (state: ConnectionState) => helloOf(state)?.scopes ?? null;
+
+/** The session's scopes while connected, else the ones saved at pairing. */
 export const useScopes = (): ReadonlyArray<Scope> => {
   const remote = useRemote();
-  const state = useStore(remote.connection.state);
-  return state._tag === "Ready" ? state.hello.scopes : remote.credentials.scopes;
+  return useConnection(scopesOf) ?? remote.credentials.scopes;
 };

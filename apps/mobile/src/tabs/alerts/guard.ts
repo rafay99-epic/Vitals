@@ -1,6 +1,6 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { useStore } from "@vitals/app/state/useStore.ts";
+import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { GuardSettings, GuardState } from "@vitals/contracts";
 import { useCallback, useRef, useState } from "react";
 
@@ -21,7 +21,7 @@ export type Guard = {
  */
 export const useGuard = (): Guard => {
   const remote = useRemote();
-  const ready = useStore(remote.connection.state)._tag === "Ready";
+  const ready = useConnection(isReady);
   const [watched, setWatched] = useState<GuardState | null>(null);
   const [fresh, setFresh] = useState(false);
   const confirmed = useRef<GuardSettings | null>(null);

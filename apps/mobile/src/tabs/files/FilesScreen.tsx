@@ -3,7 +3,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { type FsSource, type KindPage, mergeNewest, type Outcome, type RecentPage } from "@vitals/app/state/files.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { useNow } from "@vitals/app/state/useVitals.ts";
+import { helloOf, useConnection, useNow } from "@vitals/app/state/useVitals.ts";
 import type { DeviceId, FsDevice, FsEntry, FsRecentKind, FsPlace, FsRoot } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, View } from "react-native";
@@ -250,12 +250,12 @@ export function FilesScreen() {
   const remote = useRemote();
   const access = useAccess();
   const navigation = useNavigation<Nav>();
-  const state = useStore(remote.connection.state);
+  const hello = useConnection(helloOf);
   const phones = useStore(remote.files.phones);
   const received = useStore(remote.drops.received);
   const sent = useStore(remote.drops.sent);
   const [picked, setPicked] = useState<DeviceId | "mac">("mac");
-  const ready = state._tag === "Ready";
+  const ready = hello !== null;
   const me = remote.credentials.deviceId;
 
   useFocusEffect(
@@ -267,7 +267,7 @@ export function FilesScreen() {
   const others = phones.filter((device) => device.deviceId !== me);
   const phone = others.find((device) => device.deviceId === picked) ?? null;
   const tabs: ReadonlyArray<{ readonly value: DeviceId | "mac"; readonly label: string }> = [{ value: "mac", label: "Mac" }, ...others.map((device) => ({ value: device.deviceId, label: device.name }))];
-  const blocked = blockedTab(phone, access.browse, ready ? state.hello.fs === true : null);
+  const blocked = blockedTab(phone, access.browse, hello === null ? null : hello.fs === true);
   const source: FsSource = phone === null ? MAC : { device: phone.deviceId, name: phone.name };
 
   return (

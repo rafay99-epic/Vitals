@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { useRemote } from "../../connection/useRemote.ts";
-import { useStore } from "../../state/useStore.ts";
+import { useConnection } from "../../state/useVitals.ts";
 import { hasSignal } from "../../state/vitals.ts";
 import { CHANNELS } from "./channels.ts";
 
@@ -43,7 +43,7 @@ export const useHistory = (channel: Channel, range: Range): Status => {
   const remote = useRemote();
   const { history, pair } = CHANNELS[channel];
   const pairHistory = pair?.history;
-  const ready = hasSignal(useStore(remote.connection.state));
+  const ready = useConnection(hasSignal);
   const [result, setResult] = useState<{ readonly range: Range; readonly status: Status } | null>(null);
 
   useEffect(() => {

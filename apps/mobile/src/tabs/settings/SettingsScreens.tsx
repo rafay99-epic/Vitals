@@ -13,7 +13,7 @@ import type { PermissionState } from "@vitals/app/notifications/permission.ts";
 import { CLIENT_VERSION } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { useLink } from "@vitals/app/state/useVitals.ts";
+import { sessionOf, useConnection, useLink } from "@vitals/app/state/useVitals.ts";
 import type { Scope } from "@vitals/contracts";
 import { formatDateTime } from "@vitals/shared";
 import Constants from "expo-constants";
@@ -120,18 +120,18 @@ interface RouteRow {
 const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readonly latency: string | null; readonly hasAway: boolean } => {
   const remote = useRemote();
   const link = useStore(remote.link);
-  const state = useStore(remote.connection.state);
+  const session = useConnection(sessionOf);
   useStore(nearby);
   // Off a local network the connection skips Wi-Fi, so the saved address alone doesn't make it ready.
   const onLocal = useStore(localNetwork);
-  const route = state._tag === "Ready" ? state.route : null;
+  const route = session?.route ?? null;
   const lan = nearbyEndpoints(link.macKey)[0] ?? (onLocal ? link.lan?.[0] : undefined);
   const wifiValue = route === "lan" ? "In use" : lan === undefined ? "Not on this Wi-Fi" : "Ready";
   const awayValue = route === "tailnet" ? "In use" : link.baseUrl === null ? "Not set up" : "Ready as backup";
   return {
     wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, tone: route === "lan" ? "success" : "text3" },
     away: { detail: link.baseUrl === null ? "Reach the Mac away from home" : hostOf(link.baseUrl), value: awayValue, tone: route === "tailnet" ? "info" : "text3" },
-    latency: state._tag === "Ready" && state.latencyMs !== null ? `${String(state.latencyMs)} ms` : null,
+    latency: session !== null && session.latencyMs !== null ? `${String(session.latencyMs)} ms` : null,
     hasAway: link.baseUrl !== null,
   };
 };

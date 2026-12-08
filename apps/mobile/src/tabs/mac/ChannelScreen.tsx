@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { CHANNELS } from "@vitals/app/features/chart/channels.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
-import { useLatest, useSignal } from "@vitals/app/state/useVitals.ts";
+import { memoryOf, useConnection, useLatest, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { Reading } from "@vitals/app/state/vitals.ts";
 import { type Channel, channels, Trace } from "@vitals/ui";
 import { useEffect } from "react";
@@ -11,7 +11,6 @@ import { View } from "react-native";
 import { Txt } from "../../kit/Text.tsx";
 import { Row, Screen, Section } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { useMac } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
 import { CHANNEL_DETAILS } from "./ChannelDetails.tsx";
 import { channelColor, pairColor } from "./Chart.tsx";
@@ -40,7 +39,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const reading = useLatest(def.reading);
   const pair = useLatest(def.pair?.reading ?? NO_PAIR);
   const signal = useSignal();
-  const mac = useMac();
+  const memory = useConnection(memoryOf);
   const Details = CHANNEL_DETAILS[channel];
   const shown = signal && reading.value !== "--";
   const label = channels[channel].label;
@@ -60,7 +59,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
       </View>
       <Txt variant="footnote" tone="text3">{def.context}</Txt>
       <View style={{ paddingVertical: 8 }}>
-        <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={110} min={def.min} max={channel === "press" ? (mac?.memoryBytes ?? null) : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
+        <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={110} min={def.min} max={channel === "press" ? memory : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
       </View>
       <History channel={channel} />
       <View style={{ paddingTop: 12 }}>

@@ -1,4 +1,5 @@
-import type { LiveSample } from "@vitals/contracts";
+import type { ConnectionState, RouteKind } from "@vitals/client-runtime";
+import type { Hello, LiveSample, MacInfo } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
 
 import { useRemote } from "../connection/useRemote.ts";
@@ -7,9 +8,30 @@ import { useSelect, useStore } from "./useStore.ts";
 
 export const useLatest = <S>(select: (sample: LiveSample | null) => S): S => useSelect(useRemote().live.latest, select);
 
-export const useLink = (): Link => linkOf(useStore(useRemote().connection.state));
+/**
+ * Picks from the connection state and re-renders only when the pick changes. The heartbeat re-emits an
+ * equal Ready every 15 s, so components that need only part of it read through this, with a module-level `select`.
+ */
+export const useConnection = <S>(select: (state: ConnectionState) => S): S => useSelect(useRemote().connection.state, select);
 
-export const useSignal = (): boolean => hasSignal(useStore(useRemote().connection.state));
+export const isReady = (state: ConnectionState): boolean => state._tag === "Ready";
+
+/** The session's hello while connected. It is one object per session, so a heartbeat keeps it. */
+export const helloOf = (state: ConnectionState): Hello | null => (state._tag === "Ready" ? state.hello : null);
+
+export const routeOf = (state: ConnectionState): RouteKind | null => (state._tag === "Ready" ? state.route : null);
+
+/** The route in use and its last round trip, while connected. */
+export const sessionOf = (state: ConnectionState) => (state._tag === "Ready" ? { route: state.route, latencyMs: state.latencyMs } : null);
+
+export const macOf = (state: ConnectionState): MacInfo | null => (state._tag === "Ready" ? state.hello.mac : null);
+
+/** The Mac's memory size, the top of the memory chart. */
+export const memoryOf = (state: ConnectionState): number | null => macOf(state)?.memoryBytes ?? null;
+
+export const useLink = (): Link => useConnection(linkOf);
+
+export const useSignal = (): boolean => useConnection(hasSignal);
 
 export const useWord = (): Word => {
   const remote = useRemote();
