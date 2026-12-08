@@ -47,4 +47,15 @@ describe("LiveData listeners", () => {
     expect(live.cores.rows()).toEqual([[40, 60]]);
     live.dispose();
   });
+
+  test("core lines go away when the Mac stops sending per-core values", () => {
+    const live = new LiveData(connection);
+    const woke: Array<string> = [];
+    live.cores.subscribe(() => woke.push("cores"));
+    live.ingest(sample(cpu(40)));
+    live.ingest(sample({ cpu: { overall: 30, performance: 30, efficiency: 30, perCore: [] } }));
+    expect(woke).toEqual(["cores", "cores"]);
+    expect(live.cores.rows()).toEqual([]);
+    live.dispose();
+  });
 });
