@@ -16,13 +16,30 @@ package final class FolderSizer {
         .volumeIdentifierKey, .linkCountKey, .fileIdentifierKey
     ]
 
-    private var counted = Set<UInt64>()
+    private struct FileKey: Hashable {
+        let volume: NSObject?
+        let file: UInt64
+    }
+
+    private enum Read {
+        case values(URLResourceValues)
+        case denied
+        case missing
+    }
+
+    private var counted = Set<FileKey>()
 
     package init() {}
 
     package func measure(_ url: URL, carving: Set<String> = []) -> FolderSize {
         var size = FolderSize()
-        guard let root = try? url.resourceValues(forKeys: Set(Self.keys)) else {
+        let root: URLResourceValues
+        switch Self.read(url) {
+        case .values(let values): root = values
+        case .denied:
+            size.unreadable.append(url)
+            return size
+        case .missing:
             size.exists = false
             return size
         }
@@ -52,7 +69,14 @@ package final class FolderSizer {
         ) else { return }
         for case let url as URL in enumerator {
             if Task.isCancelled { break }
-            guard let values = try? url.resourceValues(forKeys: Set(Self.keys)) else { continue }
+            let values: URLResourceValues
+            switch Self.read(url) {
+            case .values(let read): values = read
+            case .denied:
+                size.unreadable.append(url)
+                continue
+            case .missing: continue
+            }
             if values.isSymbolicLink == true { continue }
             if values.isDirectory == true {
                 if let volume, let other = values.volumeIdentifier as? NSObject, !other.isEqual(volume) {
@@ -76,14 +100,23 @@ package final class FolderSizer {
 
     private func allocated(_ values: URLResourceValues) -> UInt64 {
         guard values.isRegularFile == true else { return 0 }
-        if (values.linkCount ?? 1) > 1, let id = values.fileIdentifier, !counted.insert(id).inserted { return 0 }
+        if (values.linkCount ?? 1) > 1, let id = values.fileIdentifier,
+           !counted.insert(FileKey(volume: values.volumeIdentifier as? NSObject, file: id)).inserted { return 0 }
         return UInt64(values.totalFileAllocatedSize ?? 0)
+    }
+
+    private static func read(_ url: URL) -> Read {
+        do {
+            return .values(try url.resourceValues(forKeys: Set(keys)))
+        } catch {
+            return isDenied(error) ? .denied : .missing
+        }
     }
 
     package static func isDenied(_ error: Error) -> Bool {
         let error = error as NSError
-        if error.domain == NSCocoaErrorDomain { return error.code == NSFileReadNoPermissionError }
-        if error.domain == NSPOSIXErrorDomain { return error.code == Int(EPERM) || error.code == Int(EACCES) }
+        if error.domain == NSCocoaErrorDomain, error.code == NSFileReadNoPermissionError { return true }
+        if error.domain == NSPOSIXErrorDomain, error.code == Int(EPERM) || error.code == Int(EACCES) { return true }
         if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError { return isDenied(underlying) }
         return false
     }

@@ -33,7 +33,7 @@ struct DiskUsageTests {
         }
     }
 
-    @Test func aFolderMacOSKeepsVitalsOutOfIsReportedNotCountedAsZero() throws {
+    @Test func anUnreadableFolderIsReportedNotCountedAsZero() throws {
         let home = Home()
         try home.file("Downloads/open.bin")
         try home.lock("Downloads/locked")
@@ -41,6 +41,23 @@ struct DiskUsageTests {
         let size = FolderSizer().measure(home.url.appendingPathComponent("Downloads"))
         #expect(size.bytes >= 8_192)
         #expect(size.unreadable.map(\.lastPathComponent) == ["locked"])
+    }
+
+    @Test func aFolderInsideAnUnreadableOneIsReportedNotMissing() throws {
+        let home = Home()
+        try home.lock("Library")
+
+        let size = FolderSizer().measure(home.url.appendingPathComponent("Library/Mail"))
+        #expect(size.exists)
+        #expect(size.bytes == 0)
+        #expect(size.unreadable.map(\.lastPathComponent) == ["Mail"])
+    }
+
+    @Test func aPermissionFailureWrappedInAnotherErrorIsStillDenied() {
+        let posix = NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))
+        let wrapped = NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError, userInfo: [NSUnderlyingErrorKey: posix])
+        #expect(FolderSizer.isDenied(wrapped))
+        #expect(!FolderSizer.isDenied(NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError)))
     }
 
     @Test func aCategoryNothingCouldBeReadInHasNoSize() throws {
@@ -155,5 +172,56 @@ struct DiskUsageTests {
         #expect(center.report.sizedAt == 1_790_000_000_000)
         #expect(center.report.sizing == nil)
         #expect(center.report.categories.map(\.id) == DiskSizing.order)
+    }
+
+    @MainActor
+    private func waitWhile(_ center: DiskUsageCenter, while busy: (DiskUsageCenter) -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(30)
+        while busy(center), Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!busy(center))
+    }
+
+    @MainActor
+    @Test func sizeNowFromAPhoneWaitsFiveMinutesBetweenStarts() async throws {
+        let home = Home()
+        let center = DiskUsageCenter(file: nil, layout: home.layout)
+        let start = Date()
+        center.requested(now: start)
+        #expect(center.isSizing)
+        try await waitWhile(center) { $0.isSizing }
+
+        center.requested(now: start.addingTimeInterval(60))
+        #expect(!center.isSizing)
+        center.requested(now: start.addingTimeInterval(DiskUsageCenter.requestCooldown + 1))
+        #expect(center.isSizing)
+        center.cancel()
+    }
+
+    @MainActor
+    @Test func aCancelledSizingPutsBackTheLastFinishedReport() async throws {
+        let home = Home()
+        let slow = DiskLayout(home: home.url, applications: [URL(fileURLWithPath: "/System/Library")])
+        let center = DiskUsageCenter(file: nil, layout: slow)
+        let before = center.report
+        center.sizeNow()
+        try await waitWhile(center) { ($0.report.sizing?.done ?? 1) == 0 }
+        #expect(center.report.categories != before.categories)
+
+        center.cancel()
+        #expect(center.report == before)
+        #expect(!center.isSizing)
+    }
+
+    @MainActor
+    @Test func cancellingWhenNothingRunsKeepsTheCooldown() async throws {
+        let home = Home()
+        let center = DiskUsageCenter(file: nil, layout: home.layout)
+        let start = Date()
+        center.requested(now: start)
+        try await waitWhile(center) { $0.isSizing }
+
+        center.cancel()
+        center.requested(now: start.addingTimeInterval(60))
+        #expect(!center.isSizing)
     }
 }

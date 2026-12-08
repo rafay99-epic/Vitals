@@ -13,6 +13,7 @@ package final class DiskUsageCenter {
     private var task: Task<Void, Never>?
     private var pass = 0
     private var lastStart: Date?
+    private var settled: WireDiskReport
 
     package init(file: URL?, layout: DiskLayout = .current) {
         self.file = file
@@ -20,6 +21,7 @@ package final class DiskUsageCenter {
         var saved = file.flatMap(Self.load) ?? Self.empty
         saved.sizing = nil
         report = saved
+        settled = saved
     }
 
     nonisolated package static var empty: WireDiskReport {
@@ -58,6 +60,7 @@ package final class DiskUsageCenter {
         let current = pass
         let layout = layout
         lastStart = now
+        settled = report
         report.sizing = WireDiskSizing(startedAt: Self.ms(now), done: 0, total: DiskSizing.order.count)
         task = Task.detached(priority: .background) { [weak self] in
             let sizing = DiskSizing.Pass(layout: layout)
@@ -77,9 +80,10 @@ package final class DiskUsageCenter {
     }
 
     package func cancel() {
-        task?.cancel()
-        task = nil
-        report.sizing = nil
+        guard let task else { return }
+        task.cancel()
+        self.task = nil
+        report = settled
         lastStart = nil
     }
 
