@@ -367,7 +367,7 @@ final class RemoteModel {
         case .diskUsage:
             send(.result(id: id, ok: .diskUsage(disk.report), error: nil))
         case .diskSize:
-            disk.sizeNow()
+            disk.requested()
             send(.result(id: id, ok: .diskSize(disk.report), error: nil))
         }
     }

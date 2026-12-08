@@ -45,6 +45,13 @@ package final class DiskUsageCenter {
         sizeNow(now: now)
     }
 
+    package static let requestCooldown: TimeInterval = 5 * 60
+
+    package func requested(now: Date = Date()) {
+        if let lastStart, now.timeIntervalSince(lastStart) < Self.requestCooldown { return }
+        sizeNow(now: now)
+    }
+
     package func sizeNow(now: Date = Date()) {
         guard task == nil else { return }
         pass += 1
@@ -73,6 +80,7 @@ package final class DiskUsageCenter {
         task?.cancel()
         task = nil
         report.sizing = nil
+        lastStart = nil
     }
 
     private func land(_ category: WireDiskCategory, pass: Int) {
