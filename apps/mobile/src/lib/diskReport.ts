@@ -11,8 +11,11 @@ export const savedDisk = new Store<SavedDisk | null>(null);
  */
 export const keptDisk = new Store<SavedDisk | null>(null);
 
-/** True while the Mac doesn't answer Disk's last request, so Disk and a category's breakdown grey out together. */
-export const diskUnanswered = new Store(false);
+/**
+ * The pairing (this phone's device id in it) whose Mac didn't answer the last disk request, so Disk and a
+ * category's breakdown grey out together, and a replaced pairing never inherits the old Mac's silence.
+ */
+export const diskUnanswered = new Store<string | null>(null);
 
 const file = () => new File(Paths.document, "disk-v1.json");
 
@@ -55,7 +58,7 @@ export const keepDisk = (next: SavedDisk): void => {
 export const clearSavedDisk = (): void => {
   savedDisk.set(null);
   keptDisk.set(null);
-  diskUnanswered.set(false);
+  diskUnanswered.set(null);
   try {
     const target = file();
     if (target.exists) target.delete();

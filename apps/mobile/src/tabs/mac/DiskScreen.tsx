@@ -52,17 +52,18 @@ function NoBrowse() {
 }
 
 /**
- * Asks the Mac for its disk report while the screen is in front and `allowed`: once on open, sizing at
- * once when the last sizing is missing or over a day old, then every few seconds while a sizing runs.
- * `sizeNow` starts a sizing, and says so when the Mac sized moments ago and declines; `retry` asks
- * again after a failure. While the Mac doesn't answer, `diskUnanswered` says so.
+ * Asks the Mac for its disk report while a Disk screen (Disk or a category) is in front and `allowed`:
+ * once on open, sizing at once when the last sizing is missing or over a day old, every few seconds
+ * while a sizing runs, and again every few seconds after a failure. `sizeNow` starts a sizing, and says
+ * so when the Mac sized moments ago and declines; `retry` wakes the connection and asks at once. While
+ * the Mac doesn't answer, `diskUnanswered` names this pairing.
  */
 const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readonly retry: () => void } => {
   const remote = useRemote();
   const owner = remote.credentials.deviceId;
   const [request, setRequest] = useState({ round: 0, size: false });
   const handled = useRef(0);
-  useEffect(() => diskUnanswered.set(false), []);
+  useEffect(() => diskUnanswered.set(null), [owner]);
 
   useFocusEffect(
     useCallback(() => {
@@ -79,7 +80,7 @@ const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readon
       const ask = (size: boolean, byUser = false): void => {
         void remote.connection.call((client) => (size ? client["disk.size"]({}) : client["disk.usage"]({}))).then((result) => {
           if (!live) return;
-          diskUnanswered.set(!result.ok);
+          diskUnanswered.set(result.ok ? null : owner);
           if (!result.ok) return later(false, RETRY_MS);
           land(result.value);
           if (byUser && result.value.sizing === null) toast.show("Your Mac just sized its folders. Try again in a few minutes.");
@@ -111,7 +112,7 @@ const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readon
 const useReachable = (): { readonly reachable: boolean; readonly trouble: boolean } => {
   const remote = useRemote();
   const signal = useSignal();
-  const unanswered = useStore(diskUnanswered);
+  const unanswered = useStore(diskUnanswered) === remote.credentials.deviceId;
   const connecting = useStore(remote.connection.state)._tag === "Connecting";
   const reachable = signal && !unanswered;
   return { reachable, trouble: !reachable && !connecting };
@@ -214,6 +215,7 @@ type CategoryProps = NativeStackScreenProps<MacStackParams, "DiskCategory">;
 
 export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
   const allowed = useAccess().browse;
+  useDiskReport(allowed);
   const { reachable } = useReachable();
   const saved = useSavedDisk(reachable);
   const now = useNow(60_000);
