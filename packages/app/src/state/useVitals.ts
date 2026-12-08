@@ -62,7 +62,7 @@ export const useSignal = (): boolean => useConnection(hasSignal);
 
 export const useWord = (): Word => {
   const remote = useRemote();
-  const vitals = useSelect(remote.live.latest, sampleWord);
+  const vitals = useLatest(sampleWord);
   const alerts = useStore(remote.events.alerts);
   const signal = useSignal();
   const asleep = useStore(remote.events.asleepSince) !== null;

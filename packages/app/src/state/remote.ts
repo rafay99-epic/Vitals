@@ -236,8 +236,8 @@ export class Remote {
     this.record("info", "client.ui.command", { kind: command._tag });
     const result = await this.connection.call((client) => client["command.run"]({ commandId: makeCommandId(newId()), command }));
     if (result.ok) {
+      if (command._tag === "CalmDown") this.events.expectCalm(result.value.id, command.alertId);
       this.events.receipt(result.value);
-      if (command._tag === "CalmDown" && result.value.status === "done") this.events.calmedAlert.set(command.alertId);
       if (result.value.status === "failed") this.show(result.value.error ?? `${command._tag} failed`, "bad");
       return result.value;
     }

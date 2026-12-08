@@ -133,9 +133,7 @@ function KeepAwake({ live }: { readonly live: boolean }) {
   return (
     <Section title="Keep awake">
       <Row icon="coffee" title="Keep awake" detail={detail} disabled={!live} />
-      <View pointerEvents={live ? "auto" : "none"} style={{ opacity: live ? 1 : 0.35 }} accessibilityState={{ disabled: !live }}>
-        <Segmented options={AWAKE} value={awakeOf(state, chosen)} onChange={choose} />
-      </View>
+      <Segmented options={AWAKE} value={awakeOf(state, chosen)} onChange={choose} disabled={!live} />
       <Row icon="monitorPlay" title="Keep the screen on" disabled={!live || !access.operate || state?.active !== true} trailing={{ kind: "switch", on: screen, onChange: keepScreen }} />
     </Section>
   );
@@ -247,9 +245,10 @@ function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: nu
   );
 }
 
-function Attention({ who, live }: { readonly who: string; readonly live: boolean }) {
+function Attention({ who }: { readonly who: string }) {
   const remote = useRemote();
   const alerts = useStore(remote.events.alerts);
+  const ready = useStore(remote.connection.state)._tag === "Ready";
   const reset = useMacReset();
   if (reset !== null) {
     return (
@@ -269,7 +268,7 @@ function Attention({ who, live }: { readonly who: string; readonly live: boolean
     );
   }
   const first = alerts.find((alert) => alert.severity === "critical") ?? alerts[0];
-  if (live && first !== undefined) return <AlertRow alert={first} more={alerts.length - 1} />;
+  if (ready && first !== undefined) return <AlertRow alert={first} more={alerts.length - 1} />;
   return <Unreachable who={who} />;
 }
 
@@ -341,7 +340,7 @@ export function MacScreen({ navigation }: Props) {
   return (
     <Screen>
       <Header freshness={freshness} />
-      <Attention who={title} live={live} />
+      <Attention who={title} />
       <Section title={heading.title} action={heading.action}>
         <Grid>
           {tiles.map((tile) => (

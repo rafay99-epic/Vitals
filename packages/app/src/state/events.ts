@@ -26,6 +26,13 @@ export class MacEvents {
   readonly calmed = new Store<boolean>(false);
   /** The alert the last Calm it down from this phone was for, so a newer alert isn't shown as calmed. */
   readonly calmedAlert = new Store<string | null>(null);
+  // Calm it down orders still on their way, by receipt id, so a later done receipt knows which alert it calmed.
+  private readonly pendingCalms = new Map<string, string | null>();
+
+  /** Remembers which alert a Calm it down order is for, until its receipt says it finished. */
+  expectCalm(receiptId: string, alertId: string | null): void {
+    this.pendingCalms.set(receiptId, alertId);
+  }
   readonly log = new Store<ReadonlyArray<AlarmEntry>>([]);
   private calmTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSeq: number | null = null;
@@ -92,7 +99,11 @@ export class MacEvents {
   }
 
   receipt(receipt: CommandReceipt): void {
-    if (receipt.kind === "CalmDown" && receipt.status === "done") this.markCalmed(receipt.finishedAt ?? receipt.createdAt);
+    if (receipt.kind === "CalmDown" && receipt.status === "done") {
+      this.markCalmed(receipt.finishedAt ?? receipt.createdAt);
+      if (this.pendingCalms.has(receipt.id)) this.calmedAlert.set(this.pendingCalms.get(receipt.id) ?? null);
+    }
+    if (receipt.status === "done" || receipt.status === "failed" || receipt.status === "cancelled" || receipt.status === "rejected") this.pendingCalms.delete(receipt.id);
     this.receipts.update((current) => [receipt, ...current.filter((item) => item.id !== receipt.id)].slice(0, RECEIPTS_KEPT));
   }
 

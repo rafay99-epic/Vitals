@@ -128,5 +128,5 @@ export type Freshness =
 export const freshnessOf = (live: boolean, at: number | null, now: number): Freshness => {
   if (at === null) return { kind: "none" };
   if (live && now - at < QUIET_MS) return { kind: "live" };
-  return now - at < STALE_MS ? { kind: "saved", at } : { kind: "old", at };
+  return now - at <= STALE_MS ? { kind: "saved", at } : { kind: "old", at };
 };

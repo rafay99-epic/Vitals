@@ -137,10 +137,11 @@ export function Row({
 
 /** One reading in the Live grid. `dim` shows a kept reading in grey until a live one replaces it. */
 export function Tile({ icon, label, value, unit, note, noteTone = "text3", accent, dim = false, onPress }: { readonly icon: IconName; readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly note?: string | undefined; readonly noteTone?: Tone; readonly accent: string; readonly dim?: boolean; readonly onPress?: (() => void) | undefined }) {
+  const theme = useTheme();
   return (
     <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}>
       <View style={styles.tileHead}>
-        <Icon name={icon} size={16} color={accent} />
+        <Icon name={icon} size={16} color={dim ? theme.textDisabled : accent} />
         <Txt variant="caption" tone="text2">{label}</Txt>
       </View>
       <View style={styles.valueRow}>
@@ -231,7 +232,7 @@ export function Notice({ icon, tone, title, detail, action, onAction, busy = fal
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
       {action === undefined ? null : (
-        <Pressable onPress={onAction} disabled={busy || onAction === undefined} hitSlop={12} accessibilityRole="button" accessibilityState={{ busy, disabled: busy }}>
+        <Pressable onPress={onAction} disabled={busy || onAction === undefined} hitSlop={12} accessibilityRole="button" accessibilityState={{ busy, disabled: busy || onAction === undefined }}>
           <Txt variant="label" tone={busy ? "text3" : "brandText"}>{action}</Txt>
         </Pressable>
       )}
@@ -289,14 +290,14 @@ export function Progress({ value, tone }: { readonly value: number; readonly ton
   );
 }
 
-export function Segmented<T extends string>({ options, value, onChange }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; readonly value: T; readonly onChange: (next: T) => void }) {
+export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; readonly value: T; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
   const theme = useTheme();
   return (
     <View style={[styles.segmented, ios ? { backgroundColor: theme.surface2, padding: 2 } : { borderWidth: 1, borderColor: theme.line2 }]} accessibilityRole="tablist">
       {options.map((option) => {
         const on = option.value === value;
         return (
-          <Pressable key={option.value} onPress={() => onChange(option.value)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.selected } : null]}>
+          <Pressable key={option.value} onPress={() => onChange(option.value)} disabled={disabled} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.selected } : null, disabled ? { opacity: 0.35 } : null]}>
             {!ios && on ? <Icon name="check" size={16} color={theme.brandText} /> : null}
             <Txt variant="label" style={{ color: ios && on ? theme.textInverted : theme.text }}>{option.label}</Txt>
           </Pressable>

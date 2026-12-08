@@ -14,7 +14,8 @@ const sourceFor = (name: IconName, color: string): { readonly uri: string } => {
   const hit = sources.get(key);
   if (hit !== undefined) return hit;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="${color}" d="${ICONS[name]}"/></svg>`;
-  const source = { uri: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` };
+  // Base64, not a utf8 data URI: Android's image loader only reads the base64 form.
+  const source = { uri: `data:image/svg+xml;base64,${btoa(svg)}` };
   sources.set(key, source);
   return source;
 };

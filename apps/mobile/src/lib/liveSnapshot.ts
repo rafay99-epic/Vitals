@@ -11,12 +11,13 @@ import { AppState } from "react-native";
  */
 const SAVE_EVERY_MS = 30_000;
 
-const file = () => new File(Paths.cache, "live-v1.json");
+/** One file per pairing, in documents (the cache folder can be emptied by the system), so switching back to a Mac opens on its own reading. */
+const file = (owner: string) => new File(Paths.document, `live-v1-${owner}.json`);
 
 const keepLiveSnapshot = (remote: Remote): (() => void) => {
   const owner = remote.credentials.deviceId;
   try {
-    const target = file();
+    const target = file(owner);
     const saved = target.exists ? decodeLiveSnapshot(target.textSync()) : null;
     if (saved?._tag === "Some" && saved.value.owner === owner) remote.live.restore(saved.value.sample, saved.value.at);
   } catch {
@@ -29,7 +30,7 @@ const keepLiveSnapshot = (remote: Remote): (() => void) => {
     if (sample === null || at === null || at <= savedAt) return;
     try {
       const snapshot: LiveSnapshot = { owner, at, sample };
-      file().write(JSON.stringify(snapshot));
+      file(owner).write(JSON.stringify(snapshot));
       savedAt = at;
     } catch {
       // Keeping it is best effort; the next save tries again.
