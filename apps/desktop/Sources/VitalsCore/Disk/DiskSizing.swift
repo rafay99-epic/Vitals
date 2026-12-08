@@ -150,9 +150,9 @@ package enum DiskSizing {
 
     package static func other(volume: StartupVolume?, categories: [WireDiskCategory]) -> WireDiskCategory {
         let unreadable = unique(categories.flatMap(\.unreadable))
-        guard let volume else { return WireDiskCategory(id: .other, unreadable: unreadable) }
-        let named = categories.filter { $0.id != .other }.compactMap(\.bytes).reduce(0, +)
-        let rest = volume.usedBytes - named
+        guard let data = volume?.dataBytes else { return WireDiskCategory(id: .other, unreadable: unreadable) }
+        let named = categories.filter { $0.id != .other && $0.id != .system }.compactMap(\.bytes).reduce(0, +)
+        let rest = data - named
         return WireDiskCategory(id: .other, bytes: rest >= 0 ? rest : nil, unreadable: unreadable)
     }
 

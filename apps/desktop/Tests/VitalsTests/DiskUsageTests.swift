@@ -127,7 +127,7 @@ struct DiskUsageTests {
     }
 
     @Test func everythingElseIsWhatTheNamedRowsLeaveAndCarriesTheUnreadableNames() {
-        let volume = StartupVolume(totalBytes: 500, freeBytes: 100, systemBytes: 30)
+        let volume = StartupVolume(totalBytes: 500, freeBytes: 100, systemBytes: 30, dataBytes: 370)
         let categories = [
             WireDiskCategory(id: .system, bytes: 30),
             WireDiskCategory(id: .documents, bytes: 200, unreadable: ["Desktop"]),
@@ -140,6 +140,21 @@ struct DiskUsageTests {
         let overcounted = DiskSizing.other(volume: volume, categories: [WireDiskCategory(id: .documents, bytes: 900)])
         #expect(overcounted.bytes == nil)
         #expect(DiskSizing.other(volume: nil, categories: categories).bytes == nil)
+    }
+
+    @Test func everythingElseIsUnknownWhenTheDataVolumeCantBeRead() {
+        let volume = StartupVolume(totalBytes: 500, freeBytes: 100, systemBytes: nil, dataBytes: nil)
+        let other = DiskSizing.other(volume: volume, categories: [WireDiskCategory(id: .system), WireDiskCategory(id: .documents, bytes: 200)])
+        #expect(other.bytes == nil)
+        #expect(DiskSizing.system(volume: volume).bytes == nil)
+    }
+
+    @Test func theSystemAndDataSplitIsMeasuredPerVolume() throws {
+        let volume = try #require(StartupVolume.read())
+        guard let system = volume.systemBytes, let data = volume.dataBytes else { return }
+        #expect(system > 1_000_000_000)
+        #expect(data > 0)
+        #expect(system + data <= volume.totalBytes)
     }
 
     @Test func sizingWaitsForAnIdleMac() {

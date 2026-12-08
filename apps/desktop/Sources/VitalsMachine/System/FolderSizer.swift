@@ -130,28 +130,44 @@ package struct StartupVolume: Equatable, Sendable {
     package let totalBytes: Double
     package let freeBytes: Double
     package let systemBytes: Double?
+    package let dataBytes: Double?
 
-    package init(totalBytes: Double, freeBytes: Double, systemBytes: Double?) {
+    package init(totalBytes: Double, freeBytes: Double, systemBytes: Double?, dataBytes: Double?) {
         self.totalBytes = totalBytes
         self.freeBytes = freeBytes
         self.systemBytes = systemBytes
+        self.dataBytes = dataBytes
     }
-
-    package var usedBytes: Double { max(0, totalBytes - freeBytes) }
 
     package static func read() -> StartupVolume? {
         guard let space = VolumeSpace.boot() else { return nil }
-        return StartupVolume(totalBytes: Double(space.totalBytes), freeBytes: Double(space.freeBytes), systemBytes: systemBytes(totalBytes: Double(space.totalBytes)))
+        let split = split()
+        return StartupVolume(totalBytes: Double(space.totalBytes), freeBytes: Double(space.freeBytes), systemBytes: split?.system, dataBytes: split?.data)
     }
 
-    private static func systemBytes(totalBytes: Double) -> Double? {
+    private static func split() -> (system: Double, data: Double)? {
         var root = statfs()
         var data = statfs()
         guard statfs("/", &root) == 0, statfs("/System/Volumes/Data", &data) == 0 else { return nil }
         guard root.f_fsid.val.0 != data.f_fsid.val.0 || root.f_fsid.val.1 != data.f_fsid.val.1 else { return nil }
-        let free = Double(root.f_bfree) * Double(root.f_bsize)
-        let dataUsed = Double(data.f_blocks &- data.f_bfree) * Double(data.f_bsize)
-        let system = totalBytes - free - dataUsed
-        return system >= 0 ? system : nil
+        guard let dataUsed = spaceUsed("/System/Volumes/Data") else { return nil }
+        let containerUsed = Double(root.f_blocks &- root.f_bfree) * Double(root.f_bsize)
+        let system = containerUsed - dataUsed
+        return system >= 0 ? (system, dataUsed) : nil
+    }
+
+    private static func spaceUsed(_ path: String) -> Double? {
+        var list = attrlist()
+        list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        list.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_SPACEUSED)
+        let length = MemoryLayout<UInt32>.size + MemoryLayout<off_t>.size
+        var buffer = [UInt8](repeating: 0, count: length)
+        let status = buffer.withUnsafeMutableBytes { getattrlist(path, &list, $0.baseAddress, $0.count, 0) }
+        guard status == 0 else { return nil }
+        let (returned, used) = buffer.withUnsafeBytes {
+            ($0.loadUnaligned(as: UInt32.self), $0.loadUnaligned(fromByteOffset: MemoryLayout<UInt32>.size, as: off_t.self))
+        }
+        guard returned >= length, used >= 0 else { return nil }
+        return Double(used)
     }
 }
