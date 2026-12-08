@@ -1,4 +1,5 @@
 import { stayConnected } from "@vitals/app/connection/session.ts";
+import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { isReady, macOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { ConnectionState } from "@vitals/client-runtime";
@@ -45,7 +46,9 @@ export function LinkSync() {
   const line = useConnection(lineOf);
   const ready = useConnection(isReady);
   const ended = useConnection(endedOf);
-  const name = useConnection(macOf)?.name ?? "Your Mac";
+  const saved = useStore(useRemote().link).mac;
+  // Off the link the Mac still has a name: the one it last introduced itself with.
+  const name = (useConnection(macOf) ?? saved)?.name ?? "Your Mac";
   const sharing = useStore(shareFiles);
 
   useEffect(() => {
