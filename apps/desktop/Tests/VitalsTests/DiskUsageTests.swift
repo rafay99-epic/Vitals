@@ -151,7 +151,8 @@ struct DiskUsageTests {
 
     @Test func theSystemAndDataSplitIsMeasuredPerVolume() throws {
         let volume = try #require(StartupVolume.read())
-        guard let system = volume.systemBytes, let data = volume.dataBytes else { return }
+        let system = try #require(volume.systemBytes)
+        let data = try #require(volume.dataBytes)
         #expect(system > 1_000_000_000)
         #expect(data > 0)
         #expect(system + data <= volume.totalBytes)
