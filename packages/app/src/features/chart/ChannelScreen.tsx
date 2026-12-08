@@ -1,11 +1,10 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import type { ConnectionState } from "@vitals/client-runtime";
 import { BackHeader, type Channel, channels, EmptyState, Mono, Screen, Serif, Trace } from "@vitals/ui";
 import { View } from "react-native";
 
 import { useRemote } from "../../connection/useRemote.ts";
 import type { ChartStackParams } from "../../navigation/types.ts";
-import { macOf, useConnection, useSignal } from "../../state/useVitals.ts";
+import { memoryOf, useConnection, useSignal } from "../../state/useVitals.ts";
 import { CHANNEL_DETAILS } from "./ChannelDetails.tsx";
 import { CHANNELS, isChannel, titleOf } from "./channels.ts";
 import { History } from "./History.tsx";
@@ -15,8 +14,6 @@ import { LiveText } from "../../components/LiveText.tsx";
 type Props = NativeStackScreenProps<ChartStackParams, "Channel">;
 
 const NO_TOPICS = [] as const;
-
-const memoryOf = (state: ConnectionState): number | null => macOf(state)?.memoryBytes ?? null;
 
 function ChannelBody({ channel }: { readonly channel: Channel }) {
   const remote = useRemote();

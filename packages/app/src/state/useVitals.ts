@@ -26,6 +26,9 @@ export const sessionOf = (state: ConnectionState) => (state._tag === "Ready" ? {
 
 export const macOf = (state: ConnectionState): MacInfo | null => (state._tag === "Ready" ? state.hello.mac : null);
 
+/** The Mac's memory size, the top of the memory chart. */
+export const memoryOf = (state: ConnectionState): number | null => macOf(state)?.memoryBytes ?? null;
+
 export const useLink = (): Link => useConnection(linkOf);
 
 export const useSignal = (): boolean => useConnection(hasSignal);
