@@ -147,6 +147,17 @@ Visual components that know nothing about the Mac connection live in `packages/u
 | `TabBar` | `nav/TabBar.tsx` | primary navigation | bottom bar on phones, left rail at 900 px and wider |
 | `Glyph`, `Mark` | `nav/Glyph.tsx` | tab icons and the logo | the single beat mark; never recolor or glow it |
 
+The native phone app is the one exception to the ownership rule above: it composes its own native-only kit in `apps/mobile/src/kit/` (`parts.tsx`), with its own palette in `apps/mobile/src/kit/theme.ts` mapped from the Bedside tokens (light and dark). Its parts:
+
+| Part | Use | Rules |
+| --- | --- | --- |
+| `StatusLine` | one line under a screen title: how the Mac is doing and how it is reached | icon + footnote text, no badge; a connecting line appears only after 0.5 s and keeps its height |
+| `Notice` | something that needs attention now: an open alert, a Mac that can't be reached | flat row with hairlines above and below, never a card; one text action; `busy` while it runs |
+| `Tile` `dim` | a reading kept from an earlier session | value in `text3` and the icon in `textDisabled` (the tile does both), until a live reading replaces it |
+| `Icon` | every glyph | Phosphor path drawn as an SVG by `expo-image` and cached natively; never one Skia canvas per icon (they blink when a tab comes back) |
+
+Readings are honest about age: a kept reading shows under "Last reading · 5 min ago" in grey, turns white in place when live, and shows as "--" with "Last seen" once it is over 30 minutes old. Rows that send an order are disabled with "Needs your Mac" until the Mac answers.
+
 ## 4. Screens
 
 Tabs, in order: **Chart, Orders, Ward, Alarms, Record**. Each tab is one screen with depth inside it; no tabs inside tabs.

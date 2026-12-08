@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Connection, type ConnectionState, Store } from "@vitals/client-runtime";
-import { Alert, Hello, PROTOCOL_VERSION } from "@vitals/contracts";
+import { Alert, CommandReceipt, Hello, PROTOCOL_VERSION } from "@vitals/contracts";
 import * as Schema from "effect/Schema";
 
 import { MacEvents } from "../src/state/events.ts";
@@ -46,6 +46,22 @@ describe("MacEvents", () => {
     events.alerts.set([]);
     state.set(ready(35));
     expect(events.alerts.get()).toEqual([]);
+    events.dispose();
+  });
+
+  test("Calmed follows the alert it was for and clears on Undo", () => {
+    const events = new MacEvents(fakeConnection(new Store<ConnectionState>({ _tag: "Idle" })));
+    const receipt = (id: string, kind: string, status: string) =>
+      Schema.decodeUnknownSync(CommandReceipt)({ id, kind, deviceId: "dev-1", status, createdAt: Date.now(), deadlineAt: null, finishedAt: Date.now(), error: null });
+    events.expectCalm("cmd-1", "alert-1");
+    events.receipt(receipt("cmd-1", "CalmDown", "running"));
+    expect(events.calmedAlert.get()).toBeNull();
+    events.receipt(receipt("cmd-1", "CalmDown", "done"));
+    expect(events.calmed.get()).toBe(true);
+    expect(events.calmedAlert.get()).toBe("alert-1");
+    events.receipt(receipt("cmd-2", "UndoCalm", "done"));
+    expect(events.calmed.get()).toBe(false);
+    expect(events.calmedAlert.get()).toBeNull();
     events.dispose();
   });
 });
