@@ -114,11 +114,17 @@ function Plan({ alert, groups, canAct }: { readonly alert: Alert; readonly group
   );
 }
 
-/** After calming: each calmed group as it is now, with its own Undo or Resume, and everything that started since. */
-function Calmed({ calm, alert, canAct }: { readonly calm: CalmState; readonly alert: Alert | undefined; readonly canAct: boolean }) {
+/** Groups the alert's plan would calm that the calm so far didn't, e.g. agents after an emulator-only calm. */
+const notCalmedYet = (calm: CalmState, alert: Alert | undefined): ReadonlyArray<CalmPlanGroup> =>
+  (alert?.plan.groups ?? []).filter((entry) => !calm.groups.some((group) => group.group === entry.group && group.action === entry.action && group.count > 0));
+
+/** After calming: each calmed group as it is now, with its own Undo or Resume, and what the calm hasn't reached yet. */
+function Calmed({ calm, alert, groups, canAct }: { readonly calm: CalmState; readonly alert: Alert | undefined; readonly groups: ReadonlyArray<GroupTotals>; readonly canAct: boolean }) {
   const remote = useRemote();
   const navigation = useNavigation<Nav>();
   const since = formatClock(calm.at);
+  const pending = notCalmedYet(calm, alert);
+  const calmThese = (done: string) => (canAct && alert !== undefined ? { kind: "custom" as const, node: <TextAction label="Calm these" onPress={() => void send(remote, { _tag: "CalmDown", alertId: alert.id }, done)} /> } : { kind: "none" as const });
   const total = calm.groups.reduce((sum, group) => sum + group.count, 0);
   const undoGroup = (group: ProcessGroupId, word: string) => void send(remote, { _tag: "UndoCalm", target: { _tag: "Group", group } }, `${GROUP[group].name}: ${word === "Resume" ? "resumed" : "back to normal priority"}`);
   return (
@@ -131,9 +137,26 @@ function Calmed({ calm, alert, canAct }: { readonly calm: CalmState; readonly al
               icon={GROUP[fresh.group].icon}
               title={GROUP[fresh.group].name}
               detail={`${String(fresh.count)} started after ${since} · ${gb(fresh.memoryBytes)}`}
-              trailing={canAct ? { kind: "custom", node: <TextAction label="Calm these" onPress={() => void send(remote, { _tag: "CalmDown", alertId: alert.id }, "Calmed the new ones too")} /> } : { kind: "none" }}
+              trailing={calmThese("Calmed the new ones too")}
             />
           ))}
+        </Section>
+      ) : null}
+      {pending.length > 0 ? (
+        <Section title="Not calmed yet">
+          {pending.map((entry) => {
+            const detail = usageLine(totalsOf(groups, entry.group));
+            return (
+              <Row
+                key={`${entry.group}-${entry.action}`}
+                icon={GROUP[entry.group].icon}
+                title={GROUP[entry.group].name}
+                detail={detail === "" ? undefined : detail}
+                trailing={calmThese(`${GROUP[entry.group].name}: calmed`)}
+                onPress={() => navigation.navigate("Group", { group: entry.group })}
+              />
+            );
+          })}
         </Section>
       ) : null}
       <Section title={alert === undefined ? "Still calmed" : `Calmed at ${since}`} action={total > 0 ? `${String(total)} process${total === 1 ? "" : "es"}` : undefined} onAction={() => navigation.navigate("Calmed")}>
@@ -242,7 +265,7 @@ export function AlertsScreen() {
   const calm = guard?.calm ?? null;
   const groups = guard?.groups ?? top?.groups ?? [];
   const watching = guard?.settings.enabled !== false;
-  const touched = new Set<ProcessGroupId>([...(calm?.groups.map((group) => group.group) ?? []), ...(calm === null ? (top?.plan.groups?.map((group) => group.group) ?? []) : [])]);
+  const touched = new Set<ProcessGroupId>([...(calm?.groups.map((group) => group.group) ?? []), ...(top?.plan.groups?.map((group) => group.group) ?? [])]);
   const swap = bytes(guard?.swapUsedBytes);
   const swapText = swap.unit === "" ? swap.value : `${swap.value} ${swap.unit}`;
 
@@ -260,7 +283,7 @@ export function AlertsScreen() {
     <Screen>
       {status()}
       {calm !== null ? (
-        <Calmed calm={calm} alert={top} canAct={access.operate} />
+        <Calmed calm={calm} alert={top} groups={groups} canAct={access.operate} />
       ) : guard?.calmApplied === true ? (
         <>
           <Section title="Calmed">
