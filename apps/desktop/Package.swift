@@ -6,7 +6,7 @@ let swift5: [SwiftSetting] = [.swiftLanguageMode(.v5)]
 let package = Package(
     name: "Vitals",
     platforms: [.macOS(.v15)],
-    dependencies: [.package(url: "https://github.com/getsentry/sentry-cocoa", exact: "9.31.0")],
+    dependencies: [.package(url: "https://github.com/getsentry/sentry-cocoa", exact: "9.36.1")],
     targets: [
         .target(name: "PrivateSensors"),
         .target(name: "VitalsContracts", swiftSettings: swift5),
