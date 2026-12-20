@@ -116,7 +116,7 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
   );
 }
 
-type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined } | { readonly kind: "switch"; readonly on: boolean; readonly onChange: (next: boolean) => void } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
+type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean } | { readonly kind: "switch"; readonly on: boolean; readonly onChange: (next: boolean) => void } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
 
 const NO_TRAILING: Trailing = { kind: "none" };
 
@@ -187,9 +187,9 @@ export function Row({
       </View>
       {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
       {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
-      {trailing.kind === "more" ? <Icon name="dotsThree" size={20} color={disabled ? theme.textDisabled : theme.text3} /> : null}
+      {trailing.kind === "more" ? <Icon name="dotsThree" size={22} color={disabled ? theme.textDisabled : theme.text2} /> : null}
       {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt> : null}
-      {trailing.kind === "value" && onPress !== undefined && !disabled ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
+      {trailing.kind === "value" && onPress !== undefined && !disabled ? (trailing.more === true ? <Icon name="dotsThree" size={22} color={theme.text2} /> : <Icon name="caretRight" size={16} color={theme.text3} />) : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
     </>
   );
@@ -278,8 +278,8 @@ export function Tile({ icon, label, value, unit, note, noteTone = "text3", accen
 export function Grid({ children, columns = 2 }: { readonly children: ReactNode; readonly columns?: number }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 4 }}>
-      {Children.toArray(children).map((cell) => (
-        <View key={isValidElement(cell) ? cell.key : null} style={{ width: `${100 / columns}%`, paddingRight: 16 }}>{cell}</View>
+      {Children.toArray(children).map((cell, index) => (
+        <View key={isValidElement(cell) ? cell.key : null} style={{ width: `${100 / columns}%`, paddingRight: index % columns === columns - 1 ? 0 : 16 }}>{cell}</View>
       ))}
     </View>
   );
@@ -336,7 +336,10 @@ export function TextAction({ label, onPress, busy = false, disabled = false }: {
       android_ripple={{ color: theme.selected, borderless: true }}
       style={({ pressed }) => ({ minHeight: 20, justifyContent: "center", opacity: pressed && ios ? 0.5 : 1 })}
     >
-      <Txt variant="label" tone={off ? "text3" : "brandText"}>{label}</Txt>
+      <View style={styles.textAction}>
+        {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
+        <Txt variant="label" tone={off ? "text3" : "brandText"}>{label}</Txt>
+      </View>
     </Pressable>
   );
 }
@@ -425,6 +428,16 @@ export function Waiting({ label = "Loading", onRetry }: { readonly label?: strin
   );
 }
 
+/** An icon button in a native header: 48 dp, a borderless ripple on Android, a fade on iOS, always labelled. */
+export function HeaderIcon({ icon, label, onPress, dim = false }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void; readonly dim?: boolean }) {
+  const theme = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} android_ripple={{ color: theme.selected, borderless: true, radius: 24 }} style={({ pressed }) => [styles.headerIcon, { opacity: pressed && ios ? 0.5 : 1 }]}>
+      <Icon name={icon} size={22} color={dim ? theme.textDisabled : theme.text} />
+    </Pressable>
+  );
+}
+
 /** One quiet line where a list that needs the Mac would be: "Folders come back with your Mac", "History comes back…". */
 export function Away({ what, one = false }: { readonly what: string; readonly one?: boolean }) {
   return (
@@ -480,7 +493,7 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
     >
       {({ pressed }) => {
         const colors = buttonColors(theme, type, pressed);
-        const fg = disabled ? theme.textDisabled : colors.fg;
+        const fg = disabled ? theme.text3 : colors.fg;
         return (
           <>
             {busy ? <ActivityIndicator color={fg} /> : icon === undefined ? null : <Icon name={icon} size={18} color={fg} />}
@@ -545,10 +558,11 @@ export function MeterRow({ title, value, detail, fraction, dim = false, onPress 
  * A few exclusive choices. The selected one is a solid capsule that slides to the new choice (180 ms, one shot),
  * so the change reads as one movement; the first placement and reduced motion skip the slide.
  */
-export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; readonly value: T; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
+export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; /** `null` while nothing is known yet: no option looks chosen. */ readonly value: T | null; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
-  const index = Math.max(0, options.findIndex((option) => option.value === value));
+  const found = options.findIndex((option) => option.value === value);
+  const index = Math.max(0, found);
   const segment = width > 0 ? (width - 4) / Math.max(options.length, 1) : 0;
   const x = useSharedValue(0);
   const placed = useRef(false);
@@ -563,8 +577,8 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
   }, [x, index, segment]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="tablist" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {segment === 0 ? null : <Animated.View pointerEvents="none" style={[styles.thumb, { width: segment, backgroundColor: disabled ? theme.selected : theme.inverted }, thumb]} />}
+    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="radiogroup" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {segment === 0 || found === -1 ? null : <Animated.View pointerEvents="none" style={[styles.thumb, { width: segment, backgroundColor: theme.segment, borderColor: theme.ring }, thumb]} />}
       {options.map((option) => {
         const on = option.value === value;
         const pick = () => {
@@ -573,8 +587,8 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
           onChange(option.value);
         };
         return (
-          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} android_ripple={{ color: theme.selected, borderless: false }} style={styles.segment}>
-            <Txt variant="label" style={{ color: disabled ? theme.textDisabled : on ? theme.textInverted : theme.text2 }}>{option.label}</Txt>
+          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} android_ripple={{ color: theme.selected, borderless: false }} style={styles.segment}>
+            <Txt variant={on ? "label" : "callout"} style={{ color: disabled ? theme.textDisabled : on ? theme.text : theme.text2 }}>{option.label}</Txt>
           </Pressable>
         );
       })}
@@ -620,12 +634,14 @@ const styles = StyleSheet.create({
   wideLead: { width: WIDE_LEAD, alignItems: "center" },
   waiting: { minHeight: 56, justifyContent: "center" },
   away: { minHeight: 44, justifyContent: "center" },
+  textAction: { flexDirection: "row", alignItems: "center", gap: 6 },
+  headerIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   trailingValue: { flexShrink: 1, maxWidth: "60%", textAlign: "right" },
   segmented: { flexDirection: "row", borderRadius: radius.full, marginTop: 8, marginBottom: 12 },
   meterRow: { gap: 6, paddingVertical: 12 },
   meterHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   meterPress: { marginHorizontal: -16, paddingHorizontal: 16 },
-  thumb: { position: "absolute", top: 2, bottom: 2, left: 2, borderRadius: radius.full },
+  thumb: { position: "absolute", top: 2, bottom: 2, left: 2, borderRadius: radius.full, borderWidth: StyleSheet.hairlineWidth },
   segment: { flex: 1, minHeight: 44, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },

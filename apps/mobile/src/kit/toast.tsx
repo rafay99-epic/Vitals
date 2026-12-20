@@ -2,7 +2,9 @@ import { Store } from "@vitals/client-runtime";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { type ReactNode, useEffect } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInDown, useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInDown, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "./Icon.tsx";
@@ -41,7 +43,8 @@ const weighty = (message: Message): boolean => message.tone === "bad" || message
 
 /**
  * One message at a time, at the bottom above the pinned dock and the tab bar, on both platforms (the council's call:
- * Material's snackbar place, near the thumb that acted, never over a screen's first rows). An error or a message with
+ * Material's snackbar place, near the thumb that acted, never over a screen's first rows). It sits flush on the dock
+ * and goes away on a sideways swipe, so a tap meant for the row behind it is never eaten. An error or a message with
  * an action replaces anything; a plain confirmation never pushes one of those off early.
  */
 export const toast = {
@@ -65,8 +68,8 @@ export const toast = {
 export const TAB_BAR = Platform.OS === "ios" ? 74 : 80;
 
 /**
- * Pinned strips (transfers, countdowns) sit on the tab bar while work is under way; a toast sits 8 dp above them, or
- * 8 dp above the keyboard when that is higher. Screen readers hear it without focus moving: a live region on Android,
+ * Pinned strips (transfers, countdowns) sit on the tab bar while work is under way; a toast sits right on top of
+ * them, or 8 dp above the keyboard when that is higher. Screen readers hear it without focus moving: a live region on Android,
  * an announcement on iOS, assertive for errors.
  */
 export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
@@ -75,7 +78,22 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const keyboard = useAnimatedKeyboard();
-  const base = insets.bottom + TAB_BAR + dock + 8;
+  const base = insets.bottom + TAB_BAR + dock;
+  const swipe = useSharedValue(0);
+  const pan = Gesture.Pan()
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-12, 12])
+    .onUpdate((event) => {
+      swipe.set(event.translationX);
+    })
+    .onEnd((event) => {
+      if (Math.abs(event.translationX) > 80 || Math.abs(event.velocityX) > 800) {
+        scheduleOnRN(toast.hide);
+        return;
+      }
+      swipe.set(withTiming(0, { duration: 160 }));
+    });
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: swipe.get() }], opacity: 1 - Math.min(Math.abs(swipe.get()) / 240, 0.6) }));
   const lift = useAnimatedStyle(() => ({ bottom: Math.max(base, keyboard.height.get() + 8) }));
   useEffect(
     () => () => {
@@ -85,9 +103,10 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
     [],
   );
   useEffect(() => {
+    swipe.set(0);
     if (message === null || Platform.OS !== "ios") return;
     AccessibilityInfo.announceForAccessibilityWithOptions(message.action === null ? message.text : `${message.text}. ${message.action.label} available.`, { queue: message.tone !== "bad" });
-  }, [message]);
+  }, [message, swipe]);
   const bad = message?.tone === "bad";
   // A toast is always a dark band: raised grey on the black page, near black on the white one.
   const tone = themes.dark;
@@ -98,6 +117,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
       </View>
       {message === null ? null : (
         <Animated.View pointerEvents="box-none" style={[styles.stack, lift]}>
+          <GestureDetector gesture={pan}>
           <Animated.View
             key={message.id}
             entering={FadeInDown.duration(200).easing(ease)}
@@ -105,14 +125,18 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
             layout={LinearTransition.duration(200)}
             accessibilityRole="alert"
             accessibilityLiveRegion={bad ? "assertive" : "polite"}
-            style={[styles.toast, { backgroundColor: theme.scheme === "dark" ? tone.toast : theme.toast, borderTopColor: tone.line2 }]}
+            accessibilityActions={[{ name: "dismiss", label: "Dismiss" }]}
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === "dismiss") toast.hide();
+            }}
+            style={[styles.toast, { backgroundColor: theme.scheme === "dark" ? tone.surface : theme.toast, borderTopColor: tone.line2 }, slide]}
           >
-            <Pressable onPress={toast.hide} accessibilityRole="button" accessibilityLabel={message.text} accessibilityHint="Dismiss" style={styles.body}>
+            <View accessible accessibilityLabel={message.text} accessibilityHint="Swipe sideways to dismiss" style={styles.body}>
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <Icon name={bad ? "warningCircle" : "checkCircle"} size={20} color={bad ? tone.error : tone.brand} />
               </View>
               <Txt variant="label" lines={3} style={{ color: tone.text, flex: 1 }}>{message.text}</Txt>
-            </Pressable>
+            </View>
             {message.action === null ? null : (
               <Pressable
                 accessibilityRole="button"
@@ -127,6 +151,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
               </Pressable>
             )}
           </Animated.View>
+          </GestureDetector>
         </Animated.View>
       )}
     </>
