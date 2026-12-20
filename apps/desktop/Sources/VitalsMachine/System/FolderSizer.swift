@@ -64,15 +64,13 @@ package final class FolderSizer {
             if Task.isCancelled { return }
             let fd = open(dir.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
             guard fd >= 0 else {
-                markUnreadable(dir.path, error: Self.posixError(), into: &size)
-                if dir.carveRoot { size.carvedFolders += 1 }
+                if markUnreadable(dir.path, error: Self.posixError(), into: &size), dir.carveRoot { size.carvedFolders += 1 }
                 continue
             }
             defer { close(fd) }
             var info = stat()
             guard fstat(fd, &info) == 0 else {
-                markUnreadable(dir.path, error: Self.posixError(), into: &size)
-                if dir.carveRoot { size.carvedFolders += 1 }
+                if markUnreadable(dir.path, error: Self.posixError(), into: &size), dir.carveRoot { size.carvedFolders += 1 }
                 continue
             }
             guard info.st_dev == device else { continue }
@@ -183,9 +181,12 @@ package final class FolderSizer {
         return bytes
     }
 
-    private func markUnreadable(_ path: String, error: Error, into size: inout FolderSize) {
+    @discardableResult
+    private func markUnreadable(_ path: String, error: Error, into size: inout FolderSize) -> Bool {
         let url = URL(fileURLWithPath: path)
-        if Self.isUnreadable(error, at: url) { size.unreadable.append(url) }
+        guard Self.isUnreadable(error, at: url) else { return false }
+        size.unreadable.append(url)
+        return true
     }
 
     private static func posixError() -> NSError {
