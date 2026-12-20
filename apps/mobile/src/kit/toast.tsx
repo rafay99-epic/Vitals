@@ -117,12 +117,10 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
       </View>
       {message === null ? null : (
         <Animated.View pointerEvents="box-none" style={[styles.stack, lift]}>
+          {/* Arrival and leaving animate the outer view, the swipe the inner one, so neither overwrites the other's opacity. */}
+          <Animated.View key={message.id} entering={FadeInDown.duration(200).easing(ease)} exiting={FadeOut.duration(160)} layout={LinearTransition.duration(200)}>
           <GestureDetector gesture={pan}>
           <Animated.View
-            key={message.id}
-            entering={FadeInDown.duration(200).easing(ease)}
-            exiting={FadeOut.duration(160)}
-            layout={LinearTransition.duration(200)}
             accessibilityRole="alert"
             accessibilityLiveRegion={bad ? "assertive" : "polite"}
             accessibilityActions={[{ name: "dismiss", label: "Dismiss" }]}
@@ -152,6 +150,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
             )}
           </Animated.View>
           </GestureDetector>
+          </Animated.View>
         </Animated.View>
       )}
     </>
