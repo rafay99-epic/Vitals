@@ -156,6 +156,8 @@ The native phone app is the one exception to the ownership rule above: it compos
 | `Notice` | something that needs attention now: an open alert, a Mac that can't be reached | flat row with hairlines above and below, never a card; one text action; `busy` while it runs |
 | `Tile` `dim` | a reading kept from an earlier session | value in `text3` and the icon in `textDisabled` (the tile does both), until a live reading replaces it |
 | `Icon` | every glyph | Phosphor path drawn as an SVG by `expo-image` and cached natively; never one Skia canvas per icon (they blink when a tab comes back) |
+| `toast` / `ToastHost` | a receipt for an action with no other visible result, or an error | one at a time, at the bottom on both platforms: a flat dark band 8 dp above the pinned `Dock` and the tab bar (above the keyboard when it is up). 4 s plain, 8 s with an action or for an error; an error or an action toast replaces anything, a plain one never pushes those off. Tap to dismiss; at most one action, 48 dp. Screen readers hear it without focus moving (live region on Android, announcement on iOS). Decided by the council on Dec 21, 2026 |
+| `Dock` | everything pinned above the tabs (transfers, offers, countdowns) | a flat full-width band on the page background with a hairline on top; never a floating card |
 
 Readings are honest about age: a kept reading shows under "Last reading · 5 min ago" in grey, turns white in place when live, and shows as "--" with "Last seen" once it is over 30 minutes old. Rows that send an order are disabled with "Needs your Mac" until the Mac answers.
 

@@ -1,8 +1,8 @@
 import { Store } from "@vitals/client-runtime";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { type ReactNode, useEffect } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeOut, SlideInDown, SlideInUp } from "react-native-reanimated";
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
+import Animated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInDown, useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "./Icon.tsx";
@@ -18,15 +18,17 @@ type Message = {
   readonly action: { readonly label: string; readonly run: () => void } | null;
 };
 
+const ease = Easing.bezier(0.2, 0.8, 0.2, 1);
+
 export type ToastOptions = {
   readonly tone?: ToastTone;
   readonly action?: string;
   readonly onAction?: () => void;
 };
 
-const HOLD_MS = 3200;
-const ACTION_HOLD_MS = 8000;
-const ease = Easing.bezier(0.2, 0.9, 0.3, 1);
+/** A plain confirmation stays 4 s; one with an action, or any error, 8 s (inside Material's 4 to 10 s). */
+const HOLD_MS = 4000;
+const LONG_HOLD_MS = 8000;
 
 const current = new Store<Message | null>(null);
 
@@ -35,36 +37,46 @@ export const pinnedHeight = new Store<number>(0);
 let nextId = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-/** One message at a time, dropping in under the status bar. Every action with no other visible result ends here. */
+const weighty = (message: Message): boolean => message.tone === "bad" || message.action !== null;
+
+/**
+ * One message at a time, at the bottom above the pinned dock and the tab bar, on both platforms (the council's call:
+ * Material's snackbar place, near the thumb that acted, never over a screen's first rows). An error or a message with
+ * an action replaces anything; a plain confirmation never pushes one of those off early.
+ */
 export const toast = {
   show(text: string, options: ToastOptions = {}): void {
     const action = options.action !== undefined && options.onAction !== undefined ? { label: options.action, run: options.onAction } : null;
     const message: Message = { id: ++nextId, text, tone: options.tone ?? "ok", action };
+    const showing = current.get();
+    if (showing !== null && weighty(showing) && !weighty(message)) return;
     current.set(message);
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(() => {
       if (current.get() === message) current.set(null);
-    }, action === null ? HOLD_MS : ACTION_HOLD_MS);
+    }, weighty(message) ? LONG_HOLD_MS : HOLD_MS);
   },
   hide(): void {
     current.set(null);
   },
 };
 
-/** The native header's height under the status bar: toasts drop in below it so they never cover Back or a title. */
-const HEADER = Platform.OS === "ios" ? 44 : 64;
-
 /** Height the native tab bar takes above the bottom safe-area inset. */
 export const TAB_BAR = Platform.OS === "ios" ? 74 : 80;
 
 /**
- * Transient toasts at the top, where they never cover the tab bar or the transfer bar;
- * `pinned` strips (transfers, countdowns) stay at the bottom above the tabs while work is under way.
+ * Pinned strips (transfers, countdowns) sit on the tab bar while work is under way; a toast sits 8 dp above them, or
+ * 8 dp above the keyboard when that is higher. Screen readers hear it without focus moving: a live region on Android,
+ * an announcement on iOS, assertive for errors.
  */
 export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
   const message = useStore(current);
+  const dock = useStore(pinnedHeight);
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const keyboard = useAnimatedKeyboard();
+  const base = insets.bottom + TAB_BAR + dock + 8;
+  const lift = useAnimatedStyle(() => ({ bottom: Math.max(base, keyboard.height.get() + 8) }));
   useEffect(
     () => () => {
       if (timer !== null) clearTimeout(timer);
@@ -72,30 +84,37 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
     },
     [],
   );
+  useEffect(() => {
+    if (message === null || Platform.OS !== "ios") return;
+    AccessibilityInfo.announceForAccessibilityWithOptions(message.action === null ? message.text : `${message.text}. ${message.action.label} available.`, { queue: message.tone !== "bad" });
+  }, [message]);
   const bad = message?.tone === "bad";
-  // A toast is always a dark surface: raised grey on the black page, black on the white one.
-  const dark = theme.scheme === "dark";
+  // A toast is always a dark band: raised grey on the black page, near black on the white one.
   const tone = themes.dark;
-  const surface = dark ? tone.toast : tone.bg;
   return (
     <>
+      <View pointerEvents="box-none" onLayout={(event) => pinnedHeight.set(Math.round(event.nativeEvent.layout.height))} style={[styles.bottom, { bottom: insets.bottom + TAB_BAR }]}>
+        {pinned}
+      </View>
       {message === null ? null : (
-        <View pointerEvents="box-none" style={[styles.top, { top: insets.top + HEADER + 6 }]}>
+        <Animated.View pointerEvents="box-none" style={[styles.stack, lift]}>
           <Animated.View
             key={message.id}
-            entering={SlideInUp.duration(260).easing(ease)}
+            entering={FadeInDown.duration(200).easing(ease)}
             exiting={FadeOut.duration(160)}
+            layout={LinearTransition.duration(200)}
             accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-            style={[styles.toast, { backgroundColor: surface, borderColor: dark ? tone.line2 : surface }]}
+            accessibilityLiveRegion={bad ? "assertive" : "polite"}
+            style={[styles.toast, { backgroundColor: theme.scheme === "dark" ? tone.toast : theme.toast, borderTopColor: tone.line2 }]}
           >
-            <Pressable onPress={toast.hide} accessibilityRole="button" accessibilityLabel={message.text} style={styles.body}>
-              <Icon name={bad ? "warningCircle" : "checkCircle"} size={20} color={bad ? tone.error : tone.brand} />
+            <Pressable onPress={toast.hide} accessibilityRole="button" accessibilityLabel={message.text} accessibilityHint="Dismiss" style={styles.body}>
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Icon name={bad ? "warningCircle" : "checkCircle"} size={20} color={bad ? tone.error : tone.brand} />
+              </View>
               <Txt variant="label" lines={3} style={{ color: tone.text, flex: 1 }}>{message.text}</Txt>
             </Pressable>
             {message.action === null ? null : (
               <Pressable
-                hitSlop={14}
                 accessibilityRole="button"
                 onPress={() => {
                   const run = message.action?.run;
@@ -108,11 +127,8 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
               </Pressable>
             )}
           </Animated.View>
-        </View>
+        </Animated.View>
       )}
-      <View pointerEvents="box-none" onLayout={(event) => pinnedHeight.set(Math.round(event.nativeEvent.layout.height))} style={[styles.bottom, { bottom: insets.bottom + TAB_BAR }]}>
-        {pinned}
-      </View>
     </>
   );
 }
@@ -150,10 +166,10 @@ export function Strip({ text, action, onAction, tone = "ink" }: { readonly text:
 }
 
 const styles = StyleSheet.create({
-  top: { position: "absolute", left: 12, right: 12, alignItems: "center" },
-  toast: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: 520, alignSelf: "stretch", borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 12, minHeight: 48, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  stack: { position: "absolute", left: 0, right: 0, alignItems: "center" },
+  toast: { flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch", borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10, minHeight: 48 },
   body: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  action: { paddingLeft: 4, minHeight: 44, justifyContent: "center" },
+  action: { paddingHorizontal: 8, minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" },
   bottom: { position: "absolute", left: 0, right: 0 },
   dock: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
   strip: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
