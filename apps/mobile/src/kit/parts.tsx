@@ -1,6 +1,6 @@
 import { haptics } from "@vitals/app/lib/haptics.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useEffect, useState } from "react";
+import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
@@ -188,7 +188,7 @@ export function Row({
       {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
       {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
       {trailing.kind === "more" ? <Icon name="dotsThree" size={20} color={disabled ? theme.textDisabled : theme.text3} /> : null}
-      {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular>{trailing.text}</Txt> : null}
+      {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt> : null}
       {trailing.kind === "value" && onPress !== undefined && !disabled ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
     </>
@@ -298,14 +298,14 @@ const toneSurface = (theme: Theme, tone: StatusTone): { readonly bg: string; rea
 };
 
 /** `dim` greys a status that is only last known (the Mac can't confirm it now), like a kept reading. */
-export function Status({ icon, tone, title, detail, dim = false }: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined; readonly dim?: boolean }) {
+export function Status({ icon, tone, title, detail, dim = false, size = "large" }: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined; readonly dim?: boolean; /** `title` for plain facts (this Mac, updates off); `large` for alerts and outcomes. */ readonly size?: "large" | "title" }) {
   const theme = useTheme();
   const colors = toneSurface(theme, dim ? "neutral" : tone);
   return (
     <View style={[styles.status]} accessibilityRole="summary">
       <Icon name={icon} size={22} color={colors.fg} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant={dim ? "title" : "large"} tone={dim ? "text3" : "text"}>{title}</Txt>
+        <Txt variant={dim ? "title" : size} tone={dim ? "text3" : "text"}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
     </View>
@@ -541,10 +541,30 @@ export function MeterRow({ title, value, detail, fraction, dim = false, onPress 
   );
 }
 
+/**
+ * A few exclusive choices. The selected one is a solid capsule that slides to the new choice (180 ms, one shot),
+ * so the change reads as one movement; the first placement and reduced motion skip the slide.
+ */
 export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; readonly value: T; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
   const theme = useTheme();
+  const [width, setWidth] = useState(0);
+  const index = Math.max(0, options.findIndex((option) => option.value === value));
+  const segment = width > 0 ? (width - 4) / Math.max(options.length, 1) : 0;
+  const x = useSharedValue(0);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (segment === 0) return;
+    if (!placed.current) {
+      placed.current = true;
+      x.set(index * segment);
+      return;
+    }
+    x.set(withTiming(index * segment, { duration: 180, easing: Easing.out(Easing.quad) }));
+  }, [x, index, segment]);
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="tablist">
+    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="tablist" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {segment === 0 ? null : <Animated.View pointerEvents="none" style={[styles.thumb, { width: segment, backgroundColor: disabled ? theme.selected : theme.inverted }, thumb]} />}
       {options.map((option) => {
         const on = option.value === value;
         const pick = () => {
@@ -553,7 +573,7 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
           onChange(option.value);
         };
         return (
-          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} android_ripple={{ color: theme.selected, borderless: false }} style={[styles.segment, on ? { backgroundColor: disabled ? theme.selected : theme.inverted } : null]}>
+          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} android_ripple={{ color: theme.selected, borderless: false }} style={styles.segment}>
             <Txt variant="label" style={{ color: disabled ? theme.textDisabled : on ? theme.textInverted : theme.text2 }}>{option.label}</Txt>
           </Pressable>
         );
@@ -600,11 +620,13 @@ const styles = StyleSheet.create({
   wideLead: { width: WIDE_LEAD, alignItems: "center" },
   waiting: { minHeight: 56, justifyContent: "center" },
   away: { minHeight: 44, justifyContent: "center" },
+  trailingValue: { flexShrink: 1, maxWidth: "60%", textAlign: "right" },
   segmented: { flexDirection: "row", borderRadius: radius.full, marginTop: 8, marginBottom: 12 },
   meterRow: { gap: 6, paddingVertical: 12 },
   meterHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   meterPress: { marginHorizontal: -16, paddingHorizontal: 16 },
-  segment: { flex: 1, minHeight: 40, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
+  thumb: { position: "absolute", top: 2, bottom: 2, left: 2, borderRadius: radius.full },
+  segment: { flex: 1, minHeight: 44, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
 });
