@@ -19,6 +19,7 @@ package final class FolderSizer {
     private struct Pending {
         let path: String
         let carved: Bool
+        let carveRoot: Bool
     }
 
     private static let bufferSize = 128 * 1024
@@ -42,8 +43,8 @@ package final class FolderSizer {
         case S_IFDIR:
             walk(url.path, device: root.st_dev, carving: carving, into: &size)
         case S_IFREG:
-            let bytes = (try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0
-            size.bytes = count(device: root.st_dev, file: UInt64(root.st_ino), links: UInt32(root.st_nlink), bytes: UInt64(bytes))
+            let bytes = UInt64(max(0, root.st_blocks)) * 512
+            size.bytes = count(device: root.st_dev, file: UInt64(root.st_ino), links: UInt32(root.st_nlink), bytes: bytes)
         default:
             break
         }
@@ -58,7 +59,7 @@ package final class FolderSizer {
         list.fileattr = attrgroup_t(ATTR_FILE_LINKCOUNT) | attrgroup_t(ATTR_FILE_ALLOCSIZE)
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: Self.bufferSize, alignment: 8)
         defer { buffer.deallocate() }
-        var pending = [Pending(path: start, carved: false)]
+        var pending = [Pending(path: start, carved: false, carveRoot: false)]
         while let dir = pending.popLast() {
             if Task.isCancelled { return }
             let fd = open(dir.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -68,8 +69,14 @@ package final class FolderSizer {
             }
             defer { close(fd) }
             var info = stat()
-            guard fstat(fd, &info) == 0, info.st_dev == device else { continue }
-            while true {
+            guard fstat(fd, &info) == 0 else {
+                markUnreadable(dir.path, error: Self.posixError(), into: &size)
+                continue
+            }
+            guard info.st_dev == device else { continue }
+            if dir.carveRoot { size.carvedFolders += 1 }
+            batches: while true {
+                if Task.isCancelled { return }
                 let found = getattrlistbulk(fd, &list, buffer.baseAddress, buffer.count, 0)
                 if found == 0 { break }
                 guard found > 0 else {
@@ -79,7 +86,10 @@ package final class FolderSizer {
                 var offset = 0
                 let entries = UnsafeRawBufferPointer(buffer)
                 for _ in 0..<found {
-                    let entry = Self.entry(in: entries, at: offset)
+                    guard let entry = Self.entry(in: entries, at: offset) else {
+                        markUnreadable(dir.path, error: NSError(domain: NSPOSIXErrorDomain, code: Int(EBADMSG)), into: &size)
+                        break batches
+                    }
                     offset += entry.length
                     if entry.error != 0 {
                         let path = Self.name(of: entry, in: entries).map { dir.path + "/" + $0 } ?? dir.path
@@ -94,8 +104,7 @@ package final class FolderSizer {
                         }
                         if name == "." || name == ".." { continue }
                         let carves = !dir.carved && carving.contains(name)
-                        if carves { size.carvedFolders += 1 }
-                        pending.append(Pending(path: dir.path + "/" + name, carved: dir.carved || carves))
+                        pending.append(Pending(path: dir.path + "/" + name, carved: dir.carved || carves, carveRoot: carves))
                     case VREG.rawValue:
                         let bytes = count(device: device, file: entry.file, links: entry.links, bytes: entry.allocated)
                         if dir.carved { size.carved += bytes } else { size.bytes += bytes }
@@ -117,39 +126,48 @@ package final class FolderSizer {
         var allocated: UInt64 = 0
     }
 
-    private static func entry(in buffer: UnsafeRawBufferPointer, at start: Int) -> Entry {
+    private static func entry(in buffer: UnsafeRawBufferPointer, at start: Int) -> Entry? {
+        let header = MemoryLayout<UInt32>.size + MemoryLayout<attribute_set_t>.size
+        guard start >= 0, start + header <= buffer.count else { return nil }
         var entry = Entry()
         entry.length = Int(buffer.loadUnaligned(fromByteOffset: start, as: UInt32.self))
+        let end = start + entry.length
+        guard entry.length >= header, end <= buffer.count else { return nil }
         var at = start + MemoryLayout<UInt32>.size
-        let returned = buffer.loadUnaligned(fromByteOffset: at, as: attribute_set_t.self)
-        at += MemoryLayout<attribute_set_t>.size
+        func read<T>(_ type: T.Type) -> T? {
+            guard at + MemoryLayout<T>.size <= end else { return nil }
+            defer { at += MemoryLayout<T>.size }
+            return buffer.loadUnaligned(fromByteOffset: at, as: type)
+        }
+        guard let returned = read(attribute_set_t.self) else { return nil }
         if returned.commonattr & attrgroup_t(ATTR_CMN_ERROR) != 0 {
-            entry.error = buffer.loadUnaligned(fromByteOffset: at, as: UInt32.self)
-            at += MemoryLayout<UInt32>.size
+            guard let error = read(UInt32.self) else { return nil }
+            entry.error = error
         }
         if returned.commonattr & attrgroup_t(ATTR_CMN_NAME) != 0 {
-            let reference = buffer.loadUnaligned(fromByteOffset: at, as: attrreference_t.self)
-            let nameStart = at + Int(reference.attr_dataoffset)
+            let base = at
+            guard let reference = read(attrreference_t.self) else { return nil }
+            let nameStart = base + Int(reference.attr_dataoffset)
             let nameLength = max(0, Int(reference.attr_length) - 1)
-            if nameStart >= 0, nameStart + nameLength <= buffer.count {
+            if nameStart >= start, nameStart + nameLength <= end {
                 entry.name = nameStart..<nameStart + nameLength
             }
-            at += MemoryLayout<attrreference_t>.size
         }
         if returned.commonattr & attrgroup_t(ATTR_CMN_OBJTYPE) != 0 {
-            entry.type = buffer.loadUnaligned(fromByteOffset: at, as: fsobj_type_t.self)
-            at += MemoryLayout<fsobj_type_t>.size
+            guard let type = read(fsobj_type_t.self) else { return nil }
+            entry.type = type
         }
         if returned.commonattr & attrgroup_t(ATTR_CMN_FILEID) != 0 {
-            entry.file = buffer.loadUnaligned(fromByteOffset: at, as: UInt64.self)
-            at += MemoryLayout<UInt64>.size
+            guard let file = read(UInt64.self) else { return nil }
+            entry.file = file
         }
         if returned.fileattr & attrgroup_t(ATTR_FILE_LINKCOUNT) != 0 {
-            entry.links = buffer.loadUnaligned(fromByteOffset: at, as: UInt32.self)
-            at += MemoryLayout<UInt32>.size
+            guard let links = read(UInt32.self) else { return nil }
+            entry.links = links
         }
         if returned.fileattr & attrgroup_t(ATTR_FILE_ALLOCSIZE) != 0 {
-            entry.allocated = UInt64(max(0, buffer.loadUnaligned(fromByteOffset: at, as: off_t.self)))
+            guard let allocated = read(off_t.self) else { return nil }
+            entry.allocated = UInt64(max(0, allocated))
         }
         return entry
     }
