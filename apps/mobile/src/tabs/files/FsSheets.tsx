@@ -56,7 +56,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource, viewing?: Viewing): 
             <Row
               icon="eye"
               title="Open"
-              detail="See it here without saving it"
+              detail="Here, without saving"
               onPress={() => {
                 sheet.close();
                 openPreview({ entry, source, parent: entry.path.split("/").at(-2) ?? whereOf(source) });
@@ -74,7 +74,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource, viewing?: Viewing): 
               }}
             />
           )}
-          {source.device === null && !inside ? <Row icon="laptop" title="Open on your Mac" onPress={openOnMac} /> : null}
+          {source.device === null && !inside ? <Row icon="laptop" title="Open on your Mac" detail="On the Mac it came from" onPress={openOnMac} /> : null}
         </List>
         <SheetActions>
           {inside ? null : <Button label="Save to phone" icon="downloadSimple" onPress={() => saveFiles(remote, [entry], source)} />}
@@ -218,15 +218,15 @@ const pickThen = (picker: () => Promise<Batch | null>) => () => {
   void picker().then((batch) => batch !== null && sheet.open(sendToSheet(batch)));
 };
 
-/** "Send from this phone": pick photos, files or a folder, then where they go. */
+/** "Send from this phone": pick photos, files or a folder, then where they go. The rows open system pickers, so no chevrons. */
 export function SendFromPhoneSheet() {
   return (
     <>
       <SheetTitle title="Send from this phone" />
       <List>
-        <Row icon="image" title="Photos" trailing={{ kind: "chevron" }} onPress={pickThen(pickPhotos)} />
-        <Row icon="fileText" title="Files" trailing={{ kind: "chevron" }} onPress={pickThen(pickFiles)} />
-        <Row icon="folderSimple" title="A folder" detail="With everything inside it" trailing={{ kind: "chevron" }} onPress={pickThen(pickFolder)} />
+        <Row icon="image" title="Photos" onPress={pickThen(pickPhotos)} />
+        <Row icon="fileText" title="Files" onPress={pickThen(pickFiles)} />
+        <Row icon="folderSimple" title="A folder" detail="With everything inside it" onPress={pickThen(pickFolder)} />
       </List>
       <SheetActions>
         <SheetCancel />

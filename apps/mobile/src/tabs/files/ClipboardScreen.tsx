@@ -299,8 +299,8 @@ export function ClipboardScreen() {
       {online || !canSend ? null : <Note>Sends when your Mac is back</Note>}
       <List>
         <PasteRow disabled={!canSend} onText={pasteText} onImage={pasteImage} />
-        <Row icon="image" title="Photos" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickPhotos)} wide />
-        <Row icon="fileText" title="Files" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickFiles)} wide />
+        <Row icon="image" title="Photos" disabled={!canFiles} onPress={() => pick(pickPhotos)} wide />
+        <Row icon="fileText" title="Files" disabled={!canFiles} onPress={() => pick(pickFiles)} wide />
       </List>
       {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note> : null}
       <TransferCard />
