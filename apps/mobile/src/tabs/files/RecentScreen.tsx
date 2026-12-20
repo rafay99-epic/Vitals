@@ -138,7 +138,7 @@ export function RecentScreen({ navigation, route }: Props) {
           </Animated.View>
         ) : (
           <Animated.View style={fade}>
-            {index > 0 && item[0] !== undefined ? <EntryLine below={item[0]} /> : null}
+            {index > 0 ? <EntryLine /> : null}
             {item.map((entry) => (
               <EntryRow key={entry.path} entry={entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
             ))}

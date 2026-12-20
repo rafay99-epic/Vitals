@@ -1,5 +1,5 @@
 import type { Clip, ClipKind, DeviceId } from "@vitals/contracts";
-import { formatBytes } from "@vitals/shared";
+import { type ByteUnit, byteParts, formatBytes } from "@vitals/shared";
 
 /** One word per kind, for sheet titles and fallbacks. */
 export const KIND_NAME: Readonly<Record<ClipKind, string>> = { text: "Text", link: "Link", image: "Image", file: "File", folder: "Folder" };
@@ -58,12 +58,17 @@ export const fileNameOf = (clip: Clip): string => {
 /** A typed or pasted string is a link when it is one http(s) URL and nothing else. */
 export const isLink = (text: string): boolean => /^https?:\/\/\S+$/.test(text.trim());
 
-const UNITS = ["B", "KB", "MB", "GB"] as const;
+const EXPONENT: Readonly<Record<ByteUnit, number>> = { B: 0, KB: 1, MB: 2, GB: 3, TB: 4 };
 
-/** "3.1 of 7.9 MB": both numbers in the total's unit. */
+/**
+ * "84.8 of 400 MB · 21%": the total as sizes read, what's done in the same unit with one fixed decimal so it
+ * never jumps in width, and the share done. Just what's done while the total is unknown.
+ */
 export const formatAmount = (done: number, total: number): string => {
-  const exponent = total <= 0 ? 0 : Math.min(UNITS.length - 1, Math.floor(Math.log(total) / Math.log(1024)));
-  const scale = 1024 ** exponent;
-  const digits = exponent === 0 ? 0 : 1;
-  return `${(done / scale).toFixed(digits)} of ${(total / scale).toFixed(digits)} ${UNITS[exponent] ?? "B"}`;
+  if (!Number.isFinite(total) || total <= 0) return formatBytes(done);
+  const whole = byteParts(total);
+  const exponent = EXPONENT[whole.unit];
+  const part = Math.max(0, Math.min(done, total));
+  const percent = Math.floor((part / total) * 100);
+  return `${(part / 1024 ** exponent).toFixed(exponent === 0 ? 0 : 1)} of ${whole.value} ${whole.unit} · ${String(percent)}%`;
 };

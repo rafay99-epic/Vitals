@@ -31,7 +31,7 @@ const confirmStop = (moving: Moving) =>
 /** The Mac may clone or zip a file before the first chunk, which can take a while for big folders. */
 const preparing = (moving: Moving, progress: TransferProgress): boolean => moving.direction === "down" && progress.done === 0 && progress.phase === "running";
 
-/** "3.1 of 7.9 MB", "Preparing on your Mac", "Placing on your Mac" once uploaded, or "Paused · no connection" while the connection is down, like a paused drop. */
+/** "3.1 of 7.9 MB · 39%", "Preparing on your Mac", "Placing on your Mac" once uploaded, or "Paused · no connection" while the connection is down, like a paused drop. */
 const amountLine = (moving: Moving, progress: TransferProgress): string => {
   if (progress.phase === "waiting") return "Paused · no connection";
   if (moving.direction === "up" && progress.phase === "done") return "Placing on your Mac";
@@ -49,15 +49,17 @@ function Moved({ moving, floating }: { readonly moving: Moving; readonly floatin
   const route = via === null ? null : via === "lan" ? "Wi-Fi" : "Tailscale";
   const amount = amountLine(moving, progress);
   const live = route !== null && progress.phase === "running" && !preparing(moving, progress);
+  // While the Mac can't be reached the amount is a kept number: grey, with no route word.
+  const offline = via === null;
   const waiting = progress.phase === "waiting";
-  const tint = waiting ? theme.warning : theme.brand;
+  const tint = offline ? theme.text3 : waiting ? theme.warning : theme.brand;
   return (
     <View style={floating ? [styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }] : styles.item} accessibilityRole={floating ? "alert" : undefined}>
       <View style={styles.top}>
         <Icon name={moving.direction === "up" ? "arrowUp" : "arrowDown"} size={floating ? 18 : 20} color={tint} />
         <View style={styles.grow}>
           <Txt variant="label" lines={1} middle>{moving.transfer.label}</Txt>
-          <Txt variant={floating ? "caption" : "footnote"} tone={waiting ? "warning" : "text3"} lines={1} tabular>{live ? `${amount} · ${route}` : amount}</Txt>
+          <Txt variant={floating ? "caption" : "footnote"} tone={waiting && !offline ? "warning" : "text3"} lines={1} tabular>{live ? `${amount} · ${route}` : amount}</Txt>
         </View>
         {canStop ? (
           <Pressable onPress={() => confirmStop(moving)} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }} style={[styles.round, { backgroundColor: theme.surface2 }]}>

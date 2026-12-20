@@ -8,7 +8,7 @@ import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { Progress } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { confirmCancel, holdLine, isOffer, isStopped, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
+import { confirmCancel, holdLine, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
 import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 
@@ -33,20 +33,21 @@ export function Running({ drop, me }: { readonly drop: Drop; readonly me: Device
   const canPause = online && (drop.state === "running" || paused);
   const stopped = isStopped(drop, live, online);
   const failed = live?.failed === true;
+  const tint = failed ? theme.error : !online ? theme.text3 : stopped ? theme.warning : theme.brand;
   return (
     <Pressable onPress={() => sheet.open(dropSheet(drop.id))} accessibilityRole="button" accessibilityHint="Shows every file" style={styles.item}>
       <View style={styles.top}>
-        <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={22} color={failed ? theme.error : stopped ? theme.warning : theme.brand} />
+        <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={22} color={tint} />
         <View style={styles.grow}>
           <Txt variant="label" lines={1} middle>{`${outgoing ? "Sending" : "Getting"} ${dropLabel(drop)}`}</Txt>
-          <Txt variant="footnote" tone={failed ? "error" : stopped ? "warning" : "text3"} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online))}</Txt>
+          <Txt variant="footnote" tone={lineTone(failed, stopped, online)} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online), online)}</Txt>
         </View>
         <View style={styles.controls}>
           {failed ? <Round icon="arrowClockwise" label="Try again" onPress={() => remote.drops.retry(drop.id)} /> : canPause ? <Round icon={paused ? "play" : "pause"} label={paused ? "Resume" : "Pause"} onPress={() => void remote.drops.pause(drop.id, !paused)} /> : null}
           <Round icon="x" label="Stop" onPress={() => confirmCancel(drop, () => void remote.drops.cancel(drop.id))} />
         </View>
       </View>
-      <Progress value={live === null || live.total === 0 ? 0 : live.done / live.total} tone={failed ? theme.error : stopped ? theme.warning : theme.brand} />
+      <Progress value={live === null || live.total === 0 ? 0 : live.done / live.total} tone={tint} />
     </Pressable>
   );
 }

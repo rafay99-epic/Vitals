@@ -1,7 +1,7 @@
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { clipAge } from "@vitals/app/features/clips/format.ts";
-import { type FsSource, hasPreview, thumbKey } from "@vitals/app/state/files.ts";
+import { type FsSource, thumbKey } from "@vitals/app/state/files.ts";
 import { useSelect } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, FsEntry, FsRecentKind } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
@@ -12,7 +12,7 @@ import { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming 
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Hairline } from "../../kit/parts.tsx";
+import { Hairline, TextAction } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { fileKind } from "../../lib/drops.ts";
 
@@ -61,24 +61,22 @@ export const useThumb = (entry: FsEntry, device: DeviceId | null): string | null
   return useSelect(thumbs, select);
 };
 
-const THUMB = 36;
+/** The leading slot every file, folder and clip row shares, so titles and hairlines line up whatever leads. */
+export const LEAD = 36;
 const ICON = 22;
 const GAP = 14;
 
-/**
- * Where a row's text starts: past a thumbnail for files that can have one, so the text doesn't jump when it lands,
- * else past a bare icon, like a kit `Row`.
- */
-const leadOf = (entry: FsEntry): number => (hasPreview(entry) ? THUMB : ICON);
+/** Where the hairline between file, folder and clip rows starts: under the text, past the leading slot. */
+export const LEAD_INSET = LEAD + GAP;
 
 /**
- * The entry's thumbnail on a rounded tile, or its bare kind icon while there is none. Subscribes to its own
- * thumbnail only, so one arriving re-renders just this.
+ * The entry's thumbnail filling the leading slot, or its kind icon centered in it while there is none. Subscribes
+ * to its own thumbnail only, so one arriving re-renders just this.
  */
 function FsThumb({ entry, device, square = false, dim = false }: { readonly entry: FsEntry; readonly device: DeviceId | null; readonly square?: boolean; readonly dim?: boolean }) {
   const theme = useTheme();
   const uri = useThumb(entry, device);
-  if (uri !== null) return <Image source={uri} recyclingKey={entry.path} cachePolicy="memory" transition={THUMB_FADE} style={[square ? styles.square : styles.thumb, { backgroundColor: theme.surface }, dim ? styles.dim : null]} accessibilityIgnoresInvertColors />;
+  if (uri !== null) return <Image source={uri} recyclingKey={entry.path} cachePolicy="memory" transition={THUMB_FADE} style={[square ? styles.square : styles.lead, { backgroundColor: theme.surface }, dim ? styles.dim : null]} accessibilityIgnoresInvertColors />;
   if (square) {
     return (
       <View style={[styles.square, styles.center, { backgroundColor: theme.surface }, dim ? styles.dim : null]}>
@@ -87,7 +85,7 @@ function FsThumb({ entry, device, square = false, dim = false }: { readonly entr
     );
   }
   return (
-    <View style={[styles.slot, { width: leadOf(entry) }]}>
+    <View style={[styles.lead, styles.center]}>
       <Icon name={iconOf(entry)} size={ICON} color={theme.text2} />
     </View>
   );
@@ -180,9 +178,9 @@ export const PhotoTile = memo(function PhotoTile({
   );
 });
 
-/** A hairline above an entry row, starting where that row's text does. */
-export function EntryLine({ below }: { readonly below: FsEntry }) {
-  return <Hairline inset={leadOf(below) + GAP} />;
+/** A hairline above an entry row, starting where its text does. */
+export function EntryLine() {
+  return <Hairline inset={LEAD_INSET} />;
 }
 
 /** Picking files in a list. The result only changes when the selection does, so it can feed the native header. */
@@ -209,28 +207,19 @@ export const useSelection = () => {
 
 type Selection = ReturnType<typeof useSelection>;
 
-/** A text button in the native header, in the brand. */
-function HeaderButton({ label, onPress, disabled = false }: { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean }) {
-  return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled }} hitSlop={12} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, paddingHorizontal: 4 })}>
-      <Txt variant="label" tone={disabled ? "textDisabled" : "brandText"}>{label}</Txt>
-    </Pressable>
-  );
-}
-
 /**
  * The native header while a list can select: its title and Select, or while selecting, how many are picked,
  * Save and Done. Folder and Recent share it, so selecting looks the same in both.
  */
 export const selectHeader = ({ title, canSelect, selection, onSave }: { readonly title: string; readonly canSelect: boolean; readonly selection: Selection; readonly onSave: () => void }): NativeStackNavigationOptions => {
   const count = selection.picked.size;
-  if (!selection.selecting) return { title, headerRight: () => (canSelect ? <HeaderButton label="Select" onPress={selection.start} /> : null) };
+  if (!selection.selecting) return { title, headerRight: () => (canSelect ? <TextAction label="Select" onPress={selection.start} /> : null) };
   return {
     title: count === 0 ? "Select files" : `${String(count)} selected`,
     headerRight: () => (
       <View style={styles.headerButtons}>
-        <HeaderButton label="Save" disabled={count === 0} onPress={onSave} />
-        <HeaderButton label="Done" onPress={selection.stop} />
+        <TextAction label="Save" disabled={count === 0} onPress={onSave} />
+        <TextAction label="Done" onPress={selection.stop} />
       </View>
     ),
   };
@@ -273,7 +262,7 @@ export function SeenLine({ since, now, onRetry }: { readonly since: Since | null
           {since.failed === null ? `From ${agoOf(since.at, now)} · updating` : `From ${agoOf(since.at, now)} · ${since.failed}`}
         </Txt>
       </View>
-      {since.failed === null ? null : <HeaderButton label="Try again" onPress={onRetry} />}
+      {since.failed === null ? null : <TextAction label="Try again" onPress={onRetry} />}
     </View>
   );
 }
@@ -289,7 +278,7 @@ export function Ghost({ gallery, size, gap }: { readonly gallery: boolean; reado
       <View accessible accessibilityLabel="Loading">
         {Array.from({ length: GHOST_ROWS }, (_, index) => (
           <View key={index} style={styles.row}>
-            <View style={[styles.thumb, { backgroundColor: theme.surface }]} />
+            <View style={[styles.lead, { backgroundColor: theme.surface }]} />
             <View style={[styles.ghostLine, { backgroundColor: theme.surface }]} />
           </View>
         ))}
@@ -308,10 +297,9 @@ export function Ghost({ gallery, size, gap }: { readonly gallery: boolean; reado
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   text: { flex: 1, gap: 2 },
-  thumb: { width: THUMB, height: THUMB, borderRadius: radius.s },
+  lead: { width: LEAD, height: LEAD, borderRadius: radius.s },
   square: { width: "100%", height: "100%", borderRadius: radius.s },
   center: { alignItems: "center", justifyContent: "center" },
-  slot: { alignItems: "center", justifyContent: "center" },
   dim: { opacity: 0.6 },
   squareCheck: { position: "absolute", top: 6, right: 6 },
   check: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },

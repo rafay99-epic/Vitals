@@ -20,6 +20,7 @@ import { useOnline } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
 import { toast } from "../../kit/toast.tsx";
 import { clipSheet, MONO, sendSheet } from "./ClipSheets.tsx";
+import { LEAD, LEAD_INSET } from "./FsRows.tsx";
 import { TransferCard } from "./Transfers.tsx";
 import { Reach } from "../../Reach.tsx";
 
@@ -37,18 +38,18 @@ const FILTERS: ReadonlyArray<{ readonly key: Filter; readonly label: string; rea
   { key: "file", label: "Files", match: (clip) => clip.kind === "file" || clip.kind === "folder" },
 ];
 
-const THUMB = 36;
-const ICON = 22;
-const GAP = 14;
-
 const thumbOf = (clip: Clip): string | null => (clip.kind === "image" ? imageUri(clip) : null);
 
-/** The image itself on a rounded tile when there is a preview, else the bare kind icon, like a kit `Row`. */
+/** The leading slot file rows share: the image filling it when there is a preview, else the kind icon centered. */
 function ClipIcon({ clip }: { readonly clip: Clip }) {
   const theme = useTheme();
   const uri = thumbOf(clip);
-  if (uri !== null) return <Image source={uri} style={[styles.thumb, { backgroundColor: theme.surface }]} accessibilityIgnoresInvertColors />;
-  return <Icon name={KIND_ICON[clip.kind]} size={ICON} color={theme.text2} />;
+  if (uri !== null) return <Image source={uri} style={[styles.lead, { backgroundColor: theme.surface }]} accessibilityIgnoresInvertColors />;
+  return (
+    <View style={[styles.lead, styles.center]}>
+      <Icon name={KIND_ICON[clip.kind]} size={22} color={theme.text2} />
+    </View>
+  );
 }
 
 /** One clip: icon, title (commands in monospace), meta with "Sent" for phone-sent clips, and a pin mark. */
@@ -60,7 +61,7 @@ function ClipRow({ clip, meta, onPress }: { readonly clip: Clip; readonly meta: 
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${line}${clip.pinned ? ", pinned" : ""}`} style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
       <ClipIcon clip={clip} />
       <View style={styles.grow}>
-        <Txt lines={1} {...(isCommand(clip) ? { style: { fontFamily: MONO } } : {})}>{title}</Txt>
+        <Txt lines={1} middle={clip.kind === "file" || clip.kind === "folder"} {...(isCommand(clip) ? { style: { fontFamily: MONO } } : {})}>{title}</Txt>
         <Txt variant="footnote" tone="text3" lines={1}>{line}</Txt>
       </View>
       {clip.pinned ? <Icon name="mapPin" size={16} color={theme.brandText} /> : null}
@@ -179,8 +180,8 @@ function PhoneSwitches({ readable, canSend, keepDays }: { readonly readable: boo
   return (
     <>
       <Section title="On this phone">
-        {readable ? <Row icon="arrowDown" title="Mac copies land here" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} /> : null}
-        {canSend ? <Row icon="arrowUp" title="Phone copies go to the Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} /> : null}
+        {readable ? <Row icon="arrowDown" title="Copy from Mac to this phone" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} /> : null}
+        {canSend ? <Row icon="arrowUp" title="Copy from this phone to Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} /> : null}
       </Section>
       <Note>{`Only while Vitals is open. ${kept ?? "Pinned clips stay on the Mac until you unpin them."}`}</Note>
     </>
@@ -225,6 +226,9 @@ export function ClipboardScreen() {
   const canSend = access.operate;
   const canFiles = canSend && supported !== false;
   const showHistory = access.clipboard && supported !== false && enabled === true;
+  // Grants are only known while the Mac answers. Offline, Reach explains, and nothing claims a permission is off.
+  const clipboardOff = online && !access.clipboard;
+  const watchOnly = online && !canSend;
 
   const sendText = (text: string) => void sendBatch(remote, batchOf([textItem(text)], "typed here"), "clipboard");
   const pick = (picker: typeof pickPhotos) => void picker().then((batch) => batch !== null && sheet.open(sendSheet(batch)));
@@ -233,7 +237,8 @@ export function ClipboardScreen() {
   const sections = showHistory ? sectionsOf(clips.filter(match), now) : [];
 
   const history = (): ReactNode => {
-    if (!access.clipboard) return <Note>Reading the Mac clipboard is off for this phone.</Note>;
+    if (clipboardOff) return <Note>Reading the Mac clipboard is off for this phone.</Note>;
+    if (!access.clipboard) return null;
     if (supported === false) return <OldMac />;
     if (enabled === null) return online ? <Row title="Reading the Mac" titleTone="text3" /> : null;
     if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on the Mac" detail="Turn it on in Vitals on the Mac, under Remote." />;
@@ -248,6 +253,7 @@ export function ClipboardScreen() {
     );
   };
 
+  const historyBody = history();
   const header = (
     <View>
       <Reach />
@@ -257,12 +263,14 @@ export function ClipboardScreen() {
         <Row icon="image" title="Photos" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickPhotos)} />
         <Row icon="fileText" title="Files" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickFiles)} />
       </Section>
-      {canSend ? null : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note>}
+      {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note> : null}
       <TransferCard />
-      <View style={styles.historyHead}>
-        <Txt variant="title" accessibilityRole="header">History</Txt>
-      </View>
-      {history()}
+      {historyBody === null ? null : (
+        <View style={styles.historyHead}>
+          <Txt variant="title" accessibilityRole="header">History</Txt>
+        </View>
+      )}
+      {historyBody}
     </View>
   );
 
@@ -283,7 +291,7 @@ export function ClipboardScreen() {
       )}
       ListHeaderComponent={header}
       ListEmptyComponent={showHistory ? <Empty icon="clipboardText" title={clips.length === 0 ? "Nothing copied yet" : "Nothing here"} /> : undefined}
-      ListFooterComponent={<PhoneSwitches readable={access.clipboard && supported !== false} canSend={canSend} keepDays={keepDays} />}
+      ListFooterComponent={<PhoneSwitches readable={!clipboardOff && supported !== false} canSend={!watchOnly} keepDays={keepDays} />}
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -294,16 +302,17 @@ export function ClipboardScreen() {
   );
 }
 
-/** A hairline above a clip row, starting where that row's text does. */
-function ClipLine({ trailingItem }: { readonly trailingItem?: Clip }) {
-  return <Hairline inset={(trailingItem !== undefined && thumbOf(trailingItem) !== null ? THUMB : ICON) + GAP} />;
+/** A hairline between clip rows, starting where their text does. */
+function ClipLine() {
+  return <Hairline inset={LEAD_INSET} />;
 }
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 160 },
   grow: { flex: 1, gap: 2 },
-  thumb: { width: THUMB, height: THUMB, borderRadius: radius.s },
-  row: { flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
+  lead: { width: LEAD, height: LEAD, borderRadius: radius.s },
+  center: { alignItems: "center", justifyContent: "center" },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   compose: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
   send: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   paste: { width: 96, height: 40 },

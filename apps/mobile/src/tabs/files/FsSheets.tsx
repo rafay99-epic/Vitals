@@ -10,8 +10,7 @@ import { type ComponentType, useEffect, useRef } from "react";
 import { StyleSheet } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
-import { Txt } from "../../kit/Text.tsx";
-import { Button, List, Note, Row } from "../../kit/parts.tsx";
+import { Button, List, Note, Row, TextAction } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { type Batch, pickFiles, pickPhotos } from "../../lib/clips.ts";
@@ -23,7 +22,7 @@ import { useThumb, whatOf, whereOf } from "./FsRows.tsx";
 
 const folderOf = (path: string): string => path.split("/").slice(-3, -1).join(" › ");
 
-/** One file: its thumbnail, Open (the preview here), Open on the Mac for Mac files, and Save to phone. */
+/** One file: its thumbnail, Open (the preview here), Open on your Mac for Mac files, and Save to phone. */
 export const fileSheet = (entry: FsEntry, source: FsSource): ComponentType =>
   function FileSheet() {
     const remote = useRemote();
@@ -36,7 +35,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource): ComponentType =>
     };
     return (
       <>
-        <SheetTitle title={entry.name} detail={[size, `on ${whereOf(source)}`, folderOf(entry.path)].filter((part) => part !== "").join(" · ")} />
+        <SheetTitle title={entry.name} detail={[size, `On ${whereOf(source)}`, folderOf(entry.path)].filter((part) => part !== "").join(" · ")} />
         {thumb === null ? null : <Image source={thumb} contentFit="contain" style={[styles.preview, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel={entry.name} />}
         <List>
           <Row
@@ -48,7 +47,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource): ComponentType =>
               openPreview({ entry, source, parent: entry.path.split("/").at(-2) ?? whereOf(source) });
             }}
           />
-          {source.device === null ? <Row icon="laptop" title="Open on the Mac" onPress={openOnMac} /> : null}
+          {source.device === null ? <Row icon="laptop" title="Open on your Mac" onPress={openOnMac} /> : null}
         </List>
         <SheetActions>
           <Button label="Save to phone" icon="downloadSimple" onPress={() => saveFiles(remote, [entry], source)} />
@@ -78,7 +77,7 @@ function DestinationRow({ to, disabled = false, onPress }: { readonly to: Destin
       detail={detailOf(to)}
       disabled={disabled}
       onPress={onPress}
-      trailing={{ kind: "custom", node: <Txt variant="label" tone="brandText">{to._tag === "Here" ? "Save" : "Send"}</Txt> }}
+      trailing={{ kind: "custom", node: <TextAction label={to._tag === "Here" ? "Save" : "Send"} onPress={onPress} disabled={disabled} /> }}
     />
   );
 }

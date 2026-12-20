@@ -10,10 +10,10 @@ import { useCallback, useEffect, useState } from "react";
 import { FlatList, View } from "react-native";
 
 import { TransferRows } from "./TransferRows.tsx";
-import { EntryRow, isFolder, KIND_TITLE, PhotoTile } from "./FsRows.tsx";
+import { EntryRow, isFolder, KIND_TITLE, LEAD_INSET, PhotoTile } from "./FsRows.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Button, Row, Screen, SearchField, Section, Segmented, Status } from "../../kit/parts.tsx";
+import { Button, List, Row, Screen, SearchField, Section, Segmented, Status } from "../../kit/parts.tsx";
 import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
 import { BLOCK_NOTE, isOffer, useFilesBlock, useMyDrops } from "../../lib/drops.ts";
 import { Reach } from "../../Reach.tsx";
@@ -81,7 +81,7 @@ function MacFolders({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<Fs
   const searching = query.trim().length >= 2;
 
   return (
-    <>
+    <View>
       <View style={{ paddingVertical: 12 }}>
         <SearchField placeholder="Search your Mac" value={query} onChangeText={type} />
       </View>
@@ -91,22 +91,23 @@ function MacFolders({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<Fs
         ) : found.length === 0 ? (
           <Quiet>Nothing found</Quiet>
         ) : (
-          found.map((entry) => <EntryRow key={entry.path} entry={entry} device={null} now={now} onPress={open} onLongPress={showSheet} />)
+          <List inset={LEAD_INSET}>{found.map((entry) => <EntryRow key={entry.path} entry={entry} device={null} now={now} onPress={open} onLongPress={showSheet} />)}</List>
         )
       ) : (
         <Roots roots={roots} onRoot={onRoot} />
       )}
-    </>
+    </View>
   );
 }
 
 const PLACE_ICON: Readonly<Record<FsPlace, IconName>> = { home: "folderSimple", desktop: "desktopTower", documents: "fileText", downloads: "downloadSimple", movies: "monitorPlay", music: "speakerHigh", pictures: "image", disk: "hardDrives", volume: "hardDrives", photos: "camera", storage: "deviceMobile", folder: "folderSimple" };
 
+/** A device's shared folders, in their own list so each gets its hairline. */
 function Roots({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<FsRoot>>; readonly onRoot: (root: FsRoot) => void }) {
   if (roots._tag === "loading") return <Quiet>Loading</Quiet>;
   if (roots._tag === "failed") return <Quiet>{roots.message}</Quiet>;
   if (roots.value.length === 0) return <Quiet>Nothing shared</Quiet>;
-  return roots.value.map((root) => <Row key={root.path} icon={PLACE_ICON[root.place]} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} />);
+  return <List>{roots.value.map((root) => <Row key={root.path} icon={PLACE_ICON[root.place]} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} />)}</List>;
 }
 
 /**

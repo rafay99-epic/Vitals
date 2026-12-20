@@ -30,7 +30,7 @@ export const receivedSheet = (file: SavedFile): ComponentType =>
     };
     return (
       <>
-        <SheetTitle title={file.name} detail={[KIND_NAME[kind], formatBytes(file.size), "from your Mac", clipAge(file.at, Date.now())].join(" · ")} />
+        <SheetTitle title={file.name} detail={[KIND_NAME[kind], formatBytes(file.size), "From your Mac", clipAge(file.at, Date.now())].join(" · ")} />
         {kind === "image" && file.uri !== null ? <Image source={file.uri} contentFit="contain" style={[styles.preview, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel={file.name} /> : null}
         {kind === "apk" ? (
           <View style={styles.warn}>

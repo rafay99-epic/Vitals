@@ -4,13 +4,13 @@ import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
 import type { Drop, DropId } from "@vitals/contracts";
 import { formatBytes, formatClock } from "@vitals/shared";
 import { type ComponentType, useCallback, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Txt, type Tone } from "../../kit/Text.tsx";
-import { Button, List } from "../../kit/parts.tsx";
+import { Button, List, TextAction } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { confirmCancel, holdLine, isStopped, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
+import { confirmCancel, holdLine, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
 
 interface FileRow {
   readonly key: string;
@@ -33,7 +33,10 @@ const sectionsOf = (rows: ReadonlyArray<FileRow>): Sections => ({
   landed: rows.filter((row) => row.status === "landed"),
 });
 
-const whereLanded = (incoming: boolean): string => (incoming ? "on this phone" : "on your Mac");
+/** Where a drop's files land, as a label ("On your Mac") and mid-sentence ("3 on your Mac"). */
+const LANDED = { label: { in: "On this phone", out: "On your Mac" }, inline: { in: "on this phone", out: "on your Mac" } } as const;
+
+const whereLanded = (incoming: boolean, form: keyof typeof LANDED = "inline"): string => LANDED[form][incoming ? "in" : "out"];
 
 const countsLine = (sections: Sections, incoming: boolean): string =>
   [
@@ -67,9 +70,9 @@ function Group({ title, tone = "text3", rows, render }: { readonly title: string
         ))}
       </List>
       {rows.length > shown.length ? (
-        <Pressable onPress={() => setAll(true)} accessibilityRole="button" hitSlop={8} style={styles.file}>
-          <Txt variant="label" tone="brandText">{`Show all ${String(rows.length)}`}</Txt>
-        </Pressable>
+        <View style={styles.file}>
+          <TextAction label={`Show all ${String(rows.length)}`} onPress={() => setAll(true)} />
+        </View>
       ) : null}
     </View>
   );
@@ -98,7 +101,7 @@ function Files({ sections, incoming, stopped }: { readonly sections: Sections; r
       <Group title={incoming ? "Getting" : "Sending"} rows={sections.sending} render={(row) => `${stopped ? "Paused " : ""}${percentOf(row)} · ${formatBytes(row.size)}`} />
       <Group title="Failed" tone="error" rows={sections.failed} render={() => "Failed"} />
       <Group title="Waiting" rows={sections.waiting} render={(row) => formatBytes(row.size)} />
-      <Group title={incoming ? "On this phone" : "On your Mac"} tone="success" rows={sections.landed} render={(row) => formatBytes(row.size)} />
+      <Group title={whereLanded(incoming, "label")} tone="success" rows={sections.landed} render={(row) => formatBytes(row.size)} />
     </>
   );
 }
@@ -135,7 +138,7 @@ export const dropSheet = (id: DropId): ComponentType =>
     return (
       <>
         <SheetTitle title={title} detail={countsLine(sections, incoming)} />
-        <Txt variant="footnote" tone={stopped ? "warning" : "text3"} tabular>{`${liveLine(live, hold)}${lastChecked}`}</Txt>
+        <Txt variant="footnote" tone={lineTone(live?.failed === true, stopped, online)} tabular>{`${liveLine(live, hold, online)}${lastChecked}`}</Txt>
         {!online && sections.landed.length > 0 ? <View style={styles.note}><Txt variant="footnote" tone="text2">{offlineNote(sections.landed.length, sections.failed.length, incoming)}</Txt></View> : null}
         <Files sections={sections} incoming={incoming} stopped={stopped} />
         <SheetActions>
@@ -160,7 +163,7 @@ export const dropSheet = (id: DropId): ComponentType =>
 const endedLine = (drop: Drop, incoming: boolean): string => {
   switch (drop.state) {
     case "done":
-      return drop.files.length === 1 ? `${whereLanded(incoming).replace(/^o/, "O")}` : `All ${String(drop.files.length)} ${whereLanded(incoming)}`;
+      return drop.files.length === 1 ? whereLanded(incoming, "label") : `All ${String(drop.files.length)} ${whereLanded(incoming)}`;
     case "declined":
       return "Declined";
     case "cancelled":

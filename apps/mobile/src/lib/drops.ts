@@ -24,8 +24,9 @@ export const macFolder = "Downloads › Vitals";
 
 export const keepsGoing = Platform.OS === "ios" ? "Keeps going if you leave Vitals, over Wi-Fi or the Tailscale app." : "Keeps going if you leave Vitals.";
 
+/** Under the Transfers lists while something runs. iPhone downloads pause soon after leaving, so it says so there. */
 export const transfersNote =
-  Platform.OS === "ios" ? "Sending keeps going if you leave Vitals. Getting files pauses about 30 seconds after you leave and picks up when you're back." : "Keeps going if you leave Vitals.";
+  Platform.OS === "ios" ? "Sending keeps going if you leave Vitals. Getting files pauses about 30 seconds after you leave and picks up when you're back." : "Transfers keep going if you leave Vitals.";
 
 export type FileKind = "apk" | "video" | "image" | "doc";
 
@@ -185,14 +186,18 @@ export const queuedLine = (queued: QueuedSend): string => (queued.refused === un
 
 export const queuedLabel = (queued: QueuedSend): string => (queued.files.length === 1 ? (queued.files[0]?.name ?? "1 file") : `${String(queued.files.length)} files`);
 
-export const liveLine = (live: DropLive | null, waiting: string | null): string => {
+/** How far a drop got, with the route it moves on while the Mac answers; no route word while it can't be reached. */
+export const liveLine = (live: DropLive | null, waiting: string | null, online: boolean): string => {
   if (waiting !== null) return waiting;
   if (live === null) return "Starting";
   if (live.failed) return "Stopped";
   if (live.stalled) return "Waiting for your Mac";
   const amount = formatAmount(live.done, live.total);
-  return live.route === null ? amount : `${amount} · ${live.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
+  return live.route === null || !online ? amount : `${amount} · ${live.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
 };
+
+/** The tone of a drop's line: failed in red, paused in amber, grey otherwise and whenever the Mac can't be reached. */
+export const lineTone = (failed: boolean, stopped: boolean, online: boolean): "error" | "warning" | "text3" => (failed ? "error" : stopped && online ? "warning" : "text3");
 
 
 export const openSaved = async (file: SavedFile): Promise<void> => {

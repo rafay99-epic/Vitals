@@ -37,7 +37,7 @@ const PdfPage = memo(function PdfPage({ path, page, width, pixels }: { readonly 
     };
   }, [path, page.index, pixels]);
   return (
-    <View style={[styles.page, { width, height: width * page.aspect, backgroundColor: theme.surface }]} accessibilityLabel={`Page ${String(page.index + 1)}`}>
+    <View style={[styles.page, { width, height: width * page.aspect, backgroundColor: theme.surface }, theme.scheme === "light" ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.line2 } : null]} accessibilityLabel={`Page ${String(page.index + 1)}`}>
       {uri === null ? (
         <Txt variant="footnote" tone="text3" tabular>
           {failed ? `Page ${String(page.index + 1)} didn't draw` : String(page.index + 1)}

@@ -212,7 +212,7 @@ export function FolderScreen({ navigation, route }: Props) {
       renderItem={({ item, index }) =>
         item._tag === "entry" ? (
           <Animated.View style={fade}>
-            {lines[index - 1]?._tag === "entry" ? <EntryLine below={item.entry} /> : null}
+            {lines[index - 1]?._tag === "entry" ? <EntryLine /> : null}
             <EntryRow entry={item.entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(item.entry.path)} onPress={open} onLongPress={showSheet} />
           </Animated.View>
         ) : (

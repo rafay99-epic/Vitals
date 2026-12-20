@@ -10,7 +10,7 @@ import { Txt } from "../../kit/Text.tsx";
 import { Progress } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { confirmCancel, holdLine, isOffer, isStopped, liveLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
+import { confirmCancel, holdLine, isOffer, isStopped, lineTone, liveLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
 import { navigationRef } from "../../navigation.ts";
 import { dropSheet } from "./TransferSheet.tsx";
 
@@ -69,13 +69,15 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
   const stopped = isStopped(drop, live, online);
   const title = `${outgoing ? "Sending" : "Getting"} ${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`;
   const value = live === null || live.total === 0 ? 0 : live.done / live.total;
+  const failed = live?.failed === true;
+  const tint = failed ? theme.error : !online ? theme.text3 : stopped ? theme.warning : theme.brand;
   return (
     <Pressable onPress={() => sheet.open(dropSheet(drop.id))} accessibilityRole="button" accessibilityHint="Shows every file" style={[styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }]}>
       <View style={styles.top}>
-        <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={18} color={stopped ? theme.warning : theme.brand} />
+        <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={18} color={tint} />
         <View style={styles.text}>
           <Txt variant="label" lines={1} middle>{title}</Txt>
-          <Txt variant="caption" tone={stopped ? "warning" : "text3"} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online))}</Txt>
+          <Txt variant="caption" tone={lineTone(failed, stopped, online)} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online), online)}</Txt>
         </View>
         {canPause ? (
           <Pressable onPress={() => void remote.drops.pause(drop.id, !paused)} accessibilityRole="button" accessibilityLabel={paused ? "Resume" : "Pause"} hitSlop={SLOP} style={[styles.button, { backgroundColor: theme.surface2 }]}>
@@ -86,7 +88,7 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
           <Icon name="x" size={16} color={theme.text} />
         </Pressable>
       </View>
-      <Progress value={value} tone={stopped ? theme.warning : theme.brand} />
+      <Progress value={value} tone={tint} />
     </Pressable>
   );
 }

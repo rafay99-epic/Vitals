@@ -62,7 +62,7 @@ interface ClipAction {
   readonly run: () => void;
 }
 
-/** Copy and open: text, links and images land on this phone; links open here or on the Mac. */
+/** Copy and open: text, links and images land on this phone; links open here or on your Mac. */
 const takeActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
   const image = clip.kind === "image";
   const copy: ReadonlyArray<ClipAction> =
@@ -74,7 +74,7 @@ const takeActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
   return [
     ...copy,
     { icon: "link", label: "Open on this phone", run: after(() => Linking.openURL(url)) },
-    { icon: "laptop", label: "Open on Mac", needsOperate: true, run: after(() => send(remote, { _tag: "OpenUrl", url }, "Opened on your Mac")) },
+    { icon: "laptop", label: "Open on your Mac", needsOperate: true, run: after(() => send(remote, { _tag: "OpenUrl", url }, "Opened on your Mac")) },
   ];
 };
 
