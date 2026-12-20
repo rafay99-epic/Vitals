@@ -127,7 +127,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
             onAccessibilityAction={(event) => {
               if (event.nativeEvent.actionName === "dismiss") toast.hide();
             }}
-            style={[styles.toast, { backgroundColor: theme.scheme === "dark" ? tone.surface : theme.toast, borderTopColor: tone.line2 }, slide]}
+            style={[styles.toast, { backgroundColor: theme.scheme === "dark" ? tone.surface2 : theme.toast, borderTopColor: tone.line2 }, slide]}
           >
             <View accessible accessibilityLabel={message.text} accessibilityHint="Swipe sideways to dismiss" style={styles.body}>
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

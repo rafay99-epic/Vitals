@@ -45,7 +45,7 @@ const endingOf = (receipts: ReadonlyArray<CommandReceipt>, now: number): { reado
   return last === undefined || ending === undefined || last.deadlineAt === null ? null : { ending, at: last.deadlineAt, deviceId: last.deviceId };
 };
 
-/** After this many failed tries the notice stops counting down and says the Mac is away. */
+/** After this many failed tries (and a minute with no reading) the notice stops counting down and says the Mac is away. */
 const AWAY_AFTER = 4;
 
 /** Shows only after half a second, so a quick connect never flashes it. */
@@ -105,20 +105,36 @@ function Unreachable({ state, name }: { readonly state: Trouble; readonly name: 
   const now = useNow(1000);
   const who = name ?? "your Mac";
   const Who = name ?? "Your Mac";
-  const tryNow = () => remote.connection.wake("manual");
+  // When Try now was pressed, so the press shows busy even once the notice has stopped showing background tries.
+  const [pressedAt, setPressedAt] = useState<number | null>(null);
+  const tryNow = () => {
+    setPressedAt(Date.now());
+    remote.connection.wake("manual");
+  };
   const failed = state._tag === "Backoff" ? state.attempt : state.attempt - 1;
-  // A retry under 3 s away is as good as running: the notice says so once, busy, instead of offering Try now beside "Trying again now".
-  const trying = state._tag === "Connecting" || state.retryAt - now < SOON_MS;
+  // Away means a few tries failed and nothing came in for a minute, so "away" never sits beside "last seen just now".
+  const away = failed >= AWAY_AFTER && (at === null || now - at >= AWAY_MS);
+  const pressed = pressedAt !== null && now - pressedAt < PRESS_MS;
+  // While it still counts down, a retry under 3 s away reads as running: busy once, not Try now beside "Trying again
+  // now". Once away, background tries stay quiet and Try now stays put; only a press shows busy.
+  const running = state._tag === "Connecting" || state.retryAt - now < SOON_MS;
+  const trying = running && (!away || pressed);
   const action = trying ? { action: "Trying", busy: true } : { action: "Try now", onAction: tryNow };
   const seen = at === null ? "" : ` · last seen ${seenAgo(at, now)}`;
   const ended = endingOf(receipts, now);
   if (ended !== null) return <Notice icon={ended.ending.icon} tone="neutral" title={ended.ending.title(Who)} detail={`${ended.deviceId === remote.credentials.deviceId ? "From this phone" : "From another device"} at ${formatClock(ended.at)} · ${ended.ending.detail.toLowerCase()}`} {...action} />;
   if (asleep !== null) return <Notice icon="moonStars" tone="neutral" title={`${Who} is asleep`} detail={`Since ${formatClock(asleep)} · reconnects when it wakes`} {...action} />;
-  if (failed >= AWAY_AFTER) return <Notice icon="wifiSlash" tone="warning" title={`${Who} is away`} detail={`Reconnects on its own${seen}`} {...action} />;
+  if (away) return <Notice icon="wifiSlash" tone="warning" title={`${Who} is away`} detail={`Reconnects on its own${seen}`} {...action} />;
   const routes = state._tag === "Backoff" ? triedRoutes(state.failures) : "";
-  const detail = trying ? (routes === "" ? "Wi-Fi first, then Tailscale" : `Tried ${routes}`) : `Next try in ${secondsLeft(state.retryAt, now)}${routes === "" ? "" : ` · tried ${routes}`}`;
+  const detail = state._tag === "Connecting" || trying ? (routes === "" ? "Wi-Fi first, then Tailscale" : `Tried ${routes}`) : `Next try in ${secondsLeft(state.retryAt, now)}${routes === "" ? "" : ` · tried ${routes}`}`;
   return <Notice icon="wifiSlash" tone="warning" title={`Can't reach ${who}`} detail={detail} {...action} />;
 }
 
 /** A retry closer than this reads as "now" rather than a countdown that flickers through 2 s, 1 s, 0 s. */
 const SOON_MS = 3000;
+
+/** No reading for this long, after AWAY_AFTER failed tries, and the Mac reads as away. */
+const AWAY_MS = 60_000;
+
+/** How long a press of Try now shows busy while the Mac is away. */
+const PRESS_MS = 6000;

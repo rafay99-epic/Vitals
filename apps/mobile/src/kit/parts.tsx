@@ -160,7 +160,7 @@ export function Row({
   readonly accessibilityLabel?: string | undefined;
   /** A file name keeps one line and loses its middle, so the extension stays; other titles wrap to two lines. */
   readonly fileName?: boolean;
-  /** Puts the icon in a 36 dp slot on the gutter, so the row's title lines up with file and clip rows that show thumbnails. */
+  /** Centers the icon in a 36 dp slot, as file and clip rows centre their icons and thumbnails, so titles and icons line up. */
   readonly wide?: boolean;
   /** While the order it sent runs: a small spinner in place of the trailing mark, and no second tap. */
   readonly busy?: boolean;
@@ -212,7 +212,7 @@ export function Row({
   // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
   const control =
     trailing.kind === "switch" ? (
-      <Switch value={on} onValueChange={ask} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={on || theme.scheme === "dark" ? theme.knob : theme.text3} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
+      <Switch value={on} onValueChange={ask} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={theme.knob} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
     ) : null;
   if (onPress === undefined && trailing.kind === "switch") {
     // The whole row flips the switch, as Android lists do; screen readers hear one switch, not a row and a switch.
@@ -385,7 +385,7 @@ export function Notice({ icon, tone, title, detail, action, onAction, busy = fal
     <>
       <Icon name={icon} size={22} color={colors.fg} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant="label" tone={dim ? "text3" : "text"}>{title}</Txt>
+        <Txt variant="bodyStrong" tone={dim ? "text3" : "text"}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
       {action === undefined ? null : <TextAction label={action} onPress={onAction} busy={busy} />}
@@ -600,7 +600,7 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
   }, [x, found, segment]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="radiogroup" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2, opacity: disabled ? 0.5 : 1 }]} accessibilityRole="radiogroup" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {segment === 0 || found === -1 ? null : <Animated.View pointerEvents="none" style={[styles.thumb, { width: segment, backgroundColor: theme.segment, borderColor: theme.ring }, thumb]} />}
       {options.map((option) => {
         const on = option.value === value;
@@ -611,7 +611,7 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
         };
         return (
           <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} android_ripple={{ color: theme.selected, borderless: false }} style={styles.segment}>
-            <Txt variant={on ? "label" : "callout"} style={{ color: disabled ? theme.textDisabled : on ? theme.text : theme.text2 }}>{option.label}</Txt>
+            <Txt variant="label" style={{ color: on ? theme.text : theme.text2, fontWeight: on ? "600" : "500" }}>{option.label}</Txt>
           </Pressable>
         );
       })}
@@ -655,7 +655,7 @@ const styles = StyleSheet.create({
   noticeBody: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingVertical: 12 },
   noticePress: { marginHorizontal: -16, paddingHorizontal: 16 },
   switchRow: { marginHorizontal: -16, paddingHorizontal: 16 },
-  wideLead: { width: WIDE_LEAD, alignItems: "flex-start" },
+  wideLead: { width: WIDE_LEAD, alignItems: "center" },
   waiting: { minHeight: 56, justifyContent: "center" },
   away: { minHeight: 44, justifyContent: "center" },
   textAction: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -710,7 +710,7 @@ export function SearchField({ value, onChangeText, placeholder, disabled = false
 const fieldEdge = (theme: Theme, focused: boolean, invalid = false): ViewStyle => ({ borderWidth: focused || invalid ? 2 : 1, borderColor: invalid ? theme.errorBorder : focused ? theme.brandText : theme.ring });
 
 const searchStyles = StyleSheet.create({
-  field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, borderRadius: radius.m, paddingHorizontal: 12 },
+  field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, borderRadius: radius.full, paddingHorizontal: 16 },
   input: { flex: 1, fontSize: 17, paddingVertical: 8 },
   clear: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
 });
