@@ -1,7 +1,7 @@
 import { haptics } from "@vitals/app/lib/haptics.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Icon, type IconName } from "./Icon.tsx";
@@ -11,7 +11,10 @@ import { pinnedHeight } from "./toast.tsx";
 
 const ios = Platform.OS === "ios";
 
-export function Screen({ children, bottomInset = 120, padded = true }: { readonly children: ReactNode; readonly bottomInset?: number; readonly padded?: boolean }) {
+/** Pull to refresh: `refreshing` while the Mac is asked again; `enabled` false while there is nothing to ask. */
+export type Refresh = { readonly refreshing: boolean; readonly onRefresh: () => void; readonly enabled?: boolean };
+
+export function Screen({ children, bottomInset = 120, padded = true, refresh }: { readonly children: ReactNode; readonly bottomInset?: number; readonly padded?: boolean; readonly refresh?: Refresh | undefined }) {
   const theme = useTheme();
   const pinned = useStore(pinnedHeight);
   return (
@@ -19,6 +22,8 @@ export function Screen({ children, bottomInset = 120, padded = true }: { readonl
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      refreshControl={refresh === undefined ? undefined : <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} enabled={refresh.enabled ?? true} tintColor={theme.text3} colors={[theme.text2]} progressBackgroundColor={theme.surface2} />}
       contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset + pinned, gap: 8 }}
     >
       {children}
@@ -386,7 +391,7 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
 }
 
 /** A thin bar for real progress. It glides to each new value instead of stepping, and never loops. */
-export function Progress({ value, tone }: { readonly value: number; readonly tone?: string | undefined }) {
+export function Progress({ value, tone, height = 4 }: { readonly value: number; readonly tone?: string | undefined; readonly height?: number }) {
   const theme = useTheme();
   const clamped = Math.max(0, Math.min(1, value));
   const fill = useSharedValue(clamped);
@@ -395,8 +400,8 @@ export function Progress({ value, tone }: { readonly value: number; readonly ton
   }, [fill, clamped]);
   const bar = useAnimatedStyle(() => ({ width: `${fill.get() * 100}%` }));
   return (
-    <View style={{ height: 4, borderRadius: radius.full, backgroundColor: theme.surface2, overflow: "hidden" }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}>
-      <Animated.View style={[{ height: 4, borderRadius: radius.full, backgroundColor: tone ?? theme.brand }, bar]} />
+    <View style={{ height, borderRadius: radius.full, backgroundColor: theme.surface2, overflow: "hidden" }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}>
+      <Animated.View style={[{ height, borderRadius: radius.full, backgroundColor: tone ?? theme.brand }, bar]} />
     </View>
   );
 }

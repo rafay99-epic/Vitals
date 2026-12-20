@@ -4,7 +4,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { CommandReceipt } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
-import { useEffect, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 
 import type { IconName } from "./kit/Icon.tsx";
 import { Notice } from "./kit/parts.tsx";
@@ -67,6 +67,11 @@ function Connecting({ who }: { readonly who: string }) {
  * the next try), away (stopped counting), or asleep. Each has Try now. Nothing renders while the Mac answers.
  */
 export function Reach() {
+  return useReach();
+}
+
+/** The reach notice as an element, or null while the Mac answers, for screens that stack it with other notices. */
+export function useReach(): ReactElement | null {
   const remote = useRemote();
   const state = useStore(remote.connection.state);
   const asleep = useStore(remote.events.asleepSince);

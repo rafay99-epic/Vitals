@@ -16,7 +16,7 @@ export const RULES: Record<GuardRuleKind, { readonly title: string; readonly det
   swapGrowth: { title: "Swap growing", detail: (rule) => `above ${String(rule.threshold)} GB and still growing ${held(rule.holdSeconds)}` },
   cpuSaturated: { title: "CPU saturated", detail: (rule) => `above ${String(rule.threshold)}% ${held(rule.holdSeconds)}` },
   agentOverload: { title: "Agent crowd", detail: (rule) => `${String(rule.threshold)} or more agents ${held(rule.holdSeconds)}` },
-  emulatorStack: { title: "Emulators fighting", detail: (rule) => `${String(rule.threshold)} or more emulators under pressure ${held(rule.holdSeconds)}` },
+  emulatorStack: { title: "Emulators short on memory", detail: (rule) => `${String(rule.threshold)} or more emulators under pressure ${held(rule.holdSeconds)}` },
   thermal: { title: "Thermal", detail: (rule) => `${level(THERMAL_LEVEL, rule.threshold)} or worse ${held(rule.holdSeconds)}` },
 };
 
