@@ -345,7 +345,7 @@ export function Banner(props: { readonly icon: IconName; readonly tone: StatusTo
  * A tappable word (Try now, See all, Undo): brand text, a 48 dp target, a ripple on Android and a fade on iOS.
  * `busy` greys it while its work runs.
  */
-export function TextAction({ label, onPress, busy = false, disabled = false }: { readonly label: string; readonly onPress?: (() => void) | undefined; readonly busy?: boolean; readonly disabled?: boolean }) {
+export function TextAction({ label, onPress, busy = false, disabled = false, spoken }: { readonly label: string; readonly onPress?: (() => void) | undefined; readonly busy?: boolean; readonly disabled?: boolean; /** What screen readers hear when the word alone repeats down a list ("AI agents, calm these"). */ readonly spoken?: string | undefined }) {
   const theme = useTheme();
   const off = busy || disabled || onPress === undefined;
   return (
@@ -353,7 +353,7 @@ export function TextAction({ label, onPress, busy = false, disabled = false }: {
       key={busy ? "busy" : "idle"}
       onPress={onPress}
       disabled={off}
-      accessibilityLabel={label}
+      accessibilityLabel={spoken ?? label}
       hitSlop={{ left: 8, right: 8 }}
       accessibilityRole="button"
       accessibilityState={busy ? { busy: true, disabled: true } : { disabled: off }}
@@ -497,7 +497,7 @@ const buttonColors = (theme: Theme, type: ButtonType, pressed: boolean): { reado
 /** What a disabled button sits on: a text button stays bare, a filled one turns grey. */
 const disabledFill = (theme: Theme, type: ButtonType): string => (type === "tertiary" ? "transparent" : theme.surface2);
 
-export function Button({ label, onPress, type = "primary", size = "lg", icon, disabled = false, busy = false, grow = true }: { readonly label: string; readonly onPress: () => void; readonly type?: ButtonType; readonly size?: "lg" | "md"; readonly icon?: IconName | undefined; readonly disabled?: boolean; readonly busy?: boolean; readonly grow?: boolean }) {
+export function Button({ label, onPress, type = "primary", size = "lg", icon, disabled = false, busy = false, grow = true, hint }: { readonly label: string; readonly onPress: () => void; readonly type?: ButtonType; readonly size?: "lg" | "md"; readonly icon?: IconName | undefined; readonly disabled?: boolean; readonly busy?: boolean; readonly grow?: boolean; /** What screen readers hear after the label, for example why the button is off. */ readonly hint?: string | undefined }) {
   const theme = useTheme();
   return (
     <Pressable
@@ -507,6 +507,7 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
       disabled={disabled || busy}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityState={busy ? { disabled: true, busy: true } : { disabled }}
       android_ripple={type === "tertiary" ? { color: theme.selected, borderless: false } : { color: theme.selected }}
       style={({ pressed }) => {
