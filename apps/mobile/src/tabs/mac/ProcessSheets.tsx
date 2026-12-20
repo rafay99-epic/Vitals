@@ -1,4 +1,5 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { useLive } from "@vitals/app/state/useVitals.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
 import { Store } from "@vitals/client-runtime";
 import type { Command, Emulator, ProcessActionKind, ProcessRef, ProcessRow, RunningApp } from "@vitals/contracts";
@@ -27,17 +28,36 @@ export const usage = (row: ProcessRow, cores: number): string => {
  */
 export const awakeFor = new Store<(ProcessRef & { readonly name: string }) | null>(null);
 
+/**
+ * Orders on their way from a process or app sheet, by `orderKey`: that row in Apps shows busy until the Mac's receipt
+ * lands, so a second tap can't send the same order twice.
+ */
+export const inFlight = new Store<ReadonlySet<string>>(new Set());
+
+/** A process's key in `inFlight`: its pid and start time, or the pid alone for an open app the Mac lists no process for. */
+export const orderKey = (pid: number, startTimeMs: number | null): string => `${String(pid)}-${startTimeMs === null ? "app" : String(startTimeMs)}`;
+
+/** Marks `key` in flight until `sent` settles. */
+const track = (key: string, sent: Promise<boolean>): void => {
+  inFlight.set(new Set([...inFlight.get(), key]));
+  void sent.finally(() => inFlight.set(new Set([...inFlight.get()].filter((each) => each !== key))));
+};
+
+/** What a sheet says under its title while the Mac doesn't answer, its actions greyed. */
+const OFFLINE = "Needs your Mac";
+
 export const EMULATOR_KIND: Record<Emulator["kind"], string> = { ios: "iOS Simulator", android: "Android emulator" };
 
 const WATCH_ONLY = "This phone can only watch. Turn on control for it in Vitals on the Mac.";
 
 type Run = (command: Command, done: string, undo?: { readonly command: Command; readonly done: string }) => void;
 
-const useRun = (): Run => {
+/** Closes the sheet and sends an order for the process under `key`, which stays in flight until its receipt lands. */
+const useRun = (key: string): Run => {
   const remote = useRemote();
   return (command, done, undo) => {
     sheet.close();
-    void send(remote, command, done, undo);
+    track(key, send(remote, command, done, undo));
   };
 };
 
@@ -59,26 +79,28 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
     const remote = useRemote();
     const access = useAccess();
     const theme = useTheme();
-    const run = useRun();
-    const fire = (command: Command, done: string) => void send(remote, command, done);
+    const live = useLive();
+    const key = orderKey(row.pid, row.startTimeMs);
+    const run = useRun(key);
+    const fire = (command: Command, done: string) => track(key, send(remote, command, done));
     const canEnd = access.destructive && row.group !== "protected";
     return (
       <>
-        <SheetTitle title={row.name} detail={[GROUP_NAME[row.group], started].filter((part) => part !== null).join(" · ")} />
+        <SheetTitle title={row.name} detail={live ? [GROUP_NAME[row.group], started].filter((part) => part !== null).join(" · ") : OFFLINE} />
         {row.group === "protected" ? <Note>macOS needs this one. Vitals does not pause, slow or quit it.</Note> : null}
         {row.group !== "protected" && !access.operate ? <Note>{WATCH_ONLY}</Note> : null}
         <List>
           {row.group !== "protected" && access.operate && row.paused ? (
-            <Row icon="play" title="Resume" detail="Picks up where it stopped" onPress={() => run(act(row, "resume"), `${row.name} resumed`, { command: act(row, "pause"), done: `${row.name} paused` })} />
+            <Row icon="play" title="Resume" disabled={!live} detail="Picks up where it stopped" onPress={() => run(act(row, "resume"), `${row.name} resumed`, { command: act(row, "pause"), done: `${row.name} paused` })} />
           ) : null}
           {row.group !== "protected" && access.operate && !row.paused ? (
-            <Row icon="pause" title="Pause" detail="Freezes it. Resume any time." onPress={() => run(act(row, "pause"), `${row.name} paused`, { command: act(row, "resume"), done: `${row.name} resumed` })} />
+            <Row icon="pause" title="Pause" disabled={!live} detail="Freezes it. Resume any time." onPress={() => run(act(row, "pause"), `${row.name} paused`, { command: act(row, "resume"), done: `${row.name} resumed` })} />
           ) : null}
           {row.group !== "protected" && access.operate ? (
             row.throttled ? (
-              <Row icon="arrowUp" title="Normal priority" detail="Back to full speed" onPress={() => run(act(row, "unthrottle"), `${row.name} back to normal`, { command: act(row, "throttle"), done: `${row.name} slowed down` })} />
+              <Row icon="arrowUp" title="Normal priority" disabled={!live} detail="Back to full speed" onPress={() => run(act(row, "unthrottle"), `${row.name} back to normal`, { command: act(row, "throttle"), done: `${row.name} slowed down` })} />
             ) : (
-              <Row icon="hourglassMedium" title="Slow it down" detail="Lets other apps go first" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
+              <Row icon="hourglassMedium" title="Slow it down" disabled={!live} detail="Lets other apps go first" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
             )
           ) : null}
           {row.group !== "protected" && access.operate ? (
@@ -86,10 +108,11 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
               icon="coffee"
               title="Keep Mac awake"
               detail={`Until ${row.name} quits`}
+              disabled={!live}
               onPress={() => {
                 const target = { pid: row.pid, startTimeMs: row.startTimeMs };
                 sheet.close();
-                void send(remote, { _tag: "KeepAwake", until: null, display: false, whileProcess: target }, `Keeping your Mac awake until ${row.name} quits`).then((ok) => {
+                void send(remote, { _tag: "KeepAwake", until: null, display: false, whileProcess: target }, `Keeping your Mac awake until ${row.name} quits`, { command: { _tag: "AllowSleep" }, done: "Your Mac can sleep again" }).then((ok) => {
                   if (ok) awakeFor.set({ ...target, name: row.name });
                 });
               }}
@@ -101,14 +124,15 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
               iconTone={theme.error}
               title="Stop emulator"
               titleTone="error"
+              disabled={!live}
               onPress={() => confirm(`Stop ${emulator.name}?`, "Anything unsaved in it is lost.", "Stop", () => fire({ _tag: "StopEmulator", kind: emulator.kind, id: emulator.id }, `Stopping ${emulator.name}`))}
             />
           ) : null}
           {canEnd ? (
-            <Row icon="x" title="Quit" detail="Lets it save and close" onPress={() => confirm(`Quit ${row.name}?`, "It gets the chance to save and close.", "Quit", () => fire(act(row, "terminate"), `Asked ${row.name} to quit`))} />
+            <Row icon="x" title="Quit" detail="Lets it save and close" disabled={!live} onPress={() => confirm(`Quit ${row.name}?`, "It gets the chance to save and close.", "Quit", () => fire(act(row, "terminate"), `Asked ${row.name} to quit`))} />
           ) : null}
           {canEnd ? (
-            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
+            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." disabled={!live} onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
           ) : null}
         </List>
         <SheetCancel />
@@ -123,9 +147,10 @@ export function emulatorSheet(emulator: Emulator) {
     const remote = useRemote();
     const access = useAccess();
     const theme = useTheme();
+    const live = useLive();
     return (
       <>
-        <SheetTitle title={emulator.name} detail={EMULATOR_KIND[emulator.kind]} />
+        <SheetTitle title={emulator.name} detail={live ? EMULATOR_KIND[emulator.kind] : OFFLINE} />
         {access.destructive ? null : <Note>Stopping emulators is off for this phone.</Note>}
         <List>
           {access.destructive ? (
@@ -134,6 +159,7 @@ export function emulatorSheet(emulator: Emulator) {
               iconTone={theme.error}
               title="Stop emulator"
               titleTone="error"
+              disabled={!live}
               onPress={() => confirm(`Stop ${emulator.name}?`, "Anything unsaved in it is lost.", "Stop", () => void send(remote, { _tag: "StopEmulator", kind: emulator.kind, id: emulator.id }, `Stopping ${emulator.name}`))}
             />
           ) : null}
@@ -150,22 +176,25 @@ export function appSheet(app: RunningApp, row: ProcessRow | null, started: strin
     const remote = useRemote();
     const access = useAccess();
     const theme = useTheme();
-    const run = useRun();
+    const live = useLive();
+    const key = orderKey(app.pid, row?.startTimeMs ?? null);
+    const run = useRun(key);
+    const fire = (command: Command, done: string) => track(key, send(remote, command, done));
     const ref = { pid: app.pid, bundleId: app.bundleId };
     const isProtected = row?.group === "protected";
-    const detail = [app.active ? "In front" : app.hidden ? "Hidden" : "Open", started].filter((part) => part !== null).join(" · ");
+    const detail = live ? [app.active ? "In front" : app.hidden ? "Hidden" : "Open", started].filter((part) => part !== null).join(" · ") : OFFLINE;
     return (
       <>
         <SheetTitle title={app.name} detail={detail} />
         {isProtected ? <Note>macOS needs this one. Vitals does not quit it.</Note> : null}
         {access.operate ? null : <Note>{WATCH_ONLY}</Note>}
         <List>
-          {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running out of sight" onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
+          {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running out of sight" disabled={!live} onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
           {access.destructive && !isProtected ? (
-            <Row icon="x" title="Quit" detail="Lets it save and close" onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => void send(remote, { _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
+            <Row icon="x" title="Quit" detail="Lets it save and close" disabled={!live} onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => fire({ _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
           ) : null}
           {access.destructive && !isProtected ? (
-            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => void send(remote, { _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
+            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." disabled={!live} onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force quit", () => fire({ _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
           ) : null}
         </List>
         <SheetCancel />

@@ -170,6 +170,9 @@ const ASKED_MS = 5000;
 const untilQuits = (target: ProcessRef, known: (ProcessRef & { readonly name: string }) | null): string =>
   known !== null && known.pid === target.pid && known.startTimeMs === target.startTimeMs ? `Until ${known.name} quits` : "Until an app quits";
 
+/** A switch's order landed, but the Mac never reported the change and the switch went back. */
+const unreported = () => toast.show("Your Mac didn't report the change", { tone: "bad" });
+
 function KeepAwake({ live }: { readonly live: boolean }) {
   const remote = useRemote();
   const access = useAccess();
@@ -197,18 +200,18 @@ function KeepAwake({ live }: { readonly live: boolean }) {
     void send(remote, { _tag: "KeepAwake", until, display: screen, whileProcess: null }, `Keeping your Mac awake for ${next === "1h" ? "1 hour" : "4 hours"}`).then(done);
   };
   // Free to sleep, turning the screen on keeps the Mac awake too, for an hour, and "1 hour" shows chosen at once;
-  // otherwise it changes only the screen.
-  const keepScreen = (display: boolean) => {
+  // otherwise it changes only the screen. Resolves whether the order landed, so a refused one snaps the switch back.
+  const keepScreen = (display: boolean): Promise<boolean> => {
     if (state?.active !== true) {
-      if (!display) return;
+      if (!display) return Promise.resolve(false);
       setAsked({ value: "1h", from: state });
-      void send(remote, { _tag: "KeepAwake", until: Date.now() + HOUR, display: true, whileProcess: null }, "Keeping your Mac and its screen awake for 1 hour").then((ok) => {
-        if (!ok) return setAsked(null);
-        setChosen("1h");
+      return send(remote, { _tag: "KeepAwake", until: Date.now() + HOUR, display: true, whileProcess: null }, "Keeping your Mac and its screen awake for 1 hour").then((ok) => {
+        if (ok) setChosen("1h");
+        else setAsked(null);
+        return ok;
       });
-      return;
     }
-    void send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
+    return send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
   };
   // Until the Mac answers there is nothing honest to show: no "Off", no selected option, no screen switch.
   const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until !== null ? `Until ${formatClock(state.until)}` : state.whileProcess !== null ? untilQuits(state.whileProcess, process) : "Until you stop it";
@@ -218,9 +221,9 @@ function KeepAwake({ live }: { readonly live: boolean }) {
       <Row
         icon="sun"
         title="Keep the screen on"
-        detail={live && state === null ? "Your Mac hasn't reported this yet" : undefined}
+        detail={!live ? undefined : state === null ? "Your Mac hasn't reported this yet" : state.active ? undefined : "Also keeps the Mac awake for 1 hour"}
         disabled={!live || !access.operate || state === null}
-        trailing={{ kind: "switch", on: screen, onChange: keepScreen, onRevert: () => toast.show("Didn't reach your Mac", { tone: "bad" }) }}
+        trailing={{ kind: "switch", on: screen, onChange: keepScreen, onRevert: unreported }}
       />
     </Section>
   );
@@ -228,10 +231,13 @@ function KeepAwake({ live }: { readonly live: boolean }) {
 
 type Ending = "Restart" | "ShutDown" | "LogOut";
 
-const ENDINGS: Record<Ending, { readonly title: (who: string) => string; readonly action: string; readonly command: Command }> = {
-  Restart: { title: (who) => `Restart ${who}?`, action: "Restart", command: { _tag: "Restart", graceSeconds: GRACE_SECONDS } },
-  ShutDown: { title: (who) => `Shut down ${who}?`, action: "Shut Down", command: { _tag: "ShutDown", graceSeconds: GRACE_SECONDS } },
-  LogOut: { title: (who) => `Log out of ${who}?`, action: "Log Out", command: { _tag: "LogOut", graceSeconds: GRACE_SECONDS } },
+/** Every power confirm ends with it: the order waits out the grace window, and the countdown bar can stop it. */
+const COUNTDOWN = `It starts in ${String(GRACE_SECONDS)} seconds. You can cancel from the bar at the bottom.`;
+
+const ENDINGS: Record<Ending, { readonly title: (who: string) => string; readonly message: string; readonly action: string; readonly command: Command }> = {
+  Restart: { title: (who) => `Restart ${who}?`, message: "Open apps may ask to save first. Vitals reconnects when it's back.", action: "Restart", command: { _tag: "Restart", graceSeconds: GRACE_SECONDS } },
+  ShutDown: { title: (who) => `Shut down ${who}?`, message: "Open apps may ask to save first.", action: "Shut down", command: { _tag: "ShutDown", graceSeconds: GRACE_SECONDS } },
+  LogOut: { title: (who) => `Log out of ${who}?`, message: "Open apps may ask to save first. Vitals reconnects when you log back in.", action: "Log out", command: { _tag: "LogOut", graceSeconds: GRACE_SECONDS } },
 };
 
 /** What each section that needs the Mac (Power, Control, Keep awake) says beside its title while the Mac doesn't answer. */
@@ -253,7 +259,7 @@ function PowerRows({ onSent }: { readonly onSent?: () => void }) {
   const busy = useStore(sending);
   const confirm = (ending: Ending) => {
     const spec = ENDINGS[ending];
-    Alert.alert(spec.title(who), `Open apps may ask to save first. It starts in ${String(GRACE_SECONDS)} seconds. You can cancel from the bar at the bottom.`, [
+    Alert.alert(spec.title(who), `${spec.message} ${COUNTDOWN}`, [
       { text: "Cancel", style: "cancel" },
       {
         text: spec.action,
@@ -329,7 +335,7 @@ function Control({ live }: { readonly live: boolean }) {
         title="Mute"
         detail={live && unheard ? "Your Mac hasn't reported its sound" : undefined}
         disabled={!live || !access.operate || unheard}
-        trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted"), onRevert: () => toast.show("Didn't reach your Mac", { tone: "bad" }) }}
+        trailing={{ kind: "switch", on: muted, onChange: (next) => send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted"), onRevert: unreported }}
       />
       <Row icon="speakerHigh" title="Play a sound on the Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
       <Row icon="link" title="Open a link" disabled={!live || !access.operate} onPress={() => sheet.open(LinkSheet)} />
@@ -404,7 +410,7 @@ function Attention() {
         onAction={() =>
           Alert.alert(`Pair again with ${reset}?`, "This phone forgets the old pairing, then you pick the Mac on the next screen.", [
             { text: "Cancel", style: "cancel" },
-            { text: "Pair Again", onPress: () => void sessions.forget() },
+            { text: "Pair again", onPress: () => void sessions.forget() },
           ])
         }
       />
@@ -482,7 +488,7 @@ export function MacScreen({ navigation }: Props) {
     <Screen>
       <Header freshness={freshness} onOpen={() => navigation.navigate("Connection")} />
       <Attention />
-      <Section title={heading.title} meta={heading.meta}>
+      <Section title={heading.title} meta={heading.meta} inset={36}>
         <Grid>
           {tiles.map((tile, index) => (
             <LiveTile key={tile.id} def={tile} freshness={freshness} reserveNote={tile.note !== undefined || tiles[index ^ 1]?.note !== undefined} onOpen={openTile} />
@@ -492,7 +498,7 @@ export function MacScreen({ navigation }: Props) {
           <Mini key={mini.id} def={mini} freshness={freshness} onOpen={(def) => open(def.channel)} />
         ))}
       </Section>
-      <Section>
+      <Section inset={36}>
         <Row icon="appWindow" title="Apps" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
         <Row icon="terminalWindow" title="Terminal" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
       </Section>

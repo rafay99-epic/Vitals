@@ -1,6 +1,7 @@
 import { type RouteProp, useFocusEffect, useRoute } from "@react-navigation/native";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { sizedAgo } from "@vitals/app/state/disk.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import { freshnessOf } from "@vitals/app/state/vitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
@@ -13,7 +14,7 @@ import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
 import { GROUP } from "../alerts/groups.ts";
 import { keptLine } from "./freshness.ts";
-import { appSheet, EMULATOR_KIND, emulatorSheet, processSheet, usage } from "./ProcessSheets.tsx";
+import { appSheet, EMULATOR_KIND, emulatorSheet, inFlight, orderKey, processSheet, usage } from "./ProcessSheets.tsx";
 
 type GroupKey = "apps" | ProcessGroupId;
 type SortBy = "cpu" | "memory";
@@ -103,9 +104,17 @@ const repeatedNames = (list: ReadonlyArray<Item>): ReadonlySet<string> => {
   return repeated;
 };
 
-/** One row of the table: the name, what it is or its state under it, and its usage on the right. It opens its sheet. */
+/** The key an order from this row's sheet is tracked under, `null` for an emulator with no process. */
+const keyOf = (item: Item): string | null => (item.kind === "app" ? orderKey(item.app.pid, item.row?.startTimeMs ?? null) : item.kind === "process" ? orderKey(item.row.pid, item.row.startTimeMs) : null);
+
+/**
+ * One row of the table: the name, what it is or its state under it, and its usage on the right. It opens its sheet,
+ * and shows busy while an order sent from that sheet is on its way.
+ */
 function ItemRow({ item, disabled, started, cores }: { readonly item: Item; readonly disabled: boolean; readonly started: string | null; readonly cores: number }) {
   const row = item.row;
+  const sending = useStore(inFlight);
+  const key = keyOf(item);
   const tags = [
     item.kind === "app" && row?.group === "protected" ? "System" : null,
     row?.paused === true ? "Paused" : null,
@@ -113,15 +122,18 @@ function ItemRow({ item, disabled, started, cores }: { readonly item: Item; read
     item.kind === "app" && item.app.active ? "In front" : null,
   ].filter((tag) => tag !== null);
   const parts = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : null, started, ...tags].filter((part) => part !== null);
+  // "started 2 h ago" reads lowercase after a middot and takes a capital when it leads the line.
+  const line = parts.join(" · ");
   const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row, started) : item.kind === "emulator" ? emulatorSheet(item.emulator) : processSheet(item.row, item.emulator, started));
   return (
     <Row
       title={item.name}
-      detail={parts.length === 0 ? undefined : parts.join(" · ")}
+      detail={line === "" ? undefined : `${line.charAt(0).toUpperCase()}${line.slice(1)}`}
       detailTone={row?.paused === true && !disabled ? "warning" : "text3"}
       trailing={row === null ? { kind: "more" } : { kind: "value", text: usage(row, cores), tone: disabled ? "textStale" : "text2", more: true }}
       onPress={open}
       disabled={disabled}
+      busy={key !== null && sending.has(key)}
     />
   );
 }
