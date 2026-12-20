@@ -1,4 +1,5 @@
 import { haptics } from "@vitals/app/lib/haptics.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { Children, Fragment, isValidElement, type ReactNode, useEffect } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -6,17 +7,19 @@ import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming 
 import { Icon, type IconName } from "./Icon.tsx";
 import { Txt, type Tone } from "./Text.tsx";
 import { radius, type Theme, useTheme } from "./theme.ts";
+import { pinnedHeight } from "./toast.tsx";
 
 const ios = Platform.OS === "ios";
 
 export function Screen({ children, bottomInset = 120, padded = true }: { readonly children: ReactNode; readonly bottomInset?: number; readonly padded?: boolean }) {
   const theme = useTheme();
+  const pinned = useStore(pinnedHeight);
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset, gap: 8 }}
+      contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset + pinned, gap: 8 }}
     >
       {children}
     </ScrollView>

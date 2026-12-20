@@ -29,6 +29,9 @@ const ACTION_HOLD_MS = 8000;
 const ease = Easing.bezier(0.2, 0.9, 0.3, 1);
 
 const current = new Store<Message | null>(null);
+
+/** How tall the pinned strips above the tabs are right now, so scrolling screens can end above them. */
+export const pinnedHeight = new Store<number>(0);
 let nextId = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -104,7 +107,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
           </Animated.View>
         </View>
       )}
-      <View pointerEvents="box-none" style={[styles.bottom, { bottom: insets.bottom + TAB_BAR + 8 }]}>
+      <View pointerEvents="box-none" onLayout={(event) => pinnedHeight.set(Math.round(event.nativeEvent.layout.height))} style={[styles.bottom, { bottom: insets.bottom + TAB_BAR + 8 }]}>
         {pinned}
       </View>
     </>
