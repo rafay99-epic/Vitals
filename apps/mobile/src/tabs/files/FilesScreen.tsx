@@ -255,8 +255,8 @@ const tabView = (phone: FsDevice | null, browse: boolean, macFs: boolean | null)
     return macFs ? OPEN : { _tag: "Blocked", title: "Update Vitals on your Mac to browse its files" };
   }
   if (phone.online) return OPEN;
-  if (phone.connected === true) return { _tag: "Blocked", title: `${phone.name} isn't sharing its files`, detail: "On it, open Files and turn on This phone is shared." };
-  return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on This phone is shared, in Files." };
+  if (phone.connected === true) return { _tag: "Blocked", title: `${phone.name} isn't sharing its files`, detail: "On it, open Files and turn on Share this phone." };
+  return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on Share this phone, in Files." };
 };
 
 /** Parts of a count line that aren't zero, joined: "1 coming in · 2 paused", or null when every part is zero. */

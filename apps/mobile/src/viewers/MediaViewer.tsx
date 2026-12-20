@@ -31,7 +31,7 @@ function Sound({ uri }: { readonly uri: string }) {
       <View style={styles.bar}>
         <Progress value={duration > 0 ? currentTime / duration : 0} />
       </View>
-      <Txt variant="callout" tone="text2" tabular>{duration > 0 ? `${clock(currentTime)} of ${clock(duration)}` : clock(currentTime)}</Txt>
+      <Txt variant="footnote" tone="text2" tabular>{duration > 0 ? `${clock(currentTime)} of ${clock(duration)}` : clock(currentTime)}</Txt>
       <View style={styles.button}>
         <Button
           label={isPlaying ? "Pause" : "Play"}

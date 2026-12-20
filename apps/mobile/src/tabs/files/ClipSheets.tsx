@@ -15,7 +15,7 @@ import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.ts
 import { radius, useTheme } from "../../kit/theme.ts";
 import { type Batch, copyToPhone, imageUri, isFile, saveToFolder, saveToPhotos, sendBatch, shareClip } from "../../lib/clips.ts";
 import { keepsGoing, macFolder, sendDrop, useFilesBlock } from "../../lib/drops.ts";
-import { send, useAccess } from "../../lib/remote.ts";
+import { macIcon, send, useAccess, useMac } from "../../lib/remote.ts";
 import { toast } from "../../kit/toast.tsx";
 
 /** Monospace for clipboard text, where spacing and code matter. */
@@ -63,7 +63,7 @@ interface ClipAction {
 }
 
 /** Copy and open: text, links and images land on this phone; links open here or on your Mac. */
-const takeActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
+const takeActions = (remote: Remote, clip: Clip, mac: IconName): ReadonlyArray<ClipAction> => {
   const image = clip.kind === "image";
   const copy: ReadonlyArray<ClipAction> =
     clip.kind === "text" || clip.kind === "link" || image
@@ -74,7 +74,7 @@ const takeActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
   return [
     ...copy,
     { icon: "link", label: "Open on this phone", run: after(() => Linking.openURL(url)) },
-    { icon: "laptop", label: "Open on your Mac", needsOperate: true, run: after(() => send(remote, { _tag: "OpenUrl", url }, "Opened on your Mac")) },
+    { icon: mac, label: "Open on your Mac", needsOperate: true, run: after(() => send(remote, { _tag: "OpenUrl", url }, "Opened on your Mac")) },
   ];
 };
 
@@ -95,10 +95,10 @@ const keepActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
 };
 
 /** History: put a phone-sent clip back on the Mac clipboard, pin, remove (with Undo). */
-const historyActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => [
+const historyActions = (remote: Remote, clip: Clip, mac: IconName): ReadonlyArray<ClipAction> => [
   ...(clip.deviceId === null
     ? []
-    : [{ icon: "laptop", label: "Put on the Mac clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
+    : [{ icon: mac, label: "Put on the Mac clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
   {
     icon: "pushPin",
     label: clip.pinned ? "Unpin" : "Pin",
@@ -126,8 +126,9 @@ export const clipSheet = (clip: Clip): ComponentType =>
     const remote = useRemote();
     const access = useAccess();
     const theme = useTheme();
+    const mac = macIcon(useMac());
     const me = remote.credentials.deviceId;
-    const actions = [...takeActions(remote, clip), ...keepActions(remote, clip), ...historyActions(remote, clip)];
+    const actions = [...takeActions(remote, clip, mac), ...keepActions(remote, clip), ...historyActions(remote, clip, mac)];
     return (
       <>
         <SheetTitle title={whoTitle(clip, me)} detail={clipMeta(clip, me, Date.now())} />

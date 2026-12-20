@@ -9,13 +9,12 @@ import { Image } from "expo-image";
 import { type ComponentType, useEffect, useRef } from "react";
 import { StyleSheet } from "react-native";
 
-import type { IconName } from "../../kit/Icon.tsx";
 import { Button, List, Note, Row, TextAction } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { type Batch, pickFiles, pickPhotos } from "../../lib/clips.ts";
 import { BLOCK_NOTE, keepsGoing, macFolder, pickFolder, savedTo, sendDrop, sendNote, sendToPhone, transferFiles, useFilesBlock } from "../../lib/drops.ts";
-import { useAccess } from "../../lib/remote.ts";
+import { macIcon, useAccess, useMac } from "../../lib/remote.ts";
 import { openPreview } from "../../navigation.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useThumb, whatOf, whereOf } from "./FsRows.tsx";
@@ -39,6 +38,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource, viewing?: Viewing): 
   function FileSheet() {
     const remote = useRemote();
     const theme = useTheme();
+    const mac = macIcon(useMac());
     const thumb = useThumb(entry, source.device);
     const size = entry.kind === "file" ? formatBytes(entry.size) : "Package";
     const inside = viewing?.inside === true;
@@ -49,7 +49,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource, viewing?: Viewing): 
     const openWith = viewing?.openWith ?? null;
     return (
       <>
-        <SheetTitle title={entry.name} detail={inside ? size : [size, `On ${whereOf(source)}`, folderOf(entry.path)].filter((part) => part !== "").join(" · ")} />
+        <SheetTitle title={entry.name} detail={inside ? size : [size, `on ${whereOf(source)}`, folderOf(entry.path)].filter((part) => part !== "").join(" · ")} />
         {thumb === null || viewing !== undefined ? null : <Image source={thumb} contentFit="contain" style={[styles.preview, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel={entry.name} />}
         <List>
           {viewing === undefined ? (
@@ -74,7 +74,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource, viewing?: Viewing): 
               }}
             />
           )}
-          {source.device === null && !inside ? <Row icon="laptop" title="Open on your Mac" detail="Shows it on the Mac's screen" onPress={openOnMac} /> : null}
+          {source.device === null && !inside ? <Row icon={mac} title="Open on your Mac" detail="Shows it on the Mac's screen" onPress={openOnMac} /> : null}
         </List>
         <SheetActions>
           {inside ? null : <Button label="Save to phone" icon="downloadSimple" onPress={() => saveFiles(remote, [entry], source)} />}
@@ -83,8 +83,6 @@ export const fileSheet = (entry: FsEntry, source: FsSource, viewing?: Viewing): 
       </>
     );
   };
-
-const ICON: Readonly<Record<Destination["_tag"], IconName>> = { Here: "deviceMobile", Mac: "laptop", Phone: "deviceMobile" };
 
 const nameOf = (to: Destination): string => (to._tag === "Here" ? "This phone" : to._tag === "Mac" ? "Mac" : to.device.name);
 
@@ -97,9 +95,10 @@ const detailOf = (to: Destination): string => {
 
 /** One place files can go: its name, where they land there, and Save (this phone) or Send (anywhere else). */
 function DestinationRow({ to, disabled = false, onPress }: { readonly to: Destination; readonly disabled?: boolean; readonly onPress: () => void }) {
+  const mac = macIcon(useMac());
   return (
     <Row
-      icon={ICON[to._tag]}
+      icon={to._tag === "Mac" ? mac : "deviceMobile"}
       title={nameOf(to)}
       detail={detailOf(to)}
       disabled={disabled}
@@ -199,7 +198,7 @@ export const sendToSheet = (batch: Batch, onDone?: () => void): ComponentType =>
     const blocked = block !== null || !access.operate;
     return (
       <>
-        <SheetTitle title={`Send ${batch.label}`} detail={[batch.bytes > 0 ? formatBytes(batch.bytes) : null, "From this phone"].filter((part) => part !== null).join(" · ")} />
+        <SheetTitle title={`Send ${batch.label}`} detail={batch.bytes > 0 ? `${formatBytes(batch.bytes)} · from this phone` : "From this phone"} />
         <List>
           {destinationsFor(me, me, phones).map((to) => (
             <DestinationRow key={keyOf(to)} to={to} disabled={blocked} onPress={() => go(to)} />

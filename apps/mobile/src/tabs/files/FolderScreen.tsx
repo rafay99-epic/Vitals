@@ -44,7 +44,7 @@ const remembered = (key: string, failed: string | null = null): Listing => {
 
 const COLUMNS = 3;
 /** Taller targets for the small crumb links, kept clear of the next crumb. */
-const CRUMB_SLOP = { top: 14, bottom: 14, left: 10, right: 10 } as const;
+const CRUMB_SLOP = { top: 15, bottom: 15, left: 10, right: 10 } as const;
 const GAP = 4;
 const EDGE = 16;
 /** Room under the last row for the tab bar; the pinned dock adds its own height. */

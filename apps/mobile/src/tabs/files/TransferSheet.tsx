@@ -58,13 +58,13 @@ function Group({ title, tone = "text3", rows, render }: { readonly title: string
     <View style={styles.group}>
       <View style={styles.groupHead}>
         <Txt variant="title">{title}</Txt>
-        <Txt variant="callout" tone="text3" tabular>{String(rows.length)}</Txt>
+        <Txt variant="footnote" tone="text3" tabular>{String(rows.length)}</Txt>
       </View>
       <List inset={0}>
         {shown.map((row) => (
           <View key={row.key} style={styles.file}>
             <View style={styles.grow}>
-              <Txt variant="callout" lines={1} middle>{row.name}</Txt>
+              <Txt variant="footnote" lines={1} middle>{row.name}</Txt>
             </View>
             <Txt variant="footnote" tone={tone} tabular>{render(row)}</Txt>
           </View>

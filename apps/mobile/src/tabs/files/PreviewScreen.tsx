@@ -216,7 +216,7 @@ export function PreviewScreen({ navigation, route }: Props) {
     }
   })();
 
-  const from = local === undefined ? `On ${whereOf(source)}` : `In ${parent}`;
+  const from = local === undefined ? `on ${whereOf(source)}` : `in ${parent}`;
   return (
     <View style={[styles.body, { backgroundColor: theme.bg }]}>
       {local === undefined && copy._tag !== "ready" ? (

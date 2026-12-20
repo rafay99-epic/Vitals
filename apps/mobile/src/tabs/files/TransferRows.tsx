@@ -24,11 +24,11 @@ export interface TransferControl {
   readonly onPress: () => void;
 }
 
-/** A 40 dp round control, 16 dp from the next; hit slop takes it to 48 dp without reaching the one beside it. */
+/** A 40 dp round control, 8 dp from the next; hit slop above and below takes it to 48 dp tall, never into the one beside it. */
 function Round({ control }: { readonly control: TransferControl }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.round, { backgroundColor: pressed && ios ? theme.selected : theme.surface2 }]}>
+    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={{ top: 4, bottom: 4 }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.round, { backgroundColor: pressed && ios ? theme.selected : theme.surface2 }]}>
       <Icon name={control.icon} size={16} color={theme.text} />
     </Pressable>
   );
@@ -177,6 +177,6 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 14 },
   lead: { width: WIDE_LEAD, alignItems: "center" },
   grow: { flex: 1, gap: 2 },
-  controls: { flexDirection: "row", alignItems: "center", gap: 16 },
+  controls: { flexDirection: "row", alignItems: "center", gap: 8 },
   round: { width: 40, height: 40, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });

@@ -3,7 +3,7 @@ import { dropLabel } from "@vitals/app/state/drops.ts";
 import type { Drop } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
@@ -11,7 +11,7 @@ import { Button } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { Dock } from "../../kit/toast.tsx";
 import { isOffer, savedTo, useMyDrops, useOnline } from "../../lib/drops.ts";
-import { navigationRef } from "../../navigation.ts";
+import { navigationRef, openTransfers } from "../../navigation.ts";
 import { Running } from "./TransferRows.tsx";
 
 const onRouteChange = (listener: () => void): (() => void) => navigationRef.addListener("state", listener);
@@ -51,8 +51,9 @@ const offerLine = (drop: Drop, online: boolean): string => `From ${drop.from._ta
 type Answer = "accept" | "decline";
 
 /**
- * An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. One answer at a
- * time: the pressed button spins and both wait until the Mac replies. Offline both wait for the Mac.
+ * An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. Its text opens
+ * Transfers. One answer at a time: the pressed button spins and both wait until the Mac replies. Offline both wait
+ * for the Mac.
  */
 function Offer({ drop }: { readonly drop: Drop }) {
   const remote = useRemote();
@@ -77,13 +78,20 @@ function Offer({ drop }: { readonly drop: Drop }) {
   return (
     <Dock>
       <View style={styles.offer} accessibilityRole="alert">
-        <View style={styles.top} accessible accessibilityLabel={`${dropLabel(drop)}. ${line}`}>
+        <Pressable
+          onPress={openTransfers}
+          accessibilityRole="button"
+          accessibilityLabel={`${dropLabel(drop)}. ${line}`}
+          accessibilityHint="Shows the offer in Transfers"
+          android_ripple={{ color: theme.selected }}
+          style={({ pressed }) => [styles.top, { backgroundColor: pressed && Platform.OS === "ios" ? theme.surface : "transparent" }]}
+        >
           <Icon name="arrowDown" size={22} color={theme.brandText} />
           <View style={styles.text}>
             <Txt variant="bodyStrong" lines={1} middle>{dropLabel(drop)}</Txt>
-            <Txt variant="callout" tone="text3" lines={2} tabular>{line}</Txt>
+            <Txt variant="footnote" tone="text3" lines={2} tabular>{line}</Txt>
           </View>
-        </View>
+        </Pressable>
         <View style={styles.buttons}>
           <View style={styles.half}>
             <Button type="secondary" size="md" label="Decline" busy={answering === "decline"} disabled={off} onPress={() => answer("decline")} />
@@ -99,7 +107,7 @@ function Offer({ drop }: { readonly drop: Drop }) {
 
 const styles = StyleSheet.create({
   offer: { gap: 10, paddingVertical: 2 },
-  top: { flexDirection: "row", alignItems: "center", gap: 14 },
+  top: { flexDirection: "row", alignItems: "center", gap: 14, marginHorizontal: -16, paddingHorizontal: 16 },
   text: { flex: 1, gap: 2 },
   buttons: { flexDirection: "row", gap: 12 },
   half: { flex: 1 },
