@@ -172,6 +172,7 @@ function FilesNavigator() {
       <FilesStack.Screen name="Recent" component={RecentScreen} options={({ route }) => ({ title: KIND_TITLE[route.params.kind] })} />
       <FilesStack.Screen name="Preview" component={PreviewScreen} options={({ route }) => ({ title: route.params.entry.name })} />
       <FilesStack.Screen name="Transfers" component={TransfersScreen} options={{ title: "Transfers" }} />
+      <FilesStack.Screen name="Phone" component={PhoneScreen} options={{ title: "This phone" }} />
     </FilesStack.Navigator>
   );
 }

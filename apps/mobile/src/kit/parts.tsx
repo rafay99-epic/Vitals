@@ -128,7 +128,7 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
   );
 }
 
-type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean } | { readonly kind: "switch"; readonly on: boolean; /** May resolve whether the order landed: false puts the switch back at once (the failure was already shown). */ readonly onChange: (next: boolean) => void | Promise<boolean>; /** The order landed but the Mac never reported the change within 5 s and the switch went back: say so. */ readonly onRevert?: (() => void) | undefined } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
+type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean; /** Meta, not a reading (a date, a count): footnote size, so it never outshouts the title. */ readonly small?: boolean } | { readonly kind: "switch"; readonly on: boolean; /** May resolve whether the order landed: false puts the switch back at once (the failure was already shown). */ readonly onChange: (next: boolean) => void | Promise<boolean>; /** The order landed but the Mac never reported the change within 5 s and the switch went back: say so. */ readonly onRevert?: (() => void) | undefined } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
 
 const NO_TRAILING: Trailing = { kind: "none" };
 
@@ -207,7 +207,7 @@ export function Row({
       {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
       {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
       {trailing.kind === "more" ? <Icon name="dotsThree" size={22} color={disabled ? theme.textDisabled : theme.text2} /> : null}
-      {trailing.kind === "value" ? <Txt variant="body" tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt> : null}
+      {trailing.kind === "value" ? <Txt variant={trailing.small === true ? "footnote" : "body"} tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt> : null}
       {trailing.kind === "value" && onPress !== undefined && !disabled ? (trailing.more === true ? <Icon name="dotsThree" size={22} color={theme.text2} /> : <Icon name="caretRight" size={16} color={theme.text3} />) : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
     </>
@@ -288,7 +288,10 @@ export function Tile({ icon, label, value, unit, note, noteTone = "text3", accen
         <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
         <Txt variant="caption" tone={dim ? "textStale" : "text2"}>{label}</Txt>
       </View>
-      <ValueUnit value={value} unit={unit} tone={dim ? "textStale" : "text"} />
+      {/* Going live again, or stale, fades the number in once instead of snapping its color. */}
+      <Animated.View key={dim ? "kept" : "live"} entering={FadeIn.duration(180)}>
+        <ValueUnit value={value} unit={unit} tone={dim ? "textStale" : "text"} />
+      </Animated.View>
       {note === undefined ? (reserveNote ? <Txt variant="caption" tone="text3" lines={1}>{" "}</Txt> : null) : <Txt variant="caption" tone={dim ? "textStale" : noteTone} lines={1}>{note}</Txt>}
     </Pressable>
   );
@@ -432,9 +435,14 @@ export function Notices({ children }: { readonly children: ReactNode }) {
  */
 export function Waiting({ label = "Loading", onRetry }: { readonly label?: string; readonly onRetry: () => void }) {
   const [late, setLate] = useState(false);
+  const [soon, setSoon] = useState(true);
   useEffect(() => {
+    const word = setTimeout(() => setSoon(false), 400);
     const timer = setTimeout(() => setLate(true), 6000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(word);
+      clearTimeout(timer);
+    };
   }, []);
   if (late) {
     return (
@@ -445,7 +453,12 @@ export function Waiting({ label = "Loading", onRetry }: { readonly label?: strin
   }
   return (
     <View style={styles.waiting} accessibilityRole="progressbar" accessibilityLabel={label}>
-      <Txt variant="footnote" tone="text3">{label}</Txt>
+      {/* The box holds its place at once; the word only shows if the answer takes longer than a blink. */}
+      {soon ? null : (
+        <Animated.View entering={FadeIn.duration(180)}>
+          <Txt variant="footnote" tone="text3">{label}</Txt>
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -748,13 +761,14 @@ export function Empty({ icon, title, detail, action, onAction, primary = false }
 }
 
 /** Text input on the theme. Multiline grows to a few lines. `label` is what screen readers call it when a visible label sits above; the placeholder otherwise. */
-export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit, oneTimeCode = false, error, editable = true }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined; readonly oneTimeCode?: boolean; /** What is wrong with the value: a red edge, and screen readers hear it with the field. */ readonly error?: string | null | undefined; /** False while what was typed is being used (pairing): the text stays, typing is ignored. */ readonly editable?: boolean }) {
+export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit, oneTimeCode = false, error, editable = true, selectOnFocus = false }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined; readonly oneTimeCode?: boolean; /** What is wrong with the value: a red edge, and screen readers hear it with the field. */ readonly error?: string | null | undefined; /** False while what was typed is being used (pairing): the text stays, typing is ignored. */ readonly editable?: boolean; /** Selects the text when focused, so typing replaces a value that was turned down. */ readonly selectOnFocus?: boolean }) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   return (
     <TextInput
       value={value}
       editable={editable}
+      selectTextOnFocus={selectOnFocus}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onChangeText={onChangeText}

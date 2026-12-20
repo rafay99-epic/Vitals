@@ -54,9 +54,9 @@ type Palette = { readonly [K in keyof typeof dark]: K extends "chart" ? { readon
 const light: Palette = {
   bg: "#FFFFFF",
   surface: "#F5F5F5",
-  surface2: "#EBEBEB",
+  surface2: "#E6E6E6",
   selected: "#C9C9C9",
-  line: "#DEDEDE",
+  line: "#D0D0D0",
   line2: "#C9C9C9",
   text: "#000000",
   text2: "#3D3D3D",
@@ -78,9 +78,10 @@ const light: Palette = {
   info: "#3F5C9E",
   infoSubtle: "#E2EBFF",
   inverted: "#000000",
-  // Light switches put a white knob on a dark track, so both the track (3:1 on the page) and the knob read.
+  // On: a white knob on the deep green track. Off: a dark knob on a mid-grey track, so the track (3:1 on the page),
+  // the knob (10:1 on the page) and the knob against its track (3:1) all read.
   knob: "#FFFFFF",
-  knobOff: "#FFFFFF",
+  knobOff: "#424242",
   onImage: "#FFFFFF",
   onBrand: "#FFFFFF",
   segment: "#FFFFFF",
@@ -88,7 +89,7 @@ const light: Palette = {
   badge: "#B71C1C",
   ring: "#767676",
   switchOn: "#1D6A48",
-  switchOff: "#767676",
+  switchOff: "#8F8F8F",
   toast: "#1F1F1F",
   scrim: "rgba(0,0,0,0.35)",
   chart: { cpu: "#0E8F57", gpu: "#8A7F00", memory: "#C2244B", temperature: "#B05E00", fans: "#0577AD", battery: "#6A3FC2", power: "#2453C7", network: "#4D5866" },

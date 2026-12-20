@@ -27,6 +27,8 @@ export type FilesStackParams = {
   Recent: { readonly kind: FsRecentKind | "images"; readonly source: FsSource };
   Preview: { readonly entry: FsEntry; readonly source: FsSource; readonly parent: string; readonly local?: string; readonly siblings?: ReadonlyArray<FsEntry> | undefined };
   Transfers: undefined;
+  /** The same This phone screen Settings has, so Files' sharing row keeps its own back path. */
+  Phone: undefined;
 };
 
 export type AlertsStackParams = {
