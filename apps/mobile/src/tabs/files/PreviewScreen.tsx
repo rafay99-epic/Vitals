@@ -8,12 +8,12 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Icon, type IconName } from "../../kit/Icon.tsx";
+import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Button, Empty, Progress } from "../../kit/parts.tsx";
+import { Button, Empty, HeaderIcon, Progress } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { cachedPreview, fetchPreview, openWith, previewKind, type PreviewKind, TOO_BIG } from "../../lib/preview.ts";
 import type { FilesStackParams } from "../../navigation.ts";
@@ -32,7 +32,6 @@ import { pinnedHeight, TAB_BAR } from "../../kit/toast.tsx";
 
 type Props = NativeStackScreenProps<FilesStackParams, "Preview">;
 
-const ios = Platform.OS === "ios";
 
 /** Where the file is: not fetched (kinds only another app opens), coming over in chunks, here, or failed. */
 type Copy =
@@ -50,16 +49,6 @@ const copyOf = (entry: FsEntry, source: FsSource, local: string | undefined): Co
 
 /** `file:///a%20b` to `/a b`, for native code that wants a path. */
 const pathOf = (uri: string): string => decodeURIComponent(uri.replace(/^file:\/\//, ""));
-
-/** An icon button in the native header. */
-function HeaderIcon({ icon, label, onPress }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} android_ripple={{ color: theme.selected, borderless: true }} style={({ pressed }) => ({ opacity: pressed && ios ? 0.5 : 1, padding: 4 })}>
-      <Icon name={icon} size={22} color={theme.text} />
-    </Pressable>
-  );
-}
 
 /** The header: the file's name, then one more button for the file sheet, or nothing when the sheet would be empty. */
 const previewHeader = (title: string, onMore: (() => void) | null): NativeStackNavigationOptions => ({

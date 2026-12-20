@@ -9,7 +9,7 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Progress, WIDE_LEAD } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
+import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline, usePause } from "../../lib/drops.ts";
 import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
 
 const ios = Platform.OS === "ios";
@@ -97,15 +97,15 @@ export function Running({ drop, me, more = 0, docked = false }: { readonly drop:
   const live = useDropLive(drop.id);
   const online = useOnline();
   const outgoing = isOutgoing(drop, me);
-  const paused = drop.state === "paused";
-  const canPause = online && (drop.state === "running" || paused);
+  const { paused, toggle } = usePause(drop);
+  const canPause = online && (drop.state === "running" || drop.state === "paused");
   const stopped = isStopped(drop, live, online);
   const failed = live?.failed === true;
   const tint = failed ? theme.error : !isConfirmed(drop, live, online) ? theme.text3 : stopped ? theme.warning : null;
   const first: ReadonlyArray<TransferControl> = failed
     ? [{ icon: "arrowClockwise", label: "Try again", onPress: () => remote.drops.retry(drop.id) }]
     : canPause
-      ? [{ icon: paused ? "playFill" : "pauseFill", label: paused ? "Resume" : "Pause", onPress: () => void remote.drops.pause(drop.id, !paused) }]
+      ? [{ icon: paused ? "playFill" : "pauseFill", label: paused ? "Resume" : "Pause", onPress: toggle }]
       : [];
   return (
     <TransferRow

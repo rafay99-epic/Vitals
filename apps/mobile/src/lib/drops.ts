@@ -6,6 +6,7 @@ import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
 import { helloOf, isReady, useConnection } from "@vitals/app/state/useVitals.ts";
+import { Store } from "@vitals/client-runtime";
 import { canInstallApps, dropSupported, installApk, openFile } from "@vitals/tailnet/drop";
 import { Directory, File } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
@@ -172,6 +173,44 @@ export const confirmCancel = (drop: Drop, cancel: () => void): void =>
  * engine can't vouch for counts as held, so nothing offline looks like it moves when it might not.
  */
 export const isStopped = (drop: Drop, live: DropLive | null, online: boolean): boolean => drop.state === "paused" || (!online && drop.state === "running" && (live === null || live.stalled || live.route === null));
+
+/** A Pause or Resume the user asked for, and whether the Mac had the drop paused when they asked. */
+interface PauseAsk {
+  readonly paused: boolean;
+  readonly from: boolean;
+}
+
+const PAUSE_HOLD_MS = 5000;
+
+/** Asks still waiting on the Mac, shared so the row and the sheet show the same thing. */
+const pauseAsks = new Store<ReadonlyMap<DropId, PauseAsk>>(new Map());
+
+const forgetPause = (id: DropId, ask: PauseAsk): void => {
+  const current = pauseAsks.get();
+  if (current.get(id) !== ask) return;
+  const next = new Map(current);
+  next.delete(id);
+  pauseAsks.set(next);
+};
+
+/**
+ * Pause and Resume, flipped at once like the kit `Row` switch: `paused` is what the user asked for until the Mac's
+ * state moves or 5 s pass, then the Mac's state again. `toggle` asks for the other one.
+ */
+export const usePause = (drop: Drop): { readonly paused: boolean; readonly toggle: () => void } => {
+  const remote = useRemote();
+  const reported = drop.state === "paused";
+  const pick = useCallback((asks: ReadonlyMap<DropId, PauseAsk>) => asks.get(drop.id) ?? null, [drop.id]);
+  const ask = useSelect(pauseAsks, pick);
+  const paused = ask !== null && ask.from === reported ? ask.paused : reported;
+  const toggle = () => {
+    const next: PauseAsk = { paused: !paused, from: reported };
+    pauseAsks.set(new Map(pauseAsks.get()).set(drop.id, next));
+    setTimeout(() => forgetPause(drop.id, next), PAUSE_HOLD_MS);
+    void remote.drops.pause(drop.id, !paused);
+  };
+  return { paused, toggle };
+};
 
 /** Why a drop isn't moving. `still` is a drop that got under way and sits still, so its amount stays in front of the reason. */
 interface Hold {

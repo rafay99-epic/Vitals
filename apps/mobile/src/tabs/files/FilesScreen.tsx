@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
 
 import { TransferRows } from "./TransferRows.tsx";
-import { EntryRow, isFolder, KIND_TITLE, LEAD_INSET, PhotoTile, whereOf } from "./FsRows.tsx";
+import { EntryRow, iconOf, isFolder, KIND_TITLE, LEAD_INSET, PhotoTile, whereOf } from "./FsRows.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { Away, Button, List, Row, Screen, SearchField, Section, Segmented, Status, TextAction, Waiting } from "../../kit/parts.tsx";
@@ -125,7 +125,7 @@ function Roots({ roots, onRoot, onRetry }: { readonly roots: Loaded<ReadonlyArra
 }
 
 /**
- * One device's page: four kinds, the newest images, then its folders. Shows at once, then fills in one
+ * One device's page: its folders, then four kinds and the newest images. Shows at once, then fills in one
  * section at a time. Reloads each time Files comes back into view, and in place when `reload` changes (pull to
  * refresh), calling `onLoaded` once its folders answer. `limited` is a phone without All files access, which can't
  * show its recent files. `onRetry` starts the page over when the device hasn't answered.
@@ -178,10 +178,10 @@ function DeviceTab({ source, limited, reload, onLoaded, onRetry }: { readonly so
 
   return (
     <>
-      {limited ? <Status icon="lockSimple" tone="neutral" title={`${source.name} needs All files access`} detail="Until then it shares only Downloads › Vitals. Open Vitals on it and tap Turn it on." /> : <Recents source={source} recents={recents} />}
       <Section title={`On ${whereOf(source)}`}>
         <Roots roots={roots} onRoot={openRoot} onRetry={onRetry} />
       </Section>
+      {limited ? <Status icon="lockSimple" tone="neutral" title={`${source.name} needs All files access`} detail="Until then it shares only Downloads › Vitals. Open Vitals on it and tap Turn it on." /> : <Recents source={source} recents={recents} />}
     </>
   );
 }
@@ -201,9 +201,12 @@ const rememberedRecents = (device: DeviceId | undefined): Readonly<Record<FsRece
   return { screenshots: one("screenshots"), photos: one("photos"), downloads: one("downloads"), documents: one("documents") };
 };
 
+/** A kind's icon while it has no newest file to show the type of. */
+const KIND_ICON: Readonly<Record<FsRecentKind, IconName>> = { screenshots: "image", photos: "image", downloads: "downloadSimple", documents: "fileText" };
+
 const lineOf = (recent: Loaded<RecentPage>): string | null => (recent._tag === "loading" ? "Loading" : recent._tag === "failed" ? "Can't see them" : null);
 
-/** The four kind tiles and the newest images, or why the device's recent files can't be seen. */
+/** The four kind rows, each with its newest file's type icon, and the newest images, or why the device's recent files can't be seen. */
 function Recents({ source, recents }: { readonly source: FsSource; readonly recents: Readonly<Record<FsRecentKind, Loaded<RecentPage>>> }) {
   const navigation = useNavigation<Nav>();
   const now = useNow(60_000);
@@ -220,7 +223,7 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
         {KINDS.map((kind) => {
           const newest = pageOf(recents[kind]).entries[0];
           const value = lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now));
-          return <Row key={kind} icon="clock" title={KIND_TITLE[kind]} detail={newest?.name} detailFileName trailing={{ kind: "value", text: value }} onPress={() => navigation.push("Recent", { kind, source })} />;
+          return <Row key={kind} icon={newest === undefined ? KIND_ICON[kind] : iconOf(newest)} title={KIND_TITLE[kind]} detail={newest?.name} detailFileName trailing={{ kind: "value", text: value }} onPress={() => navigation.push("Recent", { kind, source })} />;
         })}
       </Section>
       <Section title="Newest images" {...(seeAll === undefined ? {} : { action: "See all", onAction: seeAll })}>

@@ -6,7 +6,8 @@ import type { Clip, ClipKind, DeviceId } from "@vitals/contracts";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react";
-import { Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
+import { Canvas, LinearGradient, Rect, Skia, vec } from "@shopify/react-native-skia";
+import { type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
@@ -83,6 +84,46 @@ function FilterChip({ label, count, on, onPress }: { readonly label: string; rea
       <Txt variant="label" tone={on ? "textInverted" : "text2"}>{label}</Txt>
       <Txt variant="label" tone={on ? "textInverted" : "text3"} tabular>{String(count)}</Txt>
     </Pressable>
+  );
+}
+
+const FADE = 24;
+
+/** A short, still fade from clear to the page on one side of the chips, so a cut-off chip reads as "more this way". */
+function Fade({ side, height }: { readonly side: "left" | "right"; readonly height: number }) {
+  const theme = useTheme();
+  const clear = Skia.Color(theme.bg);
+  clear[3] = 0;
+  const colors = side === "right" ? [clear, Skia.Color(theme.bg)] : [Skia.Color(theme.bg), clear];
+  return (
+    <Canvas style={[styles.fade, { height }, side === "right" ? styles.fadeRight : styles.fadeLeft]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Rect x={0} y={0} width={FADE} height={height}>
+        <LinearGradient start={vec(0, 0)} end={vec(FADE, 0)} colors={colors} />
+      </Rect>
+    </Canvas>
+  );
+}
+
+/** The filter chips in a sideways scroll, with a fade on each side that still has chips past the edge. */
+function ChipRow({ children }: { readonly children: ReactNode }) {
+  const [view, setView] = useState({ at: 0, width: 0, height: 0, content: 0 });
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const at = event.nativeEvent.contentOffset.x;
+    setView((current) => (current.at === at ? current : { ...current, at }));
+  };
+  const onLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setView((current) => (current.width === width && current.height === height ? current : { ...current, width, height }));
+  };
+  const onContentSizeChange = (content: number) => setView((current) => (current.content === content ? current : { ...current, content }));
+  return (
+    <View style={styles.chipsScroll}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" contentContainerStyle={styles.chipsContent} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange}>
+        <View style={styles.chips}>{children}</View>
+      </ScrollView>
+      {view.at > 1 ? <Fade side="left" height={view.height} /> : null}
+      {view.at + view.width < view.content - 1 ? <Fade side="right" height={view.height} /> : null}
+    </View>
   );
 }
 
@@ -184,14 +225,17 @@ function PhoneSwitches({ readable, canSend, keepDays }: { readonly readable: boo
   const copyHere = useStore(autoCopy);
   const copiesThere = useStore(sendCopies);
   if (!readable && !canSend) return null;
-  const kept = keepDays === null || !readable ? null : `Your Mac keeps ${String(keepDays)} ${keepDays === 1 ? "day" : "days"} of history, and pinned clips stay until you unpin them.`;
+  const kept = keepDays === null || !readable ? "Your Mac keeps pinned clips until you unpin them." : `Your Mac keeps ${String(keepDays)} ${keepDays === 1 ? "day" : "days"} of copies, pinned ones until you unpin them.`;
   return (
     <>
       <Section title="On this phone">
         {readable ? <Row icon="arrowDown" title="Copy from Mac to this phone" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} wide /> : null}
         {canSend ? <Row icon="arrowUp" title="Copy from this phone to Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} wide /> : null}
       </Section>
-      <Note>{`Only while Vitals is open. ${kept ?? "Pinned clips stay on the Mac until you unpin them."}`}</Note>
+      <View style={styles.note}>
+        <Txt variant="footnote" tone="text3">{kept}</Txt>
+        <Txt variant="footnote" tone="text3">Copies move only while Vitals is open.</Txt>
+      </View>
     </>
   );
 }
@@ -279,13 +323,11 @@ export function ClipboardScreen() {
     if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on the Mac" detail="Turn it on in Vitals on the Mac, under Remote." />;
     if (clips.length === 0) return null;
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={styles.chipsScroll} contentContainerStyle={styles.chipsContent}>
-        <View style={styles.chips}>
-          {chips.map((item) => (
-            <FilterChip key={item.key} label={item.label} count={item.count} on={filter === item.key} onPress={() => setFilter(item.key)} />
-          ))}
-        </View>
-      </ScrollView>
+      <ChipRow>
+        {chips.map((item) => (
+          <FilterChip key={item.key} label={item.label} count={item.count} on={filter === item.key} onPress={() => setFilter(item.key)} />
+        ))}
+      </ChipRow>
     );
   };
 
@@ -355,10 +397,14 @@ const styles = StyleSheet.create({
   compose: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
   send: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   paste: { width: 96, height: 40 },
+  note: { gap: 2, paddingVertical: 8 },
   historyHead: { paddingTop: 24, paddingBottom: 8 },
   chipsScroll: { marginHorizontal: -16 },
   chipsContent: { paddingLeft: 16, paddingRight: 16 },
   chips: { flexDirection: "row", gap: 8, paddingVertical: 6 },
+  fade: { position: "absolute", top: 0, width: FADE },
+  fadeLeft: { left: 0 },
+  fadeRight: { right: 0 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: radius.full, overflow: "hidden" },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 16, paddingBottom: 4 },
   oldText: { borderRadius: radius.m, padding: 12 },

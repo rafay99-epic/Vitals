@@ -11,7 +11,7 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Button, List, TextAction } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { confirmCancel, confirmUnqueue, holdLine, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
+import { confirmCancel, confirmUnqueue, holdLine, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useOnline, usePause } from "../../lib/drops.ts";
 
 interface FileRow {
   readonly key: string;
@@ -124,6 +124,12 @@ const useDrop = (id: DropId): Drop | null => {
   return useSelect(remote.drops.drops, pick);
 };
 
+/** Pause or Resume, flipping as soon as it's tapped. */
+function PauseButton({ drop }: { readonly drop: Drop }) {
+  const { paused, toggle } = usePause(drop);
+  return <Button type="secondary" label={paused ? "Resume" : "Pause"} icon={paused ? "playFill" : "pauseFill"} onPress={toggle} />;
+}
+
 /** Every file in one transfer, grouped by how far it got, with Pause or Resume, Try again and Stop. */
 export const dropSheet = (id: DropId): ComponentType =>
   function DropSheet() {
@@ -150,7 +156,7 @@ export const dropSheet = (id: DropId): ComponentType =>
         <Files sections={sections} incoming={incoming} paused={drop.state === "paused"} online={online} />
         <SheetActions>
           {sections.failed.length > 0 ? <Button label="Try again" icon="arrowClockwise" onPress={() => remote.drops.retry(drop.id)} /> : null}
-          {canPause ? <Button type="secondary" label={drop.state === "paused" ? "Resume" : "Pause"} icon={drop.state === "paused" ? "playFill" : "pauseFill"} onPress={() => void remote.drops.pause(drop.id, drop.state !== "paused")} /> : null}
+          {canPause ? <PauseButton drop={drop} /> : null}
           <Button
             type="error"
             label="Stop"
