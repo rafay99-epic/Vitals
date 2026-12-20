@@ -2,7 +2,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
+import { isReady, useConnection, useNow } from "@vitals/app/state/useVitals.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
 import type { Alert, AlertRuleKind, CalmPlanGroup, CalmState, GroupTotals, ProcessGroupId } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
@@ -10,13 +10,13 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { Txt, type Tone } from "../../kit/Text.tsx";
-import { Button, Grid, Note, Row, Screen, Section, Status, TextAction } from "../../kit/parts.tsx";
+import { Button, Grid, Note, Row, Screen, Section, Status, TextAction, Waiting } from "../../kit/parts.tsx";
 import { alertTitle, send, useAccess } from "../../lib/remote.ts";
 import { HEAT, PRESSURE } from "../../lib/words.ts";
 import { Reach } from "../../Reach.tsx";
-import type { AlertsStackParams, AppsParams } from "../../navigation.ts";
+import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 import { useGuard } from "./guard.ts";
-import { GROUP, gb, LEFT_ALONE_REASON, percent, UNDO_WORD, WILL } from "./groups.ts";
+import { GROUP, gb, LEFT_ALONE_REASON, percent, UNDO_WORD, usage, WILL } from "./groups.ts";
 
 type AlertsNav = NativeStackNavigationProp<AlertsStackParams>;
 
@@ -29,8 +29,6 @@ const UNDO_ALL = { command: { _tag: "UndoCalm" }, done: "Back to normal priority
 
 /** A memory or swap alert is about memory; the rest are about CPU. The plan is sorted, "Uses the most" picked, and Apps opened by that. */
 const byMemory = (alert: Alert): boolean => alert.rule === "memoryPressure" || alert.rule === "swapGrowth";
-
-type SortBy = NonNullable<NonNullable<AppsParams>["sortBy"]>;
 
 const sortOf = (alert: Alert | undefined): SortBy => (alert !== undefined && byMemory(alert) ? "memory" : "cpu");
 
@@ -47,8 +45,7 @@ const CANT_CALM: Record<AlertRuleKind, string> = {
 
 const totalsOf = (groups: ReadonlyArray<GroupTotals>, group: ProcessGroupId): GroupTotals | undefined => groups.find((entry) => entry.group === group);
 
-const usageLine = (totals: GroupTotals | undefined): string =>
-  totals === undefined ? "" : `${String(totals.count)} running · ${percent(totals.cpuPercent)} CPU · ${gb(totals.memoryBytes)}`;
+const usageLine = (totals: GroupTotals | undefined): string => (totals === undefined ? "" : `${String(totals.count)} running · ${usage(totals)}`);
 
 /** What the button will do, in the plan's own words. */
 const planNote = (plan: ReadonlyArray<CalmPlanGroup>): string => {
@@ -70,19 +67,19 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
     return totals === undefined ? 0 : memory ? totals.memoryBytes : totals.cpuPercent;
   };
   const plan = [...(alert.plan.groups ?? [])].sort((left, right) => weight(right) - weight(left));
+  const sortBy = sortOf(alert);
   if (alert.plan.actions.length === 0) {
     const group = RULE_GROUP[alert.rule];
-    const usage = group === undefined ? "" : usageLine(totalsOf(groups, group));
+    const used = group === undefined ? "" : usageLine(totalsOf(groups, group));
+    // The note explains the rows above it; offline there is nothing to act on, so it stays out.
     return (
-      <>
-        <Section>
-          {group === undefined ? null : (
-            <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={usage === "" ? undefined : usage} trailing={{ kind: "chevron" }} disabled={!online} onPress={() => navigation.navigate("Group", { group })} />
-          )}
-          <QuitAnApp sortBy={sortOf(alert)} disabled={!online} />
-        </Section>
-        <Note>{CANT_CALM[alert.rule]}</Note>
-      </>
+      <Section>
+        {group === undefined ? null : (
+          <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={used === "" ? undefined : used} trailing={{ kind: "chevron" }} disabled={!online} onPress={() => navigation.navigate("Group", { group, sortBy })} />
+        )}
+        <QuitAnApp sortBy={sortBy} disabled={!online} />
+        {online ? <Note>{CANT_CALM[alert.rule]}</Note> : null}
+      </Section>
     );
   }
   const calm = () => {
@@ -112,7 +109,7 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
                 detailTone={most ? "text" : "text3"}
                 trailing={{ kind: "value", text: WILL[entry.action] }}
                 disabled={!online}
-                onPress={() => navigation.navigate("Group", { group: entry.group })}
+                onPress={() => navigation.navigate("Group", { group: entry.group, sortBy })}
               />
             );
           })
@@ -167,7 +164,7 @@ function Calmed({ calm, alert, groups, canAct }: { readonly calm: CalmState; rea
                 title={GROUP[entry.group].name}
                 detail={detail === "" ? undefined : detail}
                 trailing={calmThese(`${GROUP[entry.group].name}: calmed`)}
-                onPress={() => navigation.navigate("Group", { group: entry.group })}
+                onPress={() => navigation.navigate("Group", { group: entry.group, sortBy: sortOf(alert) })}
               />
             );
           })}
@@ -224,7 +221,7 @@ export function QuitAnApp({ sortBy, disabled = false }: { readonly sortBy: SortB
 }
 
 /** Groups Calm it down doesn't touch, and why. */
-function LeftAlone({ groups, touched }: { readonly groups: ReadonlyArray<GroupTotals>; readonly touched: ReadonlySet<ProcessGroupId> }) {
+function LeftAlone({ groups, touched, sortBy }: { readonly groups: ReadonlyArray<GroupTotals>; readonly touched: ReadonlySet<ProcessGroupId>; readonly sortBy: SortBy }) {
   const navigation = useNavigation<Nav>();
   const shown = groups.filter((group) => group.count > 0 && !touched.has(group.group)).sort((a, b) => b.memoryBytes - a.memoryBytes);
   if (shown.length === 0) return null;
@@ -233,7 +230,7 @@ function LeftAlone({ groups, touched }: { readonly groups: ReadonlyArray<GroupTo
     <>
       <Section title="Left alone">
         {shown.map((group) => (
-          <Row key={group.group} icon={GROUP[group.group].icon} title={GROUP[group.group].name} detail={usageLine(group)} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group: group.group })} />
+          <Row key={group.group} icon={GROUP[group.group].icon} title={GROUP[group.group].name} detail={usageLine(group)} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group: group.group, sortBy })} />
         ))}
       </Section>
       {reasons.length === 0 ? null : <Note>{reasons.join(" ")}</Note>}
@@ -257,23 +254,51 @@ function Usage({ groups }: { readonly groups: ReadonlyArray<GroupTotals> }) {
   return (
     <Section title="Using the Mac">
       {shown.map((group) => (
-        <Row key={group.group} icon={GROUP[group.group].icon} title={GROUP[group.group].name} detail={`${String(group.count)} running`} trailing={{ kind: "value", text: `${percent(group.cpuPercent)} · ${gb(group.memoryBytes)}` }} onPress={() => navigation.navigate("Group", { group: group.group })} />
+        <Row key={group.group} icon={GROUP[group.group].icon} title={GROUP[group.group].name} detail={`${String(group.count)} running`} trailing={{ kind: "value", text: usage(group) }} onPress={() => navigation.navigate("Group", { group: group.group, sortBy: "cpu" })} />
       ))}
     </Section>
   );
 }
 
+const DAY_MS = 86_400_000;
+
+const startOfDay = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
+
+/** Nothing for today, "Yesterday", or the date: what goes before a time that isn't today's. */
+const dayOf = (at: number, now: number): string => {
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / DAY_MS);
+  if (days <= 0) return "";
+  return days === 1 ? "Yesterday" : new Date(at).toLocaleDateString([], { month: "short", day: "numeric" });
+};
+
+/** "7:05 to 8:01 PM": the start drops its AM or PM when the end has the same one. */
+const spanOf = (from: number, to: number): string => {
+  const start = formatClock(from);
+  const end = formatClock(to);
+  const cut = end.search(/\s\D+$/);
+  const suffix = cut === -1 ? "" : end.slice(cut);
+  return `${suffix !== "" && start.endsWith(suffix) ? start.slice(0, -suffix.length) : start} to ${end}`;
+};
+
+/** When an alert ran: "7:05 to 8:01 PM" today, "Yesterday 7:05 to 8:01 PM" or "Dec 18 7:05 to 8:01 PM" before. */
+const whenOf = (from: number, to: number, now: number): string => {
+  const day = dayOf(from, now);
+  return `${day === "" ? "" : `${day} `}${spanOf(from, to)}`;
+};
+
 function Earlier() {
   const entries = useStore(useRemote().events.log).filter((entry) => entry.clearedAt !== null);
+  const now = useNow(60_000);
   if (entries.length === 0) return null;
   return (
     <Section title="Earlier">
       {entries.slice(0, 8).map((entry) => (
-        <Row key={entry.id} icon="checkCircle" title={entry.summary} detail={`${formatClock(entry.raisedAt)} to ${formatClock(entry.clearedAt ?? entry.raisedAt)}`} />
+        <Row key={entry.id} icon="checkCircle" title={alertTitle(entry)} detail={`${entry.summary} · ${whenOf(entry.raisedAt, entry.clearedAt ?? entry.raisedAt, now)}`} />
       ))}
     </Section>
   );
 }
+
 
 /** What's wrong on the Mac now, the plan or what was calmed, what is left alone, then what happened earlier, and the way to Alert rules. Offline it shows only what the Mac last said. */
 export function AlertsScreen() {
@@ -283,7 +308,13 @@ export function AlertsScreen() {
   const online = useConnection(isReady);
   const lastHeard = useStore(remote.live.readingAt);
   const events = useStore(remote.events.alerts);
-  const guard = useGuard().state;
+  const watch = useGuard();
+  const guard = watch.state;
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    void watch.retry().then(() => setRefreshing(false));
+  };
   const open = guard?.active ?? events;
   const top = open.find((alert) => alert.severity === "critical") ?? open[0];
   const others = open.filter((alert) => alert !== top);
@@ -299,7 +330,7 @@ export function AlertsScreen() {
   const status = () => {
     // Offline, an alert from before the drop is only what the Mac last said, never a live one.
     if (!online) return top === undefined ? null : <Status icon="clock" tone="neutral" title={alertTitle(top)} detail={`Last known · as of ${formatClock(lastHeard ?? top.raisedAt)}`} />;
-    if (top === undefined && guard === null) return <Status icon="clock" tone="neutral" title="Checking for alerts" />;
+    if (top === undefined && guard === null) return <Waiting key={watch.attempt} label="Checking for alerts" onRetry={() => void watch.retry()} />;
     if (top === undefined) {
       const detail = guard === null ? undefined : `Swap ${swapText} · memory ${PRESSURE[guard.pressure].word.toLowerCase()}`;
       return <Status icon="checkCircle" tone="success" title="All clear" detail={watching ? detail : "Alerts are off in Alert rules"} />;
@@ -309,7 +340,7 @@ export function AlertsScreen() {
   };
 
   return (
-    <Screen>
+    <Screen refresh={{ refreshing, onRefresh: refresh, enabled: online }}>
       <Reach />
       {status()}
       {calm !== null ? (
@@ -336,16 +367,16 @@ export function AlertsScreen() {
                 detail={alert.summary}
                 disabled={!online}
                 trailing={{ kind: "value", text: formatClock(alert.raisedAt) }}
-                onPress={group === undefined ? undefined : () => navigation.navigate("Group", { group })}
+                onPress={group === undefined ? undefined : () => navigation.navigate("Group", { group, sortBy: sortOf(alert) })}
               />
             );
           })}
         </Section>
       )}
-      {!online || top === undefined || (calm === null && (top.plan.groups === undefined || top.plan.actions.length === 0)) ? null : <LeftAlone groups={groups} touched={touched} />}
+      {!online || top === undefined || (calm === null && (top.plan.groups === undefined || top.plan.actions.length === 0)) ? null : <LeftAlone groups={groups} touched={touched} sortBy={sortOf(top)} />}
       {guard === null ? null : (
         <Section title="Right now">
-          <Grid columns={3}>
+          <Grid columns={2}>
             <Stat label="Memory" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
             <Stat label="Swap" value={swapText} />
             <Stat label="Heat" value={HEAT[guard.thermal].word} tone={HEAT[guard.thermal].tone} />

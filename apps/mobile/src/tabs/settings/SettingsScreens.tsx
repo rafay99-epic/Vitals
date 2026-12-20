@@ -15,7 +15,7 @@ import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { sessionOf, useConnection, useLink } from "@vitals/app/state/useVitals.ts";
 import type { Scope } from "@vitals/contracts";
-import { formatDateTime } from "@vitals/shared";
+import { formatDateTime, formatLatency } from "@vitals/shared";
 import Constants from "expo-constants";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AppState, Linking, Platform } from "react-native";
@@ -27,7 +27,7 @@ import { holdsInBackground } from "vitals-share";
 import { openCheck } from "../../ConnectionCheck.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import type { Tone } from "../../kit/Text.tsx";
-import { Button, Note, Row, Screen, Section, Status } from "../../kit/parts.tsx";
+import { List, Note, Row, Screen, Section, Status } from "../../kit/parts.tsx";
 import { appearance, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useMac } from "../../lib/remote.ts";
@@ -69,6 +69,41 @@ const usePermission = (): [PermissionState | null, () => void] => {
   return [permission, refresh];
 };
 
+const ALERTS_FROM_MAC = "When memory is tight, the Mac runs hot, or too many agents run";
+
+/**
+ * Notifications in one row: allowed shows as a value, off asks right here, blocked opens the phone's settings.
+ * Coming back from those settings reads the permission again, and the background watch starts once it's allowed.
+ */
+function NotificationsRow() {
+  const [permission, refresh] = usePermission();
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]);
+  useEffect(() => {
+    if (permission === "granted") void startAlertWatch();
+  }, [permission]);
+  const allow = () =>
+    void requestNotifications()
+      .then(async (granted) => {
+        if (granted) await startAlertWatch();
+      })
+      .catch(() => undefined)
+      .finally(refresh);
+  const trailing = permission === null ? { kind: "none" as const } : { kind: "value" as const, ...PERMISSION[permission] };
+  switch (permission) {
+    case "prompt":
+      return <Row icon="bell" title="Notifications" detail={ALERTS_FROM_MAC} trailing={trailing} onPress={allow} />;
+    case "denied":
+      return <Row icon="bell" title="Notifications" detail="Turn them on in the phone's settings" trailing={trailing} onPress={() => void Linking.openSettings()} />;
+    default:
+      return <Row icon="bell" title="Notifications" trailing={trailing} />;
+  }
+}
+
 export function SettingsScreen({ navigation }: Props<"Settings">) {
   const remote = useRemote();
   const theme = useTheme();
@@ -76,13 +111,12 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const link = useLink();
   const update = useUpdateStatus();
   const look = useStore(appearance);
-  const [permission] = usePermission();
   return (
     <Screen>
       <Status icon="desktopTower" tone="neutral" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
       <Section>
         <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
-        <Row icon="bell" title="Notifications" trailing={permission === null ? { kind: "chevron" } : { kind: "value", ...PERMISSION[permission] }} onPress={() => navigation.navigate("Notifications")} />
+        <NotificationsRow />
         <Row icon="slidersHorizontal" title="Alert rules" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("AlertRules")} />
         <Row icon="circleHalf" title="Appearance" trailing={{ kind: "value", text: APPEARANCE_WORD[look] }} onPress={() => navigation.navigate("Appearance")} />
         <Row icon="downloadSimple" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
@@ -122,10 +156,12 @@ interface RouteRow {
 }
 
 /** Plain-language status for each route, from the live connection and the saved pairing. */
-const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readonly latency: string | null; readonly hasAway: boolean } => {
+const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readonly latency: { readonly value: string; readonly tone: Tone } | null; readonly hasAway: boolean } => {
   const remote = useRemote();
   const link = useStore(remote.link);
   const session = useConnection(sessionOf);
+  // A live session's link reads as a warning only when its round trip is slow, so it says "slow" here too.
+  const slow = useLink().tone === "warn";
   useStore(nearby);
   // Off a local network the connection skips Wi-Fi, so the saved address alone doesn't make it ready.
   const onLocal = useStore(localNetwork);
@@ -136,7 +172,7 @@ const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readon
   return {
     wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, tone: route === "lan" ? "text2" : "text3" },
     away: { detail: link.baseUrl === null ? "Reach the Mac away from home" : hostOf(link.baseUrl), value: awayValue, tone: route === "tailnet" ? "text2" : "text3" },
-    latency: session !== null && session.latencyMs !== null ? `${String(session.latencyMs)} ms` : null,
+    latency: session === null || session.latencyMs === null ? null : { value: `${formatLatency(session.latencyMs)}${slow ? " · slow" : ""}`, tone: slow ? "warning" : "text3" },
     hasAway: link.baseUrl !== null,
   };
 };
@@ -146,45 +182,18 @@ export function ConnectionScreen() {
   return (
     <Screen>
       <Section>
-        <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
-        <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
-        {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency }} />}
-        {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
+        <List inset={36}>
+          <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
+          <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
+          {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
+          {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
+        </List>
       </Section>
       <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it switches to Tailscale on its own." : "At home Vitals uses Wi-Fi. To reach the Mac away from home, open Vitals on the Mac, then Remote, then Tailscale."}</Note>
       <Section>
         <Row icon="heartbeat" title="Check connection" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {hasAway && !tailnetSupported ? <Row icon="arrowSquareOut" title="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
       </Section>
-    </Screen>
-  );
-}
-
-export function NotificationsScreen() {
-  const [permission, refresh] = usePermission();
-  // Back from the phone's Settings: read the permission again, and start the background watch once it's allowed.
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh();
-    });
-    return () => subscription.remove();
-  }, [refresh]);
-  useEffect(() => {
-    if (permission === "granted") void startAlertWatch();
-  }, [permission]);
-  const allow = () =>
-    void requestNotifications().then(async (granted) => {
-      if (granted) await startAlertWatch();
-      refresh();
-    });
-  return (
-    <Screen>
-      <Section>
-        <Row icon="bell" title="Alerts from your Mac" detail="When memory, heat or agents need a hand" trailing={permission === null ? { kind: "none" } : { kind: "value", ...PERMISSION[permission] }} />
-        {permission === "denied" ? <Row icon="arrowSquareOut" title="Open phone settings" detail="Notifications are blocked for Vitals there" onPress={() => void Linking.openSettings()} /> : null}
-      </Section>
-      {permission === "prompt" ? <Button label="Turn on notifications" onPress={allow} /> : null}
-      {permission === "unsupported" ? <Note>This phone can't show notifications from Vitals.</Note> : null}
     </Screen>
   );
 }
@@ -281,13 +290,11 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
 }
 
 export function HelpScreen({ navigation }: Props<"Help">) {
-  const link = useLink();
   return (
     <Screen>
       <Section>
         <Row icon="info" title="App version" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
-        <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} />
-        <Row icon="heartbeat" title="Can't connect?" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
+        <Row icon="heartbeat" title="Check connection" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
       </Section>
       <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on the Mac, with Remote turned on.</Note>

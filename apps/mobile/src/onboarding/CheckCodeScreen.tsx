@@ -1,7 +1,8 @@
 import { type NearbyWait, sessions } from "@vitals/app/connection/session.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { Icon } from "../kit/Icon.tsx";
 import { Txt } from "../kit/Text.tsx";
 import { Button } from "../kit/parts.tsx";
 import { radius, useTheme } from "../kit/theme.ts";
@@ -31,8 +32,9 @@ function Waiting({ wait }: { readonly wait: NearbyWait }) {
   const status =
     wait.code === null ? `Reaching ${wait.name}` : wait.expiresAt === null ? `Waiting for ${wait.name}` : `Waiting for ${wait.name} · expires in ${clock(wait.expiresAt - now)}`;
   return (
+    // A still clock: the countdown in the text is what moves.
     <View style={styles.waiting}>
-      <ActivityIndicator size="small" color={theme.brandText} />
+      <Icon name="clock" size={20} color={theme.text3} />
       <Txt variant="callout" tone="text2" tabular style={styles.status}>{status}</Txt>
     </View>
   );

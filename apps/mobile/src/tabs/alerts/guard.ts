@@ -12,7 +12,14 @@ export type Guard = {
   readonly state: GuardState | null;
   readonly fresh: boolean;
   readonly update: (edit: Edit) => void;
+  /** Watches again from scratch. Resolves on the next snapshot, or after a few seconds without one. */
+  readonly retry: () => Promise<void>;
+  /** Counts retries, so a waiting line can start over with each one. */
+  readonly attempt: number;
 };
+
+/** How long a retry waits for the Mac's next snapshot before it gives up quietly. */
+const RETRY_MS = 5000;
 
 /**
  * Watches the Mac's guard while the screen is focused. Edits show at once and save in order against what the
@@ -24,14 +31,22 @@ export const useGuard = (): Guard => {
   const ready = useConnection(isReady);
   const [watched, setWatched] = useState<GuardState | null>(null);
   const [fresh, setFresh] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const confirmed = useRef<GuardSettings | null>(null);
   const queue = useRef<Promise<void> | null>(null);
+  const waiters = useRef<Array<() => void>>([]);
+  const unwatch = useRef<(() => void) | null>(null);
 
   const receive = useCallback((next: GuardState) => {
     confirmed.current = next.settings;
     setWatched(next);
     setFresh(true);
+    for (const done of waiters.current.splice(0)) done();
   }, []);
+  const watch = useCallback(() => {
+    unwatch.current?.();
+    unwatch.current = remote.connection.watch((client) => client["guard.watch"]({}), receive);
+  }, [remote, receive]);
   useFocusEffect(
     useCallback(() => {
       setFresh(false);
@@ -42,13 +57,27 @@ export const useGuard = (): Guard => {
         setWatched(null);
         setFresh(false);
       });
-      const unwatch = remote.connection.watch((client) => client["guard.watch"]({}), receive);
+      watch();
       return () => {
         unsubscribe();
-        unwatch();
+        unwatch.current?.();
+        unwatch.current = null;
       };
-    }, [remote, receive]),
+    }, [remote, watch]),
   );
+
+  const retry = () =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, RETRY_MS);
+      waiters.current.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+      remote.connection.wake("manual");
+      setAttempt((last) => last + 1);
+      // Only while the screen is focused; out of focus there is nothing to watch.
+      if (unwatch.current !== null) watch();
+    });
 
   const revert = () => setWatched((current) => (current === null || confirmed.current === null ? current : { ...current, settings: confirmed.current }));
   const save = async (edit: Edit) => {
@@ -73,5 +102,5 @@ export const useGuard = (): Guard => {
       });
   };
 
-  return { state: ready ? watched : null, fresh: ready && fresh, update };
+  return { state: ready ? watched : null, fresh: ready && fresh, update, retry, attempt };
 };

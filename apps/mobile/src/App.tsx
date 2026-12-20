@@ -1,4 +1,4 @@
-import { createNativeBottomTabNavigator, type NativeBottomTabIcon } from "@react-navigation/bottom-tabs/unstable";
+import { createNativeBottomTabNavigator, type NativeBottomTabIcon, type NativeBottomTabNavigationOptions } from "@react-navigation/bottom-tabs/unstable";
 import { DarkTheme, DefaultTheme, type LinkingOptions, NavigationContainer, type Theme } from "@react-navigation/native";
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { sessions } from "@vitals/app/connection/session.ts";
@@ -7,6 +7,7 @@ import { hideSplash } from "@vitals/app/lib/splash.ts";
 import { isStoreBuild } from "@vitals/app/lib/variant.ts";
 import { finishOnboarding, onboarded } from "@vitals/app/persistence/onboarding.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import type { Alert } from "@vitals/contracts";
 import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
@@ -48,7 +49,7 @@ import { RecentScreen } from "./tabs/files/RecentScreen.tsx";
 import { TerminalScreen } from "./tabs/mac/TerminalScreen.tsx";
 import { TransfersScreen } from "./tabs/files/TransfersScreen.tsx";
 import { PreviewScreen } from "./tabs/files/PreviewScreen.tsx";
-import { ConnectionScreen, DiagnosticsRoute, HelpScreen, NotificationsScreen, PhoneScreen, SettingsScreen } from "./tabs/settings/SettingsScreens.tsx";
+import { ConnectionScreen, DiagnosticsRoute, HelpScreen, PhoneScreen, SettingsScreen } from "./tabs/settings/SettingsScreens.tsx";
 import { UpdatesScreen } from "./tabs/settings/UpdatesScreen.tsx";
 import { TransferStrip } from "./tabs/files/Transfers.tsx";
 import { UpdateSync, useUpdateStatus } from "./UpdateSync.tsx";
@@ -79,7 +80,7 @@ const linking: LinkingOptions<TabParams> = {
       MacTab: { path: "mac", screens: { Mac: "", Channel: "reading/:channel", Apps: "apps", Terminal: "terminal", Disk: "disk", DiskCategory: "disk/:category" } },
       FilesTab: { path: "files", screens: { Files: "", Clipboard: "clipboard", Transfers: "transfers" } },
       AlertsTab: { path: "alerts", screens: { Alerts: "", Calmed: "calmed", Group: "group/:group" } },
-      SettingsTab: { path: "settings", screens: { Settings: "", Connection: "connection", Notifications: "notifications", Appearance: "appearance", AlertRules: "alert-rules", Updates: "updates", Phone: "phone", Help: "help", ...(isStoreBuild ? {} : { Diagnostics: "diagnostics" }) } },
+      SettingsTab: { path: "settings", screens: { Settings: "", Connection: "connection", Appearance: "appearance", AlertRules: "alert-rules", Updates: "updates", Phone: "phone", Help: "help", ...(isStoreBuild ? {} : { Diagnostics: "diagnostics" }) } },
     },
   },
 };
@@ -101,8 +102,8 @@ const useStackOptions = (): { readonly native: NativeStackNavigationOptions } =>
     headerStyle: { backgroundColor: theme.bg },
     headerLargeStyle: { backgroundColor: theme.bg },
     headerTintColor: theme.text,
-    // Bolder than a section title (600), so the screen's own title always ranks first.
-    headerTitleStyle: { color: theme.text, fontWeight: "700" },
+    // Bigger and bolder than a section title (18/600), so the screen's own title always ranks first.
+    headerTitleStyle: { color: theme.text, fontSize: 22, fontWeight: "700" },
     headerLargeTitleStyle: { color: theme.text, fontWeight: "700" },
     headerBackButtonDisplayMode: "minimal",
     contentStyle: { backgroundColor: theme.bg },
@@ -116,7 +117,8 @@ function MacNavigator() {
   return (
     <MacStack.Navigator screenOptions={native}>
       <MacStack.Screen name="Mac" component={MacScreen} options={{ title: "Mac" }} />
-      <MacStack.Screen name="Channel" component={ChannelScreen} options={{ headerLargeTitle: false }} />
+      {/* Each reading is its own screen, so opening another never reuses this one's scroll or range. */}
+      <MacStack.Screen name="Channel" component={ChannelScreen} getId={({ params }) => params.channel} options={{ headerLargeTitle: false }} />
       <MacStack.Screen name="Apps" component={AppsScreen} options={{ headerLargeTitle: false, title: "Apps" }} />
       <MacStack.Screen name="Terminal" component={TerminalScreen} options={{ headerLargeTitle: false, title: "Terminal" }} />
       <MacStack.Screen name="Disk" component={DiskScreen} options={{ headerLargeTitle: false, title: "Disk" }} />
@@ -160,7 +162,6 @@ function SettingsNavigator() {
     <SettingsStack.Navigator screenOptions={native}>
       <SettingsStack.Screen name="Settings" component={SettingsScreen} options={{ title: "Settings" }} />
       <SettingsStack.Screen name="Connection" component={ConnectionScreen} options={{ ...page, title: "Connection" }} />
-      <SettingsStack.Screen name="Notifications" component={NotificationsScreen} options={{ ...page, title: "Notifications" }} />
       <SettingsStack.Screen name="Appearance" component={AppearanceScreen} options={{ ...page, title: "Appearance" }} />
       <SettingsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ ...page, title: "Alert rules" }} />
       <SettingsStack.Screen name="Updates" component={UpdatesScreen} options={{ ...page, title: "Updates" }} />
@@ -193,15 +194,26 @@ function useRemoteToasts() {
   );
 }
 
+/**
+ * The Alerts badge in the alert's own tone, critical in error and the rest in warning, with text that reads on it.
+ * iOS only takes a badge background and keeps its text white, so it keeps the system badge there.
+ */
+const alertBadge = (theme: KitTheme, alerts: ReadonlyArray<Alert>): Pick<NativeBottomTabNavigationOptions, "tabBarBadge" | "tabBarBadgeStyle"> => {
+  if (alerts.length === 0) return {};
+  if (ios) return { tabBarBadge: alerts.length };
+  const critical = alerts.some((alert) => alert.severity === "critical");
+  return { tabBarBadge: alerts.length, tabBarBadgeStyle: { backgroundColor: critical ? theme.error : theme.warning, color: theme.textInverted } };
+};
+
 function ShellTabs() {
   const theme = useTheme();
-  const alerts = useStore(useRemote().events.alerts).length;
+  const alerts = useStore(useRemote().events.alerts);
   const update = useUpdateStatus();
   return (
     <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: theme.brandText, tabBarInactiveTintColor: theme.text2, tabBarStyle: { backgroundColor: theme.bg }, tabBarLabelVisibilityMode: "labeled" }}>
       <Tabs.Screen name="MacTab" component={MacNavigator} options={{ title: "Mac", tabBarIcon: TAB_ICONS.MacTab }} />
       <Tabs.Screen name="FilesTab" component={FilesNavigator} options={{ title: "Files", tabBarIcon: TAB_ICONS.FilesTab }} />
-      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...(alerts > 0 ? { tabBarBadge: alerts } : {}) }} />
+      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...alertBadge(theme, alerts) }} />
       <Tabs.Screen name="SettingsTab" component={SettingsNavigator} options={{ title: "Settings", tabBarIcon: TAB_ICONS.SettingsTab, ...(update.waiting ? { tabBarBadge: " " } : {}) }} />
     </Tabs.Navigator>
   );

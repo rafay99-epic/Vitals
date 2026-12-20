@@ -108,7 +108,8 @@ export function UpdatesScreen() {
     void checkNightly();
   }, []);
 
-  const from = thisLaunch.createdAt === null ? "Built in" : formatDateTime(thisLaunch.createdAt);
+  // The build the app shipped with has no launch time anyone knows, so it says only where it came from.
+  const installed = thisLaunch.createdAt === null ? null : [thisLaunch.id, formatDateTime(thisLaunch.createdAt)].filter((part) => part !== null).join(" · ");
 
   return (
     <Screen>
@@ -130,7 +131,7 @@ export function UpdatesScreen() {
       )}
       <Section title="This version">
         <Row title="Vitals Remote" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
-        <Row title="Running" detail={thisLaunch.id ?? undefined} trailing={{ kind: "value", text: from }} />
+        <Row title="Installed from" detail={installed ?? undefined} trailing={{ kind: "value", text: installed === null ? "This build" : "Quick update" }} />
       </Section>
       <Section title="Where updates come from">
         <Row title="Quick updates" detail="Small fixes, in seconds" trailing={{ kind: "value", text: "Over the air" }} />

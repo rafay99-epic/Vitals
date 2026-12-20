@@ -3,7 +3,7 @@ import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { CalmedProcess } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 
-import { Button, Empty, Note, Row, Screen, Section, TextAction } from "../../kit/parts.tsx";
+import { Button, Empty, Note, Row, Screen, Section, TextAction, Waiting } from "../../kit/parts.tsx";
 import { send, useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { useGuard } from "./guard.ts";
@@ -34,10 +34,18 @@ const plural = (count: number, one: string, many: string): string => `${String(c
 export function CalmedScreen() {
   const remote = useRemote();
   const access = useAccess();
-  const guard = useGuard().state;
+  const watch = useGuard();
+  const guard = watch.state;
   const online = useConnection(isReady);
-  if (!online) return <Screen><Reach /></Screen>;
-  if (guard === null) return <Screen><Empty icon="clock" title="Asking your Mac" detail="The list shows once it answers." /></Screen>;
+  if (!online) {
+    return (
+      <Screen>
+        <Reach />
+        <Empty icon="pause" title="Shows when your Mac is back" />
+      </Screen>
+    );
+  }
+  if (guard === null) return <Screen><Waiting key={watch.attempt} onRetry={() => void watch.retry()} /></Screen>;
   const calm = guard.calm ?? null;
   if (calm === null && guard.calmApplied) {
     return (

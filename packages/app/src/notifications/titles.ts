@@ -6,8 +6,8 @@ export const ALERT_TITLE: Record<AlertRuleKind, string> = {
   swapGrowth: "Swap keeps growing",
   cpuSaturated: "CPU is maxed out",
   agentOverload: "Too many agents",
-  emulatorStack: "Emulators fighting",
-  thermal: "Mac is throttling",
+  emulatorStack: "Emulators short on memory",
+  thermal: "Mac is slowing itself to cool down",
   overheat: "Mac is running hot",
 };
 

@@ -3,12 +3,13 @@ import { sessions } from "@vitals/app/connection/session.ts";
 import { haptics } from "@vitals/app/lib/haptics.ts";
 import { channel } from "@vitals/app/lib/variant.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { FoundMac } from "@vitals/discovery";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { Txt } from "../kit/Text.tsx";
-import { Banner, Button, List, Row } from "../kit/parts.tsx";
+import { Banner, Button, List, Progress, Row } from "../kit/parts.tsx";
 import { useTheme } from "../kit/theme.ts";
 import { pairingBusy } from "./link.ts";
 import { Headline, Page } from "./Page.tsx";
@@ -34,6 +35,15 @@ const useSearching = (): boolean => {
   return searching;
 };
 
+/** A 2 dp line that fills over the search, so the wait has an end. Mounted only while searching. */
+function SearchLine() {
+  const [start] = useState(Date.now);
+  const now = useNow(250);
+  return (
+    <Progress value={(now - start) / SEARCH_MS} height={2} />
+  );
+}
+
 const pick = (mac: FoundMac) => {
   if (pairingBusy()) return;
   haptics.select();
@@ -42,8 +52,8 @@ const pick = (mac: FoundMac) => {
 
 /**
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
- * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. After 8 s with
- * none found the search stops spinning and its row opens the checklist. The buttons never move.
+ * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. A line fills over
+ * the 8 s search; with none found its row then opens the checklist. The buttons never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
   const theme = useTheme();
@@ -64,7 +74,6 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
       {busy ? <Row icon="link" title="Pairing with your Mac" trailing={{ kind: "custom", node: <ActivityIndicator color={theme.brandText} /> }} /> : null}
       {error === null ? null : <Banner icon="warningCircle" tone="error" title="Pairing didn't finish" detail={error} action="Why?" onAction={onWhy} />}
       <View>
-        <Txt variant="label" tone="text2">On this Wi-Fi</Txt>
         <List>
           {macs.map((mac) => (
             <Row key={mac.name} icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
@@ -72,14 +81,10 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
           {stuck ? (
             <Row icon="wifiHigh" title="No Macs found yet" detail="Check that Remote is on in Vitals on the Mac" trailing={{ kind: "chevron" }} onPress={onHelp} />
           ) : searching ? (
-            <Row
-              icon="wifiHigh"
-              title={macs.length === 0 ? "Looking for Macs" : "Looking for more Macs"}
-              detail="Make sure both are on the same network"
-              trailing={{ kind: "custom", node: <ActivityIndicator color={theme.text3} accessibilityLabel="Looking" /> }}
-            />
+            <Row icon="wifiHigh" title={macs.length === 0 ? "Looking for Macs" : "Looking for more Macs"} detail="Make sure both are on the same network" />
           ) : null}
         </List>
+        {searching ? <SearchLine /> : null}
       </View>
     </Page>
   );

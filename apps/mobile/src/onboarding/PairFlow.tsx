@@ -64,7 +64,7 @@ function CantFind({ onScan, onBack }: { readonly onScan: () => void; readonly on
         <Row icon="laptop" title="Open Vitals on the Mac" detail="Remote must be turned on" />
         <Row icon="wifiHigh" title="Use the same Wi-Fi" detail="Guest networks often block devices" />
         <Row icon="shieldCheck" title="Allow Local Network on the Mac" detail="macOS asks once. Check System Settings, Privacy & Security" />
-        <Row icon="broadcast" title="Or use Tailscale" detail="Scan the QR code on the Mac, and pairing works across networks" />
+        <Row icon="shareNetwork" title="Or use Tailscale" detail="Scan the QR code on the Mac, and pairing works across networks" />
       </List>
     </Page>
   );

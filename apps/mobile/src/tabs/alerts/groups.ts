@@ -29,3 +29,6 @@ export const gb = (value: number): string => {
 };
 
 export const percent = (value: number): string => `${String(Math.round(value))}%`;
+
+/** What something uses, the same words everywhere: "107% CPU · 4.6 GB". */
+export const usage = ({ cpuPercent, memoryBytes }: { readonly cpuPercent: number; readonly memoryBytes: number }): string => `${percent(cpuPercent)} CPU · ${gb(memoryBytes)}`;

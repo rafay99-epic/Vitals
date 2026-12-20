@@ -67,30 +67,23 @@ export function Headline({ step, title, detail }: { readonly step?: string | und
 
 type OutcomeTone = Exclude<StatusTone, "info">;
 
-const badgeColors = (theme: Theme, tone: OutcomeTone): { readonly bg: string; readonly fg: string } => {
+const toneColor = (theme: Theme, tone: OutcomeTone): string => {
   switch (tone) {
-    case "neutral": return { bg: theme.surface2, fg: theme.text2 };
-    case "success": return { bg: theme.brandSubtle, fg: theme.brandText };
-    case "warning": return { bg: theme.warningSubtle, fg: theme.warning };
-    case "error": return { bg: theme.errorSubtle, fg: theme.error };
+    case "neutral": return theme.text2;
+    case "success": return theme.success;
+    case "warning": return theme.warning;
+    case "error": return theme.error;
   }
 };
 
-/** An outcome: a round badge, then the step, a title and a few lines laid out like `Headline`, and the page's actions. Success, every failure and each ask use it; `step` shows where it sits in pairing. */
+/** An outcome: a bare icon in its tone, then `Headline` (step, title, a few lines), and the page's actions. Success, every failure and each ask use it; `step` shows where it sits in pairing. */
 export function Outcome({ icon, tone, step, title, body, footer, onBack }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly footer: ReactNode; readonly onBack?: (() => void) | undefined }) {
   const theme = useTheme();
-  const colors = badgeColors(theme, tone);
   return (
     <Page footer={footer} onBack={onBack}>
       <View style={styles.outcome} accessibilityLiveRegion="polite">
-        <View style={[styles.badge, { backgroundColor: colors.bg }]}>
-          <Icon name={icon} size={36} color={colors.fg} />
-        </View>
-        <View style={styles.headline}>
-          <Step step={step} />
-          <Txt variant="large" accessibilityRole="header">{title}</Txt>
-          <Txt tone="text2">{body}</Txt>
-        </View>
+        <Icon name={icon} size={36} color={toneColor(theme, tone)} />
+        <Headline step={step} title={title} detail={body} />
       </View>
     </Page>
   );
@@ -103,6 +96,5 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 24 },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   headline: { gap: 8 },
-  outcome: { gap: 24, paddingTop: 32 },
-  badge: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center" },
+  outcome: { gap: 16, paddingTop: 16 },
 });

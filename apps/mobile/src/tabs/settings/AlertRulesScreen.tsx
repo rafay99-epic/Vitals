@@ -2,7 +2,7 @@ import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { GuardRule, GuardRuleKind } from "@vitals/contracts";
 import { useState } from "react";
 
-import { Choice, List, Note, Row, Screen, Section } from "../../kit/parts.tsx";
+import { Choice, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { toast } from "../../kit/toast.tsx";
@@ -111,17 +111,13 @@ const remindSheet = (update: (edit: Edit) => void, current: number) =>
 /** Which problems raise an alert, at what limit, and how often. Saved on the Mac, so every paired phone shares them. */
 export function AlertRulesScreen() {
   const access = useAccess();
-  const { state, fresh, update } = useGuard();
+  const { state, fresh, update, retry, attempt } = useGuard();
   const online = useConnection(isReady);
   if (state === null) {
     return (
       <Screen>
         <Reach />
-        {online ? (
-          <Section>
-            <Row title="Reading the rules" titleTone="text3" />
-          </Section>
-        ) : null}
+        {online ? <Waiting key={attempt} label="Reading the rules" onRetry={() => void retry()} /> : null}
       </Screen>
     );
   }
@@ -154,7 +150,7 @@ export function AlertRulesScreen() {
             onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
           />
         ))}
-        <Row title={ALERT_TITLE.overheat} detail="Limit and switch live in Vitals on the Mac" trailing={{ kind: "value", text: "Set on the Mac" }} />
+        <Row title={ALERT_TITLE.overheat} detail="Change it in Vitals on the Mac" />
       </Section>
       <Section>
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
