@@ -11,7 +11,7 @@ const variants = {
   title: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
   body: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "400" },
   bodyStrong: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "600" },
-  callout: { fontSize: 15, lineHeight: 20, fontWeight: "400" },
+  callout: { fontSize: 14, lineHeight: 20, fontWeight: "400" },
   label: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
   footnote: { fontSize: 13, lineHeight: 18, fontWeight: "400" },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
