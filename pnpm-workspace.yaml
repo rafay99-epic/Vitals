@@ -33,25 +33,6 @@ minimumReleaseAgeExclude:
   - '@expo/cli@58.1.13'
   - '@expo/metro-config@58.0.15'
   - '@expo/router-server@58.0.15'
-  - '@oxlint/binding-android-arm-eabi@1.89.0'
-  - '@oxlint/binding-android-arm64@1.89.0'
-  - '@oxlint/binding-darwin-arm64@1.89.0'
-  - '@oxlint/binding-darwin-x64@1.89.0'
-  - '@oxlint/binding-freebsd-x64@1.89.0'
-  - '@oxlint/binding-linux-arm-gnueabihf@1.89.0'
-  - '@oxlint/binding-linux-arm-musleabihf@1.89.0'
-  - '@oxlint/binding-linux-arm64-gnu@1.89.0'
-  - '@oxlint/binding-linux-arm64-musl@1.89.0'
-  - '@oxlint/binding-linux-ppc64-gnu@1.89.0'
-  - '@oxlint/binding-linux-riscv64-gnu@1.89.0'
-  - '@oxlint/binding-linux-riscv64-musl@1.89.0'
-  - '@oxlint/binding-linux-s390x-gnu@1.89.0'
-  - '@oxlint/binding-linux-x64-gnu@1.89.0'
-  - '@oxlint/binding-linux-x64-musl@1.89.0'
-  - '@oxlint/binding-openharmony-arm64@1.89.0'
-  - '@oxlint/binding-win32-arm64-msvc@1.89.0'
-  - '@oxlint/binding-win32-ia32-msvc@1.89.0'
-  - '@oxlint/binding-win32-x64-msvc@1.89.0'
   - babel-preset-expo@58.0.18
   - expo-asset@58.0.17
   - expo-camera@58.0.11
@@ -62,7 +43,6 @@ minimumReleaseAgeExclude:
   - expo-modules-jsi@58.0.16
   - expo@58.0.16
   - knip@6.42.1
-  - oxlint@1.89.0
   - expo-in-app-updates@0.13.0
 
 overrides:
