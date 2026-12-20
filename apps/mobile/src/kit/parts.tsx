@@ -269,7 +269,7 @@ export function Tile({ icon, label, value, unit, note, noteTone = "text3", accen
         <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
         <Txt variant="caption" tone="text2">{label}</Txt>
       </View>
-      <ValueUnit value={value} unit={unit} tone={dim ? "text3" : "text"} />
+      <ValueUnit value={value} unit={unit} tone={dim ? "textDisabled" : "text"} />
       {note === undefined ? null : <Txt variant="caption" tone={noteTone} lines={1}>{note}</Txt>}
     </Pressable>
   );
@@ -698,14 +698,14 @@ export function Note({ children }: { readonly children: string }) {
 }
 
 /** What a list says when it has nothing: an icon, a short title, at most one line more. */
-export function Empty({ icon, title, detail, action, onAction }: { readonly icon: IconName; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+export function Empty({ icon, title, detail, action, onAction, primary = false }: { readonly icon: IconName; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; /** The action is the one thing to do here ("New terminal"), not a retry. */ readonly primary?: boolean }) {
   const theme = useTheme();
   return (
     <View style={{ alignItems: "center", gap: 8, paddingVertical: 40, paddingHorizontal: 24 }}>
       <Icon name={icon} size={32} color={theme.text3} />
       <Txt variant="headline" align="center" style={{ alignSelf: "stretch" }}>{title}</Txt>
       {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center" style={{ alignSelf: "stretch" }}>{detail}</Txt>}
-      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type="secondary" size="md" grow={false} label={action} onPress={onAction} /></View>}
+      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type={primary ? "primary" : "secondary"} size="md" grow={false} label={action} onPress={onAction} /></View>}
     </View>
   );
 }
