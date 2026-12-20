@@ -229,7 +229,7 @@ function RespDetail() {
   const { live } = use(KeptReading);
   const fans = useReading(fansOf);
   if (fans === null) return null;
-  if (fans.length === 0) return <Empty icon="fan" title="This Mac is fanless" detail="Temperature still reports thermal pressure." />;
+  if (fans.length === 0) return <Empty icon="fan" title="Your Mac is fanless" detail="Temperature still reports thermal pressure." />;
   return (
     <Section>
       {fans.map((fan) => (
@@ -268,7 +268,7 @@ const timeLeft = (minutes: number | null): string => (minutes === null ? "--" : 
 
 function OxyDetail() {
   const battery = useReading(batteryOf);
-  if (battery === null) return <Empty icon="lightning" title="This Mac runs on wall power only" />;
+  if (battery === null) return <Empty icon="lightning" title="Your Mac runs on wall power only" />;
   const adapter = battery?.adapter;
   return (
     <>
@@ -386,7 +386,7 @@ function TeleDetail() {
   const others = links.filter((link) => !(wifiInUse && link.name === primary));
   return (
     <>
-      <Section title="Since the Mac started">
+      <Section title="Since your Mac started">
         <Stats items={[byteItem("Down", network?.totalInBytes), byteItem("Up", network?.totalOutBytes)]} />
       </Section>
       {wifi === undefined ? null : (

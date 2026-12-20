@@ -33,7 +33,7 @@ export function History({ channel }: { readonly channel: Channel }) {
     <View style={{ gap: 12 }}>
       {/* The trace above already pads 8 under itself and the screen gaps 8, so the picker drops its own top margin: 16 dp under every trace. */}
       <View style={styles.picker}>
-        <Segmented options={RANGES} value={range} onChange={setRange} />
+        <Segmented label="History range" options={RANGES} value={range} onChange={setRange} />
       </View>
       <Body channel={channel} status={status} shown={shown} settled={settled} onRetry={retry} />
     </View>
@@ -45,7 +45,7 @@ function Body({ channel, status, shown, settled, onRetry }: { readonly channel: 
   if (status._tag === "failed") return <ChartPlaceholder label="History didn't load" message={{ icon: "warningCircle", title: "History didn't load", action: { label: "Try again", onPress: onRetry } }} />;
   const loading = status._tag === "loading";
   if (shown === null || (loading && shown.data.buckets.length === 0)) return <ChartPlaceholder label="Loading history" />;
-  if (shown.data.buckets.length === 0) return <ChartPlaceholder label="Nothing logged yet" message={{ icon: "chartLine", title: "Nothing logged yet", detail: "Vitals on the Mac records history while it runs." }} />;
+  if (shown.data.buckets.length === 0) return <ChartPlaceholder label="Nothing logged yet" message={{ icon: "chartLine", title: "Nothing logged yet", detail: "Vitals on your Mac records history while it runs." }} />;
   return (
     <HistoryChart
       channel={channel}

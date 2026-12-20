@@ -10,7 +10,7 @@ import { type Freshness, routeOf, useConnection, useFreshness, useLastReading, u
 import { bytes, type Reading } from "@vitals/app/state/vitals.ts";
 import { Store } from "@vitals/client-runtime";
 import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample, ProcessRef } from "@vitals/contracts";
-import { formatClock } from "@vitals/shared";
+import { formatClock, routeWord } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
 import { useEffect, useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet } from "react-native";
@@ -223,7 +223,7 @@ function KeepAwake({ live }: { readonly live: boolean }) {
   const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until !== null ? `Until ${formatClock(state.until)}` : state.whileProcess !== null ? untilQuits(state.whileProcess, process) : "Until you stop it";
   return (
     <Section title="Keep awake" meta={meta}>
-      <Segmented options={AWAKE} value={!live ? null : pending ? asked.value : awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
+      <Segmented label="Keep awake" options={AWAKE} value={!live ? null : pending ? asked.value : awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
       <Row
         icon="sun"
         title="Keep the screen on"
@@ -445,9 +445,11 @@ function Header({ freshness, onOpen }: { readonly freshness: Freshness; readonly
   const alerts = useStore(remote.events.alerts);
   const word = useWord();
   const link = useLink();
+  const baseUrl = useStore(remote.link).baseUrl;
   const theme = useTheme();
   if (route === null || !signal) return null;
-  const icon = route === "lan" ? "wifiHigh" : "shareNetwork";
+  // The icon names the route as the line does: a saved Wi-Fi address is Wi-Fi even when it isn't the Noise listener.
+  const icon = routeWord(route, baseUrl) === "Wi-Fi" ? "wifiHigh" : "shareNetwork";
   const quiet = alerts.length > 0 || freshness.kind !== "live";
   const text = quiet ? link.label : `${word.word.replace(/\.$/, "")} · ${link.label}`;
   return (
@@ -511,7 +513,7 @@ export function MacScreen({ navigation }: Props) {
       <Power live={live} />
       <Control live={live} />
       <KeepAwake live={live} />
-      {access.operate ? null : <Banner icon="eye" tone="neutral" title="Watch only" detail="Turn on control for this phone in Vitals on the Mac." />}
+      {access.operate ? null : <Banner icon="eye" tone="neutral" title="Watch only" detail="Turn on control for this phone in Vitals on your Mac." />}
     </Screen>
   );
 }

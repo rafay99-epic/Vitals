@@ -32,7 +32,7 @@ export function ChannelScreen({ route, navigation }: Props) {
   const channel: string = route.params.channel;
   const title = isChannel(channel) ? (CHANNELS[channel].screen ?? CHANNELS[channel].label) : "Nothing here";
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
-  return isChannel(channel) ? <ChannelDetail key={channel} channel={channel} /> : <Screen><Section><Row title="That reading does not exist." titleTone="text3" /></Section></Screen>;
+  return isChannel(channel) ? <ChannelDetail key={channel} channel={channel} /> : <Screen><Section><Row title="That reading doesn't exist." titleTone="text3" /></Section></Screen>;
 }
 
 /** The value (live, or the kept one in grey), its pair on one line under it in place of the caption, a trace, history, and the extra numbers. */

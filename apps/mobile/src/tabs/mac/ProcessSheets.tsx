@@ -1,4 +1,5 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import type { Remote } from "@vitals/app/state/remote.ts";
 import { useLive } from "@vitals/app/state/useVitals.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
 import { Store } from "@vitals/client-runtime";
@@ -9,6 +10,7 @@ import { Alert } from "react-native";
 import { List, Note, Row } from "../../kit/parts.tsx";
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
+import { toast } from "../../kit/toast.tsx";
 import { GROUP_NAME, send, useAccess } from "../../lib/remote.ts";
 
 const act = (row: ProcessRow, action: ProcessActionKind): Command => ({
@@ -53,25 +55,45 @@ const OFFLINE = "Needs your Mac";
 
 export const EMULATOR_KIND: Record<Emulator["kind"], string> = { ios: "iOS Simulator", android: "Android emulator" };
 
-const WATCH_ONLY = "This phone can only watch. Turn on control for it in Vitals on the Mac.";
+const WATCH_ONLY = "This phone can only watch. Turn on control for it in Vitals on your Mac.";
 
 type Run = (command: Command, done: string, undo?: { readonly command: Command; readonly done: string }) => void;
 
-/** Closes the sheet and sends an order for the process under `key`, which stays in flight until its receipt lands. */
+/**
+ * Sends a reversible order and confirms it only once the Mac reports it done, with Undo, which confirms the same way.
+ * A refusal or failure is shown by `Remote.run`; an order still pending or running says nothing yet.
+ */
+const reversible = async (remote: Remote, command: Command, done: string, undo: { readonly command: Command; readonly done: string }): Promise<boolean> => {
+  const receipt = await remote.run(command);
+  if (receipt?.status !== "done") return false;
+  toast.show(done, { action: "Undo", onAction: () => void reversible(remote, undo.command, undo.done, { command, done }) });
+  return true;
+};
+
+/**
+ * Closes the sheet and sends an order for the process under `key`, whose row stays busy until its receipt lands. With
+ * `undo` it is reversible and confirms only once done.
+ */
 const useRun = (key: string): Run => {
   const remote = useRemote();
   return (command, done, undo) => {
     sheet.close();
-    track(key, send(remote, command, done, undo));
+    track(key, undo === undefined ? send(remote, command, done) : reversible(remote, command, done, undo));
   };
 };
 
-/** Closes the sheet, then asks with a native alert before something that can lose work. */
+/** Asks with a native alert, over the sheet, before something that can lose work; the sheet closes only on yes. */
 const confirm = (title: string, message: string, action: string, onConfirm: () => void) => {
-  sheet.close();
   Alert.alert(title, message, [
     { text: "Cancel", style: "cancel" },
-    { text: action, style: "destructive", onPress: onConfirm },
+    {
+      text: action,
+      style: "destructive",
+      onPress: () => {
+        sheet.close();
+        onConfirm();
+      },
+    },
   ]);
 };
 
@@ -93,7 +115,7 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
     return (
       <>
         <SheetTitle title={row.name} detail={live ? [GROUP_NAME[row.group], started].filter((part) => part !== null).join(" · ") : OFFLINE} />
-        {row.group === "protected" ? <Note>macOS needs this one. Vitals does not pause, slow or quit it.</Note> : null}
+        {row.group === "protected" ? <Note>macOS needs this one. Vitals doesn't pause, slow or quit it.</Note> : null}
         {row.group !== "protected" && !access.operate ? <Note>{WATCH_ONLY}</Note> : null}
         <List>
           {row.group !== "protected" && access.operate && row.paused ? (
@@ -192,7 +214,7 @@ export function appSheet(app: RunningApp, row: ProcessRow | null, started: strin
     return (
       <>
         <SheetTitle title={app.name} detail={detail} />
-        {isProtected ? <Note>macOS needs this one. Vitals does not quit it.</Note> : null}
+        {isProtected ? <Note>macOS needs this one. Vitals doesn't quit it.</Note> : null}
         {access.operate ? null : <Note>{WATCH_ONLY}</Note>}
         <List>
           {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running out of sight" disabled={!live} onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
