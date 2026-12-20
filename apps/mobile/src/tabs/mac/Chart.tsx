@@ -1,6 +1,8 @@
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { type Channel, type GridSource, useGridValue } from "@vitals/ui";
-import { useMemo, useState } from "react";
+import { type ParamListBase, useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useEffect, useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { useDerivedValue } from "react-native-reanimated";
 
@@ -55,12 +57,6 @@ const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, f
   const band = Skia.PathBuilder.Make();
   const line = Skia.PathBuilder.Make();
   const second = Skia.PathBuilder.Make();
-  const grid = Skia.PathBuilder.Make();
-  // The edge lines sit just inside the canvas so neither is clipped.
-  for (const level of GRID) {
-    const at = Math.min(Math.max(height * level, 0.5), height - 0.5);
-    grid.moveTo(0, at).lineTo(width, at);
-  }
   buckets.forEach((bucket, index) => {
     if (index === 0) {
       band.moveTo(x(bucket.t), y(bucket.max));
@@ -74,7 +70,7 @@ const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, f
   band.close();
   pair.forEach((bucket, index) => (index === 0 ? second.moveTo(x(bucket.t), y(bucket.avg)) : second.lineTo(x(bucket.t), y(bucket.avg))));
   const peak = buckets.reduce<Bucket | null>((best, bucket) => (best === null || bucket.max > best.max ? bucket : best), null);
-  return { band: band.build(), line: line.build(), pair: second.build(), grid: grid.build(), peak };
+  return { band: band.build(), line: line.build(), pair: second.build(), peak };
 };
 
 const PEAK_HEIGHT = 18;
@@ -115,6 +111,37 @@ export function ChartLine({ message, action, onAction }: { readonly message: str
   );
 }
 
+/** A clean scale top just above `value`: 1, 2, 2.5 or 5 times a power of ten, so an auto scale reads as a round number. */
+const niceAbove = (value: number): number => {
+  if (!(value > 0)) return value;
+  const power = 10 ** Math.floor(Math.log10(value));
+  const step = [1, 2, 2.5, 5, 10].find((mark) => mark * power >= value) ?? 10;
+  return step * power;
+};
+
+/** How long a pushed screen takes to slide in; the canvas waits at most this long for the screen's transition to end. */
+const SETTLE_MS = 450;
+
+/**
+ * Whether the screen holding the chart has finished sliding in. A static Skia canvas that mounts mid-transition can
+ * miss its first frame on Android and stay blank, so the band and line wait for the slide; the grid (plain views)
+ * never waits.
+ */
+const useSettled = (): boolean => {
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const done = () => setSettled(true);
+    const timer = setTimeout(done, SETTLE_MS);
+    const off = navigation.addListener("transitionEnd", done);
+    return () => {
+      clearTimeout(timer);
+      off();
+    };
+  }, [navigation]);
+  return settled;
+};
+
 /**
  * History as a min/max band with the average on top, the peak above it on the left, the scale's ends on the right,
  * time along the bottom. Screen readers hear one summary: `name` ("CPU, last hour"), the peak and the scale.
@@ -148,7 +175,8 @@ export function HistoryChart({
   const [width, setWidth] = useState(0);
   const color = channelColor(theme, channel);
   const second = pairColor(theme, channel);
-  const top = ceiling ?? Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg));
+  const settled = useSettled();
+  const top = ceiling ?? niceAbove(Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg)));
   const shapes = useMemo(() => geometry(buckets, pair, from, to, width, height, floor, top), [buckets, pair, from, to, width, height, floor, top]);
   // A peak that reads the same as the top of the scale says nothing new.
   const peak = shapes.peak === null || format(shapes.peak.max) === format(top) ? null : shapes.peak;
@@ -157,9 +185,9 @@ export function HistoryChart({
     <View accessible accessibilityRole="image" accessibilityLabel={summary}>
       <View style={{ height: PEAK_HEIGHT }}>{peak === null ? null : <Txt variant="caption" tone="text2" tabular lines={1}>{`Peak ${format(peak.max)}`}</Txt>}</View>
       <View style={{ height, marginTop: 6 }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
-        {width === 0 ? null : (
-          <Canvas style={{ width, height }}>
-            <Path path={shapes.grid} style="stroke" strokeWidth={StyleSheet.hairlineWidth} color={theme.line} />
+        <GridLines />
+        {width === 0 || !settled ? null : (
+          <Canvas key={theme.scheme} style={{ width, height }}>
             <Path path={shapes.band} color={color} opacity={theme.scheme === "dark" ? 0.14 : 0.24} />
             <Path path={shapes.line} style="stroke" strokeWidth={1.5} color={color} strokeJoin="round" />
             {pair.length === 0 || second === undefined ? null : <Path path={shapes.pair} style="stroke" strokeWidth={1.3} color={second} strokeJoin="round" />}
