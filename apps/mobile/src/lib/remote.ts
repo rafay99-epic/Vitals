@@ -38,6 +38,9 @@ export const useMac = (): MacInfo | null => {
   return live ?? link.mac ?? null;
 };
 
+/** The Mac's core count for `formatCpuShare`, or 0 while unknown (the reading then stays as the Mac sent it). */
+export const useCores = (): number => useMac()?.coreCount ?? 0;
+
 const LANDED: ReadonlySet<string> = new Set(["done", "running", "pending"]);
 
 export interface Undo {

@@ -56,7 +56,7 @@ export function Page({ children, primary, secondary, onBack }: { readonly childr
 export type HeadIcon = { readonly name: IconName; readonly color: string };
 
 /**
- * An icon slot, the step, a large title and one short explainer, at the top of a page. The 40 dp icon slot and the
+ * An icon slot, the step (in `text2`: brand means tappable), a large title and one short explainer, at the top of a page. The 40 dp icon slot and the
  * step line are kept even when empty, so the title sits at the same height on every page.
  */
 export function Headline({ step, icon, title, detail }: { readonly step?: string | undefined; readonly icon?: HeadIcon | undefined; readonly title: string; readonly detail?: string | undefined }) {
@@ -64,7 +64,7 @@ export function Headline({ step, icon, title, detail }: { readonly step?: string
     <View style={styles.headline}>
       <View style={styles.icon}>{icon === undefined ? null : <Icon name={icon.name} size={36} color={icon.color} />}</View>
       <View accessibilityElementsHidden={step === undefined} importantForAccessibility={step === undefined ? "no-hide-descendants" : "auto"}>
-        <Txt variant="caption" tone="brandText">{step ?? " "}</Txt>
+        <Txt variant="caption" tone="text2">{step ?? " "}</Txt>
       </View>
       <Txt variant="hero" accessibilityRole="header">{title}</Txt>
       {detail === undefined ? null : <Txt tone="text2">{detail}</Txt>}

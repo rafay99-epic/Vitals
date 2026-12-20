@@ -99,7 +99,7 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
         </Pressable>
       )}
       <View style={[styles.panel, { bottom: Math.max(insets.bottom, 16), backgroundColor: theme.surface }]} accessibilityLiveRegion="polite">
-        <Txt variant="caption" tone="brandText">{SCAN_STEP}</Txt>
+        <Txt variant="caption" tone="text2">{SCAN_STEP}</Txt>
         <Txt variant="title">Point at the code on your Mac</Txt>
         <Txt variant="footnote" tone="text2">In Vitals on the Mac, open Remote, then Pair new device. The code works for a few minutes.</Txt>
         {busy ? (

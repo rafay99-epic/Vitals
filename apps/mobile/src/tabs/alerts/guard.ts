@@ -104,3 +104,26 @@ export const useGuard = (): Guard => {
 
   return { state: ready ? watched : null, fresh: ready && fresh, update, retry, attempt };
 };
+
+/** Orders under way, by key. */
+export type Pending = { readonly busy: (key: string) => boolean; readonly run: (key: string, work: () => Promise<unknown>) => void };
+
+/**
+ * Calm, Undo and Resume controls: each shows busy while its order is on the way and ignores taps until it comes
+ * back, so the same order is never sent twice. Controls that send the same order share a key.
+ */
+export const usePending = (): Pending => {
+  const running = useRef(new Set<string>());
+  const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
+  const run = (key: string, work: () => Promise<unknown>) => {
+    if (running.current.has(key)) return;
+    running.current.add(key);
+    setPending(new Set(running.current));
+    // A failed order is already reported by `Remote.run`; here it only ends the wait.
+    void work().catch(() => undefined).finally(() => {
+      running.current.delete(key);
+      setPending(new Set(running.current));
+    });
+  };
+  return { busy: (key) => pending.has(key), run };
+};

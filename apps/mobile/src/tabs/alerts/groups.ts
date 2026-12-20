@@ -1,5 +1,6 @@
 import { bytes } from "@vitals/app/state/vitals.ts";
 import type { CalmAction, Command, ProcessGroupId, ProcessRef } from "@vitals/contracts";
+import { formatCpuShare } from "@vitals/shared";
 
 import type { IconName } from "../../kit/Icon.tsx";
 
@@ -12,6 +13,9 @@ export const GROUP: Record<ProcessGroupId, { readonly name: string; readonly ico
   other: { name: "Other apps", icon: "gridFour" },
   protected: { name: "System", icon: "desktopTower" },
 };
+
+/** A deep link carries any string where a group goes, whatever the param type says. */
+export const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
 
 /** Why Calm it down leaves a group alone. */
 export const LEFT_ALONE_REASON: Partial<Record<ProcessGroupId, string>> = {
@@ -28,10 +32,12 @@ export const gb = (value: number): string => {
   return reading.unit === "" ? reading.value : `${reading.value} ${reading.unit}`;
 };
 
-export const percent = (value: number): string => `${String(Math.round(value))}%`;
+/** The paired Mac's core count, which turns per-core CPU into a share of the whole Mac; 0 while unknown. */
+/** CPU as a share of the whole Mac, so groups add up toward the Mac tab's CPU reading: "22% CPU". */
+export const cpu = (cpuPercent: number, cores: number): string => `${formatCpuShare(cpuPercent, cores)} CPU`;
 
-/** What something uses, the same words everywhere: "107% CPU · 4.6 GB". */
-export const usage = ({ cpuPercent, memoryBytes }: { readonly cpuPercent: number; readonly memoryBytes: number }): string => `${percent(cpuPercent)} CPU · ${gb(memoryBytes)}`;
+/** What something uses, the same words everywhere: "11% CPU · 4.6 GB". */
+export const usage = ({ cpuPercent, memoryBytes }: { readonly cpuPercent: number; readonly memoryBytes: number }, cores: number): string => `${cpu(cpuPercent, cores)} · ${gb(memoryBytes)}`;
 
 /** The most actions one `Processes` command may carry (`packages/contracts` commands). */
 const MAX_ACTIONS = 64;

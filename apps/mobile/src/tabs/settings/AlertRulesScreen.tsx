@@ -2,7 +2,7 @@ import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { GuardRule, GuardRuleKind } from "@vitals/contracts";
 import { useState } from "react";
 
-import { Away, Choice, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
+import { Choice, Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { toast } from "../../kit/toast.tsx";
@@ -117,7 +117,7 @@ export function AlertRulesScreen() {
     return (
       <Screen>
         <Reach />
-        {online ? <Waiting key={attempt} label="Reading the rules" onRetry={() => void retry()} /> : <Away what="Rules" />}
+        {online ? <Waiting key={attempt} label="Reading the rules" onRetry={() => void retry()} /> : <Empty icon="slidersHorizontal" title="Alert rules come back with your Mac" />}
       </Screen>
     );
   }
@@ -138,7 +138,7 @@ export function AlertRulesScreen() {
       titleTone={rule.enabled ? "text" : "text3"}
       detail={summary(rule)}
       disabled={locked || !settings.enabled}
-      trailing={{ kind: "chevron" }}
+      trailing={{ kind: "more" }}
       onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
     />
   );
@@ -146,7 +146,6 @@ export function AlertRulesScreen() {
     <Screen>
       <Section>
         <Row
-          icon="bellRinging"
           title="Watch this Mac"
           detail={settings.enabled ? "Alerts and calming are on" : "Off: no alerts, no calming"}
           disabled={locked}
@@ -155,11 +154,11 @@ export function AlertRulesScreen() {
       </Section>
       <Section title="Tell me when">
         {on.map(row)}
-        <Row title={ALERT_TITLE.overheat} titleTone="text3" trailing={{ kind: "value", text: "Set on the Mac", tone: "text3" }} />
+        <Row title={ALERT_TITLE.overheat} detail="Change it in Vitals on the Mac, Settings" trailing={{ kind: "value", text: "Set on the Mac" }} />
       </Section>
       {off.length === 0 ? null : <Section title="Off">{off.map(row)}</Section>}
       <Section>
-        <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
+        <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds), more: true }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
       </Section>
       {access.operate ? <Note>Rules are saved on the Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac to change rules.</Note>}
     </Screen>

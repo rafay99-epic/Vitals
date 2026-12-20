@@ -6,7 +6,7 @@ import { formatClock } from "@vitals/shared";
 import { Away, Button, Empty, Note, Row, Screen, Section, TextAction, Waiting } from "../../kit/parts.tsx";
 import { send, useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
-import { useGuard } from "./guard.ts";
+import { useGuard, usePending } from "./guard.ts";
 import { GROUP, gb, UNDO_WORD } from "./groups.ts";
 
 /** Calmed processes of one name, so twenty node workers read as one row. */
@@ -37,6 +37,9 @@ export function CalmedScreen() {
   const watch = useGuard();
   const guard = watch.state;
   const online = useConnection(isReady);
+  // Each Undo, Resume and Undo all shows busy while its order is on the way and can't be sent twice.
+  const orders = usePending();
+  const undoAll = () => orders.run("undoAll", () => send(remote, { _tag: "UndoCalm" }, "Back to normal priority"));
   if (!online) {
     return (
       <Screen>
@@ -53,7 +56,7 @@ export function CalmedScreen() {
         <Section>
           <Row icon="arrowDown" title="Some processes run at a lower priority" detail="Your Mac's Vitals is older and doesn't say which. Update it for the details." />
         </Section>
-        {access.operate ? <Button type="secondary" label="Undo all" onPress={() => void send(remote, { _tag: "UndoCalm" }, "Back to normal priority")} /> : null}
+        {access.operate ? <Button type="secondary" label="Undo all" busy={orders.busy("undoAll")} onPress={undoAll} /> : null}
       </Screen>
     );
   }
@@ -63,20 +66,23 @@ export function CalmedScreen() {
   const slowed = bunch(calm.processes.filter((process) => process.action === "throttle"));
   const pausedCount = paused.reduce((sum, entry) => sum + entry.members.length, 0);
   const slowedCount = slowed.reduce((sum, entry) => sum + entry.members.length, 0);
+  const keyOf = (entry: Bunch): string => `${entry.group}|${entry.action}|${entry.name}`;
   const undo = (entry: Bunch) => {
     const word = UNDO_WORD[entry.action];
-    void Promise.all(entry.members.map((member) => send(remote, { _tag: "UndoCalm", target: { _tag: "Process", process: member.process } }, null))).then((done) => {
-      if (done.every(Boolean)) remote.show(`${entry.name}: ${word === "Resume" ? "resumed" : "back to normal priority"}`);
-    });
+    orders.run(keyOf(entry), () =>
+      Promise.all(entry.members.map((member) => send(remote, { _tag: "UndoCalm", target: { _tag: "Process", process: member.process } }, null))).then((done) => {
+        if (done.every(Boolean)) remote.show(`${entry.name}: ${word === "Resume" ? "resumed" : "back to normal priority"}`);
+      }),
+    );
   };
   const rows = (entries: ReadonlyArray<Bunch>) =>
     entries.map((entry) => (
       <Row
-        key={`${entry.group}|${entry.action}|${entry.name}`}
+        key={keyOf(entry)}
         icon={GROUP[entry.group].icon}
         title={entry.name}
         detail={`${GROUP[entry.group].name} · ${plural(entry.members.length, "process", "processes")} · ${gb(entry.memoryBytes)}`}
-        trailing={access.operate ? { kind: "custom", node: <TextAction label={UNDO_WORD[entry.action]} onPress={() => undo(entry)} /> } : { kind: "none" }}
+        trailing={access.operate ? { kind: "custom", node: <TextAction label={UNDO_WORD[entry.action]} busy={orders.busy(keyOf(entry))} onPress={() => undo(entry)} /> } : { kind: "none" }}
       />
     ));
   return (
@@ -89,7 +95,7 @@ export function CalmedScreen() {
           <Row icon="shieldCheck" title={plural(refusedCount, "process", "processes")} detail={`macOS refused to change these: ${calm.refused.map((process) => process.name).slice(0, 4).join(", ")}${refusedCount > 4 ? " and more" : ""}`} />
         </Section>
       ) : null}
-      {access.operate && pausedCount + slowedCount > 0 ? <Button type="secondary" label={`Undo all ${String(pausedCount + slowedCount)}`} onPress={() => void send(remote, { _tag: "UndoCalm" }, "Back to normal priority")} /> : null}
+      {access.operate && pausedCount + slowedCount > 0 ? <Button type="secondary" label={`Undo all ${String(pausedCount + slowedCount)}`} busy={orders.busy("undoAll")} onPress={undoAll} /> : null}
     </Screen>
   );
 }

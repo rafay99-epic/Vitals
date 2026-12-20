@@ -2,6 +2,7 @@ import { createNativeBottomTabNavigator, type NativeBottomTabIcon, type NativeBo
 import { DarkTheme, DefaultTheme, getActionFromState, type LinkingOptions, NavigationContainer, type Theme } from "@react-navigation/native";
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { sessions } from "@vitals/app/connection/session.ts";
+import { CHANNELS } from "@vitals/app/features/chart/channels.ts";
 import { useRemote, useSession } from "@vitals/app/connection/useRemote.ts";
 import { hideSplash } from "@vitals/app/lib/splash.ts";
 import { isStoreBuild } from "@vitals/app/lib/variant.ts";
@@ -41,6 +42,8 @@ import { ClipboardScreen } from "./tabs/files/ClipboardScreen.tsx";
 import { AlertsScreen } from "./tabs/alerts/AlertsScreen.tsx";
 import { CalmedScreen } from "./tabs/alerts/CalmedScreen.tsx";
 import { GroupScreen } from "./tabs/alerts/GroupScreen.tsx";
+import { GROUP, isGroup } from "./tabs/alerts/groups.ts";
+import { KIND_TITLE } from "./tabs/files/FsRows.tsx";
 import { AppsScreen } from "./tabs/mac/AppsScreen.tsx";
 import { ChannelScreen } from "./tabs/mac/ChannelScreen.tsx";
 import { DiskCategoryScreen, DiskScreen } from "./tabs/mac/DiskScreen.tsx";
@@ -100,6 +103,16 @@ const linking: LinkingOptions<TabParams> = {
   },
 };
 
+/**
+ * Titles for screens named by their params, set in `options` so the header is right on the first frame. A deep link
+ * can carry any string for a channel or a group, so those fall back to the same words the screens show for one.
+ */
+const channelTitle = (channel: string): string => {
+  const def = Object.entries(CHANNELS).find(([key]) => key === channel)?.[1];
+  return def === undefined ? "Nothing here" : (def.screen ?? def.label);
+};
+const groupTitle = (group: string): string => (isGroup(group) ? GROUP[group].name : "Unknown group");
+
 const MacStack = createNativeStackNavigator<MacStackParams>();
 const FilesStack = createNativeStackNavigator<FilesStackParams>();
 const AlertsStack = createNativeStackNavigator<AlertsStackParams>();
@@ -133,7 +146,7 @@ function MacNavigator() {
     <MacStack.Navigator screenOptions={native}>
       <MacStack.Screen name="Mac" component={MacScreen} options={{ title: "Mac" }} />
       {/* Each reading is its own screen, so opening another never reuses this one's scroll or range. */}
-      <MacStack.Screen name="Channel" component={ChannelScreen} getId={({ params }) => params.channel} options={{ headerLargeTitle: false }} />
+      <MacStack.Screen name="Channel" component={ChannelScreen} getId={({ params }) => params.channel} options={({ route }) => ({ headerLargeTitle: false, title: channelTitle(route.params.channel) })} />
       <MacStack.Screen name="Apps" component={AppsScreen} options={{ headerLargeTitle: false, title: "Apps" }} />
       <MacStack.Screen name="Terminal" component={TerminalScreen} options={{ headerLargeTitle: false, title: "Terminal" }} />
       <MacStack.Screen name="Disk" component={DiskScreen} options={{ headerLargeTitle: false, title: "Disk" }} />
@@ -149,9 +162,9 @@ function FilesNavigator() {
     <FilesStack.Navigator screenOptions={page}>
       <FilesStack.Screen name="Files" component={FilesScreen} options={{ ...native, title: "Files" }} />
       <FilesStack.Screen name="Clipboard" component={ClipboardScreen} options={{ title: "Clipboard" }} />
-      <FilesStack.Screen name="Folder" component={FolderScreen} />
-      <FilesStack.Screen name="Recent" component={RecentScreen} />
-      <FilesStack.Screen name="Preview" component={PreviewScreen} />
+      <FilesStack.Screen name="Folder" component={FolderScreen} options={({ route }) => ({ title: route.params.trail.at(-1) ?? route.params.source.name })} />
+      <FilesStack.Screen name="Recent" component={RecentScreen} options={({ route }) => ({ title: KIND_TITLE[route.params.kind] })} />
+      <FilesStack.Screen name="Preview" component={PreviewScreen} options={({ route }) => ({ title: route.params.entry.name })} />
       <FilesStack.Screen name="Transfers" component={TransfersScreen} options={{ title: "Transfers" }} />
     </FilesStack.Navigator>
   );
@@ -163,7 +176,7 @@ function AlertsNavigator() {
     <AlertsStack.Navigator screenOptions={native}>
       <AlertsStack.Screen name="Alerts" component={AlertsScreen} options={{ title: "Alerts" }} />
       <AlertsStack.Screen name="Calmed" component={CalmedScreen} options={{ title: "Calmed", headerLargeTitle: false }} />
-      <AlertsStack.Screen name="Group" component={GroupScreen} options={{ title: "", headerLargeTitle: false }} />
+      <AlertsStack.Screen name="Group" component={GroupScreen} options={({ route }) => ({ title: groupTitle(route.params.group), headerLargeTitle: false })} />
       <AlertsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ title: "Alert rules", headerLargeTitle: false }} />
       <AlertsStack.Screen name="Apps" component={AppsScreen} options={{ title: "Apps", headerLargeTitle: false }} />
     </AlertsStack.Navigator>
@@ -181,7 +194,7 @@ function SettingsNavigator() {
       <SettingsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ ...page, title: "Alert rules" }} />
       <SettingsStack.Screen name="Updates" component={UpdatesScreen} options={{ ...page, title: "Updates" }} />
       <SettingsStack.Screen name="Phone" component={PhoneScreen} options={{ ...page, title: "This phone" }} />
-      <SettingsStack.Screen name="Help" component={HelpScreen} options={{ ...page, title: "Help" }} />
+      <SettingsStack.Screen name="Help" component={HelpScreen} options={{ ...page, title: "About and privacy" }} />
       {isStoreBuild ? null : <SettingsStack.Screen name="Diagnostics" component={DiagnosticsRoute} options={{ ...page, title: "Diagnostics" }} />}
     </SettingsStack.Navigator>
   );

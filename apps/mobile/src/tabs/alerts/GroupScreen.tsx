@@ -3,17 +3,17 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { CommandReceipt, ProcessesSnapshot, ProcessGroupId, ProcessRef } from "@vitals/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
-import { Away, Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
+import { Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
-import { useAccess } from "../../lib/remote.ts";
+import { useAccess, useCores } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
-import { endAll, GROUP, usage } from "./groups.ts";
+import { endAll, GROUP, isGroup, usage } from "./groups.ts";
 import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 
 type Props = NativeStackScreenProps<AlertsStackParams, "Group">;
@@ -67,8 +67,6 @@ const outcome = (ending: Ending, snapshot: ProcessesSnapshot): { readonly text: 
   return { text: `${String(left)} of ${String(all)} ${ending.name} processes ${left === 1 ? "hasn't" : "haven't"} closed`, bad: true };
 };
 
-const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
-
 /** What one process group is made of right now, sorted by what the alert is about. Each program opens a sheet to quit all of it or see it in Apps. */
 export function GroupScreen({ route, navigation }: Props) {
   const remote = useRemote();
@@ -87,6 +85,7 @@ export function GroupScreen({ route, navigation }: Props) {
 function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: ProcessGroupId; readonly sortBy: SortBy; readonly navigation: Props["navigation"]; readonly onRetry: () => void }) {
   const remote = useRemote();
   const online = useConnection(isReady);
+  const cores = useCores();
   const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
   // Quits under way: their rows show busy until a list taken after they settled says what is left.
   const endings = useRef<ReadonlyArray<Ending>>([]);
@@ -95,7 +94,6 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
     endings.current = next;
     setEnding(new Set(next.map((entry) => entry.name)));
   }, []);
-  useEffect(() => navigation.setOptions({ title: GROUP[group].name }), [navigation, group]);
   const receive = useCallback(
     (next: ProcessesSnapshot) => {
       setSnapshot(next);
@@ -135,7 +133,7 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
     return (
       <Screen>
         <Reach />
-        <Away what={GROUP[group].name} one={group === "protected"} />
+        <Empty icon={GROUP[group].icon} title={`${GROUP[group].name} ${group === "protected" ? "comes" : "come"} back with your Mac`} />
       </Screen>
     );
   }
@@ -149,14 +147,14 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
       ) : list.length === 0 ? (
         <Empty icon="checkCircle" title="Nothing running" />
       ) : (
-        <Section title="Running" meta={totals === undefined ? undefined : usage(totals)}>
+        <Section title="Running" meta={totals === undefined ? undefined : usage(totals, cores)}>
           {list.map((program) => (
             <Row
               key={program.name}
               icon={GROUP[group].icon}
               title={program.name}
               detail={`${program.count === 1 ? "1 process" : `${String(program.count)} processes`}${program.calmed ? " · calmed" : ""}`}
-              trailing={{ kind: "value", text: usage(program), tone: "text2" }}
+              trailing={{ kind: "value", text: usage(program, cores), tone: "text2", more: true }}
               busy={ending.has(program.name)}
               onPress={() => sheet.open(programSheet(program, group, (action) => end(program, action), () => navigation.navigate("Apps", { query: program.name })))}
             />
@@ -200,7 +198,7 @@ function programSheet(program: Program, group: ProcessGroupId, onEnd: (action: E
     };
     return (
       <>
-        <SheetTitle title={program.name} detail={`${one ? "1 process" : `${String(program.count)} processes`} · ${usage(program)}`} />
+        <SheetTitle title={program.name} detail={one ? "1 process" : `${String(program.count)} processes`} />
         {group === "protected" ? <Note>macOS needs these. Vitals does not quit them.</Note> : null}
         {group !== "protected" && !access.destructive ? <Note>Quitting is off for this phone. Turn it on in Vitals on the Mac.</Note> : null}
         <List>

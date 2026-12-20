@@ -122,7 +122,7 @@ export function PairFlow() {
     case "scan":
       return <ScanScreen busy={pairing.busy} error={message ?? wrongCode} onEnter={() => go("enter")} onBack={toFind} />;
     case "enter":
-      return <EnterCodeScreen busy={pairing.busy} error={message} codeError={wrongCode} address={address} onAddress={setAddress} onBack={() => go(discoverySupported ? "find" : "scan")} />;
+      return <EnterCodeScreen busy={pairing.busy} error={message} codeError={wrongCode} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":
       return <CantFind onScan={() => go("scan")} onBack={() => go("find")} />;
     case "find":

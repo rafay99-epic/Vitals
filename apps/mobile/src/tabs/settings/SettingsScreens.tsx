@@ -43,6 +43,9 @@ const LINK_TONE: Record<LinkTone, Tone> = { live: "text2", away: "text2", quiet:
 
 const APPEARANCE_WORD = { system: "Match phone", light: "Light", dark: "Dark" } as const;
 
+/** This build's version: Expo's config when it has one, else the version the app reports to the Mac. */
+const APP_VERSION = Constants.expoConfig?.version ?? CLIENT_VERSION;
+
 /** `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. `onUnpair` runs once confirmed. */
 const confirmUnpair = (busy: boolean, onUnpair: () => void) =>
   Alert.alert("Unpair this phone?", `You will need a new code from the Mac to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}`, [
@@ -135,7 +138,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
       </Section>
       <Section>
         <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: deviceInfo().name }} onPress={() => navigation.navigate("Phone")} />
-        <Row icon="question" title="Help" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Help")} />
+        <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: APP_VERSION }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
         <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, unpair)} />
@@ -159,7 +162,7 @@ function BuiltInTailscale() {
   const detail = state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed";
   // What can be done next is a tappable word; a state that only reads (Starting, On) stays a plain value.
   const action = { Off: "Turn on", Starting: null, NeedsLogin: "Sign in", Ready: null, Failed: "Try again" }[state._tag];
-  return <Row icon="shareNetwork" title="Built-in Tailscale" detail={detail} trailing={action === null ? { kind: "value", text: state._tag === "Ready" ? "On" : "Starting", tone: state._tag === "Ready" ? "text2" : "text3" } : { kind: "custom", node: <TextAction label={action} onPress={press} /> }} />;
+  return <Row icon="deviceMobile" title="Built-in Tailscale" detail={detail} trailing={action === null ? { kind: "value", text: state._tag === "Ready" ? "On" : "Starting", tone: state._tag === "Ready" ? "text2" : "text3" } : { kind: "custom", node: <TextAction label={action} onPress={press} /> }} />;
 }
 
 interface RouteRow {
@@ -198,7 +201,7 @@ export function ConnectionScreen() {
         <List inset={36}>
           <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
           <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
-          {latency === null ? null : <Row icon="hourglassMedium" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
+          {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
           {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
         </List>
       </Section>
@@ -213,7 +216,7 @@ export function ConnectionScreen() {
 
 const SCOPES: ReadonlyArray<{ readonly scope: Scope; readonly label: string; readonly icon: IconName }> = [
   { scope: "read", label: "See readings", icon: "eye" },
-  { scope: "operate", label: "Control the Mac", icon: "slidersHorizontal" },
+  { scope: "operate", label: "Control the Mac", icon: "handPointing" },
   { scope: "destructive", label: "Shut down, restart, quit apps", icon: "power" },
   { scope: "clipboard", label: "Read the Mac clipboard", icon: "clipboardText" },
   { scope: "files", label: "Send and get files", icon: "paperPlaneTilt" },
@@ -302,13 +305,15 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
   );
 }
 
+/** About and privacy: what Vitals Remote needs, error reports, and Diagnostics outside store builds. The version shows on the Settings row that opens it. */
 export function HelpScreen({ navigation }: Props<"Help">) {
   return (
     <Screen>
-      <Section>
-        <Row icon="info" title="App version" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
-        {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
-      </Section>
+      {isStoreBuild ? null : (
+        <Section>
+          <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />
+        </Section>
+      )}
       <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on the Mac, with Remote turned on.</Note>
       <ErrorReports />
     </Screen>
@@ -329,7 +334,7 @@ function ErrorReports() {
         <Row icon="shieldCheck" title="Send error reports" trailing={{ kind: "switch", on: reports, onChange: setErrorReports }} />
         <Row icon="trash" title="Clear error logs" detail="On this phone and your Mac" onPress={clear} />
       </Section>
-      <Note>Crashes and errors go to your Mac's Activity log for 30 days. With reports on, they also go to Sentry so we can fix them, with file names, folders and addresses removed.</Note>
+      <Note>Crashes and errors go to your Mac's Activity log for 30 days. With reports on, they also reach us so we can fix them. File names, folders and addresses are removed first.</Note>
     </>
   );
 }
