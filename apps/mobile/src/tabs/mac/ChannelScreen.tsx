@@ -49,6 +49,9 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const memory = useConnection(memoryOf);
   const Details = CHANNEL_DETAILS[channel];
   const live = freshness.kind === "live";
+  // Connected, but the Mac hasn't sent a reading since the kept one: the number keeps its hue and the trace stays, flat.
+  const waiting = signal && freshness.kind === "saved";
+  const current = live || waiting;
   const visible = shows(freshness);
   const reading = visible ? kept : def.reading(null);
   const pair = visible ? keptPair : NO_PAIR();
@@ -58,20 +61,20 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   // A paired reading names its half after the unit ("MB/s down"), so the line under it ("MB/s up") reads as its other half.
   const unit = def.pair === undefined || reading.unit === "" ? reading.unit : `${reading.unit} ${def.pair.main}`;
   const spoken = shown ? `${label}, ${reading.value} ${unit}${showPair && def.pair !== undefined ? `, ${def.pair.label} ${pair.value} ${pair.unit}` : ""}` : `${label}, no signal`;
-  const line = keptLine(freshness, now);
+  const line = waiting ? "Waiting for a new reading" : keptLine(freshness, now);
   const caption = line === null && showPair ? null : <Txt variant="footnote" tone="text3">{line ?? context}</Txt>;
   return (
     <Screen>
       <Reach />
       <View accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
-        <ValueUnit variant="display" unitVariant="headline" value={shown ? reading.value : "--"} unit={unit} tone={live ? "text" : "text3"} color={live && shown ? channelColor(theme, channel) : undefined} />
-        {showPair && def.pair !== undefined ? <Txt variant="callout" tone={live ? "text2" : "text3"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
+        <ValueUnit variant="display" unitVariant="headline" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "text3"} color={current && shown ? channelColor(theme, channel) : undefined} />
+        {showPair && def.pair !== undefined ? <Txt variant="callout" tone={current ? "text2" : "text3"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
       </View>
       {signal ? (
         <>
           {caption}
           <View style={{ paddingVertical: 8 }}>
-            <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={TRACE_HEIGHT} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
+            <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={TRACE_HEIGHT} flat={waiting} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
           </View>
         </>
       ) : (

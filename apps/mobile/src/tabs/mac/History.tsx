@@ -13,6 +13,9 @@ const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> =
   { value: "7d", label: "7 days" },
 ];
 
+/** The range as a screen reader hears it after the reading's name: "CPU, last hour". */
+const SPAN: Record<Range, string> = { "1h": "last hour", "24h": "last 24 hours", "7d": "last 7 days" };
+
 /** The logged history of one reading, for a range picked above it. While the Mac is away it shows nothing: the reading screen says history comes back. */
 export function History({ channel }: { readonly channel: Channel }) {
   const [range, setRange] = useState<Range>("1h");
@@ -34,6 +37,7 @@ function Body({ channel, status, range, onRetry }: { readonly channel: Channel; 
   return (
     <HistoryChart
       channel={channel}
+      name={`${def.label}, ${SPAN[range]}`}
       buckets={status.data.buckets}
       pair={status.data.pair}
       from={status.data.from}

@@ -9,21 +9,22 @@ import { GRACE_SECONDS } from "@vitals/app/features/orders/labels.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { type Freshness, routeOf, useConnection, useFreshness, useLastReading, useLink, useLive, useNow, useSignal, useWord } from "@vitals/app/state/useVitals.ts";
 import { bytes, type Reading } from "@vitals/app/state/vitals.ts";
+import { Store } from "@vitals/client-runtime";
 import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
 import { useEffect, useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Platform, Pressable, StyleSheet } from "react-native";
 
-import type { IconName } from "../../kit/Icon.tsx";
-import { Banner, Grid, Notice, Notices, Row, Screen, Section, Segmented, StatusLine, type StatusTone, Tile } from "../../kit/parts.tsx";
+import { Icon, type IconName } from "../../kit/Icon.tsx";
+import { Banner, Grid, List, Notice, Notices, Row, Screen, Section, Segmented, StatusLine, type StatusTone, Tile } from "../../kit/parts.tsx";
 import { type Theme, useTheme } from "../../kit/theme.ts";
 import { useMacReset } from "../../lib/macReset.ts";
 import { alertTitle, send, useAccess, useMac } from "../../lib/remote.ts";
 import { type MacStackParams, openAlerts } from "../../navigation.ts";
 import { useReach } from "../../Reach.tsx";
 import { LinkSheet } from "../files/SendSheets.tsx";
-import { sheet } from "../../kit/sheet.tsx";
+import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { ago, shows } from "./freshness.ts";
 
 type Props = NativeStackScreenProps<MacStackParams, "Mac">;
@@ -188,12 +189,20 @@ const ENDINGS: Record<Ending, { readonly title: (who: string) => string; readonl
 /** What a section that needs the Mac says beside its title while the Mac doesn't answer. */
 const OFFLINE = "Needs your Mac";
 
-function Power({ live, who }: { readonly live: boolean; readonly who: string }) {
+/**
+ * The order on its way, shared by the Power section and the header's Power sheet: its row is busy in both from the
+ * confirm until the countdown strip shows or the order fails.
+ */
+const sending = new Store<Ending | null>(null);
+
+/** Shut down, Restart and Log out, each asking first. `onSent` runs once the Mac took the order. */
+function PowerRows({ onSent }: { readonly onSent?: () => void }) {
   const remote = useRemote();
   const access = useAccess();
   const theme = useTheme();
-  // The order on its way: its row is busy from the confirm until the countdown strip shows or the order fails.
-  const [sending, setSending] = useState<Ending | null>(null);
+  const live = useLive();
+  const who = useMac()?.name ?? "your Mac";
+  const busy = useStore(sending);
   const confirm = (ending: Ending) => {
     const spec = ENDINGS[ending];
     Alert.alert(spec.title(who), `Open apps may ask to save first. You have ${String(GRACE_SECONDS)} seconds to cancel.`, [
@@ -202,21 +211,68 @@ function Power({ live, who }: { readonly live: boolean; readonly who: string }) 
         text: spec.action,
         style: "destructive",
         onPress: () => {
-          setSending(ending);
-          void send(remote, spec.command, null).finally(() => setSending(null));
+          sending.set(ending);
+          void send(remote, spec.command, null)
+            .then((ok) => {
+              if (ok) onSent?.();
+            })
+            .finally(() => sending.set(null));
         },
       },
     ]);
   };
   const off = !live || !access.destructive;
   return (
+    <>
+      <Row icon="power" iconTone={theme.error} title="Shut down" titleTone="error" disabled={off} busy={busy === "ShutDown"} onPress={() => confirm("ShutDown")} />
+      <Row icon="arrowClockwise" title="Restart" disabled={off} busy={busy === "Restart"} onPress={() => confirm("Restart")} />
+      <Row icon="signOut" title="Log out of Mac" disabled={off} busy={busy === "LogOut"} onPress={() => confirm("LogOut")} />
+    </>
+  );
+}
+
+function Power({ live }: { readonly live: boolean }) {
+  return (
     <Section title="Power" meta={live ? undefined : OFFLINE}>
-      <Row icon="power" iconTone={theme.error} title="Shut down" titleTone="error" disabled={off} busy={sending === "ShutDown"} onPress={() => confirm("ShutDown")} />
-      <Row icon="arrowClockwise" title="Restart" disabled={off} busy={sending === "Restart"} onPress={() => confirm("Restart")} />
-      <Row icon="signOut" title="Log out of Mac" disabled={off} busy={sending === "LogOut"} onPress={() => confirm("LogOut")} />
+      <PowerRows />
     </Section>
   );
 }
+
+/** The header's Power sheet: the same rows as the Power section, closing once the Mac took the order. */
+function PowerSheet() {
+  const live = useLive();
+  const access = useAccess();
+  const detail = !live ? OFFLINE : access.destructive ? undefined : "Shutting down is off for this phone.";
+  return (
+    <>
+      <SheetTitle title="Power" detail={detail} />
+      <List>
+        <PowerRows onSent={sheet.close} />
+      </List>
+      <SheetCancel />
+    </>
+  );
+}
+
+/** The header's Power button: an icon in a 48 dp target that opens the Power sheet. */
+function PowerButton() {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={() => sheet.open(PowerSheet)}
+      accessibilityRole="button"
+      accessibilityLabel="Power"
+      android_ripple={{ color: theme.selected, borderless: true }}
+      style={({ pressed }) => [styles.headerButton, { opacity: pressed && Platform.OS === "ios" ? 0.5 : 1 }]}
+    >
+      <Icon name="power" size={22} color={theme.text} />
+    </Pressable>
+  );
+}
+
+const withPower = () => <PowerButton />;
+const bare = () => null;
 
 function Control({ live }: { readonly live: boolean }) {
   const remote = useRemote();
@@ -371,7 +427,8 @@ export function MacScreen({ navigation }: Props) {
   const fans = useLastReading(fansOf) ?? mac?.hasFans !== false;
   const battery = useLastReading(batteryOf) ?? mac?.hasBattery !== false;
   const title = mac?.name ?? "Mac";
-  useEffect(() => navigation.setOptions({ title }), [navigation, title]);
+  const broken = isBroken(state);
+  useEffect(() => navigation.setOptions({ title, headerRight: broken ? bare : withPower }), [navigation, title, broken]);
   if (isBroken(state)) return <LinkState state={state} who={title} />;
   const open = (channel: Channel) => navigation.navigate("Channel", { channel });
   const openMini = (mini: MiniDef) => ("screen" in mini ? navigation.navigate(mini.screen) : open(mini.channel));
@@ -393,10 +450,14 @@ export function MacScreen({ navigation }: Props) {
           <Mini key={mini.id} def={mini} freshness={freshness} onOpen={openMini} />
         ))}
       </Section>
-      <Power live={live} who={mac?.name ?? "your Mac"} />
+      <Power live={live} />
       <Control live={live} />
       <KeepAwake live={live} />
       {access.operate ? null : <Banner icon="eye" tone="neutral" title="Watch only" detail="Turn on control for this phone in Vitals on the Mac." />}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  headerButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+});

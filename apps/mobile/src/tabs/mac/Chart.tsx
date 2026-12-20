@@ -74,7 +74,7 @@ const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, f
   band.close();
   pair.forEach((bucket, index) => (index === 0 ? second.moveTo(x(bucket.t), y(bucket.avg)) : second.lineTo(x(bucket.t), y(bucket.avg))));
   const peak = buckets.reduce<Bucket | null>((best, bucket) => (best === null || bucket.max > best.max ? bucket : best), null);
-  return { band: band.build(), line: line.build(), pair: second.build(), grid: grid.build(), peak, peakX: peak === null ? 0 : x(peak.t) };
+  return { band: band.build(), line: line.build(), pair: second.build(), grid: grid.build(), peak };
 };
 
 const PEAK_HEIGHT = 18;
@@ -115,9 +115,13 @@ export function ChartLine({ message, action, onAction }: { readonly message: str
   );
 }
 
-/** History as a min/max band with the average on top, the peak labelled, the scale's ends on the right, time along the bottom. */
+/**
+ * History as a min/max band with the average on top, the peak above it on the left, the scale's ends on the right,
+ * time along the bottom. Screen readers hear one summary: `name` ("CPU, last hour"), the peak and the scale.
+ */
 export function HistoryChart({
   channel,
+  name,
   buckets,
   pair = NO_BUCKETS,
   from,
@@ -129,6 +133,7 @@ export function HistoryChart({
   height = CHART_HEIGHT,
 }: {
   readonly channel: Channel;
+  readonly name: string;
   readonly buckets: ReadonlyArray<Bucket>;
   readonly pair?: ReadonlyArray<Bucket>;
   readonly from: number;
@@ -147,15 +152,10 @@ export function HistoryChart({
   const shapes = useMemo(() => geometry(buckets, pair, from, to, width, height, floor, top), [buckets, pair, from, to, width, height, floor, top]);
   // A peak that reads the same as the top of the scale says nothing new.
   const peak = shapes.peak === null || format(shapes.peak.max) === format(top) ? null : shapes.peak;
+  const summary = [name, shapes.peak === null ? null : `peak ${format(shapes.peak.max)}`, `${format(floor)} to ${format(top)}`].filter((part) => part !== null).join(", ");
   return (
-    <View>
-      <View style={{ height: PEAK_HEIGHT }}>
-        {peak === null ? null : (
-          <View style={{ position: "absolute", left: Math.min(Math.max(shapes.peakX - 60, 0), Math.max(width - 120, 0)), width: 120 }}>
-            <Txt variant="caption" tone="text2" align="center" tabular>{`Peak ${format(peak.max)}`}</Txt>
-          </View>
-        )}
-      </View>
+    <View accessible accessibilityRole="image" accessibilityLabel={summary}>
+      <View style={{ height: PEAK_HEIGHT }}>{peak === null ? null : <Txt variant="caption" tone="text2" tabular lines={1}>{`Peak ${format(peak.max)}`}</Txt>}</View>
       <View style={{ height, marginTop: 6 }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
         {width === 0 ? null : (
           <Canvas style={{ width, height }}>
@@ -236,6 +236,8 @@ export interface Part {
   readonly color: string;
   /** How strong `color` shows, so parts of one family step from full to faint. */
   readonly shade?: number;
+  /** Drawn as the bar's empty track (free space): its legend dot gets an edge so it shows on the page. */
+  readonly track?: boolean;
   readonly display: string;
 }
 
@@ -258,7 +260,7 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
       </View>
       {parts.map((part) => (
         <View key={part.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${part.label}, ${part.display}`}>
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: part.color, opacity: part.shade ?? 1 }} />
+          <View style={[styles.dot, { backgroundColor: part.color, opacity: part.shade ?? 1 }, part.track === true ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.line2 } : null]} />
           <Txt variant="callout" tone="text2" style={{ flex: 1 }}>{part.label}</Txt>
           <Txt variant="callout" tone={live ? "text" : "text3"} tabular>{part.display}</Txt>
         </View>
@@ -268,6 +270,7 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
 }
 
 const styles = StyleSheet.create({
+  dot: { width: 10, height: 10, borderRadius: 5 },
   scale: { position: "absolute", right: 0, paddingLeft: 4, pointerEvents: "none" },
   line: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
 });

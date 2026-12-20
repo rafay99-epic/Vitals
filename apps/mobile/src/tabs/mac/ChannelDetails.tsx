@@ -80,15 +80,20 @@ const SPARK = { width: 56, height: 20 } as const;
 
 type Place = (event: LayoutChangeEvent) => void;
 
-/** One core's label and value, with an empty slot where `Cores` draws its line. */
+/**
+ * One core's label and value, with an empty slot where `Cores` draws its line. The cell takes a column of the stats
+ * grid (half the width, 16 dp after it), so the second column starts where "Efficiency" does.
+ */
 function CoreCell({ label, value, onLayout, onSpark }: { readonly label: string; readonly value: number; readonly onLayout: Place; readonly onSpark: Place | undefined }) {
   const theme = useTheme();
   const { live } = use(KeptReading);
   return (
-    <View style={[styles.core, { borderBottomColor: theme.line }]} onLayout={onLayout} accessible accessibilityLabel={`Core ${label}, ${formatPercent(value)}`}>
-      <Txt variant="caption" tone="text3" style={{ width: 28 }}>{label}</Txt>
-      <View style={SPARK} onLayout={onSpark} />
-      <Txt variant="callout" tone={live ? "text" : "text3"} tabular style={{ marginLeft: "auto" }}>{fixed(value)}</Txt>
+    <View style={styles.coreColumn} onLayout={onLayout}>
+      <View style={[styles.core, { borderBottomColor: theme.line }]} accessible accessibilityLabel={`Core ${label}, ${formatPercent(value)}`}>
+        <Txt variant="caption" tone="text3" style={{ width: 28 }}>{label}</Txt>
+        <View style={SPARK} onLayout={onSpark} />
+        <Txt variant="callout" tone={live ? "text" : "text3"} tabular style={{ marginLeft: "auto" }}>{fixed(value)}</Txt>
+      </View>
     </View>
   );
 }
@@ -102,7 +107,7 @@ const coreLabel = (cores: ReadonlyArray<CoreSample>, index: number): string => {
   return `${kind ? "P" : "E"}${String(number)}`;
 };
 
-/** Every core in a two-column grid. All the lines share one canvas over the grid, placed from the cells' layout. */
+/** Every core in the stats grid's two columns. All the lines share one canvas over the grid, placed from the cells' layout. */
 function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
   const remote = useRemote();
   const theme = useTheme();
@@ -120,7 +125,7 @@ function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
     });
   };
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
       {cores.map((core, index) => (
         <CoreCell key={core.id} label={coreLabel(cores, index)} value={core.percent} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
       ))}
@@ -161,10 +166,10 @@ function PressDetail() {
   const [app = "--", wired = "--", compressed = "--", cached = "--", free = "--"] = sizesText([memory.appBytes, memory.wiredBytes, memory.compressedBytes, memory.cachedBytes, memory.freeBytes]);
   const parts: ReadonlyArray<Part> = [
     { key: "app", label: "App memory", value: memory.appBytes, color: hue, display: app },
-    { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.7, display: wired },
-    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: hue, shade: 0.45, display: compressed },
+    { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.55, display: wired },
+    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: theme.text2, display: compressed },
     { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: cached },
-    { key: "free", label: "Free", value: memory.freeBytes, color: theme.line2, display: free },
+    { key: "free", label: "Free", value: memory.freeBytes, color: theme.surface2, track: true, display: free },
   ];
   return (
     <>
@@ -425,5 +430,6 @@ export const CHANNEL_DETAILS: Record<Channel, () => ReactNode> = {
 };
 
 const styles = StyleSheet.create({
-  core: { width: "46%", flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  coreColumn: { width: "50%", paddingRight: 16 },
+  core: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
 });
