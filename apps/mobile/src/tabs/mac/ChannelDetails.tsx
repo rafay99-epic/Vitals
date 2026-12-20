@@ -361,7 +361,7 @@ function TeleDetail() {
         <Stats items={[byteItem("Down", network?.totalInBytes), byteItem("Up", network?.totalOutBytes)]} />
       </Section>
       {wifi === undefined ? null : (
-        <Section title={wifi.ssid === undefined ? "Wi-Fi" : `Wi-Fi: ${wifi.ssid}`}>
+        <Section title="Wi-Fi" meta={wifi.ssid}>
           <Stats
             items={[
               reading("Signal", wifi.rssi, 0, "dBm"),
@@ -375,7 +375,7 @@ function TeleDetail() {
       {links.length === 0 ? null : (
         <Section title="Connections">
           {links.map((link) => (
-            <Row key={link.name} title={link.label} trailing={{ kind: "value", text: link.active ? `↓ ${rateText(link.inBytesPerSec)} · ↑ ${rateText(link.outBytesPerSec)}` : "Idle", tone: live && link.active ? "text" : "text3" }} />
+            <Row key={link.name} title={link.label} trailing={{ kind: "value", text: link.active ? `${rateText(link.inBytesPerSec)} down · ${rateText(link.outBytesPerSec)} up` : "Idle", tone: live && link.active ? "text" : "text3" }} />
           ))}
         </Section>
       )}

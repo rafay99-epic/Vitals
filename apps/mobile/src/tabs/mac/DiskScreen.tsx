@@ -11,7 +11,7 @@ import { formatClock } from "@vitals/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { Empty, MeterRow, Note, Notice, Progress, Row, Screen, Section, TextAction, ValueUnit } from "../../kit/parts.tsx";
+import { Away, Empty, MeterRow, Note, Notice, Progress, Screen, Section, TextAction, ValueUnit } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
@@ -129,12 +129,11 @@ const useReachable = (): { readonly signal: boolean; readonly reachable: boolean
 };
 
 /**
- * The line beside Size now: how current the folder sizes are. Nothing when the connected Mac didn't send them,
- * since the notice above says so, or when there are no sizes to keep, since the Folders row says so.
+ * The line beside Size now: how current the folder sizes are. Nothing offline, where one quiet line under the bar
+ * says the sizes come back with the Mac, or when the connected Mac didn't send them, since the notice above says so.
  */
 const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolean, now: number): string | null => {
-  if (!signal) return report === null ? null : "Folder sizes come back with your Mac";
-  if (!reachable) return null;
+  if (!signal || !reachable) return null;
   if (report !== null && report.sizing !== null) return "Sizing your folders";
   if (report === null || report.sizedAt === null) return "Folder sizes show here after the first sizing.";
   return `Sized ${sizedAgo(report.sizedAt, now)}`;
@@ -172,10 +171,10 @@ export function DiskScreen({ navigation }: Props) {
       <Reach />
       {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Couldn't get folder sizes" detail="Your Mac is connected but didn't send them." action="Try again" onAction={retry} busy={asking} /> : null}
       {space === null && !signal ? (
-        report === null ? <Empty icon="hardDrives" title="Disk shows when your Mac is back" /> : null
+        report === null ? <Empty icon="hardDrives" title="Disk comes back with your Mac" /> : null
       ) : (
         <>
-          <ValueUnit variant="display" unitVariant="title" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "text3"} />
+          <ValueUnit variant="display" unitVariant="title" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "textDisabled"} />
           {kept === null ? null : <Txt variant="footnote" tone="text3">{kept}</Txt>}
           <View style={styles.bar}>
             <Progress value={space === null || space.total <= 0 ? 0 : space.used / space.total} tone={live ? theme.text : theme.text3} />
@@ -192,11 +191,7 @@ export function DiskScreen({ navigation }: Props) {
           {reachable ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
         </View>
       )}
-      {report === null && !reachable && (signal || space !== null) ? (
-        <Section>
-          <Row title="Folders" trailing={{ kind: "value", text: "Not available" }} />
-        </Section>
-      ) : null}
+      {!signal && (space !== null || report !== null) ? <Away what="Folder sizes" /> : null}
       {report === null ? null : (
         <Section title={sizing === null ? "Biggest first" : `Sizing ${String(sizing.done)} of ${String(sizing.total)}`} meta={listMeta}>
           {rows.map((row) => (
@@ -237,7 +232,7 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
     );
   }
   const sizedAt = saved?.report.sizedAt ?? null;
-  const tone = reachable ? "text" : "text3";
+  const tone = reachable ? "text" : "textDisabled";
   const biggest = biggestOf(category.items.map((item) => item.bytes));
   const when = sizedAt === null ? "" : reachable ? ` · sized ${sizedAgo(sizedAt, now)}` : ` · from ${formatClock(sizedAt)}`;
   const note = NOTES[category.id];

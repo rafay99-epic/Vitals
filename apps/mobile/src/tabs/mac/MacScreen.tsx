@@ -1,5 +1,4 @@
-import { useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { sessions } from "@vitals/app/connection/session.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { CHANNELS, hasRails, LIVE_TOPICS } from "@vitals/app/features/chart/channels.ts";
@@ -19,6 +18,7 @@ import { Alert } from "react-native";
 import type { IconName } from "../../kit/Icon.tsx";
 import { Banner, Grid, HeaderIcon, List, Notice, Notices, Row, Screen, Section, Segmented, StatusLine, type StatusTone, Tile } from "../../kit/parts.tsx";
 import { type Theme, useTheme } from "../../kit/theme.ts";
+import { toast } from "../../kit/toast.tsx";
 import { useMacReset } from "../../lib/macReset.ts";
 import { alertTitle, send, useAccess, useMac } from "../../lib/remote.ts";
 import { type MacStackParams, openAlerts } from "../../navigation.ts";
@@ -63,8 +63,9 @@ const freeSpace = (sample: LiveSample | null): Reading => {
 };
 
 /**
- * Disk space leads, the row people look for most. The power row is the Power reading itself, so the row and the
- * Power screen's number always agree; its name says which draw it is.
+ * They follow Apps and Terminal in one untitled section; disk space leads them, the reading people look for most.
+ * The power row is the Power reading itself, so the row and the Power screen's number always agree; its name says
+ * which draw it is.
  */
 const MINIS: ReadonlyArray<MiniDef> = [
   { id: "disk", label: () => "Disk space", screen: "Disk", reading: freeSpace },
@@ -168,8 +169,9 @@ function KeepAwake({ live }: { readonly live: boolean }) {
     if (state?.active !== true) return;
     void send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
   };
-  // Until the Mac answers there is nothing honest to show: no "Off", no selected option.
-  const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until === null ? "Until you stop it" : `Until ${formatClock(state.until)}`;
+  // Until the Mac answers there is nothing honest to show: no "Off", no selected option. Offline the greyed
+  // controls say it; Power, the first section that needs the Mac, says why.
+  const meta = !live ? undefined : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until === null ? "Until you stop it" : `Until ${formatClock(state.until)}`;
   const awake = state?.active === true;
   return (
     <Section title="Keep awake" meta={meta}>
@@ -187,7 +189,7 @@ const ENDINGS: Record<Ending, { readonly title: (who: string) => string; readonl
   LogOut: { title: (who) => `Log out of ${who}?`, action: "Log Out", command: { _tag: "LogOut", graceSeconds: GRACE_SECONDS } },
 };
 
-/** What a section that needs the Mac says beside its title while the Mac doesn't answer. */
+/** What the first section that needs the Mac (Power) says beside its title while the Mac doesn't answer; the greyed rows under it say the rest. */
 const OFFLINE = "Needs your Mac";
 
 /**
@@ -270,7 +272,6 @@ function Control({ live }: { readonly live: boolean }) {
   const remote = useRemote();
   const access = useAccess();
   const audio = useStore(remote.events.audio);
-  const navigation = useNavigation<NativeStackNavigationProp<MacStackParams>>();
   const [locating, setLocating] = useState(false);
   const muted = audio?.muted === true;
   const unheard = (audio?.muted ?? null) === null;
@@ -279,18 +280,16 @@ function Control({ live }: { readonly live: boolean }) {
     void send(remote, { _tag: "Locate" }, "Playing a sound on your Mac").finally(() => setLocating(false));
   };
   return (
-    <Section title="Control" meta={live ? undefined : OFFLINE}>
+    <Section title="Control">
       <Row
         icon={muted ? "speakerSlash" : "speakerHigh"}
         title="Mute"
         detail={live && unheard ? "Your Mac hasn't reported its sound" : undefined}
         disabled={!live || !access.operate || unheard}
-        trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }}
+        trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted"), onRevert: () => toast.show("Didn't reach your Mac", { tone: "bad" }) }}
       />
       <Row icon="broadcast" title="Play a sound on the Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
-      <Row icon="link" title="Open a link" disabled={!live || !access.operate} onPress={() => sheet.open(LinkSheet)} />
-      <Row icon="appWindow" title="Apps" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
-      <Row icon="terminalWindow" title="Terminal" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
+      <Row icon="link" title="Open a link" disabled={!live || !access.operate} trailing={{ kind: "more" }} onPress={() => sheet.open(LinkSheet)} />
     </Section>
   );
 }
@@ -332,7 +331,7 @@ function KeptAlert({ alert, more }: { readonly alert: MacAlert; readonly more: n
   const remote = useRemote();
   const heard = useStore(remote.live.readingAt);
   const extra = more > 0 ? ` · ${String(more)} more` : "";
-  return <Notice dim icon="warningCircle" tone={alert.severity === "critical" ? "error" : "warning"} title={alertTitle(alert)} detail={`Last known · ${formatClock(heard ?? alert.raisedAt)}${extra}`} onPress={openAlerts} />;
+  return <Notice dim icon="warningCircle" tone={alert.severity === "critical" ? "error" : "warning"} title={alertTitle(alert)} detail={`${alert.summary} · last known ${formatClock(heard ?? alert.raisedAt)}${extra}`} onPress={openAlerts} />;
 }
 
 /**
@@ -438,6 +437,8 @@ export function MacScreen({ navigation }: Props) {
         </Grid>
       </Section>
       <Section>
+        <Row icon="appWindow" title="Apps" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
+        <Row icon="terminalWindow" title="Terminal" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
         {MINIS.map((mini) => (
           <Mini key={mini.id} def={mini} freshness={freshness} onOpen={openMini} />
         ))}

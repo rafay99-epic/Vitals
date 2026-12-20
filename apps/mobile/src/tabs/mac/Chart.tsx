@@ -4,8 +4,9 @@ import { type ParamListBase, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
-import { useDerivedValue } from "react-native-reanimated";
+import Animated, { FadeIn, useDerivedValue } from "react-native-reanimated";
 
+import { Icon } from "../../kit/Icon.tsx";
 import { TextAction } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { radius, type Theme, useTheme } from "../../kit/theme.ts";
@@ -88,13 +89,25 @@ function GridLines() {
   );
 }
 
-/** The space a history chart takes while history loads, with only its grid, so nothing jumps when it lands. */
-export function ChartPlaceholder({ label }: { readonly label: string }) {
+/**
+ * The space a history chart takes, so nothing jumps when one lands: only its grid while history loads, or, for a
+ * range with nothing logged, `empty` in the middle instead of the grid.
+ */
+export function ChartPlaceholder({ label, empty }: { readonly label: string; readonly empty?: { readonly title: string; readonly detail: string } }) {
+  const theme = useTheme();
   return (
-    <View accessible accessibilityLabel={label}>
+    <View accessible accessibilityLabel={empty === undefined ? label : `${empty.title}. ${empty.detail}`}>
       <View style={{ height: PEAK_HEIGHT }} />
       <View style={{ height: CHART_HEIGHT, marginTop: 6 }}>
-        <GridLines />
+        {empty === undefined ? (
+          <GridLines />
+        ) : (
+          <View style={styles.empty}>
+            <Icon name="chartLine" size={32} color={theme.text3} />
+            <Txt variant="title" align="center">{empty.title}</Txt>
+            <Txt variant="footnote" tone="text3" align="center">{empty.detail}</Txt>
+          </View>
+        )}
       </View>
       <Txt variant="caption" tone="text3" style={{ marginTop: 4 }}>{" "}</Txt>
     </View>
@@ -119,15 +132,15 @@ const niceAbove = (value: number): number => {
   return step * power;
 };
 
-/** How long a pushed screen takes to slide in; the canvas waits at most this long for the screen's transition to end. */
-const SETTLE_MS = 450;
+/** The longest the canvas waits for the screen's transition to end, for a screen that never reports one. */
+const SETTLE_MS = 300;
 
 /**
  * Whether the screen holding the chart has finished sliding in. A static Skia canvas that mounts mid-transition can
  * miss its first frame on Android and stay blank, so the band and line wait for the slide; the grid (plain views)
- * never waits.
+ * never waits. Call it where it lives as long as the screen (History), so a range switch never waits again.
  */
-const useSettled = (): boolean => {
+export const useSettled = (): boolean => {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const [settled, setSettled] = useState(false);
   useEffect(() => {
@@ -145,6 +158,7 @@ const useSettled = (): boolean => {
 /**
  * History as a min/max band with the average on top, the peak above it on the left, the scale's ends on the right,
  * time along the bottom. Screen readers hear one summary: `name` ("CPU, last hour"), the peak and the scale.
+ * The band and line fade in once `settled` (see `useSettled`); `dim` holds the last chart at 0.4 while the next loads.
  */
 export function HistoryChart({
   channel,
@@ -158,6 +172,8 @@ export function HistoryChart({
   floor = 0,
   ceiling,
   height = CHART_HEIGHT,
+  settled,
+  dim = false,
 }: {
   readonly channel: Channel;
   readonly name: string;
@@ -170,28 +186,31 @@ export function HistoryChart({
   readonly floor?: number;
   readonly ceiling?: number | undefined;
   readonly height?: number;
+  readonly settled: boolean;
+  readonly dim?: boolean;
 }) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
   const color = channelColor(theme, channel);
   const second = pairColor(theme, channel);
-  const settled = useSettled();
   const top = ceiling ?? niceAbove(Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg)));
   const shapes = useMemo(() => geometry(buckets, pair, from, to, width, height, floor, top), [buckets, pair, from, to, width, height, floor, top]);
   // A peak that reads the same as the top of the scale says nothing new.
   const peak = shapes.peak === null || format(shapes.peak.max) === format(top) ? null : shapes.peak;
   const summary = [name, shapes.peak === null ? null : `peak ${format(shapes.peak.max)}`, `${format(floor)} to ${format(top)}`].filter((part) => part !== null).join(", ");
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={summary}>
+    <View accessible accessibilityRole="image" accessibilityLabel={summary} style={{ opacity: dim ? 0.4 : 1 }}>
       <View style={{ height: PEAK_HEIGHT }}>{peak === null ? null : <Txt variant="caption" tone="text2" tabular lines={1}>{`Peak ${format(peak.max)}`}</Txt>}</View>
       <View style={{ height, marginTop: 6 }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
         <GridLines />
         {width === 0 || !settled ? null : (
-          <Canvas key={theme.scheme} style={{ width, height }}>
-            <Path path={shapes.band} color={color} opacity={theme.scheme === "dark" ? 0.14 : 0.24} />
-            <Path path={shapes.line} style="stroke" strokeWidth={1.5} color={color} strokeJoin="round" />
-            {pair.length === 0 || second === undefined ? null : <Path path={shapes.pair} style="stroke" strokeWidth={1.3} color={second} strokeJoin="round" />}
-          </Canvas>
+          <Animated.View entering={FadeIn.duration(180)}>
+            <Canvas key={theme.scheme} style={{ width, height }}>
+              <Path path={shapes.band} color={color} opacity={theme.scheme === "dark" ? 0.14 : 0.24} />
+              <Path path={shapes.line} style="stroke" strokeWidth={1.5} color={color} strokeJoin="round" />
+              {pair.length === 0 || second === undefined ? null : <Path path={shapes.pair} style="stroke" strokeWidth={1.3} color={second} strokeJoin="round" />}
+            </Canvas>
+          </Animated.View>
         )}
         <View style={[styles.scale, { top: 0, backgroundColor: theme.bg }]}>
           <Txt variant="caption" tone="text3" tabular>{format(top)}</Txt>
@@ -300,5 +319,6 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
 const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   scale: { position: "absolute", right: 0, paddingLeft: 4, pointerEvents: "none" },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 24 },
   line: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
 });

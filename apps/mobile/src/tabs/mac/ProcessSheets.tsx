@@ -1,6 +1,7 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
 import type { Command, Emulator, ProcessActionKind, ProcessRow, RunningApp } from "@vitals/contracts";
+import { formatCpuShare } from "@vitals/shared";
 import { Alert } from "react-native";
 
 import { List, Note, Row } from "../../kit/parts.tsx";
@@ -13,10 +14,10 @@ const act = (row: ProcessRow, action: ProcessActionKind): Command => ({
   actions: [{ target: { pid: row.pid, startTimeMs: row.startTimeMs }, action }],
 });
 
-/** "38% CPU · 1.2 GB" for a process row. */
-export const usage = (row: ProcessRow): string => {
+/** "4% CPU · 1.2 GB" for a process row, its CPU as a share of the whole Mac's `cores`. */
+export const usage = (row: ProcessRow, cores: number): string => {
   const memory = bytes(row.memoryBytes);
-  return `${row.cpuPercent.toFixed(0)}% CPU · ${memory.value} ${memory.unit}`;
+  return `${formatCpuShare(row.cpuPercent, cores)} CPU · ${memory.value} ${memory.unit}`;
 };
 
 export const EMULATOR_KIND: Record<Emulator["kind"], string> = { ios: "iOS Simulator", android: "Android emulator" };
@@ -42,7 +43,10 @@ const confirm = (title: string, message: string, action: string, onConfirm: () =
   ]);
 };
 
-/** Actions for one process. Reversible ones are taps with Undo; ending it asks first. `started` tells apart processes of one name. */
+/**
+ * Actions for one process. Reversible ones are taps with Undo; ending it asks first. `started` tells apart processes
+ * of one name. The title leaves out usage: the sheet is a snapshot, and a number that never moves would mislead.
+ */
 export function processSheet(row: ProcessRow, emulator: Emulator | null, started: string | null) {
   return function ProcessSheet() {
     const remote = useRemote();
@@ -53,7 +57,7 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
     const canEnd = access.destructive && row.group !== "protected";
     return (
       <>
-        <SheetTitle title={row.name} detail={[GROUP_NAME[row.group], usage(row), started].filter((part) => part !== null).join(" · ")} />
+        <SheetTitle title={row.name} detail={[GROUP_NAME[row.group], started].filter((part) => part !== null).join(" · ")} />
         {row.group === "protected" ? <Note>macOS needs this one. Vitals does not pause, slow or quit it.</Note> : null}
         {row.group !== "protected" && !access.operate ? <Note>{WATCH_ONLY}</Note> : null}
         <List>
@@ -127,7 +131,7 @@ export function emulatorSheet(emulator: Emulator) {
   };
 }
 
-/** Actions for an open app: hide is a tap, quit and force quit ask first. Apps macOS needs never offer either. */
+/** Actions for an open app: hide is a tap, quit and force quit ask first. Apps macOS needs never offer either. Like the process sheet, no usage in the title. */
 export function appSheet(app: RunningApp, row: ProcessRow | null, started: string | null) {
   return function AppSheet() {
     const remote = useRemote();
@@ -136,7 +140,7 @@ export function appSheet(app: RunningApp, row: ProcessRow | null, started: strin
     const run = useRun();
     const ref = { pid: app.pid, bundleId: app.bundleId };
     const isProtected = row?.group === "protected";
-    const detail = [app.active ? "In front" : app.hidden ? "Hidden" : "Open", row === null ? null : usage(row), started].filter((part) => part !== null).join(" · ");
+    const detail = [app.active ? "In front" : app.hidden ? "Hidden" : "Open", started].filter((part) => part !== null).join(" · ");
     return (
       <>
         <SheetTitle title={app.name} detail={detail} />

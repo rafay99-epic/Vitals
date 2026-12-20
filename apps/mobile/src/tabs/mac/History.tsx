@@ -4,8 +4,8 @@ import type { Channel } from "@vitals/ui";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { Empty, Segmented } from "../../kit/parts.tsx";
-import { ChartLine, ChartPlaceholder, HistoryChart } from "./Chart.tsx";
+import { Segmented } from "../../kit/parts.tsx";
+import { ChartLine, ChartPlaceholder, HistoryChart, useSettled } from "./Chart.tsx";
 
 const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> = [
   { value: "1h", label: "1 hour" },
@@ -16,36 +16,47 @@ const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> =
 /** The range as a screen reader hears it after the reading's name: "CPU, last hour". */
 const SPAN: Record<Range, string> = { "1h": "last hour", "24h": "last 24 hours", "7d": "last 7 days" };
 
+type Loaded = Extract<Status, { readonly _tag: "loaded" }>["data"];
+
+/** The last history that landed and the range it was for, so the chart stays (dimmed) while the next range loads. */
+type Shown = { readonly range: Range; readonly data: Loaded };
+
 /** The logged history of one reading, for a range picked above it. While the Mac is away it shows nothing: the reading screen says history comes back. */
 export function History({ channel }: { readonly channel: Channel }) {
   const [range, setRange] = useState<Range>("1h");
   const { status, retry } = useHistory(channel, range);
+  const settled = useSettled();
+  const [shown, setShown] = useState<Shown | null>(null);
+  if (status._tag === "loaded" && shown?.data !== status.data) setShown({ range, data: status.data });
   if (status._tag === "offline") return null;
   return (
     <View style={{ gap: 12 }}>
       <Segmented options={RANGES} value={range} onChange={setRange} />
-      <Body channel={channel} status={status} range={range} onRetry={retry} />
+      <Body channel={channel} status={status} shown={shown} settled={settled} onRetry={retry} />
     </View>
   );
 }
 
-function Body({ channel, status, range, onRetry }: { readonly channel: Channel; readonly status: Exclude<Status, { readonly _tag: "offline" }>; readonly range: Range; readonly onRetry: () => void }) {
+function Body({ channel, status, shown, settled, onRetry }: { readonly channel: Channel; readonly status: Exclude<Status, { readonly _tag: "offline" }>; readonly shown: Shown | null; readonly settled: boolean; readonly onRetry: () => void }) {
   const def = CHANNELS[channel];
-  if (status._tag === "loading") return <ChartPlaceholder label="Loading history" />;
   if (status._tag === "failed") return <ChartLine message="History didn't load" action="Try again" onAction={onRetry} />;
-  if (status.data.buckets.length === 0) return <Empty icon="chartLine" title="Nothing logged yet" detail="Vitals on the Mac records history while it runs." />;
+  const loading = status._tag === "loading";
+  if (shown === null || (loading && shown.data.buckets.length === 0)) return <ChartPlaceholder label="Loading history" />;
+  if (shown.data.buckets.length === 0) return <ChartPlaceholder label="Nothing logged yet" empty={{ title: "Nothing logged yet", detail: "Vitals on the Mac records history while it runs." }} />;
   return (
     <HistoryChart
       channel={channel}
-      name={`${def.label}, ${SPAN[range]}`}
-      buckets={status.data.buckets}
-      pair={status.data.pair}
-      from={status.data.from}
-      to={status.data.to}
-      labels={LABELS[range](status.data.from)}
+      name={`${def.label}, ${SPAN[shown.range]}`}
+      buckets={shown.data.buckets}
+      pair={shown.data.pair}
+      from={shown.data.from}
+      to={shown.data.to}
+      labels={LABELS[shown.range](shown.data.from)}
       format={def.historyFormat}
       floor={def.floor}
       ceiling={def.ceiling}
+      settled={settled}
+      dim={loading}
     />
   );
 }

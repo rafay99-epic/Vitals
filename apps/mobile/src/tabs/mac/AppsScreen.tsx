@@ -6,8 +6,9 @@ import { freshnessOf } from "@vitals/app/state/vitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
 import { useCallback, useMemo, useState } from "react";
 
-import { Away, Banner, Empty, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
+import { Banner, Empty, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
+import { useCores } from "../../lib/remote.ts";
 import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
 import { GROUP } from "../alerts/groups.ts";
@@ -103,7 +104,7 @@ const repeatedNames = (list: ReadonlyArray<Item>): ReadonlySet<string> => {
 };
 
 /** One row of the table: the name, what it is or its state under it, and its usage on the right. It opens its sheet. */
-function ItemRow({ item, disabled, started }: { readonly item: Item; readonly disabled: boolean; readonly started: string | null }) {
+function ItemRow({ item, disabled, started, cores }: { readonly item: Item; readonly disabled: boolean; readonly started: string | null; readonly cores: number }) {
   const row = item.row;
   const tags = [
     item.kind === "app" && row?.group === "protected" ? "System" : null,
@@ -118,7 +119,7 @@ function ItemRow({ item, disabled, started }: { readonly item: Item; readonly di
       title={item.name}
       detail={parts.length === 0 ? undefined : parts.join(" · ")}
       detailTone={row?.paused === true && !disabled ? "warning" : "text3"}
-      trailing={row === null ? { kind: "more" } : { kind: "value", text: usage(row), tone: disabled ? "text3" : "text2", more: true }}
+      trailing={row === null ? { kind: "more" } : { kind: "value", text: usage(row, cores), tone: disabled ? "text3" : "text2", more: true }}
       onPress={open}
       disabled={disabled}
     />
@@ -147,6 +148,7 @@ export function AppsScreen() {
   const [kept, setKept] = useState<{ readonly round: number; readonly order: Order }>({ round: -1, order: new Map() });
   const signal = useSignal();
   const now = useNow(60_000);
+  const cores = useCores();
 
   // Opened again with new params (another alert, another program): take its sort and filter.
   if (opened !== params) {
@@ -257,7 +259,7 @@ export function AppsScreen() {
       ) : null}
       {signal && appsFailed ? <Banner icon="warningCircle" tone="warning" title="Couldn't read open apps" detail="Trying again." /> : null}
       {waiting ? <Waiting key={reload} label="Loading apps" onRetry={tryAgain} /> : null}
-      {!signal && !hasData ? <Away what="Apps" /> : null}
+      {!signal && !hasData ? <Empty icon="appWindow" title="Apps come back with your Mac" /> : null}
       {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
       {sections.map(({ group, all, shown, repeated }, index) => {
         // The first section's corner carries the kept list's age, so that section lists everything instead of a Show all.
@@ -272,7 +274,7 @@ export function AppsScreen() {
             onAction={() => setExpanded(new Set([...expanded, group.key]))}
           >
             {rows.map((item) => (
-              <ItemRow key={item.key} item={item} disabled={!signal} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
+              <ItemRow key={item.key} item={item} disabled={!signal} cores={cores} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
             ))}
           </Section>
         );
