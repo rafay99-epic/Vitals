@@ -68,6 +68,21 @@ export const formatClock = (epochMs: number): string =>
 export const formatDateTime = (epochMs: number): string =>
   new Date(epochMs).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
+/**
+ * "Today 6:08 AM", "Yesterday 9:14 PM", or "Dec 19, 6:08 AM": when something happened, as close as the day allows.
+ * Lowercase it mid-sentence ("Paired today 6:08 AM").
+ */
+export const formatWhen = (epochMs: number, now: number): string => {
+  const day = (ms: number): number => {
+    const date = new Date(ms);
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  };
+  const days = Math.round((day(now) - day(epochMs)) / 86_400_000);
+  if (days === 0) return `Today ${formatClock(epochMs)}`;
+  if (days === 1) return `Yesterday ${formatClock(epochMs)}`;
+  return formatDateTime(epochMs);
+};
+
 /** "45 min", "3 h", "3 h 10 min": a span of minutes as it reads. */
 export const formatMinutes = (minutes: number): string => {
   const whole = Math.max(0, Math.round(minutes));

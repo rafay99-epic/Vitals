@@ -3,13 +3,16 @@ import { Platform, Text, type TextStyle } from "react-native";
 
 import { type Theme, useTheme } from "./theme.ts";
 
+/** The body size, for text inputs that must match the rows around them. */
+export const BODY_SIZE = Platform.OS === "ios" ? 17 : 16;
+
 const variants = {
   hero: { fontSize: 36, lineHeight: 40, fontWeight: "700" },
   display: { fontSize: 48, lineHeight: 52, fontWeight: "700" },
   value: { fontSize: 30, lineHeight: 36, fontWeight: "700" },
   large: { fontSize: 24, lineHeight: 30, fontWeight: "700" },
   title: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
-  body: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "400" },
+  body: { fontSize: BODY_SIZE, lineHeight: 22, fontWeight: "400" },
   bodyStrong: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "600" },
   label: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
   footnote: { fontSize: 13, lineHeight: 18, fontWeight: "400" },

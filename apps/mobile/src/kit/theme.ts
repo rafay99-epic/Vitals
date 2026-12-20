@@ -37,8 +37,8 @@ const dark = {
   // Marks drawn over photos and thumbnails: white in both themes.
   onImage: "#FFFFFF",
   onBrand: "#000000",
-  // The selected segment is a page-colored thumb with a ring, in both themes.
-  segment: "#000000",
+  // The selected segment is the raised part in both themes: a lighter thumb with a ring.
+  segment: "#3A3A3A",
   progress: "#F5F5F5",
   badge: "#C62828",
   ring: "#6B6B6B",

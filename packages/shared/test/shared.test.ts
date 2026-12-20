@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { byteParts, formatBytes, formatCelsius, formatCpuShare, formatLatency, formatMinutes, formatPercent, formatRpm, formatWatts, groupDigits, newId, RingBuffer, uuidv7 } from "../src/index.ts";
+import { byteParts, formatBytes, formatCelsius, formatCpuShare, formatWhen, formatLatency, formatMinutes, formatPercent, formatRpm, formatWatts, groupDigits, newId, RingBuffer, uuidv7 } from "../src/index.ts";
 
 describe("format", () => {
   test("bytes scale through units and reject junk", () => {
@@ -110,5 +110,17 @@ describe("formatCpuShare", () => {
   });
   test("an unknown core count keeps the raw reading", () => {
     expect(formatCpuShare(47, 0)).toBe("47%");
+  });
+});
+
+describe("formatWhen", () => {
+  const now = new Date(2026, 11, 21, 18, 0).getTime();
+  test("names today and yesterday", () => {
+    expect(formatWhen(new Date(2026, 11, 21, 6, 8).getTime(), now).startsWith("Today ")).toBe(true);
+    expect(formatWhen(new Date(2026, 11, 20, 23, 50).getTime(), now).startsWith("Yesterday ")).toBe(true);
+  });
+  test("older days keep the date", () => {
+    const text = formatWhen(new Date(2026, 11, 18, 6, 8).getTime(), now);
+    expect(text.startsWith("Today") || text.startsWith("Yesterday")).toBe(false);
   });
 });

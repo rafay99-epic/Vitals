@@ -5,7 +5,7 @@ import { ActivityIndicator, type NativeScrollEvent, type NativeSyntheticEvent, P
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Icon, type IconName } from "./Icon.tsx";
-import { Txt, type Tone } from "./Text.tsx";
+import { BODY_SIZE, Txt, type Tone } from "./Text.tsx";
 import { radius, type Theme, useTheme } from "./theme.ts";
 import { pinnedHeight } from "./toast.tsx";
 
@@ -71,7 +71,7 @@ export function Hairline({ inset = 36 }: { readonly inset?: number }) {
 }
 
 /** A titled group of rows. `action` is a tappable word on the right; `meta` is plain grey text there instead. */
-export function Section({ title, action, onAction, meta, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; readonly children: ReactNode }) {
+export function Section({ title, action, onAction, meta, inset, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; /** Hairline inset for every row, when some rows are wrapped components the list can't read an icon from. */ readonly inset?: number | undefined; readonly children: ReactNode }) {
   const claim = useContext(First);
   const [first] = useState(() => claim?.() ?? false);
   return (
@@ -87,7 +87,7 @@ export function Section({ title, action, onAction, meta, children }: { readonly 
           {action === undefined && meta !== undefined ? <Txt variant="footnote" tone="text3" lines={1} style={{ flexShrink: 0, marginLeft: 12 }}>{meta}</Txt> : null}
         </View>
       )}
-      <List>{children}</List>
+      <List inset={inset}>{children}</List>
     </Animated.View>
   );
 }
@@ -114,7 +114,7 @@ export const WIDE_LEAD = 36;
 export const WIDE_INSET = WIDE_LEAD + 14;
 
 /** Hairlines between children: indented past the icon when the row below has one, full width when it doesn't. */
-export function List({ children, inset }: { readonly children: ReactNode; readonly inset?: number }) {
+export function List({ children, inset }: { readonly children: ReactNode; readonly inset?: number | undefined }) {
   const items = Children.toArray(children).filter((child) => isValidElement(child));
   return (
     <View>
@@ -128,7 +128,7 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
   );
 }
 
-type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean } | { readonly kind: "switch"; readonly on: boolean; readonly onChange: (next: boolean) => void; /** The Mac never confirmed within 5 s and the switch went back: say so. */ readonly onRevert?: (() => void) | undefined } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
+type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean } | { readonly kind: "switch"; readonly on: boolean; /** May resolve whether the order landed: false puts the switch back at once (the failure was already shown). */ readonly onChange: (next: boolean) => void | Promise<boolean>; /** The order landed but the Mac never reported the change within 5 s and the switch went back: say so. */ readonly onRevert?: (() => void) | undefined } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
 
 const NO_TRAILING: Trailing = { kind: "none" };
 
@@ -186,8 +186,11 @@ export function Row({
   const ask = (next: boolean) => {
     if (trailing.kind !== "switch") return;
     haptics.light();
-    setAsked({ value: next, from: trailing.on });
-    trailing.onChange(next);
+    const asking = { value: next, from: trailing.on };
+    setAsked(asking);
+    const sent = trailing.onChange(next);
+    // A refused order snaps back now, with no second message; only a landed one waits for the Mac's report.
+    if (sent instanceof Promise) void sent.then((ok) => (ok ? undefined : setAsked((now) => (now === asking ? null : now))));
   };
   // A disabled row greys its icon, title and controls but keeps its detail readable: the detail says why.
   const main = (
@@ -718,7 +721,7 @@ const fieldEdge = (theme: Theme, focused: boolean, invalid = false): ViewStyle =
 
 const searchStyles = StyleSheet.create({
   field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, borderRadius: radius.full, paddingHorizontal: 16 },
-  input: { flex: 1, fontSize: 17, paddingVertical: 8 },
+  input: { flex: 1, fontSize: BODY_SIZE, paddingVertical: 8 },
   clear: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
 });
 
@@ -768,7 +771,7 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       selectionColor={theme.brand}
       onSubmitEditing={onSubmit}
       accessibilityHint={error ?? undefined}
-      style={{ ...fieldEdge(theme, focused, error !== null && error !== undefined), color: theme.text, backgroundColor: theme.surface2, borderRadius: multiline ? radius.m : radius.full, paddingHorizontal: multiline ? 12 : 16, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
+      style={{ ...fieldEdge(theme, focused, error !== null && error !== undefined), color: theme.text, backgroundColor: theme.surface2, borderRadius: multiline ? radius.m : radius.full, paddingHorizontal: multiline ? 12 : 16, paddingVertical: 10, fontSize: BODY_SIZE, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
     />
   );
 }

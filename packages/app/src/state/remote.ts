@@ -10,6 +10,7 @@ import {
   type RouteKind,
   Store,
 } from "@vitals/client-runtime";
+import { orderLabel } from "./commands.ts";
 import { type ActivityLevel, type Command, type CommandReceipt, type LanEndpoint, type MacRoutes, CommandId } from "@vitals/contracts";
 import type { KeyPair } from "@vitals/noise";
 import { newId } from "@vitals/shared";
@@ -88,6 +89,12 @@ const learnRoutes = (credentials: Credentials, routes: MacRoutes, via: RouteKind
 
 export const dropEndpointsOf = (credentials: Credentials) =>
   dropEndpoints({ hosts: lanEndpointsOf(credentials).map((endpoint) => endpoint.host), tls: credentials.tls, tailnet: credentials.baseUrl, builtIn: credentials.builtInTailscale === true });
+
+/** What a failed order says when the Mac gave no reason: its plain name, never the wire tag ("Mute didn't work."). */
+const failedText = (tag: string): string => {
+  const label = orderLabel(tag);
+  return label === tag ? "Your Mac couldn't do that. Try again." : `${label} didn't work. Try again.`;
+};
 
 export class Remote {
   readonly connection: Connection;
@@ -238,7 +245,7 @@ export class Remote {
     if (result.ok) {
       if (command._tag === "CalmDown") this.events.expectCalm(result.value.id, command.alertId);
       this.events.receipt(result.value);
-      if (result.value.status === "failed") this.show(result.value.error ?? `${command._tag} failed`, "bad");
+      if (result.value.status === "failed") this.show(result.value.error ?? failedText(command._tag), "bad");
       return result.value;
     }
     this.show(result.error.message, "bad");
