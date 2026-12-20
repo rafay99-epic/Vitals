@@ -17,6 +17,7 @@ export type Refresh = { readonly refreshing: boolean; readonly onRefresh: () => 
 export function Screen({ children, bottomInset = 120, padded = true, refresh }: { readonly children: ReactNode; readonly bottomInset?: number; readonly padded?: boolean; readonly refresh?: Refresh | undefined }) {
   const theme = useTheme();
   const pinned = useStore(pinnedHeight);
+  const [top] = useState(claimOnce);
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg }}
@@ -26,10 +27,26 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
       refreshControl={refresh === undefined ? undefined : <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} enabled={refresh.enabled ?? true} tintColor={theme.text3} colors={[theme.text2]} progressBackgroundColor={theme.surface2} />}
       contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset + pinned, gap: 8 }}
     >
-      {children}
+      <First.Provider value={top}>{children}</First.Provider>
     </ScrollView>
   );
 }
+
+/**
+ * The first thing on a screen sits 8 dp under the header: the first Section to mount claims that spot and drops its
+ * usual 16 dp top gap; every other Section keeps it. Outside a `Screen` nothing claims.
+ */
+const First = createContext<(() => boolean) | null>(null);
+
+/** Says yes once, to the first caller. */
+const claimOnce = (): (() => boolean) => {
+  let taken = false;
+  return () => {
+    if (taken) return false;
+    taken = true;
+    return true;
+  };
+};
 
 export function Hairline({ inset = 36 }: { readonly inset?: number }) {
   const theme = useTheme();
@@ -38,8 +55,10 @@ export function Hairline({ inset = 36 }: { readonly inset?: number }) {
 
 /** A titled group of rows. `action` is a tappable word on the right; `meta` is plain grey text there instead. */
 export function Section({ title, action, onAction, meta, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; readonly children: ReactNode }) {
+  const claim = useContext(First);
+  const [first] = useState(() => claim?.() ?? false);
   return (
-    <Animated.View entering={FadeIn.duration(180)} layout={LinearTransition.duration(220)} style={{ marginTop: 16 }}>
+    <Animated.View entering={FadeIn.duration(180)} layout={LinearTransition.duration(220)} style={{ marginTop: first ? 0 : 16 }}>
       {title === undefined ? null : (
         <View style={styles.sectionHead}>
           <Txt variant="title" accessibilityRole="header">{title}</Txt>
@@ -148,8 +167,30 @@ export function Row({
   // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
   const control =
     trailing.kind === "switch" ? (
-      <Switch value={trailing.on} onValueChange={(next) => { haptics.light(); trailing.onChange(next); }} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={theme.knob} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
+      <Switch value={trailing.on} onValueChange={(next) => { haptics.light(); trailing.onChange(next); }} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={trailing.on || theme.scheme === "dark" ? theme.knob : theme.text3} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
     ) : null;
+  if (onPress === undefined && trailing.kind === "switch") {
+    // The whole row flips the switch, as Android lists do; screen readers hear one switch, not a row and a switch.
+    const flip = () => {
+      haptics.light();
+      trailing.onChange(!trailing.on);
+    };
+    return (
+      <Pressable
+        onPress={flip}
+        disabled={disabled}
+        accessibilityRole="switch"
+        accessibilityLabel={accessibilityLabel ?? title}
+        accessibilityHint={detail}
+        accessibilityState={{ checked: trailing.on, disabled }}
+        android_ripple={{ color: theme.selected }}
+        style={({ pressed }) => [styles.row, styles.switchRow, { backgroundColor: pressed && ios ? theme.surface : "transparent" }]}
+      >
+        {main}
+        <View accessible={false} importantForAccessibility="no-hide-descendants">{control}</View>
+      </Pressable>
+    );
+  }
   if (onPress === undefined) {
     return (
       <View style={styles.row}>
@@ -177,6 +218,23 @@ export function Row({
 }
 
 /** One reading in the Live grid. `dim` shows a kept reading in grey until a live one replaces it. */
+/** The gap between a number and its unit: none for %, a hair for °C, a space for words (GB, W, rpm). */
+const unitGap = (unit: string): number => (unit === "%" ? 1 : unit.startsWith("°") ? 2 : 4);
+
+/**
+ * A number with its unit, the one way every reading is set: the number in `variant`, the unit smaller and grey.
+ * Tiles, reading heroes, stat grids and Alerts all use it, so "75%", "68 °C" and "2.1 GB" read the same everywhere.
+ */
+export function ValueUnit({ value, unit, variant = "value", tone = "text", unitVariant = "label" }: { readonly value: string; readonly unit?: string | undefined; readonly variant?: "display" | "value" | "title" | "bodyStrong"; readonly tone?: Tone; readonly unitVariant?: "headline" | "label" | "footnote" }) {
+  const show = unit !== undefined && unit !== "" && value !== "--";
+  return (
+    <View style={[styles.valueRow, { gap: show ? unitGap(unit) : 0 }]}>
+      <Txt variant={variant} tabular tone={tone}>{value}</Txt>
+      {show ? <Txt variant={unitVariant} tone="text3">{unit}</Txt> : null}
+    </View>
+  );
+}
+
 export function Tile({ icon, label, value, unit, note, noteTone = "text3", accent, dim = false, onPress }: { readonly icon: IconName; readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly note?: string | undefined; readonly noteTone?: Tone; readonly accent: string; readonly dim?: boolean; readonly onPress?: (() => void) | undefined }) {
   const theme = useTheme();
   return (
@@ -185,10 +243,7 @@ export function Tile({ icon, label, value, unit, note, noteTone = "text3", accen
         <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
         <Txt variant="caption" tone="text2">{label}</Txt>
       </View>
-      <View style={[styles.valueRow, { gap: unit === "%" ? 1 : 4 }]}>
-        <Txt variant="value" tabular tone={dim ? "text3" : "text"}>{value}</Txt>
-        {unit === undefined ? null : <Txt variant="label" tone="text3">{unit}</Txt>}
-      </View>
+      <ValueUnit value={value} unit={unit} tone={dim ? "text3" : "text"} />
       {note === undefined ? null : <Txt variant="caption" tone={noteTone} lines={1}>{note}</Txt>}
     </Pressable>
   );
@@ -221,9 +276,9 @@ export function Status({ icon, tone, title, detail }: { readonly icon: IconName;
   const colors = toneSurface(theme, tone);
   return (
     <View style={[styles.status]} accessibilityRole="summary">
-      <Icon name={icon} size={28} color={colors.fg} />
+      <Icon name={icon} size={22} color={colors.fg} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant="title">{title}</Txt>
+        <Txt variant="large">{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
     </View>
@@ -320,16 +375,22 @@ export function Notices({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * Waiting for the Mac to answer: a quiet "Loading" line first, and after 3 s an honest "hasn't answered" with
+ * Waiting for the Mac to answer: a quiet "Loading" line first, and after 6 s an honest "hasn't answered" with
  * Try again, so no screen waits forever without a way out.
  */
 export function Waiting({ label = "Loading", onRetry }: { readonly label?: string; readonly onRetry: () => void }) {
   const [late, setLate] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setLate(true), 3000);
+    const timer = setTimeout(() => setLate(true), 6000);
     return () => clearTimeout(timer);
   }, []);
-  if (late) return <Empty icon="hourglassMedium" title="Your Mac hasn't answered" detail="It may be busy. Try again in a moment." action="Try again" onAction={onRetry} />;
+  if (late) {
+    return (
+      <Animated.View entering={FadeIn.duration(180)}>
+        <Empty icon="hourglassMedium" title="Your Mac hasn't answered" detail="It may be busy. Try again in a moment." action="Try again" onAction={onRetry} />
+      </Animated.View>
+    );
+  }
   return (
     <View style={styles.waiting} accessibilityRole="progressbar" accessibilityLabel={label}>
       <Txt variant="footnote" tone="text3">{label}</Txt>
@@ -406,7 +467,7 @@ export function Progress({ value, tone, height = 4 }: { readonly value: number; 
   const bar = useAnimatedStyle(() => ({ width: `${fill.get() * 100}%` }));
   return (
     <View style={{ height, borderRadius: radius.full, backgroundColor: theme.surface2, overflow: "hidden" }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}>
-      <Animated.View style={[{ height, borderRadius: radius.full, backgroundColor: tone ?? theme.brand }, bar]} />
+      <Animated.View style={[{ height, borderRadius: radius.full, backgroundColor: tone ?? theme.progress }, bar]} />
     </View>
   );
 }
@@ -447,7 +508,7 @@ export function MeterRow({ title, value, detail, fraction, dim = false, onPress 
 export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; readonly value: T; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
   const theme = useTheme();
   return (
-    <View style={[styles.segmented, ios ? { backgroundColor: theme.surface2, padding: 2 } : { borderWidth: 1, borderColor: theme.ring }]} accessibilityRole="tablist">
+    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="tablist">
       {options.map((option) => {
         const on = option.value === value;
         const pick = () => {
@@ -456,9 +517,9 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
           onChange(option.value);
         };
         return (
-          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.selected } : null, disabled ? { opacity: 0.35 } : null]}>
-            {!ios && on ? <Icon name="check" size={16} color={theme.text} /> : null}
-            <Txt variant="label" style={{ color: ios && on ? theme.textInverted : on ? theme.text : theme.text2 }}>{option.label}</Txt>
+          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.selected } : null]}>
+            {!ios && on ? <Icon name="check" size={16} color={disabled ? theme.text3 : theme.text} /> : null}
+            <Txt variant="label" style={{ color: disabled ? theme.text3 : ios && on ? theme.textInverted : on ? theme.text : theme.text2 }}>{option.label}</Txt>
           </Pressable>
         );
       })}
@@ -495,11 +556,12 @@ const styles = StyleSheet.create({
   tile: { paddingVertical: 12, gap: 6 },
   tileHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   valueRow: { flexDirection: "row", alignItems: "baseline", gap: 4 },
-  status: { flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 12 },
+  status: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },
   statusLine: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 2, paddingBottom: 8 },
   notice: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   noticeBody: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingVertical: 12 },
   noticePress: { marginHorizontal: -16, paddingHorizontal: 16 },
+  switchRow: { marginHorizontal: -16, paddingHorizontal: 16 },
   wideLead: { width: WIDE_LEAD, alignItems: "center" },
   waiting: { minHeight: 56, justifyContent: "center" },
   segmented: { flexDirection: "row", borderRadius: radius.full, marginTop: 8, marginBottom: 12 },
@@ -513,8 +575,9 @@ const styles = StyleSheet.create({
 
 export function SearchField({ value, onChangeText, placeholder, disabled = false }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly disabled?: boolean }) {
   const theme = useTheme();
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={[searchStyles.field, { backgroundColor: theme.surface2, opacity: disabled ? 0.4 : 1 }]} pointerEvents={disabled ? "none" : "auto"}>
+    <View style={[searchStyles.field, fieldEdge(theme, focused), { backgroundColor: theme.surface2, opacity: disabled ? 0.4 : 1 }]} pointerEvents={disabled ? "none" : "auto"}>
       <Icon name="magnifyingGlass" size={18} color={theme.text3} />
       <TextInput
         value={value}
@@ -524,6 +587,8 @@ export function SearchField({ value, onChangeText, placeholder, disabled = false
         accessibilityLabel={placeholder}
         accessibilityState={{ disabled }}
         editable={!disabled}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
@@ -534,6 +599,9 @@ export function SearchField({ value, onChangeText, placeholder, disabled = false
     </View>
   );
 }
+
+/** Every field has a visible edge (3:1 against the page) and a thicker brand edge while it has focus. */
+const fieldEdge = (theme: Theme, focused: boolean): ViewStyle => ({ borderWidth: focused ? 2 : 1, borderColor: focused ? theme.brandText : theme.ring });
 
 const searchStyles = StyleSheet.create({
   field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, borderRadius: radius.m, paddingHorizontal: 12 },
@@ -565,9 +633,12 @@ export function Empty({ icon, title, detail, action, onAction }: { readonly icon
 /** Text input on the theme. Multiline grows to a few lines. `label` is what screen readers call it when a visible label sits above; the placeholder otherwise. */
 export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit, oneTimeCode = false }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined; readonly oneTimeCode?: boolean }) {
   const theme = useTheme();
+  const [focused, setFocused] = useState(false);
   return (
     <TextInput
       value={value}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor={theme.text3}
@@ -581,7 +652,7 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       autoCorrect={false}
       selectionColor={theme.brand}
       onSubmitEditing={onSubmit}
-      style={{ color: theme.text, backgroundColor: theme.surface2, borderRadius: radius.m, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
+      style={{ ...fieldEdge(theme, focused), color: theme.text, backgroundColor: theme.surface2, borderRadius: radius.m, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
     />
   );
 }

@@ -58,7 +58,7 @@ import { toast, ToastHost } from "./kit/toast.tsx";
 
 const navTheme = (kit: KitTheme): Theme => {
   const base = kit.scheme === "dark" ? DarkTheme : DefaultTheme;
-  return { ...base, colors: { ...base.colors, background: kit.bg, card: kit.bg, border: kit.line, text: kit.text, primary: kit.brand, notification: kit.error } };
+  return { ...base, colors: { ...base.colors, background: kit.bg, card: kit.bg, border: kit.line, text: kit.text, primary: kit.brand, notification: kit.badge } };
 };
 
 const scheme = Constants.expoConfig?.scheme;
@@ -84,6 +84,9 @@ const linking: LinkingOptions<TabParams> = {
     },
   },
 };
+
+/** Each tab root has one fixed id, so going to it from deeper in its stack pops back instead of pushing a copy. */
+const ROOT = (): string => "root";
 
 const MacStack = createNativeStackNavigator<MacStackParams>();
 const FilesStack = createNativeStackNavigator<FilesStackParams>();
@@ -116,7 +119,7 @@ function MacNavigator() {
   const { native } = useStackOptions();
   return (
     <MacStack.Navigator screenOptions={native}>
-      <MacStack.Screen name="Mac" component={MacScreen} options={{ title: "Mac" }} />
+      <MacStack.Screen name="Mac" component={MacScreen} getId={ROOT} options={{ title: "Mac" }} />
       {/* Each reading is its own screen, so opening another never reuses this one's scroll or range. */}
       <MacStack.Screen name="Channel" component={ChannelScreen} getId={({ params }) => params.channel} options={{ headerLargeTitle: false }} />
       <MacStack.Screen name="Apps" component={AppsScreen} options={{ headerLargeTitle: false, title: "Apps" }} />
@@ -132,7 +135,7 @@ function FilesNavigator() {
   const page = { ...native, headerLargeTitle: false };
   return (
     <FilesStack.Navigator screenOptions={page}>
-      <FilesStack.Screen name="Files" component={FilesScreen} options={{ ...native, title: "Files" }} />
+      <FilesStack.Screen name="Files" component={FilesScreen} getId={ROOT} options={{ ...native, title: "Files" }} />
       <FilesStack.Screen name="Clipboard" component={ClipboardScreen} options={{ title: "Clipboard" }} />
       <FilesStack.Screen name="Folder" component={FolderScreen} />
       <FilesStack.Screen name="Recent" component={RecentScreen} />
@@ -146,7 +149,7 @@ function AlertsNavigator() {
   const { native } = useStackOptions();
   return (
     <AlertsStack.Navigator screenOptions={native}>
-      <AlertsStack.Screen name="Alerts" component={AlertsScreen} options={{ title: "Alerts" }} />
+      <AlertsStack.Screen name="Alerts" component={AlertsScreen} getId={ROOT} options={{ title: "Alerts" }} />
       <AlertsStack.Screen name="Calmed" component={CalmedScreen} options={{ title: "Calmed", headerLargeTitle: false }} />
       <AlertsStack.Screen name="Group" component={GroupScreen} options={{ title: "", headerLargeTitle: false }} />
       <AlertsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ title: "Alert rules", headerLargeTitle: false }} />
@@ -160,7 +163,7 @@ function SettingsNavigator() {
   const page = { ...native, headerLargeTitle: false };
   return (
     <SettingsStack.Navigator screenOptions={native}>
-      <SettingsStack.Screen name="Settings" component={SettingsScreen} options={{ title: "Settings" }} />
+      <SettingsStack.Screen name="Settings" component={SettingsScreen} getId={ROOT} options={{ title: "Settings" }} />
       <SettingsStack.Screen name="Connection" component={ConnectionScreen} options={{ ...page, title: "Connection" }} />
       <SettingsStack.Screen name="Appearance" component={AppearanceScreen} options={{ ...page, title: "Appearance" }} />
       <SettingsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ ...page, title: "Alert rules" }} />
@@ -195,15 +198,10 @@ function useRemoteToasts() {
 }
 
 /**
- * The Alerts badge in the alert's own tone, critical in error and the rest in warning, with text that reads on it.
- * iOS only takes a badge background and keeps its text white, so it keeps the system badge there.
+ * The Alerts badge: one colour on every tab (the nav theme's `notification`, white text at AA), with the count.
+ * The open alert row says how severe it is; the badge only says something is waiting.
  */
-const alertBadge = (theme: KitTheme, alerts: ReadonlyArray<Alert>): Pick<NativeBottomTabNavigationOptions, "tabBarBadge" | "tabBarBadgeStyle"> => {
-  if (alerts.length === 0) return {};
-  if (ios) return { tabBarBadge: alerts.length };
-  const critical = alerts.some((alert) => alert.severity === "critical");
-  return { tabBarBadge: alerts.length, tabBarBadgeStyle: { backgroundColor: critical ? theme.error : theme.warning, color: theme.textInverted } };
-};
+const alertBadge = (alerts: ReadonlyArray<Alert>): Pick<NativeBottomTabNavigationOptions, "tabBarBadge"> => (alerts.length === 0 ? {} : { tabBarBadge: alerts.length });
 
 function ShellTabs() {
   const theme = useTheme();
@@ -213,7 +211,7 @@ function ShellTabs() {
     <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: theme.brandText, tabBarInactiveTintColor: theme.text2, tabBarStyle: { backgroundColor: theme.bg }, tabBarLabelVisibilityMode: "labeled" }}>
       <Tabs.Screen name="MacTab" component={MacNavigator} options={{ title: "Mac", tabBarIcon: TAB_ICONS.MacTab }} />
       <Tabs.Screen name="FilesTab" component={FilesNavigator} options={{ title: "Files", tabBarIcon: TAB_ICONS.FilesTab }} />
-      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...alertBadge(theme, alerts) }} />
+      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...alertBadge(alerts) }} />
       <Tabs.Screen name="SettingsTab" component={SettingsNavigator} options={{ title: "Settings", tabBarIcon: TAB_ICONS.SettingsTab, ...(update.waiting ? { tabBarBadge: " " } : {}) }} />
     </Tabs.Navigator>
   );

@@ -110,10 +110,23 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
           </Animated.View>
         </View>
       )}
-      <View pointerEvents="box-none" onLayout={(event) => pinnedHeight.set(Math.round(event.nativeEvent.layout.height))} style={[styles.bottom, { bottom: insets.bottom + TAB_BAR + 8 }]}>
+      <View pointerEvents="box-none" onLayout={(event) => pinnedHeight.set(Math.round(event.nativeEvent.layout.height))} style={[styles.bottom, { bottom: insets.bottom + TAB_BAR }]}>
         {pinned}
       </View>
     </>
+  );
+}
+
+/**
+ * The flat band everything pinned above the tabs sits in: full width, the page's own background and a hairline on
+ * top, so nothing scrolls visibly underneath it and it never reads as a floating card.
+ */
+export function Dock({ children, accent }: { readonly children: ReactNode; readonly accent?: string | undefined }) {
+  const theme = useTheme();
+  return (
+    <Animated.View entering={SlideInDown.duration(260).easing(ease)} exiting={FadeOut.duration(160)} style={[styles.dock, { backgroundColor: theme.bg, borderTopColor: accent ?? theme.line }]}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -122,12 +135,8 @@ export function Strip({ text, action, onAction, tone = "ink" }: { readonly text:
   const theme = useTheme();
   const warn = tone === "warn";
   return (
-    <Animated.View
-      entering={SlideInDown.duration(260).easing(ease)}
-      exiting={FadeOut.duration(160)}
-      accessibilityRole="alert"
-      style={[styles.strip, { backgroundColor: theme.surface, borderColor: warn ? theme.warning : theme.line }]}
-    >
+    <Dock accent={warn ? theme.warning : undefined}>
+      <View accessibilityRole="alert" style={styles.strip}>
       {warn ? <Icon name="clock" size={18} color={theme.warning} /> : null}
       <Txt variant="label" lines={2} style={{ flex: 1 }}>{text}</Txt>
       {action === undefined || onAction === undefined ? null : (
@@ -135,7 +144,8 @@ export function Strip({ text, action, onAction, tone = "ink" }: { readonly text:
           <Txt variant="label" style={{ color: warn ? theme.onBrand : theme.text }}>{action}</Txt>
         </Pressable>
       )}
-    </Animated.View>
+      </View>
+    </Dock>
   );
 }
 
@@ -144,7 +154,8 @@ const styles = StyleSheet.create({
   toast: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: 520, alignSelf: "stretch", borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 12, minHeight: 48, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   body: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   action: { paddingLeft: 4, minHeight: 44, justifyContent: "center" },
-  bottom: { position: "absolute", left: 0, right: 0, gap: 8 },
-  strip: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 12, padding: 12, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
-  pill: { minHeight: 36, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  bottom: { position: "absolute", left: 0, right: 0 },
+  dock: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
+  strip: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
+  pill: { minHeight: 40, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
 });
