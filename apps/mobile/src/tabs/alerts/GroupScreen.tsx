@@ -2,19 +2,24 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
-import type { ProcessesSnapshot, ProcessGroupId } from "@vitals/contracts";
+import type { ProcessesSnapshot, ProcessGroupId, ProcessRef } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
+import { Alert } from "react-native";
 
-import { Away, Empty, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
+import { Away, Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
+import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
+import { useTheme } from "../../kit/theme.ts";
+import { toast } from "../../kit/toast.tsx";
+import { send, useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
-import { GROUP, usage } from "./groups.ts";
+import { endAll, GROUP, usage } from "./groups.ts";
 import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 
 type Props = NativeStackScreenProps<AlertsStackParams, "Group">;
 
-/** One row per program: its processes added up. */
-type Program = { readonly name: string; readonly count: number; readonly cpuPercent: number; readonly memoryBytes: number; readonly calmed: boolean };
+/** One row per program: its processes added up, and each one's pid and start time for the commands. */
+type Program = { readonly name: string; readonly count: number; readonly cpuPercent: number; readonly memoryBytes: number; readonly calmed: boolean; readonly targets: ReadonlyArray<ProcessRef> };
 
 const programs = (snapshot: ProcessesSnapshot, group: string, sortBy: SortBy): ReadonlyArray<Program> => {
   const byName = new Map<string, Program>();
@@ -27,6 +32,7 @@ const programs = (snapshot: ProcessesSnapshot, group: string, sortBy: SortBy): R
       cpuPercent: (current?.cpuPercent ?? 0) + row.cpuPercent,
       memoryBytes: (current?.memoryBytes ?? 0) + row.memoryBytes,
       calmed: (current?.calmed ?? false) || row.throttled || row.paused,
+      targets: [...(current?.targets ?? []), { pid: row.pid, startTimeMs: row.startTimeMs }],
     });
   }
   const weight = (program: Program): number => (sortBy === "memory" ? program.memoryBytes : program.cpuPercent);
@@ -35,7 +41,7 @@ const programs = (snapshot: ProcessesSnapshot, group: string, sortBy: SortBy): R
 
 const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
 
-/** What one process group is made of right now, sorted by what the alert is about. Read only: each program opens Apps filtered to it, where it can be quit. */
+/** What one process group is made of right now, sorted by what the alert is about. Each program opens a sheet to quit all of it or see it in Apps. */
 export function GroupScreen({ route, navigation }: Props) {
   const remote = useRemote();
   // Try again starts the list over, watch and all.
@@ -83,7 +89,7 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
               title={program.name}
               detail={`${program.count === 1 ? "1 process" : `${String(program.count)} processes`}${program.calmed ? " · calmed" : ""}`}
               trailing={{ kind: "value", text: usage(program), tone: "text2" }}
-              onPress={() => navigation.navigate("Apps", { query: program.name })}
+              onPress={() => sheet.open(programSheet(program, group, () => navigation.navigate("Apps", { query: program.name })))}
             />
           ))}
         </Section>
@@ -95,4 +101,67 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
       ) : null}
     </Screen>
   );
+}
+
+/** "3 node processes" or "node": how the sheet and its confirms name what they act on. */
+const named = (program: Program): string => (program.count === 1 ? program.name : `${String(program.count)} ${program.name} processes`);
+
+/** Closes the sheet, then asks with a native alert before something that can lose work. */
+const confirm = (title: string, message: string, action: string, onConfirm: () => void) => {
+  sheet.close();
+  Alert.alert(title, message, [
+    { text: "Cancel", style: "cancel" },
+    { text: action, style: "destructive", onPress: onConfirm },
+  ]);
+};
+
+/**
+ * Every process of one program at once: Quit all and Force quit all (one `Processes` command for all of them, asked
+ * first), and Show in Apps. Quitting needs the destructive scope and never touches System processes.
+ */
+function programSheet(program: Program, group: ProcessGroupId, onShow: () => void) {
+  return function ProgramSheet() {
+    const remote = useRemote();
+    const access = useAccess();
+    const theme = useTheme();
+    const canEnd = access.destructive && group !== "protected";
+    const one = program.count === 1;
+    const end = (action: "terminate" | "kill", done: string) =>
+      void Promise.all(endAll(program.targets, action).map((command) => send(remote, command, null))).then((results) => {
+        if (results.every(Boolean)) toast.show(done);
+      });
+    const show = () => {
+      sheet.close();
+      onShow();
+    };
+    return (
+      <>
+        <SheetTitle title={program.name} detail={`${one ? "1 process" : `${String(program.count)} processes`} · ${usage(program)}`} />
+        {group === "protected" ? <Note>macOS needs these. Vitals does not quit them.</Note> : null}
+        {group !== "protected" && !access.destructive ? <Note>Quitting is off for this phone. Turn it on in Vitals on the Mac.</Note> : null}
+        <List>
+          {canEnd ? (
+            <Row
+              icon="x"
+              title={one ? "Quit" : `Quit all ${String(program.count)}`}
+              detail="Lets each save and close"
+              onPress={() => confirm(`Quit ${named(program)}?`, one ? "It gets the chance to save." : "Each gets the chance to save.", "Quit", () => end("terminate", `Asked ${named(program)} to quit`))}
+            />
+          ) : null}
+          {canEnd ? (
+            <Row
+              icon="xCircle"
+              iconTone={theme.error}
+              title={one ? "Force quit" : `Force quit all ${String(program.count)}`}
+              titleTone="error"
+              detail="Stops at once. Unsaved work is lost."
+              onPress={() => confirm(`Force quit ${named(program)}?`, one ? "It stops at once. Unsaved work is lost." : "They stop at once. Unsaved work is lost.", "Force Quit", () => end("kill", `${named(program)} force quit`))}
+            />
+          ) : null}
+          <Row icon="appWindow" title="Show in Apps" trailing={{ kind: "chevron" }} onPress={show} />
+        </List>
+        <SheetCancel />
+      </>
+    );
+  };
 }

@@ -1,3 +1,4 @@
+import { type Channel, channel } from "@vitals/app/lib/variant.ts";
 import { CLIENT_VERSION } from "@vitals/app/state/remote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { formatDateTime } from "@vitals/shared";
@@ -94,6 +95,9 @@ function NightlyButton({ type }: { readonly type: "primary" | "secondary" }) {
   return <Button type={type} label={`Download Nightly build ${String(nightly.build)}`} onPress={() => void Linking.openURL(nightly.url)} />;
 }
 
+/** Where this app came from, by its channel. */
+const SOURCE: Record<Channel, string> = { stable: "Store", nightly: "Nightly", dev: "Dev build" };
+
 const PROGRESS: Partial<Record<UpdateView["kind"], true>> = { downloading: true, "play-downloading": true };
 
 /** Settings > Updates: one status in plain words, the next step, how quick updates download, and this version. */
@@ -108,12 +112,12 @@ export function UpdatesScreen() {
     void checkNightly();
   }, []);
 
-  // The build the app shipped with has no launch time anyone knows, so it says only where it came from.
+  // The build the app shipped with has no launch time anyone knows, so only a quick update adds a line under the channel.
   const installed = thisLaunch.createdAt === null ? null : [thisLaunch.id, formatDateTime(thisLaunch.createdAt)].filter((part) => part !== null).join(" · ");
 
   return (
     <Screen>
-      <Status icon={copy.icon} tone={copy.tone} title={copy.title} detail={copy.detail} />
+      <Status icon={copy.icon} tone={copy.tone} size={view.kind === "off" ? "title" : "large"} title={copy.title} detail={copy.detail} />
       {progress !== null && PROGRESS[view.kind] === true ? (
         <View style={{ gap: 6, paddingBottom: 8 }}>
           <Progress value={progress} />
@@ -131,7 +135,7 @@ export function UpdatesScreen() {
       )}
       <Section title="This version">
         <Row title="Vitals Remote" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
-        <Row title="Installed from" detail={installed ?? undefined} trailing={{ kind: "value", text: installed === null ? "As installed" : "Quick update" }} />
+        <Row title="Installed from" detail={installed === null ? undefined : `Quick update · ${installed}`} trailing={{ kind: "value", text: SOURCE[channel] }} />
       </Section>
       {view.kind === "off" ? null : (
         <>

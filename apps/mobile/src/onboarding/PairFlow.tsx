@@ -49,12 +49,8 @@ function CantFind({ onScan, onBack }: { readonly onScan: () => void; readonly on
   return (
     <Page
       onBack={onBack}
-      footer={
-        <>
-          <Button label="Scan QR code instead" onPress={onScan} />
-          <Button type="tertiary" label="Try again" onPress={onBack} />
-        </>
-      }
+      primary={<Button label="Scan QR code instead" onPress={onScan} />}
+      secondary={<Button type="tertiary" size="md" label="Try again" onPress={onBack} />}
     >
       <Headline title="Can't see your Mac?" />
       <List>
@@ -97,12 +93,8 @@ export function PairFlow() {
         title="Your Mac didn't confirm"
         body="Nobody approved the pairing on the Mac in time, or it was turned down. Nothing was paired."
         onBack={() => go("find")}
-        footer={
-          <>
-            <Button label="Try again" onPress={() => go("find")} />
-            <Button type="tertiary" label="Nothing showed up on my Mac" onPress={() => go("help")} />
-          </>
-        }
+        primary={<Button label="Try again" onPress={() => go("find")} />}
+        secondary={<Button type="tertiary" size="md" label="Nothing showed up on my Mac" onPress={() => go("help")} />}
       />
     );
   }
@@ -120,12 +112,8 @@ export function PairFlow() {
         title={problem.title}
         body={problem.body}
         onBack={() => go(step)}
-        footer={
-          <>
-            <Button label="Scan a new code" onPress={() => go("scan")} />
-            <Button type="tertiary" label="Type the code" onPress={() => go("enter")} />
-          </>
-        }
+        primary={<Button label="Scan a new code" onPress={() => go("scan")} />}
+        secondary={<Button type="tertiary" size="md" label="Type the code" onPress={() => go("enter")} />}
       />
     );
   }
@@ -145,12 +133,8 @@ export function PairFlow() {
             tone="warning"
             title="Let Vitals find your Mac"
             body="iPhone blocks apps from seeing devices on your Wi-Fi until you allow it. Turn on Local Network for Vitals in Settings."
-            footer={
-              <>
-                <Button label="Open Settings" onPress={() => void Linking.openSettings()} />
-                <Button type="tertiary" label="Scan QR code instead" onPress={() => go("scan")} />
-              </>
-            }
+            primary={<Button label="Open Settings" onPress={() => void Linking.openSettings()} />}
+            secondary={<Button type="tertiary" size="md" label="Scan QR code instead" onPress={() => go("scan")} />}
           />
         );
       }

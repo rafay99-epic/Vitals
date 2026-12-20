@@ -63,13 +63,8 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
   const stuck = !searching && macs.length === 0;
   return (
     <Page
-      footer={
-        <>
-          <Button type={stuck ? "primary" : "secondary"} label="Scan QR code instead" onPress={onScan} />
-          <Button type="tertiary" label="Can't see your Mac?" onPress={onHelp} />
-          <Txt variant="caption" tone="text3" align="center">Pair once at home. After that, Vitals reaches your Mac over Tailscale when you&apos;re away.</Txt>
-        </>
-      }
+      primary={<Button type={stuck ? "primary" : "secondary"} label="Scan QR code instead" onPress={onScan} />}
+      secondary={<Button type="tertiary" size="md" label="Can't see your Mac?" onPress={onHelp} />}
     >
       <Headline step="Step 1 of 3" title="Find your Mac" detail="On your Mac, open Vitals, choose Remote and turn it on. Macs on this Wi-Fi show up here." />
       {busy ? <Row icon="link" title="Pairing with your Mac" trailing={{ kind: "custom", node: <ActivityIndicator color={theme.brandText} /> }} /> : null}
@@ -87,6 +82,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
         </List>
         {searching ? <SearchLine /> : null}
       </View>
+      <Txt variant="footnote" tone="text3">Pair once at home. After that, Vitals reaches your Mac over Tailscale when you&apos;re away.</Txt>
     </Page>
   );
 }

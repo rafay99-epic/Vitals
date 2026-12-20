@@ -34,12 +34,8 @@ function AllowAlerts() {
   };
   return (
     <Page
-      footer={
-        <>
-          <Button label="Allow notifications" busy={asking} onPress={allow} />
-          <Button type="tertiary" label="Not now" disabled={asking} onPress={finish} />
-        </>
-      }
+      primary={<Button label="Allow notifications" busy={asking} onPress={allow} />}
+      secondary={<Button type="tertiary" size="md" label="Not now" disabled={asking} onPress={finish} />}
     >
       <Headline step="Step 3 of 3" title="Know when your Mac needs you" detail="Vitals checks your Mac in the background and tells you, even with the app closed. You choose which alerts in Alerts." />
       {error === null ? null : <Banner icon="warningCircle" tone="error" title="Notifications are off" detail={`${error} Turn them on later in Settings.`} />}
@@ -77,7 +73,7 @@ export function PairedFlow() {
       step={last ? "Step 3 of 3" : undefined}
       title="Paired"
       body={mac === null ? "Live readings start now. Alerts, files and controls are ready." : `This phone now watches ${mac.name}. Live readings start now, and alerts, files and controls are ready.`}
-      footer={<Button label="Continue" busy={permission === null} onPress={next} />}
+      primary={<Button label="Continue" busy={permission === null} onPress={next} />}
     />
   );
 }

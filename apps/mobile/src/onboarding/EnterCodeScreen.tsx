@@ -39,18 +39,14 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
   return (
     <Page
       onBack={onBack}
-      footer={
-        <>
-          <Button label="Pair" busy={busy} disabled={!ready} onPress={submit} />
-          <Button type="tertiary" label="Paste pairing link" disabled={busy} onPress={paste} />
-        </>
-      }
+      primary={<Button label="Pair" busy={busy} disabled={!ready} onPress={submit} />}
+      secondary={<Button type="tertiary" size="md" label="Paste pairing link" disabled={busy} onPress={paste} />}
     >
       <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on the Mac, open Remote, then Pair new device. Type the address and code shown there." />
       <View style={styles.fields}>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Address shown on your Mac</Txt>
-          <TextField value={address} onChangeText={onAddress} placeholder="192.168.1.20:47810"label="Address shown on your Mac" keyboardType="url" />
+          <TextField value={address} onChangeText={onAddress} placeholder="192.168.1.20:47810" label="Address shown on your Mac" keyboardType="url" />
         </View>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>

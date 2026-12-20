@@ -40,22 +40,17 @@ export function WelcomeScreen() {
   const shareSite = () => void Share.share({ message: `Vitals for Mac: ${SITE_URL}` }).catch(() => undefined);
   return (
     <Page
-      footer={
-        <>
-          <Button label="Get started" onPress={start} />
-          <Pressable onPress={shareSite} accessibilityRole="button" accessibilityHint="Shares the link to Vitals for Mac" hitSlop={8} style={styles.requirement}>
-            <Txt variant="footnote" tone="text3" align="center">
-              {"Needs Vitals on your Mac. Get it at "}
-              <Txt variant="footnote" tone="brandText">{SITE}</Txt>
-            </Txt>
-          </Pressable>
-        </>
+      primary={<Button label="Get started" onPress={start} />}
+      secondary={
+        <Pressable onPress={shareSite} accessibilityRole="button" accessibilityHint="Shares the link to Vitals for Mac" hitSlop={8} style={styles.requirement}>
+          <Txt variant="footnote" tone="text3" align="center">
+            {"Needs Vitals on your Mac. Get it at "}
+            <Txt variant="footnote" tone="brandText">{SITE}</Txt>
+          </Txt>
+        </Pressable>
       }
     >
-      <View style={styles.icon} accessible accessibilityLabel="Vitals Remote">
-        <Icon name="desktopTower" size={44} color={theme.brandText} />
-      </View>
-      <Headline title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Everything stays between your phone and your Mac." />
+      <Headline icon={{ name: "desktopTower", color: theme.brandText }} title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Everything stays between your phone and your Mac." />
       <View style={styles.features}>
         {FEATURES.map((feature) => (
           <Feature key={feature.title} {...feature} />
@@ -66,9 +61,8 @@ export function WelcomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  icon: { alignSelf: "flex-start", marginTop: 32 },
   features: { gap: 20 },
   feature: { flexDirection: "row", alignItems: "center", gap: 14 },
   featureText: { flex: 1, gap: 2 },
-  requirement: { paddingVertical: 8 },
+  requirement: { minHeight: 48, justifyContent: "center", paddingVertical: 4 },
 });

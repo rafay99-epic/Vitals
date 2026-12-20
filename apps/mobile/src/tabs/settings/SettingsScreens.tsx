@@ -125,7 +125,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   };
   return (
     <Screen>
-      <Status icon="desktopTower" tone="neutral" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
+      <Status icon="desktopTower" tone="neutral" size="title" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
       <Section>
         <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
         <NotificationsRow />

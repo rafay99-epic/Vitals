@@ -22,16 +22,16 @@ export const useHardwareBack = (onBack: (() => void) | undefined) => {
 };
 
 /**
- * One full-screen onboarding page: an optional back button, scrolling content, and the actions
- * pinned at the bottom above the home indicator. Every onboarding and pairing screen uses it.
+ * One full-screen onboarding page: an optional back button, scrolling content, and the actions pinned at the bottom
+ * above the home indicator. The footer has the same two slots on every page, a 50 dp primary and a 48 dp secondary
+ * (empty when a page has none), so the primary button sits at the same height on every step.
  */
-export function Page({ children, footer, onBack }: { readonly children: ReactNode; readonly footer?: ReactNode; readonly onBack?: (() => void) | undefined }) {
+export function Page({ children, primary, secondary, onBack }: { readonly children: ReactNode; readonly primary?: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   useHardwareBack(onBack);
   // On the footer, not the outer view: KeyboardAvoidingView sets its own bottom padding and would drop this one.
   const bottom = { paddingBottom: Math.max(insets.bottom, 16) };
-  const contentBottom = { paddingBottom: styles.content.paddingBottom + bottom.paddingBottom };
   return (
     <KeyboardAvoidingView behavior={ios ? "padding" : undefined} style={[styles.fill, { backgroundColor: theme.bg, paddingTop: insets.top }]}>
       <View style={styles.bar}>
@@ -41,24 +41,31 @@ export function Page({ children, footer, onBack }: { readonly children: ReactNod
           </Pressable>
         )}
       </View>
-      <ScrollView style={styles.fill} contentContainerStyle={[styles.content, footer === undefined ? contentBottom : null]} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
         {children}
       </ScrollView>
-      {footer === undefined ? null : <View style={[styles.footer, bottom]}>{footer}</View>}
+      <View style={[styles.footer, bottom]}>
+        <View style={styles.primary}>{primary}</View>
+        <View style={styles.secondary}>{secondary}</View>
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
-/** The step label, the same on every onboarding page: left, right above the title. */
-function Step({ step }: { readonly step: string | undefined }) {
-  return step === undefined ? null : <Txt variant="caption" tone="brandText">{step}</Txt>;
-}
+/** The icon above a title: drawn in its slot, or the slot kept empty so titles line up across pages. */
+export type HeadIcon = { readonly name: IconName; readonly color: string };
 
-/** The step, a large title and one short explainer, at the top of a page. */
-export function Headline({ step, title, detail }: { readonly step?: string | undefined; readonly title: string; readonly detail?: string | undefined }) {
+/**
+ * The step, an icon slot, a large title and one short explainer, at the top of a page. The step line and the 40 dp
+ * icon slot are kept even when empty, so the title sits at the same height on every page.
+ */
+export function Headline({ step, icon, title, detail }: { readonly step?: string | undefined; readonly icon?: HeadIcon | undefined; readonly title: string; readonly detail?: string | undefined }) {
   return (
     <View style={styles.headline}>
-      <Step step={step} />
+      <View accessibilityElementsHidden={step === undefined} importantForAccessibility={step === undefined ? "no-hide-descendants" : "auto"}>
+        <Txt variant="caption" tone="brandText">{step ?? " "}</Txt>
+      </View>
+      <View style={styles.icon}>{icon === undefined ? null : <Icon name={icon.name} size={36} color={icon.color} />}</View>
       <Txt variant="hero" accessibilityRole="header">{title}</Txt>
       {detail === undefined ? null : <Txt tone="text2">{detail}</Txt>}
     </View>
@@ -78,19 +85,17 @@ const toneColor = (theme: Theme, tone: OutcomeTone): string => {
 
 /**
  * An outcome: the step label, a bare icon in its tone, then the title and a few lines, and the page's actions.
- * The step sits where `Headline` puts it, so it never moves between pages. Success, every failure and each ask use it.
+ * It is a `Headline` with its icon, so nothing moves between pages. Success, every failure and each ask use it.
+ * `children` sits under the text, for a way out that doesn't fit the two footer slots.
  */
-export function Outcome({ icon, tone, step, title, body, footer, onBack }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly footer: ReactNode; readonly onBack?: (() => void) | undefined }) {
+export function Outcome({ icon, tone, step, title, body, primary, secondary, onBack, children }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly primary: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; readonly children?: ReactNode }) {
   const theme = useTheme();
   return (
-    <Page footer={footer} onBack={onBack}>
-      <View style={styles.headline} accessibilityLiveRegion="polite">
-        <Step step={step} />
-        <View style={styles.outcome}>
-          <Icon name={icon} size={36} color={toneColor(theme, tone)} />
-          <Headline title={title} detail={body} />
-        </View>
+    <Page primary={primary} secondary={secondary} onBack={onBack}>
+      <View accessibilityLiveRegion="polite">
+        <Headline step={step} icon={{ name: icon, color: toneColor(theme, tone) }} title={title} detail={body} />
       </View>
+      {children}
     </Page>
   );
 }
@@ -101,6 +106,8 @@ const styles = StyleSheet.create({
   back: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 24 },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
+  primary: { minHeight: 50, justifyContent: "center" },
+  secondary: { minHeight: 48, justifyContent: "center" },
   headline: { gap: 8 },
-  outcome: { gap: 16 },
+  icon: { height: 40, justifyContent: "center" },
 });

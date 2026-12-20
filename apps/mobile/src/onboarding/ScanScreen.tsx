@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "../kit/Icon.tsx";
 import { Txt } from "../kit/Text.tsx";
-import { Button } from "../kit/parts.tsx";
+import { Button, TextAction } from "../kit/parts.tsx";
 import { radius, useTheme } from "../kit/theme.ts";
 import { linkFrom, pairWith, pastePairingLink } from "./link.ts";
 import { Outcome, useHardwareBack } from "./Page.tsx";
@@ -42,14 +42,11 @@ function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canA
       title="Allow the camera to scan"
       body={empty ? "There's no pairing link on the clipboard. Copy it on your Mac, or type the code instead." : "Vitals uses the camera only to read the pairing code. Or paste the pairing link from your Mac instead."}
       onBack={onBack}
-      footer={
-        <>
-          <Button label={canAsk ? "Allow camera" : "Open Settings"} onPress={canAsk ? onAsk : () => void Linking.openSettings()} />
-          <Button type="secondary" label="Paste pairing link" busy={busy} onPress={paste} />
-          <Button type="tertiary" label="Type the code" onPress={onEnter} />
-        </>
-      }
-    />
+      primary={<Button label={canAsk ? "Allow camera" : "Open Settings"} onPress={canAsk ? onAsk : () => void Linking.openSettings()} />}
+      secondary={<Button type="tertiary" size="md" label="Paste pairing link" busy={busy} onPress={paste} />}
+    >
+      <TextAction label="Type the code instead" onPress={onEnter} />
+    </Outcome>
   );
 }
 
