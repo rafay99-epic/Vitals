@@ -198,13 +198,13 @@ export function ConnectionScreen() {
         <List inset={36}>
           <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
           <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
-          {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
+          {latency === null ? null : <Row icon="hourglassMedium" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
           {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
         </List>
       </Section>
       <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it switches to Tailscale on its own." : "At home Vitals uses Wi-Fi. To reach the Mac away from home, open Vitals on the Mac, then Remote, then Tailscale."}</Note>
       <Section>
-        <Row icon="heartbeat" title="Check connection" trailing={{ kind: "chevron" }} onPress={openCheck} />
+        <Row icon="heartbeat" title="Check connection" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {hasAway && !tailnetSupported ? <Row icon="arrowSquareOut" title="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
       </Section>
     </Screen>
@@ -234,7 +234,7 @@ export function PhoneScreen() {
     <Screen>
       <Section>
         <Row icon="deviceMobile" title="Name" trailing={{ kind: "value", text: deviceInfo().name }} />
-        <Row icon="clock" title="Paired" trailing={{ kind: "value", text: formatDateTime(remote.credentials.pairedAt) }} />
+        <Row icon="qrCode" title="Paired" trailing={{ kind: "value", text: formatDateTime(remote.credentials.pairedAt) }} />
       </Section>
       <Section title="What it can do">
         {SCOPES.map((item) => (
@@ -307,7 +307,6 @@ export function HelpScreen({ navigation }: Props<"Help">) {
     <Screen>
       <Section>
         <Row icon="info" title="App version" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
-        <Row icon="heartbeat" title="Check connection" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
       </Section>
       <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on the Mac, with Remote turned on.</Note>
@@ -326,7 +325,7 @@ function ErrorReports() {
     ]);
   return (
     <>
-      <Section title="Errors">
+      <Section title="Privacy">
         <Row icon="shieldCheck" title="Send error reports" trailing={{ kind: "switch", on: reports, onChange: setErrorReports }} />
         <Row icon="trash" title="Clear error logs" detail="On this phone and your Mac" onPress={clear} />
       </Section>

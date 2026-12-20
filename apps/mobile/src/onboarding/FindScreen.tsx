@@ -1,4 +1,4 @@
-import { macKeyOf, nearby } from "@vitals/app/connection/nearby.ts";
+import { macKeyOf, nearby, startNearby, stopNearby } from "@vitals/app/connection/nearby.ts";
 import { sessions } from "@vitals/app/connection/session.ts";
 import { haptics } from "@vitals/app/lib/haptics.ts";
 import { channel } from "@vitals/app/lib/variant.ts";
@@ -26,16 +26,23 @@ const pairable = (macs: ReadonlyArray<FoundMac>): ReadonlyArray<FoundMac> => mac
 /** How long the search shows as running before it settles into a still line. */
 const SEARCH_MS = 8000;
 
-const useSearching = (): boolean => {
+/** True for the first 8 s of the search; `again` browses afresh and starts the 8 s over. */
+const useSearching = (): { readonly searching: boolean; readonly again: () => void } => {
   const [searching, setSearching] = useState(true);
   useEffect(() => {
+    if (!searching) return;
     const timer = setTimeout(() => setSearching(false), SEARCH_MS);
     return () => clearTimeout(timer);
-  }, []);
-  return searching;
+  }, [searching]);
+  const again = () => {
+    stopNearby();
+    startNearby();
+    setSearching(true);
+  };
+  return { searching, again };
 };
 
-/** A 2 dp line that fills over the search, so the wait has an end. Mounted only while searching. */
+/** A 2 dp line that fills over the search, so the wait has an end. Mounted only while searching, fresh each round. */
 function SearchLine() {
   const [start] = useState(Date.now);
   const now = useNow(250);
@@ -53,17 +60,17 @@ const pick = (mac: FoundMac) => {
 /**
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. A line fills over
- * the 8 s search; with none found its row then opens the checklist and scanning becomes the primary button.
+ * the 8 s search; with none found its row then offers to search again and scanning becomes the primary button.
  * The buttons never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
   const theme = useTheme();
   const macs = pairable(useStore(nearby));
-  const searching = useSearching();
+  const { searching, again } = useSearching();
   const stuck = !searching && macs.length === 0;
   return (
     <Page
-      primary={<Button type={stuck ? "primary" : "secondary"} label="Scan QR code instead" onPress={onScan} />}
+      primary={<Button type={stuck ? "primary" : "secondary"} label="Scan the QR code" onPress={onScan} />}
       secondary={<Button type="tertiary" size="md" label="Can't see your Mac?" onPress={onHelp} />}
     >
       <Headline step="Step 1 of 3" title="Find your Mac" detail="On your Mac, open Vitals, choose Remote and turn it on. Macs on this Wi-Fi show up here." />
@@ -75,9 +82,9 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
             <Row key={mac.name} icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
           ))}
           {stuck ? (
-            <Row icon="wifiHigh" title="No Macs found yet" detail="Check that Remote is on in Vitals on the Mac" trailing={{ kind: "chevron" }} onPress={onHelp} />
+            <Row icon="arrowClockwise" title="Search again" detail="No Macs found yet. Check that Remote is on in Vitals on the Mac." onPress={again} />
           ) : searching ? (
-            <Row icon="wifiHigh" title={macs.length === 0 ? "Looking for Macs" : "Looking for more Macs"} detail="Make sure both are on the same network" />
+            <Row icon="wifiHigh" title="Looking for Macs" detail="Make sure both are on the same network" />
           ) : null}
         </List>
         {searching ? <SearchLine /> : null}

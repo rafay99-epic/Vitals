@@ -49,7 +49,7 @@ function CantFind({ onScan, onBack }: { readonly onScan: () => void; readonly on
   return (
     <Page
       onBack={onBack}
-      primary={<Button label="Scan QR code instead" onPress={onScan} />}
+      primary={<Button label="Scan the QR code" onPress={onScan} />}
       secondary={<Button type="tertiary" size="md" label="Try again" onPress={onBack} />}
     >
       <Headline title="Can't see your Mac?" />
@@ -134,7 +134,7 @@ export function PairFlow() {
             title="Let Vitals find your Mac"
             body="iPhone blocks apps from seeing devices on your Wi-Fi until you allow it. Turn on Local Network for Vitals in Settings."
             primary={<Button label="Open Settings" onPress={() => void Linking.openSettings()} />}
-            secondary={<Button type="tertiary" size="md" label="Scan QR code instead" onPress={() => go("scan")} />}
+            secondary={<Button type="tertiary" size="md" label="Scan the QR code" onPress={() => go("scan")} />}
           />
         );
       }

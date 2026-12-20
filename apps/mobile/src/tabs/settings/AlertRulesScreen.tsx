@@ -128,6 +128,20 @@ export function AlertRulesScreen() {
     update((latest) => ({ ...latest, enabled }));
     if (!enabled) toast.show("Alerts are off for every paired phone", { action: "Undo", onAction: () => update((latest) => ({ ...latest, enabled: true })) });
   };
+  const on = settings.rules.filter((rule) => rule.enabled);
+  const off = settings.rules.filter((rule) => !rule.enabled);
+  // A rule that is off reads grey and sits under "Off", and still opens its sheet to turn it back on.
+  const row = (rule: GuardRule) => (
+    <Row
+      key={rule.kind}
+      title={ruleTitle(rule)}
+      titleTone={rule.enabled ? "text" : "text3"}
+      detail={summary(rule)}
+      disabled={locked || !settings.enabled}
+      trailing={{ kind: "chevron" }}
+      onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
+    />
+  );
   return (
     <Screen>
       <Section>
@@ -140,18 +154,10 @@ export function AlertRulesScreen() {
         />
       </Section>
       <Section title="Tell me when">
-        {settings.rules.map((rule) => (
-          <Row
-            key={rule.kind}
-            title={ruleTitle(rule)}
-            detail={summary(rule)}
-            disabled={locked || !settings.enabled}
-            trailing={rule.enabled ? { kind: "chevron" } : { kind: "value", text: "Off" }}
-            onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
-          />
-        ))}
+        {on.map(row)}
         <Row title={ALERT_TITLE.overheat} titleTone="text3" trailing={{ kind: "value", text: "Set on the Mac", tone: "text3" }} />
       </Section>
+      {off.length === 0 ? null : <Section title="Off">{off.map(row)}</Section>}
       <Section>
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
       </Section>

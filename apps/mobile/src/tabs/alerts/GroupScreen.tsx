@@ -2,15 +2,15 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
-import type { ProcessesSnapshot, ProcessGroupId, ProcessRef } from "@vitals/contracts";
-import { useCallback, useEffect, useState } from "react";
+import type { CommandReceipt, ProcessesSnapshot, ProcessGroupId, ProcessRef } from "@vitals/contracts";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 
 import { Away, Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
-import { send, useAccess } from "../../lib/remote.ts";
+import { useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
 import { endAll, GROUP, usage } from "./groups.ts";
@@ -39,6 +39,34 @@ const programs = (snapshot: ProcessesSnapshot, group: string, sortBy: SortBy): R
   return [...byName.values()].sort((left, right) => weight(right) - weight(left));
 };
 
+type EndAction = "terminate" | "kill";
+
+/**
+ * A quit or force quit sent for one program: what it was sent to, and `from`, the Mac's clock time after which a
+ * process list can tell which of them are still running (null while the order is on its way).
+ */
+type Ending = { readonly name: string; readonly label: string; readonly action: EndAction; readonly targets: ReadonlyArray<ProcessRef>; readonly from: number | null };
+
+/** How long a quit gets to close its processes before the list is read for what is left. */
+const SETTLE_MS = 3000;
+
+/** The Mac took the order and tried it, even if some processes refused. Rejected or cancelled orders touched nothing. */
+const tried = (receipt: CommandReceipt | null): receipt is CommandReceipt => receipt !== null && receipt.status !== "rejected" && receipt.status !== "cancelled";
+
+const sentText = (ending: Ending): string => (ending.action === "kill" ? `${ending.label} force quit` : `Asked ${ending.label} to quit`);
+
+/**
+ * What a sent quit came to, from a list taken after it settled. Only what the list proves is said: a process still
+ * listed hasn't closed. One no longer listed may also have dropped out of the busiest 200, so it isn't counted as closed.
+ */
+const outcome = (ending: Ending, snapshot: ProcessesSnapshot): { readonly text: string; readonly bad: boolean } => {
+  const left = ending.targets.filter((target) => snapshot.rows.some((row) => row.pid === target.pid && row.startTimeMs === target.startTimeMs)).length;
+  if (left === 0) return { text: sentText(ending), bad: false };
+  const all = ending.targets.length;
+  if (all === 1) return { text: `${ending.name} hasn't closed`, bad: true };
+  return { text: `${String(left)} of ${String(all)} ${ending.name} processes ${left === 1 ? "hasn't" : "haven't"} closed`, bad: true };
+};
+
 const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
 
 /** What one process group is made of right now, sorted by what the alert is about. Each program opens a sheet to quit all of it or see it in Apps. */
@@ -60,9 +88,49 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
   const remote = useRemote();
   const online = useConnection(isReady);
   const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
+  // Quits under way: their rows show busy until a list taken after they settled says what is left.
+  const endings = useRef<ReadonlyArray<Ending>>([]);
+  const [ending, setEnding] = useState<ReadonlySet<string>>(() => new Set());
+  const track = useCallback((next: ReadonlyArray<Ending>) => {
+    endings.current = next;
+    setEnding(new Set(next.map((entry) => entry.name)));
+  }, []);
   useEffect(() => navigation.setOptions({ title: GROUP[group].name }), [navigation, group]);
-  const watch = useCallback(() => remote.connection.watch((client) => client["processes.watch"]({ sortBy, limit: 200 }), setSnapshot), [remote, sortBy]);
+  const receive = useCallback(
+    (next: ProcessesSnapshot) => {
+      setSnapshot(next);
+      const due = endings.current.filter((entry) => entry.from !== null && next.at >= entry.from);
+      if (due.length === 0) return;
+      track(endings.current.filter((entry) => !due.includes(entry)));
+      for (const entry of due) {
+        const result = outcome(entry, next);
+        toast.show(result.text, result.bad ? { tone: "bad" } : {});
+      }
+    },
+    [track],
+  );
+  // Leaving the screen ends the list, so a quit still settling is confirmed as sent: nothing can say what is left.
+  const watch = useCallback(() => {
+    const stop = remote.connection.watch((client) => client["processes.watch"]({ sortBy, limit: 200 }), receive);
+    return () => {
+      stop();
+      for (const entry of endings.current) toast.show(sentText(entry));
+      track([]);
+    };
+  }, [remote, sortBy, receive, track]);
   useFocusEffect(watch);
+  /** Sends the quit (one command per 64 processes); failures the Mac reports are shown by `Remote.run`. */
+  const end = (program: Program, action: EndAction) => {
+    const sent: Ending = { name: program.name, label: named(program), action, targets: program.targets, from: null };
+    track([...endings.current, sent]);
+    void Promise.all(endAll(program.targets, action).map((command) => remote.run(command))).then((receipts) => {
+      // Already confirmed as sent when the screen was left.
+      if (!endings.current.includes(sent)) return;
+      const landed = receipts.filter(tried);
+      const rest = endings.current.filter((entry) => entry !== sent);
+      track(landed.length === 0 ? rest : [...rest, { ...sent, from: Math.max(...landed.map((receipt) => receipt.finishedAt ?? receipt.createdAt)) + SETTLE_MS }]);
+    });
+  };
   if (!online) {
     return (
       <Screen>
@@ -89,7 +157,8 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
               title={program.name}
               detail={`${program.count === 1 ? "1 process" : `${String(program.count)} processes`}${program.calmed ? " · calmed" : ""}`}
               trailing={{ kind: "value", text: usage(program), tone: "text2" }}
-              onPress={() => sheet.open(programSheet(program, group, () => navigation.navigate("Apps", { query: program.name })))}
+              busy={ending.has(program.name)}
+              onPress={() => sheet.open(programSheet(program, group, (action) => end(program, action), () => navigation.navigate("Apps", { query: program.name })))}
             />
           ))}
         </Section>
@@ -116,20 +185,15 @@ const confirm = (title: string, message: string, action: string, onConfirm: () =
 };
 
 /**
- * Every process of one program at once: Quit all and Force quit all (one `Processes` command for all of them, asked
- * first), and Show in Apps. Quitting needs the destructive scope and never touches System processes.
+ * Every process of one program at once: Quit all and Force quit all (`onEnd` sends them, asked first), and Show in
+ * Apps. Quitting needs the destructive scope and never touches System processes.
  */
-function programSheet(program: Program, group: ProcessGroupId, onShow: () => void) {
+function programSheet(program: Program, group: ProcessGroupId, onEnd: (action: EndAction) => void, onShow: () => void) {
   return function ProgramSheet() {
-    const remote = useRemote();
     const access = useAccess();
     const theme = useTheme();
     const canEnd = access.destructive && group !== "protected";
     const one = program.count === 1;
-    const end = (action: "terminate" | "kill", done: string) =>
-      void Promise.all(endAll(program.targets, action).map((command) => send(remote, command, null))).then((results) => {
-        if (results.every(Boolean)) toast.show(done);
-      });
     const show = () => {
       sheet.close();
       onShow();
@@ -145,7 +209,7 @@ function programSheet(program: Program, group: ProcessGroupId, onShow: () => voi
               icon="x"
               title={one ? "Quit" : `Quit all ${String(program.count)}`}
               detail="Lets each save and close"
-              onPress={() => confirm(`Quit ${named(program)}?`, one ? "It gets the chance to save." : "Each gets the chance to save.", "Quit", () => end("terminate", `Asked ${named(program)} to quit`))}
+              onPress={() => confirm(`Quit ${named(program)}?`, one ? "It gets the chance to save and close." : "Each gets the chance to save and close.", "Quit", () => onEnd("terminate"))}
             />
           ) : null}
           {canEnd ? (
@@ -155,7 +219,7 @@ function programSheet(program: Program, group: ProcessGroupId, onShow: () => voi
               title={one ? "Force quit" : `Force quit all ${String(program.count)}`}
               titleTone="error"
               detail="Stops at once. Unsaved work is lost."
-              onPress={() => confirm(`Force quit ${named(program)}?`, one ? "It stops at once. Unsaved work is lost." : "They stop at once. Unsaved work is lost.", "Force Quit", () => end("kill", `${named(program)} force quit`))}
+              onPress={() => confirm(`Force quit ${named(program)}?`, one ? "It stops at once. Unsaved work is lost." : "They stop at once. Unsaved work is lost.", "Force Quit", () => onEnd("kill"))}
             />
           ) : null}
           <Row icon="appWindow" title="Show in Apps" trailing={{ kind: "chevron" }} onPress={show} />

@@ -73,14 +73,17 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
     const used = group === undefined ? "" : usageLine(totalsOf(groups, group));
     // Offline the group, Apps and the note all need the Mac, so none of them shows.
     if (!online) return null;
+    // The note reads as part of the status above it; the ways out follow as their own list.
     return (
-      <Section>
-        <Note>{CANT_CALM[alert.rule]}</Note>
-        {group === undefined ? null : (
-          <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={used === "" ? undefined : used} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group, sortBy })} />
-        )}
-        <QuitAnApp sortBy={sortBy} />
-      </Section>
+      <>
+        <Txt variant="callout" tone="text2">{CANT_CALM[alert.rule]}</Txt>
+        <Section>
+          {group === undefined ? null : (
+            <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={used === "" ? undefined : used} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group, sortBy })} />
+          )}
+          <QuitAnApp sortBy={sortBy} />
+        </Section>
+      </>
     );
   }
   const calm = () => {
@@ -331,7 +334,7 @@ export function AlertsScreen() {
 
   const status = () => {
     // Offline, an alert from before the drop is only what the Mac last said, never a live one.
-    if (!online) return top === undefined ? null : <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} dim title={alertTitle(top)} detail={`Last known · ${formatClock(lastHeard ?? top.raisedAt)}`} />;
+    if (!online) return top === undefined ? null : <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} dim title={alertTitle(top)} detail={`${top.summary} · last known ${formatClock(lastHeard ?? top.raisedAt)}`} />;
     if (top === undefined && guard === null) return <Waiting key={watch.attempt} label="Checking for alerts" onRetry={() => void watch.retry()} />;
     if (top === undefined) {
       const detail = guard === null ? undefined : `Memory ${PRESSURE[guard.pressure].word.toLowerCase()} · ${swapText} on disk`;

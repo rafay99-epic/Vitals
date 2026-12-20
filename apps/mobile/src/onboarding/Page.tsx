@@ -56,16 +56,16 @@ export function Page({ children, primary, secondary, onBack }: { readonly childr
 export type HeadIcon = { readonly name: IconName; readonly color: string };
 
 /**
- * The step, an icon slot, a large title and one short explainer, at the top of a page. The step line and the 40 dp
- * icon slot are kept even when empty, so the title sits at the same height on every page.
+ * An icon slot, the step, a large title and one short explainer, at the top of a page. The 40 dp icon slot and the
+ * step line are kept even when empty, so the title sits at the same height on every page.
  */
 export function Headline({ step, icon, title, detail }: { readonly step?: string | undefined; readonly icon?: HeadIcon | undefined; readonly title: string; readonly detail?: string | undefined }) {
   return (
     <View style={styles.headline}>
+      <View style={styles.icon}>{icon === undefined ? null : <Icon name={icon.name} size={36} color={icon.color} />}</View>
       <View accessibilityElementsHidden={step === undefined} importantForAccessibility={step === undefined ? "no-hide-descendants" : "auto"}>
         <Txt variant="caption" tone="brandText">{step ?? " "}</Txt>
       </View>
-      <View style={styles.icon}>{icon === undefined ? null : <Icon name={icon.name} size={36} color={icon.color} />}</View>
       <Txt variant="hero" accessibilityRole="header">{title}</Txt>
       {detail === undefined ? null : <Txt tone="text2">{detail}</Txt>}
     </View>
@@ -84,7 +84,7 @@ const toneColor = (theme: Theme, tone: OutcomeTone): string => {
 };
 
 /**
- * An outcome: the step label, a bare icon in its tone, then the title and a few lines, and the page's actions.
+ * An outcome: a bare icon in its tone, the step label, then the title and a few lines, and the page's actions.
  * It is a `Headline` with its icon, so nothing moves between pages. Success, every failure and each ask use it.
  * `children` sits under the text, for a way out that doesn't fit the two footer slots.
  */
