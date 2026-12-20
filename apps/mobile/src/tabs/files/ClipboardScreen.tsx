@@ -5,7 +5,7 @@ import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { Clip, ClipKind, DeviceId } from "@vitals/contracts";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
-import { type ReactNode, useState } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react";
 import { Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
@@ -66,7 +66,7 @@ function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me:
         <Txt lines={1} middle={clip.kind === "file" || clip.kind === "folder"} {...(isCommand(clip) ? { style: { fontFamily: MONO } } : {})}>{title}</Txt>
         <Txt variant="footnote" tone="text3" lines={1}>{line}</Txt>
       </View>
-      {clip.pinned ? <Icon name="mapPin" size={16} color={theme.brandText} /> : null}
+      {clip.pinned ? <Icon name="pushPin" size={16} color={theme.brandText} /> : null}
       <Icon name="dotsThree" size={20} color={theme.text3} />
     </Pressable>
   );
@@ -75,13 +75,13 @@ function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me:
 /** Takes a 36 dp chip to a 48 dp target, and no further sideways than half the gap to the next chip. */
 const CHIP_SLOP = { top: 6, bottom: 6, left: 4, right: 4 } as const;
 
-/** A filter above the history: the picked one a step brighter in full-strength text, the rest quieter. */
+/** A filter above the history: the picked one inverted, as `Segmented` marks its pick; the rest quiet on grey. */
 function FilterChip({ label, count, on, onPress }: { readonly label: string; readonly count: number; readonly on: boolean; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={CHIP_SLOP} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${String(count)}`} android_ripple={{ color: on ? theme.line2 : theme.selected }} style={[styles.chip, { backgroundColor: on ? theme.selected : theme.surface2 }]}>
-      <Txt variant="label" tone={on ? "text" : "text2"}>{label}</Txt>
-      <Txt variant="label" tone={on ? "text2" : "text3"} tabular>{String(count)}</Txt>
+    <Pressable onPress={onPress} hitSlop={CHIP_SLOP} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${String(count)}`} android_ripple={{ color: on ? theme.line2 : theme.selected }} style={[styles.chip, { backgroundColor: on ? theme.inverted : theme.surface2 }]}>
+      <Txt variant="label" tone={on ? "textInverted" : "text2"}>{label}</Txt>
+      <Txt variant="label" tone={on ? "textInverted" : "text3"} tabular>{String(count)}</Txt>
     </Pressable>
   );
 }
@@ -93,8 +93,7 @@ function PasteRow({ disabled, onText, onImage }: { readonly disabled: boolean; r
     return (
       <Row
         icon="clipboardText"
-        title="Paste"
-        detail="What this phone copied"
+        title={PASTE}
         wide
         trailing={{
           kind: "custom",
@@ -123,8 +122,13 @@ function PasteRow({ disabled, onText, onImage }: { readonly disabled: boolean; r
     if (text.trim() === "") return toast.show("Nothing to paste. Copy something first.");
     onText(text);
   };
-  return <Row icon="clipboardText" title="Paste" detail="What this phone copied" disabled={disabled} onPress={() => void read()} wide />;
+  return <Row icon="clipboardText" title={PASTE} disabled={disabled} onPress={() => void read()} wide />;
 }
+
+const PASTE = "Paste what you copied";
+
+/** Pasted text joins whatever is already typed, after a space, so nothing typed is lost. */
+const withPasted = (draft: string, text: string): string => (draft.trim() === "" ? text : `${draft.trimEnd()} ${text}`);
 
 interface ClipSection {
   readonly key: string;
@@ -194,11 +198,10 @@ function PhoneSwitches({ readable, canSend, keepDays }: { readonly readable: boo
 
 /**
  * Type a message for the Mac and send it with the round button. The text stays in the field until the Mac has it, so
- * a failed send loses nothing; one send at a time.
+ * a failed send loses nothing; one send at a time. The screen holds the draft, so Paste can fill it.
  */
-function Compose({ disabled, onSend }: { readonly disabled: boolean; readonly onSend: (text: string) => Promise<boolean> }) {
+function Compose({ draft, setDraft, disabled, onSend }: { readonly draft: string; readonly setDraft: Dispatch<SetStateAction<string>>; readonly disabled: boolean; readonly onSend: (text: string) => Promise<boolean> }) {
   const theme = useTheme();
-  const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const ready = !disabled && !sending && draft.trim() !== "";
   const send = () => {
@@ -236,16 +239,26 @@ export function ClipboardScreen() {
   const supported = useStore(remote.clips.supported);
   const online = useOnline();
   const [filter, setFilter] = useState<Filter>("all");
+  const [draft, setDraft] = useState("");
   const me = remote.credentials.deviceId;
   const canSend = access.operate;
   const canFiles = canSend && supported !== false;
-  const showHistory = access.clipboard && supported !== false && enabled === true;
+  // Offline the history waits for the Mac: one quiet line, never a list it can't vouch for.
+  const showHistory = online && access.clipboard && supported !== false && enabled === true;
   // Grants are only known while the Mac answers. Offline, Reach explains, and nothing claims a permission is off.
   const clipboardOff = online && !access.clipboard;
   const watchOnly = online && !canSend;
 
   const sendText = (text: string) => sendBatch(remote, batchOf([textItem(text)], "typed here"), "clipboard");
   const pick = (picker: typeof pickPhotos) => void picker().then((batch) => batch !== null && sheet.open(sendSheet(batch)));
+  // iOS sends what Apple's paste button hands over. Android shows it first: text lands in the field for the send
+  // button, a picture opens the send sheet.
+  const pasteText = (text: string) => (ios ? void sendText(text) : setDraft((current) => withPasted(current, text)));
+  const pasteImage = (data: string) => {
+    const batch = batchOf([pastedImage(data)], "pasted");
+    if (ios) void sendBatch(remote, batch, "clipboard");
+    else sheet.open(sendSheet(batch));
+  };
 
   const match = FILTERS.find((item) => item.key === filter)?.match ?? (() => true);
   const sections = showHistory ? sectionsOf(clips.filter(match), now) : [];
@@ -258,10 +271,11 @@ export function ClipboardScreen() {
   };
 
   const history = (): ReactNode => {
+    if (!online) return <Away what="History" one />;
     if (clipboardOff) return <Note>Reading the Mac clipboard is off for this phone.</Note>;
     if (!access.clipboard) return null;
     if (supported === false) return <OldMac />;
-    if (enabled === null) return online ? <Waiting key={round} label="Reading the Mac" onRetry={retry} /> : <Away what="History" one />;
+    if (enabled === null) return <Waiting key={round} label="Reading the Mac" onRetry={retry} />;
     if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on the Mac" detail="Turn it on in Vitals on the Mac, under Remote." />;
     if (clips.length === 0) return null;
     return (
@@ -280,10 +294,11 @@ export function ClipboardScreen() {
     <View>
       <Reach />
       <Section title="Send to Mac">
-        <Compose disabled={!canSend} onSend={sendText} />
+        <Compose draft={draft} setDraft={setDraft} disabled={!canSend} onSend={sendText} />
       </Section>
+      {online || !canSend ? null : <Note>Sends when your Mac is back</Note>}
       <List>
-        <PasteRow disabled={!canSend} onText={(text) => void sendText(text)} onImage={(data) => void sendBatch(remote, batchOf([pastedImage(data)], "pasted"), "clipboard")} />
+        <PasteRow disabled={!canSend} onText={pasteText} onImage={pasteImage} />
         <Row icon="image" title="Photos" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickPhotos)} wide />
         <Row icon="fileText" title="Files" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickFiles)} wide />
       </List>

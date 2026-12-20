@@ -1,5 +1,5 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { dropLabel, senderOf } from "@vitals/app/state/drops.ts";
+import { dropLabel } from "@vitals/app/state/drops.ts";
 import type { Drop } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 import { useSyncExternalStore } from "react";
@@ -10,7 +10,7 @@ import { Txt } from "../../kit/Text.tsx";
 import { Button } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { Dock } from "../../kit/toast.tsx";
-import { isOffer, useMyDrops } from "../../lib/drops.ts";
+import { isOffer, savedTo, useMyDrops } from "../../lib/drops.ts";
 import { navigationRef } from "../../navigation.ts";
 import { Running } from "./TransferRows.tsx";
 
@@ -42,18 +42,22 @@ export function TransferBar() {
   );
 }
 
+/** "From your Mac · 400 MB · saves to Downloads › Vitals": who offers it, how big, and where it will land. */
+const offerLine = (drop: Drop): string => `From ${drop.from._tag === "Mac" ? "your Mac" : drop.from.name} · ${formatBytes(drop.bytes)} · saves to ${savedTo}`;
+
 /** An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. */
 function Offer({ drop }: { readonly drop: Drop }) {
   const remote = useRemote();
   const theme = useTheme();
+  const line = offerLine(drop);
   return (
     <Dock>
       <View style={styles.offer} accessibilityRole="alert">
-        <View style={styles.top} accessible accessibilityLabel={`${senderOf(drop)} wants to send ${dropLabel(drop)}, ${formatBytes(drop.bytes)}`}>
-          <Icon name="arrowDown" size={22} color={theme.brand} />
+        <View style={styles.top} accessible accessibilityLabel={`${dropLabel(drop)}. ${line}`}>
+          <Icon name="arrowDown" size={22} color={theme.brandText} />
           <View style={styles.text}>
             <Txt variant="label" lines={1} middle>{dropLabel(drop)}</Txt>
-            <Txt variant="footnote" tone="text3" lines={2} tabular>{`${senderOf(drop)} · ${formatBytes(drop.bytes)}`}</Txt>
+            <Txt variant="footnote" tone="text3" lines={2} tabular>{line}</Txt>
           </View>
         </View>
         <View style={styles.buttons}>

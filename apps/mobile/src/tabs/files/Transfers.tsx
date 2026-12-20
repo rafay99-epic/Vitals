@@ -58,7 +58,8 @@ function Moved({ moving, docked }: { readonly moving: Moving; readonly docked: b
   const row = (
     <TransferRow
       outgoing={moving.direction === "up"}
-      tint={offline ? theme.text3 : waiting ? theme.warning : theme.brand}
+      tint={offline ? theme.text3 : waiting ? theme.warning : theme.brandText}
+      bar={offline ? theme.text3 : waiting ? theme.warning : theme.progress}
       title={moving.transfer.label}
       line={live ? `${amount} · ${route}` : amount}
       tone={waiting && !offline ? "warning" : "text3"}

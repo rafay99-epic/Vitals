@@ -34,11 +34,13 @@ function Round({ control }: { readonly control: TransferControl }) {
 /**
  * The one transfer row, for drops, queued sends and clipboard transfers alike, in the lists and in the dock above
  * the tabs: the arrow says which way, then the name, how far (up to two lines), its controls and a bar.
- * `progress` null leaves the bar off. `wide` lines the arrow up with thumbnail rows; `docked` lets the Dock pad it.
+ * `progress` null leaves the bar off. `bar` colors it when it differs from the arrow's `tint`. `wide` lines the arrow
+ * up with thumbnail rows; `docked` lets the Dock pad it.
  */
 export function TransferRow({
   outgoing,
   tint,
+  bar,
   title,
   line,
   tone,
@@ -50,6 +52,7 @@ export function TransferRow({
 }: {
   readonly outgoing: boolean;
   readonly tint: string;
+  readonly bar?: string | undefined;
   readonly title: string;
   readonly line: string;
   readonly tone: Tone;
@@ -72,7 +75,7 @@ export function TransferRow({
         </View>
         {controls.length === 0 ? null : <View style={styles.controls}>{controls.map((control) => <Round key={control.label} control={control} />)}</View>}
       </View>
-      {progress === null ? null : <Progress value={progress} tone={tint} />}
+      {progress === null ? null : <Progress value={progress} tone={bar ?? tint} />}
     </>
   );
   const pad = docked ? styles.docked : styles.listed;
@@ -98,16 +101,17 @@ export function Running({ drop, me, more = 0, docked = false }: { readonly drop:
   const canPause = online && (drop.state === "running" || paused);
   const stopped = isStopped(drop, live, online);
   const failed = live?.failed === true;
-  const tint = failed ? theme.error : !isConfirmed(drop, live, online) ? theme.text3 : stopped ? theme.warning : theme.brand;
+  const tint = failed ? theme.error : !isConfirmed(drop, live, online) ? theme.text3 : stopped ? theme.warning : null;
   const first: ReadonlyArray<TransferControl> = failed
     ? [{ icon: "arrowClockwise", label: "Try again", onPress: () => remote.drops.retry(drop.id) }]
     : canPause
-      ? [{ icon: paused ? "play" : "pause", label: paused ? "Resume" : "Pause", onPress: () => void remote.drops.pause(drop.id, !paused) }]
+      ? [{ icon: paused ? "playFill" : "pauseFill", label: paused ? "Resume" : "Pause", onPress: () => void remote.drops.pause(drop.id, !paused) }]
       : [];
   return (
     <TransferRow
       outgoing={outgoing}
-      tint={tint}
+      tint={tint ?? theme.brandText}
+      bar={tint ?? theme.progress}
       title={`${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`}
       line={liveLine(live, holdLine(drop, live, outgoing, online), online)}
       tone={lineTone(failed, stopped, online)}

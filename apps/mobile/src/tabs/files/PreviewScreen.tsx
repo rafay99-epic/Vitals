@@ -15,7 +15,7 @@ import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { Button, Empty, Progress } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { cachedPreview, fetchPreview, openWith, previewKind, TOO_BIG } from "../../lib/preview.ts";
+import { cachedPreview, fetchPreview, openWith, previewKind, type PreviewKind, TOO_BIG } from "../../lib/preview.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { ImageViewer } from "../../viewers/ImageViewer.tsx";
 import { MarkdownViewer } from "../../viewers/MarkdownViewer.tsx";
@@ -116,6 +116,9 @@ function Peek({ entry, source }: { readonly entry: FsEntry; readonly source: FsS
 
 const pathKey = (entry: FsEntry): string => entry.path;
 
+/** Viewers that scroll carry their own bottom space, so their last line can scroll clear of the tab bar. */
+const SCROLLS: ReadonlySet<PreviewKind> = new Set(["pdf", "markdown", "sheet", "text", "zip"]);
+
 /**
  * One file from the Mac or another phone, viewed right here: pictures, PDFs, Markdown, spreadsheets, text,
  * video and sound, and what's inside a zip. Swipe sideways for the files next to it. Only the file showing
@@ -188,7 +191,11 @@ export function PreviewScreen({ navigation, route }: Props) {
     navigation.setOptions(previewHeader(entry.name, more));
   }, [navigation, entry.name, more]);
 
-  const bottom = pinnedSave === null ? insets.bottom + 16 : 16;
+  // The tab bar and any pinned strip sit over the bottom of the page on both platforms: everything ends above them.
+  const clear = insets.bottom + TAB_BAR + pinned;
+  const below = pinnedSave === null ? clear : 0;
+  const bottom = below + 16;
+  const scrolls = copy._tag === "ready" && SCROLLS.has(kind);
   const body = (() => {
     if (copy._tag === "failed") {
       const canRetry = copy.message !== TOO_BIG && save !== null;
@@ -250,14 +257,14 @@ export function PreviewScreen({ navigation, route }: Props) {
                 <View style={styles.meta}>
                   <Txt variant="footnote" tone="text3" lines={1} tabular>{`${formatBytes(item.size)} · ${from}`}</Txt>
                 </View>
-                <View style={styles.body}>{index === at ? body : <Peek entry={item} source={source} />}</View>
+                <View style={[styles.body, { paddingBottom: index === at && scrolls ? 0 : below }]}>{index === at ? body : <Peek entry={item} source={source} />}</View>
               </View>
             )}
           />
         )}
       </View>
       {pinnedSave === null ? null : (
-        <View style={[styles.saveBar, { paddingBottom: 12 + pinned + (ios ? insets.bottom + TAB_BAR : 0) }]}>
+        <View style={[styles.saveBar, { paddingBottom: 12 + clear }]}>
           <Button label="Save to phone" icon="downloadSimple" onPress={pinnedSave} />
         </View>
       )}

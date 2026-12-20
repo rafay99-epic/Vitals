@@ -100,7 +100,7 @@ const historyActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> =
     ? []
     : [{ icon: "laptop", label: "Put on the Mac clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
   {
-    icon: "mapPin",
+    icon: "pushPin",
     label: clip.pinned ? "Unpin" : "Pin",
     detail: clip.pinned ? "History cleanup can remove it again" : "Kept until you unpin it",
     run: after(() => remote.clips.pin(clip, !clip.pinned), clip.pinned ? "Unpinned" : "Pinned. History cleanup won't remove it."),

@@ -31,7 +31,7 @@ export function CopyStrip() {
   return (
     <Dock>
       <View accessibilityRole="alert" style={styles.strip}>
-        <Icon name="clipboardText" size={22} color={theme.brand} />
+        <Icon name="clipboardText" size={22} color={theme.brandText} />
         <View style={styles.text}>
           <Txt variant="label" lines={1}>{title}</Txt>
           <Txt variant="footnote" tone="text3" lines={1}>{detail}</Txt>

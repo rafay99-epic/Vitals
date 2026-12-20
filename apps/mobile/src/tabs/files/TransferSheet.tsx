@@ -150,7 +150,7 @@ export const dropSheet = (id: DropId): ComponentType =>
         <Files sections={sections} incoming={incoming} paused={drop.state === "paused"} online={online} />
         <SheetActions>
           {sections.failed.length > 0 ? <Button label="Try again" icon="arrowClockwise" onPress={() => remote.drops.retry(drop.id)} /> : null}
-          {canPause ? <Button type="secondary" label={drop.state === "paused" ? "Resume" : "Pause"} icon={drop.state === "paused" ? "play" : "pause"} onPress={() => void remote.drops.pause(drop.id, drop.state !== "paused")} /> : null}
+          {canPause ? <Button type="secondary" label={drop.state === "paused" ? "Resume" : "Pause"} icon={drop.state === "paused" ? "playFill" : "pauseFill"} onPress={() => void remote.drops.pause(drop.id, drop.state !== "paused")} /> : null}
           <Button
             type="error"
             label="Stop"
