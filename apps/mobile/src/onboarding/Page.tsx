@@ -9,6 +9,9 @@ import { type Theme, useTheme } from "../kit/theme.ts";
 
 const ios = Platform.OS === "ios";
 
+/** Android back while a pairing is busy: taken, and nothing happens, as there is no back arrow then. */
+export const ignoreBack = () => {};
+
 /** Android's back button runs `onBack` while the page is up. */
 export const useHardwareBack = (onBack: (() => void) | undefined) => {
   useEffect(() => {

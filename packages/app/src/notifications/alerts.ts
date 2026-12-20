@@ -25,11 +25,11 @@ Notifications.setNotificationHandler({
 export const prepareNotifications = async (): Promise<boolean> => {
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync(CHANNEL, {
-      name: "Mac pressure",
+      name: "Mac alerts",
       importance: Notifications.AndroidImportance.HIGH,
     });
     await Notifications.setNotificationChannelAsync(QUIET_CHANNEL, {
-      name: "Mac pressure while Vitals is open",
+      name: "Mac alerts while Vitals is open",
       importance: Notifications.AndroidImportance.LOW,
     });
     await Notifications.setNotificationChannelAsync(TRANSFER_CHANNEL, {

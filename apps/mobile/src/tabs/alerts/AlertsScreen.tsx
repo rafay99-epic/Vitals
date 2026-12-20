@@ -4,7 +4,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { isReady, useConnection, useNow } from "@vitals/app/state/useVitals.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
-import type { Alert, AlertRuleKind, CalmPlanGroup, CalmState, GroupTotals, ProcessGroupId } from "@vitals/contracts";
+import type { Alert, AlertRuleKind, CalmPlanGroup, CalmState, GroupTotals, ProcessGroupId, ThermalState } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useState } from "react";
 import { View } from "react-native";
@@ -35,13 +35,13 @@ const sortOf = (alert: Alert | undefined): SortBy => (alert !== undefined && byM
 
 /** What to do about an alert Vitals has no way to calm, in the rule's own terms: the action first, then why it is yours to do. */
 const CANT_CALM: Record<AlertRuleKind, string> = {
-  agentOverload: "Quit the agents you don't need. Vitals can't slow these for you.",
-  emulatorStack: "Quit the emulators you don't need. Vitals can't slow these for you.",
-  memoryPressure: "Quit an app to free memory. Vitals can't calm this one for you.",
-  swapGrowth: "Quit an app to free memory. Vitals can't calm this one for you.",
-  cpuSaturated: "Quit an app to free the CPU. Vitals can't calm this one for you.",
-  thermal: "Quit an app to let the Mac cool down. Vitals can't calm this one for you.",
-  overheat: "Quit an app to let the Mac cool down. Vitals can't calm this one for you.",
+  agentOverload: "Quit agents you don't need. Vitals can't slow these.",
+  emulatorStack: "Quit emulators you don't need. Vitals can't slow these.",
+  memoryPressure: "Quit an app to free memory. Vitals can't calm this one.",
+  swapGrowth: "Quit an app to free memory. Vitals can't calm this one.",
+  cpuSaturated: "Quit an app to free the CPU. Vitals can't calm this one.",
+  thermal: "Quit an app to let the Mac cool down. Vitals can't calm this one.",
+  overheat: "Quit an app to let the Mac cool down. Vitals can't calm this one.",
 };
 
 const totalsOf = (groups: ReadonlyArray<GroupTotals>, group: ProcessGroupId): GroupTotals | undefined => groups.find((entry) => entry.group === group);
@@ -100,7 +100,7 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
     <>
       <Section title="The plan" action={plan.length > 1 ? (memory ? "Sorted by memory" : "Sorted by CPU") : undefined}>
         {plan.length === 0 ? (
-          <Row icon="arrowDown" title={alert.plan.summary} disabled={!online} />
+          <Row icon="hourglassMedium" title={alert.plan.summary} disabled={!online} />
         ) : (
           plan.map((entry, index) => {
             const totals = totalsOf(groups, entry.group);
@@ -199,7 +199,7 @@ function Calmed({ calm, alert, groups, canAct, online, orders }: { readonly calm
           return (
             <Row
               key={`${group.group}-${group.action}`}
-              icon={group.action === "pause" ? "pause" : "arrowDown"}
+              icon={group.action === "pause" ? "pause" : "hourglassMedium"}
               title={GROUP[group.group].name}
               detail={detail}
               trailing={canAct && group.count > 0 ? { kind: "custom", node: <TextAction label={word} busy={orders.busy(`undo:${group.group}`)} onPress={() => undoGroup(group.group, word)} /> } : { kind: "none" }}
@@ -262,12 +262,15 @@ function LeftAlone({ groups, touched, sortBy }: { readonly groups: ReadonlyArray
   );
 }
 
-/** Label over value, set like every other reading. */
-function Stat({ label, value, unit, tone = "text" }: { readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly tone?: Tone }) {
+/** Heat in Alerts: Warm already stands out, like Tight beside it; the shared words keep it plain elsewhere. */
+const heatTone = (thermal: ThermalState): Tone => (thermal === "fair" ? "warning" : HEAT[thermal].tone);
+
+/** Label over a word, set like every other reading. */
+function Stat({ label, value, tone }: { readonly label: string; readonly value: string; readonly tone: Tone }) {
   return (
-    <View style={{ paddingVertical: 8, gap: 2 }} accessible accessibilityLabel={`${label}, ${value}${unit === undefined || unit === "" ? "" : ` ${unit}`}`}>
+    <View style={{ paddingVertical: 8, gap: 2 }} accessible accessibilityLabel={`${label}, ${value}`}>
       <Txt variant="caption" tone="text3">{label}</Txt>
-      <ValueUnit value={value} unit={unit} variant="bodyStrong" unitVariant="footnote" tone={tone} />
+      <ValueUnit value={value} variant="bodyStrong" tone={tone} />
     </View>
   );
 }
@@ -384,7 +387,7 @@ export function AlertsScreen() {
       ) : guard?.calmApplied === true ? (
         <>
           <Section title="Calmed">
-            <Row icon="arrowDown" title="Some processes run at a lower priority" detail="Your Mac's Vitals is older and doesn't say which. Update it for the details." />
+            <Row icon="hourglassMedium" title="Some processes run at a lower priority" detail="Your Mac's Vitals is older and doesn't say which. Update it for the details." />
           </Section>
           {access.operate ? <UndoAll orders={orders} /> : null}
         </>
@@ -414,9 +417,9 @@ export function AlertsScreen() {
         <Section title="Right now">
           <Grid>
             <Stat label="Memory" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
-            <Stat label="Heat" value={HEAT[guard.thermal].word} tone={HEAT[guard.thermal].tone} />
-            <Stat label="Memory on disk" value={swap.value} unit={swap.unit} />
+            <Stat label="Heat" value={HEAT[guard.thermal].word} tone={heatTone(guard.thermal)} />
           </Grid>
+          <Row icon="memory" title="Memory on disk" trailing={{ kind: "value", text: swapText }} />
         </Section>
       )}
       {top === undefined && calm === null && guard !== null ? <Usage groups={groups} /> : null}

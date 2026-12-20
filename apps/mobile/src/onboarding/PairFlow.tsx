@@ -26,7 +26,7 @@ const CODE_PROBLEMS: Record<"expired" | "used" | "invalid", { readonly icon: Ico
 };
 
 /** A typed code the Mac turned down, said under Code with Scan the QR code right below it. */
-const TYPED_CODE_WRONG = "That code didn't work. Check the letters and try again.";
+const TYPED_CODE_WRONG = "That code didn't work. Change a letter to try again, or scan the QR code.";
 
 /**
  * iPhone only: whether Vitals may see devices on this Wi-Fi. Asked once, and again on coming back
@@ -59,8 +59,8 @@ function CantFind({ onScan, onEnter, onBack }: { readonly onScan: () => void; re
       <List>
         <Row icon="laptop" title="Open Vitals on the Mac" detail="Remote must be turned on" />
         <Row icon="wifiHigh" title="Use the same Wi-Fi" detail="Guest networks often block devices" />
-        <Row icon="shieldCheck" title="Allow Local Network on the Mac" detail="macOS asks once. Check System Settings, Privacy & Security" />
-        <Row icon="shareNetwork" title="Or use Tailscale" detail="Scan the QR code on the Mac, and pairing works across networks" />
+        <Row icon="shieldCheck" title="Allow Local Network on the Mac" detail="macOS asks once. See Privacy & Security." />
+        <Row icon="shareNetwork" title="Or use Tailscale" detail="Scan the QR code. Pairing works across networks." />
       </List>
     </Page>
   );

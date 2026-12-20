@@ -15,8 +15,6 @@ const FEATURES: ReadonlyArray<{ readonly icon: IconName; readonly title: string;
   { icon: "paperPlaneTilt", title: "Files and clipboard", detail: "Send photos and files both ways over Wi-Fi or Tailscale" },
 ];
 
-const SITE = SITE_URL.replace("https://", "");
-
 function Feature({ icon, title, detail }: { readonly icon: IconName; readonly title: string; readonly detail: string }) {
   const theme = useTheme();
   return (
@@ -44,8 +42,8 @@ export function WelcomeScreen() {
       secondary={
         <Pressable onPress={shareSite} accessibilityRole="button" accessibilityHint="Shares the link to Vitals for Mac" hitSlop={8} style={styles.requirement}>
           <Txt variant="footnote" tone="text3" align="center">
-            {"Needs Vitals on your Mac. Get it at "}
-            <Txt variant="footnote" tone="brandText">{SITE}</Txt>
+            {"Needs Vitals on your Mac. "}
+            <Txt variant="footnote" tone="brandText">Send yourself the link</Txt>
           </Txt>
         </Pressable>
       }

@@ -128,17 +128,14 @@ export function AlertRulesScreen() {
     update((latest) => ({ ...latest, enabled }));
     if (!enabled) toast.show("Alerts are off for every paired phone", { action: "Undo", onAction: () => update((latest) => ({ ...latest, enabled: true })) });
   };
-  const on = settings.rules.filter((rule) => rule.enabled);
-  const off = settings.rules.filter((rule) => !rule.enabled);
-  // A rule that is off reads grey and sits under "Off", and still opens its sheet to turn it back on.
+  // Every rule keeps its place in the Mac's order; one that is off says "Off" on the right and opens its sheet to turn it back on.
   const row = (rule: GuardRule) => (
     <Row
       key={rule.kind}
       title={ruleTitle(rule)}
-      titleTone={rule.enabled ? "text" : "text3"}
       detail={summary(rule)}
       disabled={locked || !settings.enabled}
-      trailing={{ kind: "more" }}
+      trailing={rule.enabled ? { kind: "more" } : { kind: "value", text: "Off", more: true }}
       onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
     />
   );
@@ -153,11 +150,10 @@ export function AlertRulesScreen() {
         />
       </Section>
       <Section title="Tell me when">
-        {on.map(row)}
+        {settings.rules.map(row)}
         <Row title={ALERT_TITLE.overheat} detail="Change it in Vitals on the Mac, Settings" trailing={{ kind: "value", text: "Set on the Mac" }} />
       </Section>
-      {off.length === 0 ? null : <Section title="Off">{off.map(row)}</Section>}
-      <Section>
+      <Section title="Reminders">
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds), more: true }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
       </Section>
       {access.operate ? <Note>Rules are saved on the Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac to change rules.</Note>}

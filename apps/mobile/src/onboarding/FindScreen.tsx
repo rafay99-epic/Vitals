@@ -6,6 +6,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import type { FoundMac } from "@vitals/discovery";
 import { useEffect, useState } from "react";
 import { ActivityIndicator } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import { Banner, Button, List, Row, TextAction } from "../kit/parts.tsx";
 import { useTheme } from "../kit/theme.ts";
@@ -53,13 +54,18 @@ const pick = (mac: FoundMac) => {
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. After 8 s with none
  * found, "Looking for Macs" becomes "No Macs found yet" with Search again; both say the two need the same Wi-Fi.
- * Scanning is the primary button from the start, and the buttons never move.
+ * Each new row fades in once (180 ms), and the first Mac found taps the phone. Scanning is the primary button from
+ * the start, and the buttons never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
   const theme = useTheme();
   const macs = pairable(useStore(nearby));
   const { searching, again } = useSearching();
   const stuck = !searching && macs.length === 0;
+  const found = macs.length > 0;
+  useEffect(() => {
+    if (found) haptics.select();
+  }, [found]);
   return (
     <Page
       primary={<Button label="Scan the QR code" onPress={onScan} />}
@@ -68,14 +74,17 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
       <Headline step="Step 1 of 3" title="Find your Mac" detail="On your Mac, open Vitals, choose Remote and turn it on. Macs on this Wi-Fi show up here." />
       {busy ? <Row icon="link" title="Pairing with your Mac" trailing={{ kind: "custom", node: <ActivityIndicator color={theme.brandText} /> }} /> : null}
       {error === null ? null : <Banner icon="warningCircle" tone="error" title="Pairing didn't finish" detail={error} action="Why?" onAction={onWhy} />}
-      <List>
+      {/* Every row has an icon, so the hairlines start past it even though each row sits in its fade. */}
+      <List inset={36}>
         {macs.map((mac) => (
-          <Row key={mac.name} icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
+          <Animated.View key={mac.name} entering={FadeIn.duration(180)}>
+            <Row icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
+          </Animated.View>
         ))}
-        {stuck ? (
-          <Row icon="wifiHigh" title="No Macs found yet" detail={SAME_WIFI} trailing={{ kind: "custom", node: <TextAction label="Search again" onPress={again} /> }} />
-        ) : searching ? (
-          <Row icon="wifiHigh" title="Looking for Macs" detail={SAME_WIFI} />
+        {stuck || searching ? (
+          <Animated.View key={stuck ? "stuck" : "searching"} entering={FadeIn.duration(180)}>
+            {stuck ? <Row icon="wifiHigh" title="No Macs found yet" detail={SAME_WIFI} trailing={{ kind: "custom", node: <TextAction label="Search again" onPress={again} /> }} /> : <Row icon="wifiHigh" title="Looking for Macs" detail={SAME_WIFI} />}
+          </Animated.View>
         ) : null}
       </List>
     </Page>

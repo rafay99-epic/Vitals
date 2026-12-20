@@ -54,13 +54,13 @@ export function CalmedScreen() {
     return (
       <Screen>
         <Section>
-          <Row icon="arrowDown" title="Some processes run at a lower priority" detail="Your Mac's Vitals is older and doesn't say which. Update it for the details." />
+          <Row icon="hourglassMedium" title="Some processes run at a lower priority" detail="Your Mac's Vitals is older and doesn't say which. Update it for the details." />
         </Section>
         {access.operate ? <Button type="secondary" label="Undo all" busy={orders.busy("undoAll")} onPress={undoAll} /> : null}
       </Screen>
     );
   }
-  if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is slowed down" detail="Everything runs at normal speed" /></Screen>;
+  if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is slowed down" detail="Calm it down from an alert and what it slowed shows here." /></Screen>;
   const refusedCount = calm.groups.reduce((sum, group) => sum + group.refused, 0);
   const paused = bunch(calm.processes.filter((process) => process.action === "pause"));
   const slowed = bunch(calm.processes.filter((process) => process.action === "throttle"));

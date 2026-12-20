@@ -5,7 +5,7 @@ import { startTunnel, tailnetSupported, tunnel } from "@vitals/app/connection/tu
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { deviceInfo } from "@vitals/app/lib/device.ts";
 import { hostOf } from "@vitals/app/lib/host.ts";
-import { TAILSCALE_STORE_URL } from "@vitals/app/lib/links.ts";
+import { SITE_URL, TAILSCALE_STORE_URL } from "@vitals/app/lib/links.ts";
 import { isStoreBuild } from "@vitals/app/lib/variant.ts";
 import { notificationPermission, requestNotifications } from "@vitals/app/notifications/alerts.ts";
 import { startAlertWatch } from "@vitals/app/notifications/background.ts";
@@ -75,12 +75,12 @@ const usePermission = (): [PermissionState | null, () => void] => {
   return [permission, refresh];
 };
 
-/** A row's value with the mark for leaving the app: the row opens the phone's settings, not a screen here. */
-function OutsideValue({ text, tone }: { readonly text: string; readonly tone: Tone }) {
+/** A row's value, if any, with the mark for leaving the app: the row opens the phone's settings or the site, not a screen here. */
+function OutsideValue({ text, tone = "text3" }: { readonly text?: string | undefined; readonly tone?: Tone }) {
   const theme = useTheme();
   return (
     <View style={styles.outside}>
-      <Txt variant="callout" tone={tone} tabular lines={1}>{text}</Txt>
+      {text === undefined ? null : <Txt variant="body" tone={tone} tabular lines={1}>{text}</Txt>}
       <Icon name="arrowSquareOut" size={16} color={theme.text3} />
     </View>
   );
@@ -154,10 +154,10 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
       </Section>
       <Section>
         <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: deviceInfo().name }} onPress={() => navigation.navigate("Phone")} />
-        <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: APP_VERSION }} onPress={() => navigation.navigate("Help")} />
+        <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Version ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
-        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, unpair)} />
+        <Row icon="signOut" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, unpair)} />
       </Section>
     </Screen>
   );
@@ -221,7 +221,7 @@ export function ConnectionScreen() {
           {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
         </List>
       </Section>
-      <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it switches to Tailscale on its own." : "At home Vitals uses Wi-Fi. To reach the Mac away from home, open Vitals on the Mac, then Remote, then Tailscale."}</Note>
+      <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it uses Tailscale." : "At home Vitals uses Wi-Fi. To reach the Mac away from home, open Vitals on the Mac, then Remote, then Tailscale."}</Note>
       <Section>
         <Row icon="heartbeat" title="Check connection" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {hasAway && !tailnetSupported ? <Row icon="arrowSquareOut" title="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
@@ -321,15 +321,18 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
   );
 }
 
-/** About and privacy: what Vitals Remote needs, error reports, and Diagnostics outside store builds. The version shows on the Settings row that opens it. */
+/** The privacy policy on the website, the same page the site links. */
+const PRIVACY_URL = `${SITE_URL}/privacy`;
+
+/** About and privacy: the version, the privacy policy, Diagnostics outside store builds, what Vitals Remote needs, and error reports. */
 export function HelpScreen({ navigation }: Props<"Help">) {
   return (
     <Screen>
-      {isStoreBuild ? null : (
-        <Section>
-          <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />
-        </Section>
-      )}
+      <Section>
+        <Row icon="info" title="Version" trailing={{ kind: "value", text: APP_VERSION }} />
+        <Row icon="fileText" title="Privacy policy" trailing={{ kind: "custom", node: <OutsideValue /> }} onPress={() => void Linking.openURL(PRIVACY_URL)} />
+        {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
+      </Section>
       <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on the Mac, with Remote turned on.</Note>
       <ErrorReports />
     </Screen>

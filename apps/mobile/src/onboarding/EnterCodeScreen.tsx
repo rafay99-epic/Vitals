@@ -7,7 +7,7 @@ import { Txt } from "../kit/Text.tsx";
 import { Button, TextAction, TextField } from "../kit/parts.tsx";
 import { withScheme } from "./address.ts";
 import { clearPairingError, pairWith, pastePairingLink } from "./link.ts";
-import { Headline, Page, useHardwareBack } from "./Page.tsx";
+import { Headline, ignoreBack, Page, useHardwareBack } from "./Page.tsx";
 
 /** "AAAABBBBCCCC" shown as "AAAA BBBB CCCC", so it reads and checks in groups. */
 const grouped = (code: string): string => code.replace(/(.{4})(?=.)/g, "$1 ");
@@ -34,9 +34,6 @@ const useShownBusy = (busy: boolean): { readonly shown: boolean; readonly hold: 
   return { shown: busy || holding, hold };
 };
 
-/** Android back while Pair is busy: taken, and nothing happens, as there is no back arrow then. */
-const ignore = () => {};
-
 /** An error line under its field, read out when it appears. */
 function FieldError({ text }: { readonly text: string | null }) {
   return (
@@ -54,10 +51,10 @@ function FieldError({ text }: { readonly text: string | null }) {
  * Step 2 without the camera: the Mac's address and the 12-letter code it shows, typed or pasted as one link.
  * The code shows in groups of four; spaces typed or pasted are dropped, so it's kept and sent without them.
  * An address that can't be one shows under Address. `codeError` is a code the Mac turned down; it shows under Code
- * with Scan the QR code (`onScan`) under it, and Pair stays off until the code changes. Paste pairing link stays in
- * the footer. Anything else wrong (`error`, an empty clipboard) shows under the form. While Pair is busy (at least
- * 400 ms) it reads "Pairing", the fields don't change, errors wait, and there is no way back: no arrow, and Android
- * back does nothing.
+ * with Scan the QR code (`onScan`) under it, the Code field takes focus again, and Pair stays off until the code
+ * changes. Paste pairing link stays in the footer. Anything else wrong (`error`, an empty clipboard) shows under the
+ * form. While Pair is busy (at least 400 ms) it reads "Pairing", the fields don't change, errors wait, and there is
+ * no way back: no arrow, and Android back does nothing.
  * The address lives with the flow (`address`, `onAddress`), so it survives a trip through the expired-code page.
  */
 export function EnterCodeScreen({ busy, error, codeError, address, onAddress, onScan, onBack }: { readonly busy: boolean; readonly error: string | null; readonly codeError: string | null; readonly address: string; readonly onAddress: (next: string) => void; readonly onScan: () => void; readonly onBack: () => void }) {
@@ -67,8 +64,15 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
   const pairing = useShownBusy(busy);
   const shown = pairing.shown ? null : (pasteError ?? error);
   const wrongCode = pairing.shown ? null : codeError;
+  // Each turned-down code remounts the Code field focused, so the keyboard is back on it for the fix.
+  const [seenWrong, setSeenWrong] = useState(wrongCode);
+  const [refocus, setRefocus] = useState(0);
+  if (wrongCode !== seenWrong) {
+    setSeenWrong(wrongCode);
+    if (wrongCode !== null) setRefocus(refocus + 1);
+  }
   const ready = code.length === PAIRING_CODE_LENGTH && address.trim().length > 0 && codeError === null;
-  useHardwareBack(pairing.shown ? ignore : undefined);
+  useHardwareBack(pairing.shown ? ignoreBack : undefined);
 
   const submit = () => {
     if (!ready || pairing.shown) return;
@@ -107,7 +111,7 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
         </View>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>
-          <TextField value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} label="Code" onSubmit={submit} oneTimeCode error={wrongCode} editable={!pairing.shown} />
+          <TextField key={refocus} autoFocus={refocus > 0} value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} label="Code" onSubmit={submit} oneTimeCode error={wrongCode} editable={!pairing.shown} />
           <FieldError text={wrongCode} />
           {wrongCode === null ? null : (
             <View style={styles.scan}>

@@ -5,10 +5,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "../kit/Icon.tsx";
 import { Txt } from "../kit/Text.tsx";
-import { Button, TextAction } from "../kit/parts.tsx";
+import { Button } from "../kit/parts.tsx";
 import { radius, useTheme } from "../kit/theme.ts";
-import { linkFrom, pairWith, pastePairingLink } from "./link.ts";
-import { Outcome, useHardwareBack } from "./Page.tsx";
+import { linkFrom, pairWith } from "./link.ts";
+import { ignoreBack, Outcome, useHardwareBack } from "./Page.tsx";
 
 const FRAME = 260;
 
@@ -30,29 +30,26 @@ function Corners() {
   );
 }
 
-/** Camera permission was refused: allow it, or pair without the camera. */
+/** Camera permission was refused: allow it, or type the code. `onBack` is undefined while a pairing runs. */
 function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canAsk: boolean; readonly busy: boolean; readonly onAsk: () => void; readonly onEnter: () => void; readonly onBack: (() => void) | undefined }) {
-  const [empty, setEmpty] = useState(false);
-  const paste = () => void pastePairingLink().then((started) => setEmpty(!started));
   return (
     <Outcome
       icon="camera"
       tone="neutral"
       step={SCAN_STEP}
-      title="Allow the camera to scan"
-      body={empty ? "There's no pairing link on the clipboard. Copy it on your Mac, or type the code instead." : "Vitals uses the camera only to read the pairing code. Or paste the pairing link from your Mac instead."}
+      title="Camera access is off"
+      body="Vitals uses the camera only to read the pairing code."
       onBack={onBack}
       primary={<Button label={canAsk ? "Allow camera" : "Open Settings"} onPress={canAsk ? onAsk : () => void Linking.openSettings()} />}
-      secondary={<Button type="tertiary" size="md" label="Paste pairing link" busy={busy} onPress={paste} />}
-    >
-      <TextAction label="Type the code instead" onPress={onEnter} />
-    </Outcome>
+      secondary={<Button type="tertiary" size="md" label="Type the code" disabled={busy} onPress={onEnter} />}
+    />
   );
 }
 
 /**
  * Step 2 with the camera: reads the QR code Vitals shows on the Mac under Remote, Pair new device.
- * `busy` and `error` come from the pairing that a scan starts.
+ * `busy` and `error` come from the pairing that a scan starts. While it is busy there is no way back: no arrow, and
+ * Android back does nothing.
  */
 export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: boolean; readonly error: string | null; readonly onEnter: () => void; readonly onBack: (() => void) | undefined }) {
   const theme = useTheme();
@@ -61,7 +58,8 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
   const [notOurs, setNotOurs] = useState(false);
   const last = useRef<{ readonly value: string; readonly at: number } | null>(null);
   const undetermined = permission?.status === "undetermined";
-  useHardwareBack(onBack);
+  const back = busy ? undefined : onBack;
+  useHardwareBack(busy ? ignoreBack : onBack);
 
   useEffect(() => {
     if (undetermined) void request();
@@ -76,7 +74,7 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
   }, [refresh]);
 
   if (permission !== null && !permission.granted && !undetermined) {
-    return <CameraBlocked canAsk={permission.canAskAgain} busy={busy} onAsk={() => void request()} onEnter={onEnter} onBack={onBack} />;
+    return <CameraBlocked canAsk={permission.canAskAgain} busy={busy} onAsk={() => void request()} onEnter={onEnter} onBack={back} />;
   }
 
   const scanned = (value: string) => {
@@ -93,8 +91,8 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={({ data }) => scanned(data)} />
       ) : null}
       <Corners />
-      {onBack === undefined ? null : (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
+      {back === undefined ? null : (
+        <Pressable onPress={back} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
           <Icon name="arrowLeft" size={20} color={theme.text} />
         </Pressable>
       )}
