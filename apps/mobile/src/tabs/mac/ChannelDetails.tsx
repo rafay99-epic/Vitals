@@ -11,7 +11,7 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Empty, Grid, Row, Section, ValueUnit } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { HEAT, PRESSURE } from "../../lib/words.ts";
-import { channelColor, type Part, SparkGrid, type Spot, StackBar } from "./Chart.tsx";
+import { channelColor, type Part, SparkGrid, type Spot, StackBar, withLightness } from "./Chart.tsx";
 
 /** How current the numbers under a reading are: `shown` false shows `--`, `live` false shows kept ones in grey. */
 export type Kept = { readonly shown: boolean; readonly live: boolean };
@@ -25,7 +25,7 @@ const useReading = <S,>(select: (sample: LiveSample | null) => S): S => {
   return kept.shown ? value : select(null);
 };
 
-type Stat = { readonly key: string; readonly value: string; readonly unit?: string | undefined; readonly tone?: Tone };
+export type Stat = { readonly key: string; readonly value: string; readonly unit?: string | undefined; readonly tone?: Tone };
 
 /** A number with `digits` decimals and its unit; from 1000 up its digits group ("7,139 mAh"). */
 const reading = (key: string, value: number | null | undefined, digits = 0, unit = ""): Stat => ({ key, value: groupDigits(fixed(value, digits)), unit: value === null || value === undefined ? undefined : unit });
@@ -52,8 +52,8 @@ const rateText = (value: number): string => {
   return `${parts.value} ${parts.unit}/s`;
 };
 
-/** Label over value, two to a row: the extra numbers for a reading. */
-function Stats({ items }: { readonly items: ReadonlyArray<Stat> }) {
+/** Label over value, two to a row: the extra numbers for a reading, grey under a kept `KeptReading`. */
+export function Stats({ items }: { readonly items: ReadonlyArray<Stat> }) {
   const { live } = use(KeptReading);
   return (
     <Grid>
@@ -164,6 +164,17 @@ const useHue = (channel: Channel): string => {
   return live ? channelColor(theme, channel) : theme.text3;
 };
 
+type Swatch = { readonly color: string; readonly shade?: number };
+
+/**
+ * App, wired and compressed memory as three steps of one hue. On a light page they are solid steps of lightness
+ * (0.55, 0.4, 0.28), each at least 3:1 on white; on a dark page, or greyed while kept, the hue at falling opacity.
+ */
+const memorySteps = (hue: string, solid: boolean): Record<"app" | "wired" | "compressed", Swatch> =>
+  solid
+    ? { app: { color: withLightness(hue, 0.55) }, wired: { color: withLightness(hue, 0.4) }, compressed: { color: withLightness(hue, 0.28) } }
+    : { app: { color: hue }, wired: { color: hue, shade: 0.55 }, compressed: { color: hue, shade: 0.3 } };
+
 function PressDetail() {
   const theme = useTheme();
   const { live } = use(KeptReading);
@@ -171,10 +182,11 @@ function PressDetail() {
   const memory = useReading(memoryOf);
   if (memory === null) return <Stats items={[{ key: "Pressure", value: "--" }, { key: "Memory on disk", value: "--" }]} />;
   const [app = "--", wired = "--", compressed = "--", cached = "--", free = "--"] = sizesText([memory.appBytes, memory.wiredBytes, memory.compressedBytes, memory.cachedBytes, memory.freeBytes]);
+  const steps = memorySteps(hue, theme.scheme === "light" && live);
   const parts: ReadonlyArray<Part> = [
-    { key: "app", label: "App memory", value: memory.appBytes, color: hue, display: app },
-    { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.55, display: wired },
-    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: hue, shade: 0.3, display: compressed },
+    { key: "app", label: "App memory", value: memory.appBytes, display: app, ...steps.app },
+    { key: "wired", label: "Wired", value: memory.wiredBytes, display: wired, ...steps.wired },
+    { key: "compressed", label: "Compressed", value: memory.compressedBytes, display: compressed, ...steps.compressed },
     { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: cached },
     { key: "free", label: "Free", value: memory.freeBytes, color: theme.surface2, track: true, display: free },
   ];
@@ -330,7 +342,6 @@ function EegDetail() {
           reading("Tiler", gpu?.tilerUtilization, 0, "%"),
           reading("GPU cores", gpu?.coreCount),
           reading("GPU power", power?.gpuWatts, 1, "W"),
-          reading("Neural Engine", power?.aneWatts, 1, "W"),
           reading("GPU temperature", thermal?.gpuC, 0, "°C"),
         ]}
       />

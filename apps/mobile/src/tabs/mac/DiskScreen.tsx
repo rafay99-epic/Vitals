@@ -1,11 +1,12 @@
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { CHANNELS } from "@vitals/app/features/chart/channels.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
 import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, sizedAgo, sizeText } from "@vitals/app/state/disk.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useFreshness, useLastReading, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
-import { bytes } from "@vitals/app/state/vitals.ts";
+import { bytes, type Reading } from "@vitals/app/state/vitals.ts";
 import type { DiskCategoryId, DiskReport, LiveSample } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +20,7 @@ import { diskUnanswered, keepDisk, keptDisk, loadSavedDisk, savedDisk } from "..
 import { useAccess } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
+import { KeptReading, type Stat, Stats } from "./ChannelDetails.tsx";
 import { keptLine, shows } from "./freshness.ts";
 
 const DISK_TOPICS = ["disk"] as const;
@@ -32,6 +34,9 @@ const NOTES: Partial<Record<DiskCategoryId, string>> = {
 
 const liveFree = (sample: LiveSample | null): number | null => sample?.disk?.freeBytes ?? null;
 const liveTotal = (sample: LiveSample | null): number | null => sample?.disk?.totalBytes ?? null;
+const readSpeed = CHANNELS.disk.reading;
+const NO_SPEED = (): Reading => ({ value: "--", unit: "" });
+const writeSpeed = CHANNELS.disk.pair?.reading ?? NO_SPEED;
 
 /**
  * The report to show for this pairing: the newest one while the Mac answers, the last finished one when
@@ -128,14 +133,22 @@ const useReachable = (): { readonly signal: boolean; readonly reachable: boolean
   return { signal, reachable: signal && !unanswered };
 };
 
+/** Read and write speed under the bar, live or kept like the free space above them. */
+const speedStats = (read: Reading, write: Reading, shown: boolean): ReadonlyArray<Stat> => [
+  { key: "Read", value: shown ? read.value : "--", unit: shown && read.unit !== "" ? read.unit : undefined },
+  { key: "Write", value: shown ? write.value : "--", unit: shown && write.unit !== "" ? write.unit : undefined },
+];
+
 /**
- * The line beside Size now: how current the folder sizes are. Nothing offline, where one quiet line under the bar
- * says the sizes come back with the Mac, or when the connected Mac didn't send them, since the notice above says so.
+ * The line beside Size now: how current the folder sizes are, or that they're on their way until the Mac first
+ * answers (Size now shows only once it has). Nothing offline, where one quiet line under the bar says the sizes come
+ * back with the Mac, or when the connected Mac didn't send them, since the notice above says so.
  */
 const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolean, now: number): string | null => {
   if (!signal || !reachable) return null;
-  if (report !== null && report.sizing !== null) return "Sizing your folders";
-  if (report === null || report.sizedAt === null) return "Folder sizes show here after the first sizing.";
+  if (report === null) return "Reading folder sizes";
+  if (report.sizing !== null) return "Sizing your folders";
+  if (report.sizedAt === null) return "Folder sizes show here after the first sizing.";
   return `Sized ${sizedAgo(report.sizedAt, now)}`;
 };
 
@@ -152,6 +165,8 @@ export function DiskScreen({ navigation }: Props) {
   const freshness = useFreshness(now);
   const free = useLastReading(liveFree);
   const total = useLastReading(liveTotal);
+  const read = useLastReading(readSpeed);
+  const write = useLastReading(writeSpeed);
   const report = saved?.report ?? null;
   const space = shows(freshness) && free !== null && total !== null ? { free, total, used: Math.max(0, total - free) } : null;
   const live = freshness.kind === "live";
@@ -182,13 +197,16 @@ export function DiskScreen({ navigation }: Props) {
               <Txt variant="footnote" tone={live ? "text2" : "textStale"} tabular>{`of ${sizeText(space?.total ?? null)}`}</Txt>
             </View>
           </View>
+          <KeptReading value={{ shown: shows(freshness), live }}>
+            <Stats items={speedStats(read, write, shows(freshness))} />
+          </KeptReading>
         </>
       )}
       {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Couldn't get folder sizes" detail="Your Mac is connected but didn't send them." action="Try again" onAction={retry} busy={asking} /> : null}
       {line === null ? null : (
         <View style={styles.between}>
           <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{line}</Txt>
-          {reachable ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
+          {reachable && report !== null ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
         </View>
       )}
       {!signal && (space !== null || report !== null) ? <Away what="Folder sizes" /> : null}

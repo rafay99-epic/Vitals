@@ -1,6 +1,7 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
-import type { Command, Emulator, ProcessActionKind, ProcessRow, RunningApp } from "@vitals/contracts";
+import { Store } from "@vitals/client-runtime";
+import type { Command, Emulator, ProcessActionKind, ProcessRef, ProcessRow, RunningApp } from "@vitals/contracts";
 import { formatCpuShare } from "@vitals/shared";
 import { Alert } from "react-native";
 
@@ -19,6 +20,12 @@ export const usage = (row: ProcessRow, cores: number): string => {
   const memory = bytes(row.memoryBytes);
   return `${formatCpuShare(row.cpuPercent, cores)} CPU · ${memory.value} ${memory.unit}`;
 };
+
+/**
+ * The process this phone last kept the Mac awake for, with its name: the Mac's keep-awake state names a process
+ * only by pid and start time, so Keep awake on the Mac tab reads its name from here when the two match.
+ */
+export const awakeFor = new Store<(ProcessRef & { readonly name: string }) | null>(null);
 
 export const EMULATOR_KIND: Record<Emulator["kind"], string> = { ios: "iOS Simulator", android: "Android emulator" };
 
@@ -71,7 +78,7 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
             row.throttled ? (
               <Row icon="arrowUp" title="Normal priority" detail="Back to full speed" onPress={() => run(act(row, "unthrottle"), `${row.name} back to normal`, { command: act(row, "throttle"), done: `${row.name} slowed down` })} />
             ) : (
-              <Row icon="arrowDown" title="Slow it down" detail="Lets other apps go first" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
+              <Row icon="hourglassMedium" title="Slow it down" detail="Lets other apps go first" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
             )
           ) : null}
           {row.group !== "protected" && access.operate ? (
@@ -79,7 +86,13 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
               icon="coffee"
               title="Keep Mac awake"
               detail={`Until ${row.name} quits`}
-              onPress={() => run({ _tag: "KeepAwake", until: null, display: false, whileProcess: { pid: row.pid, startTimeMs: row.startTimeMs } }, `Keeping your Mac awake until ${row.name} quits`)}
+              onPress={() => {
+                const target = { pid: row.pid, startTimeMs: row.startTimeMs };
+                sheet.close();
+                void send(remote, { _tag: "KeepAwake", until: null, display: false, whileProcess: target }, `Keeping your Mac awake until ${row.name} quits`).then((ok) => {
+                  if (ok) awakeFor.set({ ...target, name: row.name });
+                });
+              }}
             />
           ) : null}
           {canEnd && emulator !== null ? (
@@ -95,7 +108,7 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
             <Row icon="x" title="Quit" detail="Lets it save and close" onPress={() => confirm(`Quit ${row.name}?`, "It gets the chance to save and close.", "Quit", () => fire(act(row, "terminate"), `Asked ${row.name} to quit`))} />
           ) : null}
           {canEnd ? (
-            <Row icon="xCircle" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
+            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
           ) : null}
         </List>
         <SheetCancel />
@@ -152,7 +165,7 @@ export function appSheet(app: RunningApp, row: ProcessRow | null, started: strin
             <Row icon="x" title="Quit" detail="Lets it save and close" onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => void send(remote, { _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
           ) : null}
           {access.destructive && !isProtected ? (
-            <Row icon="xCircle" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => void send(remote, { _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
+            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => void send(remote, { _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
           ) : null}
         </List>
         <SheetCancel />

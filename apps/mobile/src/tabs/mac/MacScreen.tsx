@@ -9,7 +9,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import { type Freshness, routeOf, useConnection, useFreshness, useLastReading, useLink, useLive, useNow, useSignal, useWord } from "@vitals/app/state/useVitals.ts";
 import { bytes, type Reading } from "@vitals/app/state/vitals.ts";
 import { Store } from "@vitals/client-runtime";
-import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample } from "@vitals/contracts";
+import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample, ProcessRef } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
 import { useEffect, useState } from "react";
@@ -26,19 +26,23 @@ import { useReach } from "../../Reach.tsx";
 import { LinkSheet } from "../files/SendSheets.tsx";
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { ago, shows } from "./freshness.ts";
+import { awakeFor } from "./ProcessSheets.tsx";
 
 type Props = NativeStackScreenProps<MacStackParams, "Mac">;
 
 /** A tile's icon color: its vital's hue, or plain text color for Disk, which has no vital hue of its own (grey means stale). */
 type Accent = keyof Theme["chart"] | "text";
 
-/** A tile's `note` is a second fact under its number ("2.1 GB on disk"), `null` when the Mac doesn't report it. */
-type TileDef = { readonly channel: Channel; readonly icon: IconName; readonly accent: Accent; readonly note?: (sample: LiveSample | null) => string | null };
+/**
+ * One tile in the Live grid: a reading's channel, which opens its screen, or free space, which opens Disk. A tile's
+ * `note` is a second fact under its number ("2.1 GB memory on disk"), `null` when the Mac doesn't report it.
+ */
+type TileDef = { readonly id: string; readonly icon: IconName; readonly accent: Accent; readonly note?: (sample: LiveSample | null) => string | null } & ({ readonly channel: Channel } | { readonly screen: "Disk"; readonly label: string; readonly reading: (sample: LiveSample | null) => Reading });
 
-/** Memory written out to disk (swap). */
+/** Memory written out to disk (swap), by the app's one name for it. */
 const swapNote = (sample: LiveSample | null): string | null => {
   const swap = bytes(sample?.memory?.swapUsedBytes, 1, "fixed");
-  return swap.value === "--" ? null : `${swap.value} ${swap.unit} on disk`;
+  return swap.value === "--" ? null : `${swap.value} ${swap.unit} memory on disk`;
 };
 
 /** Wi-Fi strength in words; the dBm stays on the Network screen. */
@@ -50,38 +54,36 @@ const signalNote = (sample: LiveSample | null): string | null => {
 
 const NO_NOTE = (): string | null => null;
 
-const TILES: ReadonlyArray<TileDef> = [
-  { channel: "pulse", icon: "cpu", accent: "cpu" },
-  { channel: "eeg", icon: "monitorPlay", accent: "gpu" },
-  { channel: "press", icon: "memory", accent: "memory", note: swapNote },
-  { channel: "temp", icon: "thermometerSimple", accent: "temperature" },
-  { channel: "tele", icon: "globe", accent: "network", note: signalNote },
-  { channel: "disk", icon: "arrowsDownUp", accent: "text" },
-  { channel: "resp", icon: "fan", accent: "fans" },
-  { channel: "oxy", icon: "batteryHigh", accent: "battery" },
-];
-
-/**
- * A small reading row, named for people rather than for the sensor, with its vital's icon so it lines up with Apps
- * and Terminal above it. Its name can follow the sample (the power row says what it measures). It opens its
- * channel's screen, or `screen` when it has a page of its own.
- */
-type MiniDef = { readonly id: string; readonly icon: IconName; readonly label: (sample: LiveSample | null) => string; readonly reading: (sample: LiveSample | null) => Reading } & ({ readonly channel: Channel } | { readonly screen: "Disk" });
-
+/** The startup disk's free space, as Disk's headline reads it. */
 const freeSpace = (sample: LiveSample | null): Reading => {
   const free = bytes(sample?.disk?.freeBytes, 0);
   return free.value === "--" ? free : { value: free.value, unit: `${free.unit} free` };
 };
 
-/**
- * They follow Apps and Terminal in one untitled section; disk space leads them, the reading people look for most.
- * The power row is the Power reading itself, so the row and the Power screen's number always agree; its name says
- * which draw it is.
- */
-const MINIS: ReadonlyArray<MiniDef> = [
-  { id: "disk", icon: "hardDrives", label: () => "Disk space", screen: "Disk", reading: freeSpace },
-  { id: "power", icon: "lightning", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading },
+/** Two to a row; Fans and Battery come last, so a Mac without one never shifts the pairs above them. */
+const TILES: ReadonlyArray<TileDef> = [
+  { id: "pulse", channel: "pulse", icon: "cpu", accent: "cpu" },
+  { id: "eeg", channel: "eeg", icon: "monitorPlay", accent: "gpu" },
+  { id: "press", channel: "press", icon: "memory", accent: "memory", note: swapNote },
+  { id: "temp", channel: "temp", icon: "thermometerSimple", accent: "temperature" },
+  { id: "tele", channel: "tele", icon: "globe", accent: "network", note: signalNote },
+  { id: "free", screen: "Disk", label: "Disk", reading: freeSpace, icon: "hardDrives", accent: "text" },
+  { id: "resp", channel: "resp", icon: "fan", accent: "fans" },
+  { id: "oxy", channel: "oxy", icon: "batteryHigh", accent: "battery" },
 ];
+
+/**
+ * A small reading row, named for people rather than for the sensor, with its vital's icon so it lines up with Apps
+ * and Terminal above it. Its name can follow the sample (the power row says what it measures). It opens its
+ * channel's screen.
+ */
+type MiniDef = { readonly id: string; readonly icon: IconName; readonly channel: Channel; readonly label: (sample: LiveSample | null) => string; readonly reading: (sample: LiveSample | null) => Reading };
+
+/**
+ * They follow Apps and Terminal in one untitled section. The power row is the Power reading itself, so the row and
+ * the Power screen's number always agree; its name says which draw it is.
+ */
+const MINIS: ReadonlyArray<MiniDef> = [{ id: "power", icon: "lightning", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading }];
 
 const accentOf = (theme: Theme, accent: Accent): string => (accent === "text" ? theme.text : theme.chart[accent]);
 
@@ -98,27 +100,31 @@ const statusTone = (alerts: ReadonlyArray<{ readonly severity: string }>, tone: 
   return "success";
 };
 
-function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly freshness: Freshness; readonly onOpen: (channel: Channel) => void }) {
+/**
+ * `reserveNote` holds an empty note line when the tile or its row partner has a note, so the two stay one height;
+ * rows where neither does stay tight.
+ */
+function LiveTile({ def, freshness, reserveNote, onOpen }: { readonly def: TileDef; readonly freshness: Freshness; readonly reserveNote: boolean; readonly onOpen: (def: TileDef) => void }) {
   const theme = useTheme();
-  const channel = CHANNELS[def.channel];
-  const reading = useLastReading(channel.reading);
+  const { label, read, pair } = "channel" in def ? { label: CHANNELS[def.channel].label, read: CHANNELS[def.channel].reading, pair: CHANNELS[def.channel].pair } : { label: def.label, read: def.reading, pair: undefined };
+  const reading = useLastReading(read);
   const note = useLastReading(def.note ?? NO_NOTE);
   const shown = shows(freshness) && reading.value !== "--";
   const live = freshness.kind === "live";
   // A paired reading says which half it is ("MB/s down"), as on its own screen.
-  const unit = channel.pair === undefined ? reading.unit : `${reading.unit} ${channel.pair.main}`;
+  const unit = pair === undefined ? reading.unit : `${reading.unit} ${pair.main}`;
   return (
     <Tile
       icon={def.icon}
-      label={channel.label}
+      label={label}
       value={shown ? reading.value : "--"}
       unit={shown && reading.unit !== "" ? unit : undefined}
       note={shown && note !== null ? note : undefined}
       noteTone={live ? "text3" : "textStale"}
       accent={accentOf(theme, def.accent)}
       dim={!live}
-      reserveNote
-      onPress={() => onOpen(def.channel)}
+      reserveNote={reserveNote}
+      onPress={() => onOpen(def)}
     />
   );
 }
@@ -157,10 +163,18 @@ const awakeOf = (state: KeepAwakeState | null, chosen: Awake | null): Awake | nu
 /** How long a picked option holds before the Mac's own report takes over, if no report arrives. */
 const ASKED_MS = 5000;
 
+/**
+ * The Mac's state names a process only by pid and start time: it reads by name when it is the one this phone last
+ * kept the Mac awake for, from a process sheet.
+ */
+const untilQuits = (target: ProcessRef, known: (ProcessRef & { readonly name: string }) | null): string =>
+  known !== null && known.pid === target.pid && known.startTimeMs === target.startTimeMs ? `Until ${known.name} quits` : "Until an app quits";
+
 function KeepAwake({ live }: { readonly live: boolean }) {
   const remote = useRemote();
   const access = useAccess();
   const state = useStore(remote.events.keepAwake);
+  const process = useStore(awakeFor);
   const [chosen, setChosen] = useState<Awake | null>(null);
   // The option just picked shows at once and holds until the Mac reports (its state changes), the order fails, or 5 s pass.
   const [asked, setAsked] = useState<{ readonly value: Awake; readonly from: KeepAwakeState | null } | null>(null);
@@ -182,18 +196,23 @@ function KeepAwake({ live }: { readonly live: boolean }) {
     const until = Date.now() + (next === "1h" ? HOUR : 4 * HOUR);
     void send(remote, { _tag: "KeepAwake", until, display: screen, whileProcess: null }, `Keeping your Mac awake for ${next === "1h" ? "1 hour" : "4 hours"}`).then(done);
   };
+  // Free to sleep, turning the screen on keeps the Mac awake too, for an hour; otherwise it changes only the screen.
   const keepScreen = (display: boolean) => {
-    if (state?.active !== true) return;
+    if (state?.active !== true) {
+      if (!display) return;
+      void send(remote, { _tag: "KeepAwake", until: Date.now() + HOUR, display: true, whileProcess: null }, "Keeping your Mac and its screen awake for 1 hour").then((ok) => {
+        if (ok) setChosen("1h");
+      });
+      return;
+    }
     void send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
   };
-  // Until the Mac answers there is nothing honest to show: no "Off", no selected option. The state names a process
-  // only by pid, so one that follows a process says so without naming it.
-  const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until !== null ? `Until ${formatClock(state.until)}` : state.whileProcess !== null ? "Until an app quits" : "Until you stop it";
-  const awake = state?.active === true;
+  // Until the Mac answers there is nothing honest to show: no "Off", no selected option, no screen switch.
+  const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until !== null ? `Until ${formatClock(state.until)}` : state.whileProcess !== null ? untilQuits(state.whileProcess, process) : "Until you stop it";
   return (
     <Section title="Keep awake" meta={meta}>
       <Segmented options={AWAKE} value={!live ? null : pending ? asked.value : awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
-      <Row icon="sun" title="Keep the screen on" detail={live && !awake ? "Pick 1 hour or 4 hours first" : undefined} disabled={!live || !access.operate || !awake} trailing={{ kind: "switch", on: screen, onChange: keepScreen }} />
+      <Row icon="sun" title="Keep the screen on" disabled={!live || !access.operate || state === null} trailing={{ kind: "switch", on: screen, onChange: keepScreen }} />
     </Section>
   );
 }
@@ -447,8 +466,8 @@ export function MacScreen({ navigation }: Props) {
   useEffect(() => navigation.setOptions({ title, headerRight: broken ? bare : withPower }), [navigation, title, broken]);
   if (isBroken(state)) return <LinkState state={state} who={title} />;
   const open = (channel: Channel) => navigation.navigate("Channel", { channel });
-  const openMini = (mini: MiniDef) => ("screen" in mini ? navigation.navigate(mini.screen) : open(mini.channel));
-  const tiles = TILES.filter((tile) => (tile.channel !== "resp" || fans) && (tile.channel !== "oxy" || battery));
+  const openTile = (tile: TileDef) => ("channel" in tile ? open(tile.channel) : navigation.navigate(tile.screen));
+  const tiles = TILES.filter((tile) => (tile.id !== "resp" || fans) && (tile.id !== "oxy" || battery));
   const heading = readingsTitle(freshness, now);
   return (
     <Screen>
@@ -456,8 +475,8 @@ export function MacScreen({ navigation }: Props) {
       <Attention />
       <Section title={heading.title} meta={heading.meta}>
         <Grid>
-          {tiles.map((tile) => (
-            <LiveTile key={tile.channel} def={tile} freshness={freshness} onOpen={open} />
+          {tiles.map((tile, index) => (
+            <LiveTile key={tile.id} def={tile} freshness={freshness} reserveNote={tile.note !== undefined || tiles[index ^ 1]?.note !== undefined} onOpen={openTile} />
           ))}
         </Grid>
       </Section>
@@ -465,7 +484,7 @@ export function MacScreen({ navigation }: Props) {
         <Row icon="appWindow" title="Apps" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
         <Row icon="terminalWindow" title="Terminal" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
         {MINIS.map((mini) => (
-          <Mini key={mini.id} def={mini} freshness={freshness} onOpen={openMini} />
+          <Mini key={mini.id} def={mini} freshness={freshness} onOpen={(def) => open(def.channel)} />
         ))}
       </Section>
       <Power live={live} />

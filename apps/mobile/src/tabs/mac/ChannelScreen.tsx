@@ -69,7 +69,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
       <Reach />
       <View accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
         <ValueUnit variant="display" unitVariant="title" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "textStale"} color={current && shown ? hue : undefined} />
-        {showPair && def.pair !== undefined ? <Txt variant="callout" tone={current ? "text2" : "textStale"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
+        {showPair && def.pair !== undefined ? <Txt variant="footnote" tone={current ? "text2" : "textStale"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
       </View>
       {signal ? (
         <>

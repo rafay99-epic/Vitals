@@ -7,6 +7,7 @@ import { outdatedSide } from "@vitals/contracts";
 import { Linking } from "react-native";
 
 import { Button, Note, Row, Screen, Section, Status } from "../../kit/parts.tsx";
+import { macIcon, useMac } from "../../lib/remote.ts";
 import { UpdateNeeded } from "../settings/UpdatesScreen.tsx";
 
 export { isBroken } from "@vitals/app/features/chart/LinkState.tsx";
@@ -18,6 +19,7 @@ export { isBroken } from "@vitals/app/features/chart/LinkState.tsx";
  */
 function OutOfStep({ who, macProtocol }: { readonly who: string; readonly macProtocol: number | null }) {
   const remote = useRemote();
+  const mac = useMac();
   const side = outdatedSide(macProtocol);
   if (side === "phone") return <UpdateNeeded who={who} />;
   return (
@@ -33,7 +35,7 @@ function OutOfStep({ who, macProtocol }: { readonly who: string; readonly macPro
       <Note>{side === "mac" ? "On the Mac, open Vitals, then Settings and Check for Updates." : "On the Mac, open Vitals, then Settings and Check for Updates. Update this app from the App Store or Google Play."}</Note>
       <Section>
         <Row icon="deviceMobile" title="This app" trailing={{ kind: "value", text: CLIENT_VERSION }} />
-        <Row icon="desktopTower" title="Vitals on the Mac" trailing={{ kind: "value", text: side === "mac" ? "Needs an update" : "Unknown", tone: "warning" }} />
+        <Row icon={macIcon(mac)} title="Vitals on the Mac" trailing={{ kind: "value", text: side === "mac" ? "Needs an update" : "Unknown", tone: "warning" }} />
       </Section>
     </Screen>
   );

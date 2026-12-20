@@ -32,6 +32,27 @@ const faded = (hex: string, opacity: number): string => {
   return `rgba(${String(channel(1))}, ${String(channel(3))}, ${String(channel(5))}, ${String(opacity)})`;
 };
 
+/**
+ * `#RRGGBB` at HSL lightness `lightness` (0 to 1), its hue and saturation kept: a darker or lighter step of one color
+ * that stays opaque, so on a light page each step keeps its own contrast instead of washing out like an opacity.
+ */
+export const withLightness = (hex: string, lightness: number): string => {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
+  if (r === undefined || g === undefined || b === undefined) return hex;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(max + min - 1));
+  const hue = delta === 0 ? 0 : max === r ? ((g - b) / delta + 6) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const x = chroma * (1 - Math.abs((hue % 2) - 1));
+  const m = lightness - chroma / 2;
+  const sector = Math.floor(hue);
+  const [red, green, blue] = sector === 0 ? [chroma, x, 0] : sector === 1 ? [x, chroma, 0] : sector === 2 ? [0, chroma, x] : sector === 3 ? [0, x, chroma] : sector === 4 ? [x, 0, chroma] : [chroma, 0, x];
+  const byte = (value: number) => Math.round((value + m) * 255).toString(16).padStart(2, "0");
+  return `#${byte(red)}${byte(green)}${byte(blue)}`;
+};
+
 /** A reading's color in the current theme, so charts read in light and dark. */
 export const channelColor = (theme: Theme, channel: Channel): string => {
   const accent = ACCENT[channel];
@@ -317,8 +338,8 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
       {parts.map((part) => (
         <View key={part.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${part.label}, ${part.display}`}>
           <View style={[styles.dot, { backgroundColor: part.color, opacity: part.shade ?? 1 }, part.track === true ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.ring } : null]} />
-          <Txt variant="callout" tone="text2" style={{ flex: 1 }}>{part.label}</Txt>
-          <Txt variant="callout" tone={live ? "text" : "textStale"} tabular>{part.display}</Txt>
+          <Txt variant="body" tone="text2" style={{ flex: 1 }}>{part.label}</Txt>
+          <Txt variant="body" tone={live ? "text" : "textStale"} tabular>{part.display}</Txt>
         </View>
       ))}
     </View>
