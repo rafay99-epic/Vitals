@@ -10,6 +10,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 
 import { Banner, Button, List, Row, TextAction } from "../kit/parts.tsx";
 import { useTheme } from "../kit/theme.ts";
+import { macIcon } from "../lib/remote.ts";
 import { pairingBusy } from "./link.ts";
 import { Headline, Page } from "./Page.tsx";
 
@@ -68,17 +69,18 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
   }, [found]);
   return (
     <Page
+      title="Find your Mac"
       primary={<Button label="Scan the QR code" onPress={onScan} />}
       secondary={<Button type="tertiary" size="md" label="Can't see your Mac?" onPress={onHelp} />}
     >
       <Headline step="Step 1 of 3" title="Find your Mac" detail="On your Mac, open Vitals, choose Remote and turn it on. Macs on this Wi-Fi show up here." />
-      {busy ? <Row icon="link" title="Pairing with your Mac" trailing={{ kind: "custom", node: <ActivityIndicator color={theme.brandText} /> }} /> : null}
+      {busy ? <Row icon="link" title="Pairing with your Mac" detail="Checking the code" trailing={{ kind: "custom", node: <ActivityIndicator color={theme.brandText} /> }} /> : null}
       {error === null ? null : <Banner icon="warningCircle" tone="error" title="Pairing didn't finish" detail={error} action="Why?" onAction={onWhy} />}
       {/* Every row has an icon, so the hairlines start past it even though each row sits in its fade. */}
       <List inset={36}>
         {macs.map((mac) => (
           <Animated.View key={mac.name} entering={FadeIn.duration(180)}>
-            <Row icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
+            <Row icon={macIcon(null)} title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
           </Animated.View>
         ))}
         {stuck || searching ? (

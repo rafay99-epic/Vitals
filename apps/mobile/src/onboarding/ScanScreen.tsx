@@ -98,14 +98,15 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
       )}
       <View style={[styles.panel, { bottom: Math.max(insets.bottom, 16), backgroundColor: theme.surface }]} accessibilityLiveRegion="polite">
         <Txt variant="caption" tone="text2">{SCAN_STEP}</Txt>
-        <Txt variant="title">Point at the code on your Mac</Txt>
-        <Txt variant="footnote" tone="text2">In Vitals on the Mac, open Remote, then Pair new device. The code works for a few minutes.</Txt>
+        <Txt variant="title">{busy ? "Pairing with your Mac" : "Point at the code on your Mac"}</Txt>
         {busy ? (
           <View style={styles.busy}>
             <ActivityIndicator size="small" color={theme.brandText} />
-            <Txt variant="footnote" tone="text2">Pairing with your Mac</Txt>
+            <Txt variant="footnote" tone="text2">Checking the code</Txt>
           </View>
-        ) : null}
+        ) : (
+          <Txt variant="footnote" tone="text2">In Vitals on the Mac, open Remote, then Pair new device. The code works for a few minutes.</Txt>
+        )}
         {status === null ? null : <Txt variant="footnote" tone="error">{status}</Txt>}
         <View style={styles.enter}>
           <Button type="tertiary" size="md" grow={false} label="Type the code instead" onPress={onEnter} disabled={busy} />

@@ -11,7 +11,7 @@ export const GROUP: Record<ProcessGroupId, { readonly name: string; readonly ico
   emulators: { name: "Emulators", icon: "deviceMobile" },
   browsers: { name: "Browsers", icon: "globe" },
   other: { name: "Background", icon: "gridFour" },
-  protected: { name: "System", icon: "desktopTower" },
+  protected: { name: "System", icon: "gearSix" },
 };
 
 /** A deep link carries any string where a group goes, whatever the param type says. */

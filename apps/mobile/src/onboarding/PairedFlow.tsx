@@ -37,6 +37,7 @@ function AllowAlerts() {
   };
   return (
     <Page
+      title="Know when your Mac needs you"
       primary={<Button label="Allow notifications" busy={asking} onPress={allow} />}
       secondary={<Button type="tertiary" size="md" label="Not now" disabled={asking} onPress={finish} />}
     >

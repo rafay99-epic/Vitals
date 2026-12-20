@@ -7,6 +7,7 @@ import { Icon, type IconName } from "../kit/Icon.tsx";
 import { Txt } from "../kit/Text.tsx";
 import { Button } from "../kit/parts.tsx";
 import { useTheme } from "../kit/theme.ts";
+import { macIcon } from "../lib/remote.ts";
 import { Headline, Page } from "./Page.tsx";
 
 const FEATURES: ReadonlyArray<{ readonly icon: IconName; readonly title: string; readonly detail: string }> = [
@@ -38,6 +39,7 @@ export function WelcomeScreen() {
   const shareSite = () => void Share.share({ message: `Vitals for Mac: ${SITE_URL}` }).catch(() => undefined);
   return (
     <Page
+      title="Your Mac in your pocket"
       primary={<Button label="Get started" onPress={start} />}
       secondary={
         <Pressable onPress={shareSite} accessibilityRole="button" accessibilityHint="Shares the link to Vitals for Mac" hitSlop={8} style={styles.requirement}>
@@ -48,7 +50,7 @@ export function WelcomeScreen() {
         </Pressable>
       }
     >
-      <Headline icon={{ name: "desktopTower", color: theme.brandText }} title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Readings, files and commands stay between your phone and your Mac." />
+      <Headline icon={{ name: macIcon(null), color: theme.brandText }} title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Readings, files and commands stay between your phone and your Mac." />
       <View style={styles.features}>
         {FEATURES.map((feature) => (
           <Feature key={feature.title} {...feature} />

@@ -30,22 +30,22 @@ function Waiting({ wait }: { readonly wait: NearbyWait }) {
   const theme = useTheme();
   const now = useNow(1000);
   const status =
-    wait.code === null ? `Reaching ${wait.name}` : wait.expiresAt === null ? `Waiting for ${wait.name}` : `Waiting for ${wait.name} · expires in ${clock(wait.expiresAt - now)}`;
+    wait.code === null ? `Reaching ${wait.name}` : wait.expiresAt === null ? "Waiting for Allow on the Mac" : `Waiting for Allow on the Mac · expires in ${clock(wait.expiresAt - now)}`;
   return (
     // A still clock: the countdown in the text is what moves.
     <View style={styles.waiting}>
       <Icon name="clock" size={20} color={theme.text3} />
-      <Txt variant="callout" tone="text2" tabular style={styles.status}>{status}</Txt>
+      <Txt variant="footnote" tone="text2" tabular style={styles.status}>{status}</Txt>
     </View>
   );
 }
 
-/** Step 2 of Wi-Fi pairing: the Mac shows a notification with the same four digits; the user allows it there. */
+/** Step 2 of Wi-Fi pairing, titled like every pairing that is under way: the Mac shows a notification with the same four digits; the user allows it there. */
 export function CheckCodeScreen({ wait }: { readonly wait: NearbyWait }) {
   const cancel = () => sessions.cancelPairNearby();
   return (
-    <Page onBack={cancel} secondary={<Button type="tertiary" size="md" label={wait.code === null ? "Cancel" : "The numbers don't match"} onPress={cancel} />}>
-      <Headline step="Step 2 of 3" title="Check your Mac" detail={wait.code === null ? `Connecting to ${wait.name}. A code shows here in a moment.` : `${wait.name} shows a notification with this code. Click Allow there if the numbers match.`} />
+    <Page title={`Pairing with ${wait.name}`} onBack={cancel} secondary={<Button type="tertiary" size="md" label={wait.code === null ? "Cancel" : "The numbers don't match"} onPress={cancel} />}>
+      <Headline step="Step 2 of 3" title={`Pairing with ${wait.name}`} detail={wait.code === null ? "Connecting. A code shows here in a moment." : "Your Mac shows a notification with this code. Click Allow there if the numbers match."} />
       {wait.code === null ? null : <Digits code={wait.code} />}
       <Waiting wait={wait} />
     </Page>

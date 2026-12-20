@@ -7,6 +7,7 @@ import { AppState, Linking, Platform } from "react-native";
 import type { IconName } from "../kit/Icon.tsx";
 import { Button, List, Row } from "../kit/parts.tsx";
 import { openCheck } from "../ConnectionCheck.tsx";
+import { macIcon } from "../lib/remote.ts";
 import { CheckCodeScreen } from "./CheckCodeScreen.tsx";
 import { EnterCodeScreen } from "./EnterCodeScreen.tsx";
 import { failureOf } from "./failure.ts";
@@ -19,14 +20,17 @@ type Step = "find" | "help" | "scan" | "enter";
 
 const ios = Platform.OS === "ios";
 
-const CODE_PROBLEMS: Record<"expired" | "used" | "invalid", { readonly icon: IconName; readonly title: string; readonly body: string }> = {
+/** A code that can't work again gets its own page. */
+const CODE_PROBLEMS: Record<"expired" | "used", { readonly icon: IconName; readonly title: string; readonly body: string }> = {
   expired: { icon: "clock", title: "The code expired", body: "Pairing codes work for a few minutes. On your Mac, choose Pair new device for a fresh one." },
   used: { icon: "clock", title: "That code was already used", body: "Each code pairs one phone. On your Mac, choose Pair new device for a fresh one." },
-  invalid: { icon: "warningCircle", title: "That code didn't work", body: "Check the letters, or scan the code on your Mac again." },
 };
 
 /** A typed code the Mac turned down, said under Code with Scan the QR code right below it. */
-const TYPED_CODE_WRONG = "That code didn't work. Change a letter to try again, or scan the QR code.";
+const TYPED_CODE_WRONG = "That code didn't work. Check it against your Mac.";
+
+/** A scanned code the Mac turned down, said in the scanner's panel. */
+const SCANNED_CODE_WRONG = "That code didn't work. On your Mac, choose Pair new device and scan the new code.";
 
 /**
  * iPhone only: whether Vitals may see devices on this Wi-Fi. Asked once, and again on coming back
@@ -51,13 +55,14 @@ const useLocalNetwork = (): LocalNetworkPermission | null => {
 function CantFind({ onScan, onEnter, onBack }: { readonly onScan: () => void; readonly onEnter: () => void; readonly onBack: () => void }) {
   return (
     <Page
+      title="Can't see your Mac?"
       onBack={onBack}
       primary={<Button label="Scan the QR code" onPress={onScan} />}
       secondary={<Button type="tertiary" size="md" label="Type the code" onPress={onEnter} />}
     >
-      <Headline title="Can't see your Mac?" />
+      <Headline step="Step 1 of 3" title="Can't see your Mac?" />
       <List>
-        <Row icon="laptop" title="Open Vitals on the Mac" detail="Remote must be turned on" />
+        <Row icon={macIcon(null)} title="Open Vitals on the Mac" detail="Remote must be turned on" />
         <Row icon="wifiHigh" title="Use the same Wi-Fi" detail="Guest networks often block devices" />
         <Row icon="shieldCheck" title="Allow Local Network on the Mac" detail="macOS asks once. See Privacy & Security." />
         <Row icon="shareNetwork" title="Or use Tailscale" detail="Scan the QR code. Pairing works across networks." />
@@ -104,7 +109,6 @@ export function PairFlow() {
 
   // A mistyped code keeps the form as it was and says so under Code; only a code that can't work again gets its own page.
   const invalid = failure.kind === "code" && failure.reason === "invalid";
-  const wrongCode = invalid ? `${CODE_PROBLEMS.invalid.title}. ${CODE_PROBLEMS.invalid.body}` : null;
 
   if (failure.kind === "code" && failure.reason !== "invalid") {
     const problem = CODE_PROBLEMS[failure.reason];
@@ -124,7 +128,7 @@ export function PairFlow() {
 
   switch (step) {
     case "scan":
-      return <ScanScreen busy={pairing.busy} error={message ?? wrongCode} onEnter={() => go("enter")} onBack={toFind} />;
+      return <ScanScreen busy={pairing.busy} error={message ?? (invalid ? SCANNED_CODE_WRONG : null)} onEnter={() => go("enter")} onBack={toFind} />;
     case "enter":
       return <EnterCodeScreen busy={pairing.busy} error={message} codeError={invalid ? TYPED_CODE_WRONG : null} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":

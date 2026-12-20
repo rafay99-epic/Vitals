@@ -50,7 +50,7 @@ function FieldError({ text }: { readonly text: string | null }) {
 /**
  * Step 2 without the camera: the Mac's address and the 12-letter code it shows, typed or pasted as one link.
  * The code shows in groups of four; spaces typed or pasted are dropped, so it's kept and sent without them.
- * An address that can't be one shows under Address. `codeError` is a code the Mac turned down; it shows under Code
+ * An address that can't be one shows under Address, and a whole code with no address gets a hint there. `codeError` is a code the Mac turned down; it shows under Code
  * with Scan the QR code (`onScan`) under it, the Code field takes focus again, and Pair stays off until the code
  * changes. Paste pairing link stays in the footer. Anything else wrong (`error`, an empty clipboard) shows under the
  * form. While Pair is busy (at least 400 ms) it reads "Pairing", the fields don't change, errors wait, and there is
@@ -72,6 +72,8 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
     if (wrongCode !== null) setRefocus(refocus + 1);
   }
   const ready = code.length === PAIRING_CODE_LENGTH && address.trim().length > 0 && codeError === null;
+  // A whole code with no address yet: the one thing keeping Pair off, said under Address.
+  const needsAddress = code.length === PAIRING_CODE_LENGTH && address.trim().length === 0;
   useHardwareBack(pairing.shown ? ignoreBack : undefined);
 
   const submit = () => {
@@ -98,6 +100,7 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
 
   return (
     <Page
+      title="Type the code"
       onBack={pairing.shown ? undefined : onBack}
       primary={<Button label={pairing.shown ? "Pairing" : "Pair"} busy={pairing.shown} disabled={!ready} onPress={submit} />}
       secondary={<Button type="tertiary" size="md" label="Paste pairing link" disabled={pairing.shown} onPress={paste} />}
@@ -106,8 +109,9 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
       <View style={styles.fields}>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Address shown on your Mac</Txt>
-          <TextField value={bare(address)} onChangeText={changeAddress} placeholder="192.168.1.20:47810" label="Address shown on your Mac" keyboardType="url" error={addressError} editable={!pairing.shown} />
+          <TextField value={bare(address)} onChangeText={changeAddress} placeholder="Like 192.168.1.20:47810" label="Address shown on your Mac" keyboardType="url" error={addressError} editable={!pairing.shown} />
           <FieldError text={addressError} />
+          {addressError === null && needsAddress ? <Txt variant="footnote" tone="text3">Type the address shown under the code on your Mac.</Txt> : null}
         </View>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>

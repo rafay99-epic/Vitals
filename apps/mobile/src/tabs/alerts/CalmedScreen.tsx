@@ -60,18 +60,22 @@ export function CalmedScreen() {
       </Screen>
     );
   }
-  if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is slowed down" detail="Calm it down from an alert and what it slowed shows here." /></Screen>;
+  if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is calmed" detail="What Calm it down slows or pauses shows here, with Undo." /></Screen>;
   const refusedCount = calm.groups.reduce((sum, group) => sum + group.refused, 0);
   const paused = bunch(calm.processes.filter((process) => process.action === "pause"));
   const slowed = bunch(calm.processes.filter((process) => process.action === "throttle"));
   const pausedCount = paused.reduce((sum, entry) => sum + entry.members.length, 0);
   const slowedCount = slowed.reduce((sum, entry) => sum + entry.members.length, 0);
   const keyOf = (entry: Bunch): string => `${entry.group}|${entry.action}|${entry.name}`;
+  // One order per process. A single one that fails is reported by `Remote.run`; several say once how many didn't go
+  // back, last, so it replaces their own errors. The row stays with Undo ready for another try.
   const undo = (entry: Bunch) => {
     const word = UNDO_WORD[entry.action];
     orders.run(keyOf(entry), () =>
       Promise.all(entry.members.map((member) => send(remote, { _tag: "UndoCalm", target: { _tag: "Process", process: member.process } }, null))).then((done) => {
-        if (done.every(Boolean)) remote.show(`${entry.name}: ${word === "Resume" ? "resumed" : "back to normal priority"}`);
+        const failed = done.filter((ok) => !ok).length;
+        if (failed === 0) remote.show(`${entry.name}: ${word === "Resume" ? "resumed" : "back to normal priority"}`);
+        else if (done.length > 1) remote.show(`${String(failed)} of ${String(done.length)} didn't go back. Try again.`, "bad");
       }),
     );
   };

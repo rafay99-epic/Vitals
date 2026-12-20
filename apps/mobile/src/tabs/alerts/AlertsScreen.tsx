@@ -4,7 +4,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { isReady, useConnection, useNow } from "@vitals/app/state/useVitals.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
-import type { Alert, AlertRuleKind, CalmPlanGroup, CalmState, GroupTotals, ProcessGroupId, ThermalState } from "@vitals/contracts";
+import type { Alert, AlertRuleKind, CalmPlanGroup, CalmState, GroupTotals, ProcessGroupId } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useState } from "react";
 import { View } from "react-native";
@@ -33,10 +33,10 @@ const byMemory = (alert: Alert): boolean => alert.rule === "memoryPressure" || a
 
 const sortOf = (alert: Alert | undefined): SortBy => (alert !== undefined && byMemory(alert) ? "memory" : "cpu");
 
-/** What to do about an alert Vitals has no way to calm, in the rule's own terms: the action first, then why it is yours to do. */
+/** What to do about an alert Calm it down can't act on, in the rule's own terms: the action first, then the other way out or why it is yours to do. */
 const CANT_CALM: Record<AlertRuleKind, string> = {
-  agentOverload: "Quit agents you don't need. Vitals can't slow these.",
-  emulatorStack: "Quit emulators you don't need. Vitals can't slow these.",
+  agentOverload: "Quit agents you don't need, or slow one from its row.",
+  emulatorStack: "Quit emulators you don't need, or slow one from its row.",
   memoryPressure: "Quit an app to free memory. Vitals can't calm this one.",
   swapGrowth: "Quit an app to free memory. Vitals can't calm this one.",
   cpuSaturated: "Quit an app to free the CPU. Vitals can't calm this one.",
@@ -76,7 +76,7 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
     // The note reads as part of the status above it and stays offline, grey like it; the ways out need the Mac, so they show only while it answers.
     return (
       <>
-        <Txt variant="callout" tone={online ? "text2" : "text3"}>{CANT_CALM[alert.rule]}</Txt>
+        <Txt variant="footnote" tone={online ? "text2" : "text3"}>{CANT_CALM[alert.rule]}</Txt>
         {online ? (
           <Section>
             {group === undefined ? null : (
@@ -262,9 +262,6 @@ function LeftAlone({ groups, touched, sortBy }: { readonly groups: ReadonlyArray
   );
 }
 
-/** Heat in Alerts: Warm already stands out, like Tight beside it; the shared words keep it plain elsewhere. */
-const heatTone = (thermal: ThermalState): Tone => (thermal === "fair" ? "warning" : HEAT[thermal].tone);
-
 /** Label over a word, set like every other reading. */
 function Stat({ label, value, tone }: { readonly label: string; readonly value: string; readonly tone: Tone }) {
   return (
@@ -417,7 +414,7 @@ export function AlertsScreen() {
         <Section title="Right now">
           <Grid>
             <Stat label="Memory" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
-            <Stat label="Heat" value={HEAT[guard.thermal].word} tone={heatTone(guard.thermal)} />
+            <Stat label="Heat" value={HEAT[guard.thermal].word} tone={HEAT[guard.thermal].tone} />
           </Grid>
           <Row icon="memory" title="Memory on disk" trailing={{ kind: "value", text: swapText }} />
         </Section>

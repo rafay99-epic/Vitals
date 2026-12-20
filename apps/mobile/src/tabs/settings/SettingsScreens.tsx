@@ -13,7 +13,7 @@ import type { PermissionState } from "@vitals/app/notifications/permission.ts";
 import { CLIENT_VERSION } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { sessionOf, useConnection, useLink } from "@vitals/app/state/useVitals.ts";
+import { isReady, sessionOf, useConnection, useLink } from "@vitals/app/state/useVitals.ts";
 import type { Scope } from "@vitals/contracts";
 import { formatDateTime, formatLatency } from "@vitals/shared";
 import Constants from "expo-constants";
@@ -31,7 +31,7 @@ import { List, Note, Row, Screen, Section, Status, TextAction } from "../../kit/
 import { appearance, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { isOffer, useMyDrops } from "../../lib/drops.ts";
-import { useMac } from "../../lib/remote.ts";
+import { macIcon, useMac } from "../../lib/remote.ts";
 import { errorReports, setErrorReports } from "../../lib/reporting.ts";
 import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSharedFolder, setSharePhotos, shareThisPhone, sharedFolders, shareFiles, sharePhotos } from "../../lib/share.ts";
 import type { SettingsStackParams } from "../../navigation.ts";
@@ -47,9 +47,12 @@ const APPEARANCE_WORD = { system: "Match phone", light: "Light", dark: "Dark" } 
 /** This build's version: Expo's config when it has one, else the version the app reports to the Mac. */
 const APP_VERSION = Constants.expoConfig?.version ?? CLIENT_VERSION;
 
-/** `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. `onUnpair` runs once confirmed. */
-const confirmUnpair = (busy: boolean, onUnpair: () => void) =>
-  Alert.alert("Unpair this phone?", `You will need a new code from the Mac to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}`, [
+/**
+ * `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. `online`: the Mac answers, so it
+ * hears about the unpairing; otherwise the phone stays listed there until removed on the Mac. `onUnpair` runs once confirmed.
+ */
+const confirmUnpair = (busy: boolean, online: boolean, onUnpair: () => void) =>
+  Alert.alert("Unpair this phone?", `You will need a new code from the Mac to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}${online ? "" : " Your Mac can't be reached right now, so remove this phone in Vitals on the Mac too."}`, [
     { text: "Cancel", style: "cancel" },
     { text: "Unpair", style: "destructive", onPress: onUnpair },
   ]);
@@ -137,6 +140,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const me = remote.credentials.deviceId;
   const underway = useMyDrops().some((drop) => !isOffer(drop, me));
   const queued = useStore(remote.drops.outbox).length > 0;
+  const online = useConnection(isReady);
   const [unpairing, setUnpairing] = useState(false);
   const unpair = () => {
     setUnpairing(true);
@@ -144,7 +148,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   };
   return (
     <Screen>
-      <Status icon="desktopTower" tone="neutral" size="title" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
+      <Status icon={macIcon(mac)} tone="neutral" size="title" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
       <Section>
         <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
         <NotificationsRow />
@@ -157,7 +161,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
         <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Version ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
-        <Row icon="signOut" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, unpair)} />
+        <Row icon="signOut" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, online, unpair)} />
       </Section>
     </Screen>
   );
@@ -281,7 +285,7 @@ function ShareSettings() {
   return (
     <>
       <Section title="What your Mac can see here">
-        <Row icon="shareNetwork" title="Let your Mac and other phones browse" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+        <Row icon="shareNetwork" title="Share this phone" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
         <Row icon="folderSimple" title="All files on this phone" trailing={allowed(full)} onPress={() => void askFullStorage()} />
       </Section>
       <Note>{sharing ? `Shared ${holdsInBackground ? "until you turn this off, even with Vitals closed" : "while Vitals is open"}: ${roots.map((root) => root.label).join(", ")}.` : "Nothing on this phone is shared."}</Note>
@@ -306,8 +310,8 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
   const others = folders.filter((folder) => folder.role === "other");
   return (
     <>
-      <Section title="Share this iPhone">
-        <Row icon="shareNetwork" title="Let your Mac and other phones browse" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+      <Section title="What your Mac can see here">
+        <Row icon="shareNetwork" title="Share this phone" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
         <Row icon="image" title="Photos and screenshots" trailing={{ kind: "switch", on: photos, onChange: showPhotos }} />
         <Row icon="downloadSimple" title="Downloads folder" trailing={{ kind: "value", text: downloads?.name ?? "Pick" }} onPress={() => pick("downloads")} />
         <Row icon="fileText" title="Documents folder" trailing={{ kind: "value", text: documents?.name ?? "Pick" }} onPress={() => pick("documents")} />
@@ -328,7 +332,7 @@ const PRIVACY_URL = `${SITE_URL}/privacy`;
 export function HelpScreen({ navigation }: Props<"Help">) {
   return (
     <Screen>
-      <Section>
+      <Section title="About">
         <Row icon="info" title="Version" trailing={{ kind: "value", text: APP_VERSION }} />
         <Row icon="fileText" title="Privacy policy" trailing={{ kind: "custom", node: <OutsideValue /> }} onPress={() => void Linking.openURL(PRIVACY_URL)} />
         {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}

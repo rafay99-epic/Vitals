@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect } from "react";
 import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "../kit/Icon.tsx";
@@ -27,9 +28,10 @@ export const useHardwareBack = (onBack: (() => void) | undefined) => {
 /**
  * One full-screen onboarding page: an optional back button, scrolling content, and the actions pinned at the bottom
  * above the home indicator. The footer has the same two slots on every page, a 50 dp primary and a 48 dp secondary
- * (empty when a page has none), so the primary button sits at the same height on every step.
+ * (empty when a page has none), so the primary button sits at the same height on every step. The content fades in
+ * once (180 ms) whenever `title`, the page's title, changes; the footer stays put.
  */
-export function Page({ children, primary, secondary, onBack }: { readonly children: ReactNode; readonly primary?: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined }) {
+export function Page({ title, children, primary, secondary, onBack }: { readonly title: string; readonly children: ReactNode; readonly primary?: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   useHardwareBack(onBack);
@@ -45,7 +47,9 @@ export function Page({ children, primary, secondary, onBack }: { readonly childr
         )}
       </View>
       <ScrollView style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
-        {children}
+        <Animated.View key={title} entering={FadeIn.duration(180)} style={styles.stack}>
+          {children}
+        </Animated.View>
       </ScrollView>
       <View style={[styles.footer, bottom]}>
         <View style={styles.primary}>{primary}</View>
@@ -94,7 +98,7 @@ const toneColor = (theme: Theme, tone: OutcomeTone): string => {
 export function Outcome({ icon, tone, step, title, body, primary, secondary, onBack, children }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly primary: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; readonly children?: ReactNode }) {
   const theme = useTheme();
   return (
-    <Page primary={primary} secondary={secondary} onBack={onBack}>
+    <Page title={title} primary={primary} secondary={secondary} onBack={onBack}>
       <View accessibilityLiveRegion="polite">
         <Headline step={step} icon={{ name: icon, color: toneColor(theme, tone) }} title={title} detail={body} />
       </View>
@@ -107,7 +111,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   bar: { height: 48, paddingHorizontal: 8, flexDirection: "row", alignItems: "center" },
   back: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 24 },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 },
+  stack: { gap: 24 },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   primary: { minHeight: 50, justifyContent: "center" },
   secondary: { minHeight: 48, justifyContent: "center" },

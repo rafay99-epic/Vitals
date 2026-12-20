@@ -13,7 +13,7 @@ import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
 import { useSignal } from "@vitals/app/state/useVitals.ts";
 import { onAlertOpen } from "@vitals/app/notifications/alerts.ts";
-import { useEffect } from "react";
+import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -58,7 +58,7 @@ import { ConnectionScreen, DiagnosticsRoute, HelpScreen, PhoneScreen, SettingsSc
 import { UpdatesScreen } from "./tabs/settings/UpdatesScreen.tsx";
 import { TransferStrip } from "./tabs/files/Transfers.tsx";
 import { UpdateSync, useUpdateStatus } from "./UpdateSync.tsx";
-import { SheetHost } from "./kit/sheet.tsx";
+import { sheet, SheetHost } from "./kit/sheet.tsx";
 import { toast, ToastHost } from "./kit/toast.tsx";
 
 const navTheme = (kit: KitTheme): Theme => {
@@ -245,6 +245,16 @@ function ShellTabs() {
   );
 }
 
+/** Hides what sits behind an open sheet from TalkBack and VoiceOver, so swiping never leaves the sheet for the page under it. */
+function BehindSheet({ children, fill = false }: { readonly children: ReactNode; readonly fill?: boolean }) {
+  const open = useSyncExternalStore(sheet.onChange, sheet.showing);
+  return (
+    <View style={fill ? styles.fill : null} pointerEvents="box-none" importantForAccessibility={open ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={open}>
+      {children}
+    </View>
+  );
+}
+
 function Shell() {
   useRemoteToasts();
   useLiveSnapshot();
@@ -252,15 +262,17 @@ function Shell() {
   useEffect(() => onAlertOpen(openAlerts), []);
   return (
     <View style={styles.fill}>
-      <ShellTabs />
+      <BehindSheet fill>
+        <ShellTabs />
+      </BehindSheet>
       <ToastHost
         pinned={
-          <>
+          <BehindSheet>
             <PendingStrip />
             <TransferStrip />
             <TransferBar />
             <CopyStrip />
-          </>
+          </BehindSheet>
         }
       />
       <SheetHost />
