@@ -22,7 +22,7 @@ const WORDS = {
 
 const ALARM_WORD: Record<AlertRuleKind, string> = {
   memoryPressure: "Pressure high.",
-  swapGrowth: "Swap climbing.",
+  swapGrowth: "Memory on disk climbing.",
   cpuSaturated: "Racing.",
   agentOverload: "Agents crowding.",
   emulatorStack: "Emulators short on memory.",

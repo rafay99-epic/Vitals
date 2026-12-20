@@ -225,11 +225,11 @@ const unitGap = (unit: string): number => (unit === "%" ? 1 : unit.startsWith("Â
  * A number with its unit, the one way every reading is set: the number in `variant`, the unit smaller and grey.
  * Tiles, reading heroes, stat grids and Alerts all use it, so "75%", "68 Â°C" and "2.1 GB" read the same everywhere.
  */
-export function ValueUnit({ value, unit, variant = "value", tone = "text", unitVariant = "label" }: { readonly value: string; readonly unit?: string | undefined; readonly variant?: "display" | "value" | "title" | "bodyStrong"; readonly tone?: Tone; readonly unitVariant?: "headline" | "label" | "footnote" }) {
+export function ValueUnit({ value, unit, variant = "value", tone = "text", unitVariant = "label", color }: { readonly value: string; readonly unit?: string | undefined; readonly variant?: "display" | "value" | "title" | "bodyStrong"; readonly tone?: Tone; readonly unitVariant?: "headline" | "label" | "footnote"; readonly color?: string | undefined }) {
   const show = unit !== undefined && unit !== "" && value !== "--";
   return (
     <View style={[styles.valueRow, { gap: show ? unitGap(unit) : 0 }]}>
-      <Txt variant={variant} tabular tone={tone}>{value}</Txt>
+      {color === undefined ? <Txt variant={variant} tabular tone={tone}>{value}</Txt> : <Txt variant={variant} tabular style={{ color }}>{value}</Txt>}
       {show ? <Txt variant={unitVariant} tone="text3">{unit}</Txt> : null}
     </View>
   );
