@@ -19,7 +19,7 @@ const variants = {
 
 export type Variant = keyof typeof variants;
 
-export type Tone = "text" | "text2" | "text3" | "textInverted" | "brandText" | "success" | "warning" | "error" | "info" | "textDisabled";
+export type Tone = "text" | "text2" | "text3" | "textInverted" | "brandText" | "success" | "warning" | "error" | "info" | "textDisabled" | "textStale";
 
 type Props = {
   readonly children: ReactNode;

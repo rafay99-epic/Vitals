@@ -285,7 +285,7 @@ export function Tile({ icon, label, value, unit, note, noteTone = "text3", accen
         <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
         <Txt variant="caption" tone="text2">{label}</Txt>
       </View>
-      <ValueUnit value={value} unit={unit} tone={dim ? "textDisabled" : "text"} />
+      <ValueUnit value={value} unit={unit} tone={dim ? "textStale" : "text"} />
       {note === undefined ? null : <Txt variant="caption" tone={noteTone} lines={1}>{note}</Txt>}
     </Pressable>
   );
@@ -323,7 +323,7 @@ export function Status({ icon, tone, title, detail, dim = false, size = "large" 
         <Icon name={icon} size={22} color={colors.fg} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant={size} tone={dim ? "textDisabled" : "text"}>{title}</Txt>
+        <Txt variant={size} tone={dim ? "textStale" : "text"}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
     </View>
@@ -495,6 +495,9 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
         const colors = buttonColors(theme, type, pressed);
         const base: ViewStyle = {
           backgroundColor: disabled ? disabledFill(theme, type) : colors.bg,
+          // A disabled filled button keeps a visible edge, so it reads as "not ready", never as "not a button".
+          borderWidth: disabled && type !== "tertiary" ? 1 : 0,
+          borderColor: theme.ring,
           opacity: pressed && type !== "tertiary" ? 0.82 : 1,
           transform: [{ scale: pressed ? 0.98 : 1 }],
           minHeight: size === "lg" ? 50 : 48,
@@ -600,7 +603,7 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
   }, [x, found, segment]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2, opacity: disabled ? 0.5 : 1 }]} accessibilityRole="radiogroup" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="radiogroup" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {segment === 0 || found === -1 ? null : <Animated.View pointerEvents="none" style={[styles.thumb, { width: segment, backgroundColor: theme.segment, borderColor: theme.ring }, thumb]} />}
       {options.map((option) => {
         const on = option.value === value;
@@ -611,7 +614,7 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
         };
         return (
           <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} android_ripple={{ color: theme.selected, borderless: false }} style={styles.segment}>
-            <Txt variant="label" style={{ color: on ? theme.text : theme.text2, fontWeight: on ? "600" : "500" }}>{option.label}</Txt>
+            <Txt variant="label" style={{ color: disabled ? (on ? theme.text2 : theme.text3) : on ? theme.text : theme.text2, fontWeight: on ? "600" : "500" }}>{option.label}</Txt>
           </Pressable>
         );
       })}
