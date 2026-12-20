@@ -1,5 +1,5 @@
 import { bytes } from "@vitals/app/state/vitals.ts";
-import type { CalmAction, Command, ProcessGroupId, ProcessRef } from "@vitals/contracts";
+import type { CalmAction, Command, ProcessActionKind, ProcessGroupId, ProcessRef } from "@vitals/contracts";
 import { formatCpuShare } from "@vitals/shared";
 
 import type { IconName } from "../../kit/Icon.tsx";
@@ -42,8 +42,8 @@ export const usage = ({ cpuPercent, memoryBytes }: { readonly cpuPercent: number
 /** The most actions one `Processes` command may carry (`packages/contracts` commands). */
 const MAX_ACTIONS = 64;
 
-/** Quits (`terminate`) or force quits (`kill`) every process of one program: one command, or one per 64 processes. */
-export const endAll = (targets: ReadonlyArray<ProcessRef>, action: "terminate" | "kill"): ReadonlyArray<Command> => {
+/** One action (quit, force quit, pause, slow down, or their undo) for every process of one program: one command, or one per 64 processes. */
+export const forAll = (targets: ReadonlyArray<ProcessRef>, action: ProcessActionKind): ReadonlyArray<Command> => {
   const commands: Array<Command> = [];
   for (let start = 0; start < targets.length; start += MAX_ACTIONS) {
     commands.push({ _tag: "Processes", actions: targets.slice(start, start + MAX_ACTIONS).map((target) => ({ target, action })) });

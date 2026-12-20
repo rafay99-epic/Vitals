@@ -13,7 +13,7 @@ import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
 import { useSignal } from "@vitals/app/state/useVitals.ts";
 import { onAlertOpen } from "@vitals/app/notifications/alerts.ts";
-import { type ReactNode, useEffect, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -260,11 +260,36 @@ function BehindSheet({ children, fill = false }: { readonly children: ReactNode;
   );
 }
 
-function Shell() {
+/**
+ * Settings, Connection over Settings, once the tabs are up: where the paired page's Set up away from home lands.
+ * `done` runs once it opened; the returned function stops a wait that hasn't.
+ */
+const openConnection = (done: () => void): (() => void) => {
+  const go = () => {
+    navigationRef.navigate("SettingsTab", { screen: "Connection", initial: false });
+    done();
+  };
+  if (navigationRef.isReady()) {
+    go();
+    return () => {};
+  }
+  const stop = navigationRef.addListener("state", () => {
+    stop();
+    go();
+  });
+  return stop;
+};
+
+/** The tabs and everything that lives over them. `opening` names a screen to show first, once; `onOpened` clears it. */
+function Shell({ opening, onOpened }: { readonly opening: "connection" | null; readonly onOpened: () => void }) {
   useRemoteToasts();
   useLiveSnapshot();
   useBrowseCache();
   useEffect(() => onAlertOpen(openAlerts), []);
+  useEffect(() => {
+    if (opening === null) return;
+    return openConnection(onOpened);
+  }, [opening, onOpened]);
   return (
     <View style={styles.fill}>
       <BehindSheet fill>
@@ -313,6 +338,10 @@ function Unpaired() {
 function Root() {
   const session = useSession();
   const welcome = useStore(sessions.welcome);
+  // Set up away from home on the paired page: the tabs open on Settings, Connection.
+  const [opening, setOpening] = useState<"connection" | null>(null);
+  const opened = useCallback(() => setOpening(null), []);
+  const away = useCallback(() => setOpening("connection"), []);
   useEffect(() => sessions.start(), []);
   useEffect(() => {
     if (session.status === "paired") finishOnboarding();
@@ -324,7 +353,7 @@ function Root() {
   }, [owner]);
   if (session.status === "loading") return <View style={styles.fill} />;
   if (session.status === "unpaired") return <Unpaired />;
-  return welcome ? <PairedFlow /> : <Shell />;
+  return welcome ? <PairedFlow onAway={away} /> : <Shell opening={opening} onOpened={opened} />;
 }
 
 /** Background update checks on launch and on coming back. Nothing here blocks the app; UpdateSync asks. */

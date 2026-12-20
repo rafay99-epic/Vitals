@@ -45,7 +45,7 @@ export function Page({ title, children, primary, secondary, onBack, busy = false
     <KeyboardAvoidingView behavior={ios ? "padding" : undefined} style={[styles.fill, { backgroundColor: theme.bg, paddingTop: insets.top }]}>
       <View style={styles.bar}>
         {onBack === undefined ? null : (
-          <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{ disabled: busy }} hitSlop={8} style={({ pressed }) => [styles.back, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
+          <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{ disabled: busy }} hitSlop={8} android_ripple={{ color: theme.selected, borderless: true, radius: 24 }} style={({ pressed }) => [styles.back, { opacity: pressed && ios ? 0.5 : 1 }]}>
             <Icon name="arrowLeft" size={22} color={busy ? theme.textDisabled : theme.text} />
           </Pressable>
         )}

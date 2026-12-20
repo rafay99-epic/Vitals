@@ -92,7 +92,7 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
       ) : null}
       <Corners />
       {onBack === undefined ? null : (
-        <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{ disabled: busy }} hitSlop={8} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
+        <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{ disabled: busy }} hitSlop={8} android_ripple={{ color: theme.selected, borderless: true, radius: 24 }} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
           <Icon name="arrowLeft" size={20} color={busy ? theme.textDisabled : theme.text} />
         </Pressable>
       )}

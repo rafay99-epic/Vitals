@@ -27,9 +27,6 @@ const CODE_PROBLEMS: Record<"expired" | "used", { readonly icon: IconName; reado
   used: { icon: "clock", title: "That code was already used", body: "Each code pairs one phone. On your Mac, choose Pair new device for a fresh one." },
 };
 
-/** A typed code the Mac turned down, said under Code with Scan the QR code right below it. */
-const TYPED_CODE_WRONG = "That code didn't work. Check it against your Mac.";
-
 /** What pairing says when nothing answered at the link's address; its advice is about Tailscale. */
 const NOTHING_ANSWERED = /^Could not reach the Mac\b/;
 
@@ -138,7 +135,7 @@ export function PairFlow() {
     case "scan":
       return <ScanScreen busy={pairing.busy} error={message ?? (invalid ? SCANNED_CODE_WRONG : null)} onEnter={() => go("enter")} onBack={toFind} />;
     case "enter":
-      return <EnterCodeScreen busy={pairing.busy} error={message} addressError={wifiMiss} codeError={invalid ? TYPED_CODE_WRONG : null} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
+      return <EnterCodeScreen busy={pairing.busy} error={message} addressError={wifiMiss} codeWrong={invalid} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":
       return <CantFind onScan={() => go("scan")} onEnter={() => go("enter")} onBack={() => go("find")} />;
     case "find":

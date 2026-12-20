@@ -13,10 +13,10 @@ import type { PermissionState } from "@vitals/app/notifications/permission.ts";
 import { CLIENT_VERSION } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { sessionOf, useConnection, useLink } from "@vitals/app/state/useVitals.ts";
+import { sessionOf, useConnection, useLink, useNow } from "@vitals/app/state/useVitals.ts";
 import type { ConnectionState } from "@vitals/client-runtime";
 import type { Scope } from "@vitals/contracts";
-import { formatDateTime, formatLatency } from "@vitals/shared";
+import { formatLatency, formatWhen } from "@vitals/shared";
 import Constants from "expo-constants";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AppState, Linking, Platform, StyleSheet, View } from "react-native";
@@ -64,6 +64,9 @@ const confirmUnpair = (busy: boolean, offline: boolean, onUnpair: () => void) =>
     { text: "Cancel", style: "cancel" },
     { text: "Unpair", style: "destructive", onPress: onUnpair },
   ]);
+
+/** "today 6:08 AM", "yesterday 9:14 PM" or "Dec 19, 6:08 AM": when this phone paired, set to follow "Paired". */
+const pairedWhen = (pairedAt: number, now: number): string => formatWhen(pairedAt, now).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
 
 type Props<K extends keyof SettingsStackParams> = NativeStackScreenProps<SettingsStackParams, K>;
 
@@ -150,6 +153,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const queued = useStore(remote.drops.outbox).length > 0;
   const offline = useConnection(unreachable);
   const [unpairing, setUnpairing] = useState(false);
+  const now = useNow(60_000);
   const unpair = () => {
     setUnpairing(true);
     void sessions.forget().finally(() => setUnpairing(false));
@@ -169,7 +173,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
         <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Version ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
-        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, offline, unpair)} />
+        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, offline, unpair)} />
       </Section>
     </Screen>
   );
@@ -257,6 +261,7 @@ export function PhoneScreen() {
   const remote = useRemote();
   const scopes = useScopes();
   const autoAccept = useStore(remote.drops.autoAccept);
+  const now = useNow(60_000);
   const startWithoutAsking = (on: boolean) => {
     remote.drops.setAutoAccept(on);
     toast.show(on ? "Files from your Mac start right away" : "Vitals asks before each transfer");
@@ -265,7 +270,7 @@ export function PhoneScreen() {
     <Screen>
       <Section>
         <Row icon="deviceMobile" title="Name" trailing={{ kind: "value", text: deviceInfo().name }} />
-        <Row icon="qrCode" title="Paired" trailing={{ kind: "value", text: formatDateTime(remote.credentials.pairedAt) }} />
+        <Row icon="qrCode" title={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} />
       </Section>
       <Section title="What it can do" meta={SCOPES.every((item) => scopes.includes(item.scope)) ? "Everything is allowed" : undefined}>
         {SCOPES.map((item) => (

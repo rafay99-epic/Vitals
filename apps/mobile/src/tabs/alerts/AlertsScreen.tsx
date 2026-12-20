@@ -35,8 +35,8 @@ const sortOf = (alert: Alert | undefined): SortBy => (alert !== undefined && byM
 
 /** What to do about an alert Calm it down can't act on, in the rule's own terms: the action first, then the other way out or why it is yours to do. */
 const CANT_CALM: Record<AlertRuleKind, string> = {
-  agentOverload: `Quit agents you don't need, or open ${GROUP.agents.name} and slow one down.`,
-  emulatorStack: `Quit emulators you don't need, or open ${GROUP.emulators.name} and slow one down.`,
+  agentOverload: `Quit agents you don't need, or open ${GROUP.agents.name} and slow them down.`,
+  emulatorStack: `Quit emulators you don't need, or open ${GROUP.emulators.name} and slow them down.`,
   memoryPressure: "Quit an app to free memory. Vitals can't calm this one.",
   swapGrowth: "Quit an app to free memory. Vitals can't calm this one.",
   cpuSaturated: "Quit an app to free the CPU. Vitals can't calm this one.",
@@ -73,18 +73,17 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
   if (alert.plan.actions.length === 0) {
     const group = RULE_GROUP[alert.rule];
     const used = group === undefined ? "" : usageLine(totalsOf(groups, group), cores);
-    // The note reads as part of the status above it and stays offline, grey like it; the ways out need the Mac, so they show only while it answers.
+    // The note points at the rows under it, and those need the Mac, so offline neither shows.
+    if (!online) return null;
     return (
       <>
-        <Txt variant="footnote" tone={online ? "text2" : "text3"}>{CANT_CALM[alert.rule]}</Txt>
-        {online ? (
-          <Section>
-            {group === undefined ? null : (
-              <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={used === "" ? undefined : used} detailTone="text" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group, sortBy })} />
-            )}
-            <QuitAnApp sortBy={sortBy} />
-          </Section>
-        ) : null}
+        <Txt variant="footnote" tone="text2">{CANT_CALM[alert.rule]}</Txt>
+        <Section>
+          {group === undefined ? null : (
+            <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={used === "" ? undefined : used} detailTone="text" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group, sortBy })} />
+          )}
+          <QuitAnApp sortBy={sortBy} />
+        </Section>
       </>
     );
   }

@@ -1,8 +1,10 @@
 import { sessions } from "@vitals/app/connection/session.ts";
+import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { haptics } from "@vitals/app/lib/haptics.ts";
 import { notificationPermission, requestNotifications } from "@vitals/app/notifications/alerts.ts";
 import { startAlertWatch } from "@vitals/app/notifications/background.ts";
 import type { PermissionState } from "@vitals/app/notifications/permission.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { useEffect, useState } from "react";
 
 import { Banner, Button, List, Row } from "../kit/parts.tsx";
@@ -10,9 +12,6 @@ import { useMac } from "../lib/remote.ts";
 import { Headline, Outcome, Page } from "./Page.tsx";
 
 const finish = () => sessions.finishWelcome();
-
-/** Where the Tailscale route is set up; said once, here, rather than on Find. */
-const AWAY = "Away from home it uses Tailscale. Set it up in Settings, Connection.";
 
 /** Step 3: asks for notifications, so the Mac's alerts reach the phone with the app closed. */
 function AllowAlerts() {
@@ -54,10 +53,14 @@ function AllowAlerts() {
 
 /**
  * Right after pairing: which Mac this phone now watches, then the notifications ask when it's still open. With no
- * ask to follow, this page is the last step. The Mac's name shows once it is known, never its address.
+ * ask to follow, this page is the last step. The Mac's name shows once it is known, never its address. With no
+ * Tailscale route saved yet, Set up away from home ends onboarding and `onAway` opens Settings, Connection; with one,
+ * the page says so.
  */
-export function PairedFlow() {
+export function PairedFlow({ onAway }: { readonly onAway: () => void }) {
   const mac = useMac();
+  // The same saved route Settings, Connection reads as "Not set up".
+  const away = useStore(useRemote().link).baseUrl !== null;
   const [permission, setPermission] = useState<PermissionState | null>(null);
   const [step, setStep] = useState<"paired" | "alerts">("paired");
 
@@ -70,15 +73,20 @@ export function PairedFlow() {
   if (step === "alerts") return <AllowAlerts />;
   const next = () => (permission === "prompt" ? setStep("alerts") : finish());
   const last = permission !== null && permission !== "prompt";
-  const ready = mac === null ? "Live readings start now. Alerts, files and controls are ready." : `This phone now watches ${mac.name}. Live readings start now, and alerts, files and controls are ready.`;
+  const watches = `This phone now watches ${mac?.name ?? "your Mac"}.`;
+  const setUpAway = () => {
+    onAway();
+    finish();
+  };
   return (
     <Outcome
       icon="checkCircle"
       tone="success"
       step={last ? "Step 3 of 3" : undefined}
       title="Paired"
-      body={`${ready} ${AWAY}`}
+      body={away ? `${watches} Away from home it uses Tailscale.` : watches}
       primary={<Button label="Continue" busy={permission === null} onPress={next} />}
+      secondary={away ? undefined : <Button type="tertiary" size="md" label="Set up away from home" onPress={setUpAway} />}
     />
   );
 }

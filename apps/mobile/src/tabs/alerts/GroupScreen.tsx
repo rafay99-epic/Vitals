@@ -13,7 +13,7 @@ import { toast } from "../../kit/toast.tsx";
 import { useAccess, useCores } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
-import { endAll, GROUP, isGroup, usage } from "./groups.ts";
+import { forAll, GROUP, isGroup, usage } from "./groups.ts";
 import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 
 type Props = NativeStackScreenProps<AlertsStackParams, "Group">;
@@ -53,6 +53,17 @@ const SETTLE_MS = 3000;
 /** The Mac took the order and tried it, even if some processes refused. Rejected or cancelled orders touched nothing. */
 const tried = (receipt: CommandReceipt | null): receipt is CommandReceipt => receipt !== null && receipt.status !== "rejected" && receipt.status !== "cancelled";
 
+/** The order landed: the Mac has it or did it. Anything else was shown by `Remote.run` or touched nothing. */
+const reached = (receipt: CommandReceipt | null): boolean => receipt !== null && (receipt.status === "done" || receipt.status === "running" || receipt.status === "pending");
+
+/** Pause all or Slow all down, and the order that puts it back. */
+type CalmAll = "pause" | "throttle";
+
+const CALM_ALL: Record<CalmAll, { readonly undo: "resume" | "unthrottle"; readonly done: (label: string) => string; readonly undone: (label: string) => string }> = {
+  pause: { undo: "resume", done: (label) => `Paused ${label}`, undone: (label) => `Resumed ${label}` },
+  throttle: { undo: "unthrottle", done: (label) => `Slowed ${label} down`, undone: (label) => `${label}: back to normal priority` },
+};
+
 const sentText = (ending: Ending): string => (ending.action === "kill" ? `${ending.label} force quit` : `Asked ${ending.label} to quit`);
 
 /**
@@ -67,7 +78,7 @@ const outcome = (ending: Ending, snapshot: ProcessesSnapshot): { readonly text: 
   return { text: `${String(left)} of ${String(all)} ${ending.name} processes ${left === 1 ? "hasn't" : "haven't"} closed`, bad: true };
 };
 
-/** What one process group is made of right now, sorted by what the alert is about. Each program opens a sheet to quit all of it or see it in Apps. */
+/** What one process group is made of right now, sorted by what the alert is about. Each program opens a sheet to pause, slow, quit all of it or see it in Apps. */
 export function GroupScreen({ route, navigation }: Props) {
   const remote = useRemote();
   // Try again starts the list over, watch and all.
@@ -90,6 +101,8 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
   // Quits under way: their rows show busy until a list taken after they settled says what is left.
   const endings = useRef<ReadonlyArray<Ending>>([]);
   const [ending, setEnding] = useState<ReadonlySet<string>>(() => new Set());
+  // Pauses and slowdowns on their way: their rows show busy until the Mac answers.
+  const [calming, setCalming] = useState<ReadonlySet<string>>(() => new Set());
   const track = useCallback((next: ReadonlyArray<Ending>) => {
     endings.current = next;
     setEnding(new Set(next.map((entry) => entry.name)));
@@ -121,12 +134,27 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
   const end = (program: Program, action: EndAction) => {
     const sent: Ending = { name: program.name, label: named(program), action, targets: program.targets, from: null };
     track([...endings.current, sent]);
-    void Promise.all(endAll(program.targets, action).map((command) => remote.run(command))).then((receipts) => {
+    void Promise.all(forAll(program.targets, action).map((command) => remote.run(command))).then((receipts) => {
       // Already confirmed as sent when the screen was left.
       if (!endings.current.includes(sent)) return;
       const landed = receipts.filter(tried);
       const rest = endings.current.filter((entry) => entry !== sent);
       track(landed.length === 0 ? rest : [...rest, { ...sent, from: Math.max(...landed.map((receipt) => receipt.finishedAt ?? receipt.createdAt)) + SETTLE_MS }]);
+    });
+  };
+  /** Pauses or slows every process of one program; once it lands the toast offers Undo, which sends resume or unthrottle. */
+  const calm = (program: Program, action: CalmAll) => {
+    const label = named(program);
+    const words = CALM_ALL[action];
+    const runAll = (kind: CalmAll | "resume" | "unthrottle") => Promise.all(forAll(program.targets, kind).map((command) => remote.run(command))).then((receipts) => receipts.some(reached));
+    setCalming((last) => new Set([...last, program.name]));
+    void runAll(action).then((ok) => {
+      setCalming((last) => new Set([...last].filter((name) => name !== program.name)));
+      if (!ok) return;
+      toast.show(words.done(label), {
+        action: "Undo",
+        onAction: () => void runAll(words.undo).then((back) => (back ? toast.show(words.undone(label)) : undefined)),
+      });
     });
   };
   if (!online) {
@@ -155,8 +183,16 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
               title={program.name}
               detail={`${program.count === 1 ? "1 process" : `${String(program.count)} processes`}${program.calmed ? " · calmed" : ""}`}
               trailing={{ kind: "value", text: usage(program, cores), tone: "text2", more: true }}
-              busy={ending.has(program.name)}
-              onPress={() => sheet.open(programSheet(program, group, (action) => end(program, action), () => navigation.navigate("Apps", { query: program.name })))}
+              busy={ending.has(program.name) || calming.has(program.name)}
+              onPress={() =>
+                sheet.open(
+                  programSheet(program, group, {
+                    onEnd: (action) => end(program, action),
+                    onCalm: (action) => calm(program, action),
+                    onShow: () => navigation.navigate("Apps", { query: program.name }),
+                  }),
+                )
+              }
             />
           ))}
         </Section>
@@ -182,19 +218,27 @@ const confirm = (title: string, message: string, action: string, onConfirm: () =
   ]);
 };
 
+type SheetActions = { readonly onEnd: (action: EndAction) => void; readonly onCalm: (action: CalmAll) => void; readonly onShow: () => void };
+
 /**
- * Every process of one program at once: Quit all and Force quit all (`onEnd` sends them, asked first), and Show in
- * Apps. Quitting needs the destructive scope and never touches System processes.
+ * Every process of one program at once: Pause all and Slow all down (`onCalm`, each undone from its toast), Quit all
+ * and Force quit all (`onEnd`, asked first), and Show in Apps. Pausing and slowing need the operate scope, quitting the
+ * destructive one; none of them touches System processes.
  */
-function programSheet(program: Program, group: ProcessGroupId, onEnd: (action: EndAction) => void, onShow: () => void) {
+function programSheet(program: Program, group: ProcessGroupId, { onEnd, onCalm, onShow }: SheetActions) {
   return function ProgramSheet() {
     const access = useAccess();
     const theme = useTheme();
+    const canCalm = access.operate && group !== "protected";
     const canEnd = access.destructive && group !== "protected";
     const one = program.count === 1;
     const show = () => {
       sheet.close();
       onShow();
+    };
+    const calm = (action: CalmAll) => {
+      sheet.close();
+      onCalm(action);
     };
     return (
       <>
@@ -202,6 +246,8 @@ function programSheet(program: Program, group: ProcessGroupId, onEnd: (action: E
         {group === "protected" ? <Note>macOS needs these. Vitals does not quit them.</Note> : null}
         {group !== "protected" && !access.destructive ? <Note>Quitting is off for this phone. Turn it on in Vitals on the Mac.</Note> : null}
         <List>
+          {canCalm ? <Row icon="pause" title={one ? "Pause" : `Pause all ${String(program.count)}`} detail="Stops using the Mac until resumed" onPress={() => calm("pause")} /> : null}
+          {canCalm ? <Row icon="hourglassMedium" title={one ? "Slow down" : `Slow all ${String(program.count)} down`} detail="Runs at a lower priority" onPress={() => calm("throttle")} /> : null}
           {canEnd ? (
             <Row
               icon="x"
@@ -217,7 +263,7 @@ function programSheet(program: Program, group: ProcessGroupId, onEnd: (action: E
               title={one ? "Force quit" : `Force quit all ${String(program.count)}`}
               titleTone="error"
               detail="Stops at once. Unsaved work is lost."
-              onPress={() => confirm(`Force quit ${named(program)}?`, one ? "It stops at once. Unsaved work is lost." : "They stop at once. Unsaved work is lost.", "Force Quit", () => onEnd("kill"))}
+              onPress={() => confirm(`Force quit ${named(program)}?`, one ? "It stops at once. Unsaved work is lost." : "They stop at once. Unsaved work is lost.", "Force quit", () => onEnd("kill"))}
             />
           ) : null}
           <Row icon="appWindow" title="Show in Apps" trailing={{ kind: "chevron" }} onPress={show} />
