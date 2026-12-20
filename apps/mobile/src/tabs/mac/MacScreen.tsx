@@ -220,7 +220,7 @@ const UNDO = { command: { _tag: "UndoCalm" }, done: "Back to normal priority" } 
 
 /** Opens the Alerts tab, where an alert's whole story is. */
 const openAlerts = (): void => {
-  if (navigationRef.isReady()) navigationRef.navigate("AlertsTab", { screen: "Alerts" });
+  if (navigationRef.isReady()) navigationRef.navigate("AlertsTab", { screen: "Alerts", pop: true });
 };
 
 /** The Mac's open alert, calmed straight from here: nothing is closed and Undo puts it back, so it doesn't ask first. The row itself opens Alerts. */

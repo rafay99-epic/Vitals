@@ -85,9 +85,6 @@ const linking: LinkingOptions<TabParams> = {
   },
 };
 
-/** Each tab root has one fixed id, so going to it from deeper in its stack pops back instead of pushing a copy. */
-const ROOT = (): string => "root";
-
 const MacStack = createNativeStackNavigator<MacStackParams>();
 const FilesStack = createNativeStackNavigator<FilesStackParams>();
 const AlertsStack = createNativeStackNavigator<AlertsStackParams>();
@@ -119,7 +116,7 @@ function MacNavigator() {
   const { native } = useStackOptions();
   return (
     <MacStack.Navigator screenOptions={native}>
-      <MacStack.Screen name="Mac" component={MacScreen} getId={ROOT} options={{ title: "Mac" }} />
+      <MacStack.Screen name="Mac" component={MacScreen} options={{ title: "Mac" }} />
       {/* Each reading is its own screen, so opening another never reuses this one's scroll or range. */}
       <MacStack.Screen name="Channel" component={ChannelScreen} getId={({ params }) => params.channel} options={{ headerLargeTitle: false }} />
       <MacStack.Screen name="Apps" component={AppsScreen} options={{ headerLargeTitle: false, title: "Apps" }} />
@@ -135,7 +132,7 @@ function FilesNavigator() {
   const page = { ...native, headerLargeTitle: false };
   return (
     <FilesStack.Navigator screenOptions={page}>
-      <FilesStack.Screen name="Files" component={FilesScreen} getId={ROOT} options={{ ...native, title: "Files" }} />
+      <FilesStack.Screen name="Files" component={FilesScreen} options={{ ...native, title: "Files" }} />
       <FilesStack.Screen name="Clipboard" component={ClipboardScreen} options={{ title: "Clipboard" }} />
       <FilesStack.Screen name="Folder" component={FolderScreen} />
       <FilesStack.Screen name="Recent" component={RecentScreen} />
@@ -149,7 +146,7 @@ function AlertsNavigator() {
   const { native } = useStackOptions();
   return (
     <AlertsStack.Navigator screenOptions={native}>
-      <AlertsStack.Screen name="Alerts" component={AlertsScreen} getId={ROOT} options={{ title: "Alerts" }} />
+      <AlertsStack.Screen name="Alerts" component={AlertsScreen} options={{ title: "Alerts" }} />
       <AlertsStack.Screen name="Calmed" component={CalmedScreen} options={{ title: "Calmed", headerLargeTitle: false }} />
       <AlertsStack.Screen name="Group" component={GroupScreen} options={{ title: "", headerLargeTitle: false }} />
       <AlertsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ title: "Alert rules", headerLargeTitle: false }} />
@@ -163,7 +160,7 @@ function SettingsNavigator() {
   const page = { ...native, headerLargeTitle: false };
   return (
     <SettingsStack.Navigator screenOptions={native}>
-      <SettingsStack.Screen name="Settings" component={SettingsScreen} getId={ROOT} options={{ title: "Settings" }} />
+      <SettingsStack.Screen name="Settings" component={SettingsScreen} options={{ title: "Settings" }} />
       <SettingsStack.Screen name="Connection" component={ConnectionScreen} options={{ ...page, title: "Connection" }} />
       <SettingsStack.Screen name="Appearance" component={AppearanceScreen} options={{ ...page, title: "Appearance" }} />
       <SettingsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ ...page, title: "Alert rules" }} />

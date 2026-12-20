@@ -64,7 +64,7 @@ export const openClipboard = (): void => {
 };
 
 export const openFiles = (): void => {
-  if (navigationRef.isReady()) navigationRef.navigate("FilesTab", { screen: "Files" });
+  if (navigationRef.isReady()) navigationRef.navigate("FilesTab", { screen: "Files", pop: true });
 };
 
 export const openPreview = (params: FilesStackParams["Preview"]): void => {
