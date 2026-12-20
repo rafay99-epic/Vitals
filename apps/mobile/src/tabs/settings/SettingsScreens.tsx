@@ -27,9 +27,10 @@ import { holdsInBackground } from "vitals-share";
 import { openCheck } from "../../ConnectionCheck.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import type { Tone } from "../../kit/Text.tsx";
-import { List, Note, Row, Screen, Section, Status } from "../../kit/parts.tsx";
+import { List, Note, Row, Screen, Section, Status, TextAction } from "../../kit/parts.tsx";
 import { appearance, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
+import { isOffer, useMyDrops } from "../../lib/drops.ts";
 import { useMac } from "../../lib/remote.ts";
 import { errorReports, setErrorReports } from "../../lib/reporting.ts";
 import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSharedFolder, setSharePhotos, shareThisPhone, sharedFolders, shareFiles, sharePhotos } from "../../lib/share.ts";
@@ -42,8 +43,9 @@ const LINK_TONE: Record<LinkTone, Tone> = { live: "text2", away: "text2", quiet:
 
 const APPEARANCE_WORD = { system: "Match phone", light: "Light", dark: "Dark" } as const;
 
-const confirmUnpair = () =>
-  Alert.alert("Unpair this phone?", "You will need a new code from the Mac to connect again.", [
+/** `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. */
+const confirmUnpair = (busy: boolean) =>
+  Alert.alert("Unpair this phone?", `You will need a new code from the Mac to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}`, [
     { text: "Cancel", style: "cancel" },
     { text: "Unpair", style: "destructive", onPress: () => void sessions.forget() },
   ]);
@@ -72,7 +74,7 @@ const usePermission = (): [PermissionState | null, () => void] => {
 const ALERTS_FROM_MAC = "When memory is tight, the Mac runs hot, or too many agents run";
 
 /**
- * Notifications in one row: allowed shows as a value, off asks right here, blocked opens the phone's settings.
+ * Notifications in one row: off asks right here; allowed and blocked open the phone's settings for this app.
  * Coming back from those settings reads the permission again, and the background watch starts once it's allowed.
  */
 function NotificationsRow() {
@@ -99,6 +101,8 @@ function NotificationsRow() {
       return <Row icon="bell" title="Notifications" detail={ALERTS_FROM_MAC} trailing={trailing} onPress={allow} />;
     case "denied":
       return <Row icon="bell" title="Notifications" detail="Turn them on in the phone's settings" trailing={trailing} onPress={() => void Linking.openSettings()} />;
+    case "granted":
+      return <Row icon="bell" title="Notifications" trailing={trailing} onPress={() => void Linking.openSettings()} />;
     default:
       return <Row icon="bell" title="Notifications" trailing={trailing} />;
   }
@@ -111,6 +115,9 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const link = useLink();
   const update = useUpdateStatus();
   const look = useStore(appearance);
+  const me = remote.credentials.deviceId;
+  const underway = useMyDrops().some((drop) => !isOffer(drop, me));
+  const queued = useStore(remote.drops.outbox).length > 0;
   return (
     <Screen>
       <Status icon="desktopTower" tone="neutral" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
@@ -119,14 +126,14 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
         <NotificationsRow />
         <Row icon="slidersHorizontal" title="Alert rules" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("AlertRules")} />
         <Row icon="circleHalf" title="Appearance" trailing={{ kind: "value", text: APPEARANCE_WORD[look] }} onPress={() => navigation.navigate("Appearance")} />
-        <Row icon="downloadSimple" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
+        <Row icon="cloudArrowUp" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
       </Section>
       <Section>
         <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: deviceInfo().name }} onPress={() => navigation.navigate("Phone")} />
         <Row icon="question" title="Help" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
-        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} onPress={confirmUnpair} />
+        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} onPress={() => confirmUnpair(underway || queued)} />
       </Section>
     </Screen>
   );
@@ -144,9 +151,10 @@ function BuiltInTailscale() {
     remote.setBuiltInTailscale(true);
     void startTunnel({ ...link, builtInTailscale: true });
   };
-  const value = { Off: "Turn on", Starting: "Starting", NeedsLogin: "Sign in", Ready: "On", Failed: "Try again" }[state._tag];
-  const idle = state._tag === "Ready" || state._tag === "Starting";
-  return <Row icon="deviceMobile" title="Built-in Tailscale" detail={state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed"} trailing={{ kind: "value", text: value, tone: state._tag === "Ready" ? "text2" : "text" }} onPress={idle ? undefined : press} />;
+  const detail = state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed";
+  // What can be done next is a tappable word; a state that only reads (Starting, On) stays a plain value.
+  const action = { Off: "Turn on", Starting: null, NeedsLogin: "Sign in", Ready: null, Failed: "Try again" }[state._tag];
+  return <Row icon="shareNetwork" title="Built-in Tailscale" detail={detail} trailing={action === null ? { kind: "value", text: state._tag === "Ready" ? "On" : "Starting", tone: state._tag === "Ready" ? "text2" : "text3" } : { kind: "custom", node: <TextAction label={action} onPress={press} /> }} />;
 }
 
 interface RouteRow {

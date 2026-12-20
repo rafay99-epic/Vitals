@@ -54,8 +54,8 @@ export function EnterCodeScreen({ busy, error, codeError, onBack }: { readonly b
       <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on the Mac, open Remote, then Pair new device. Type the address and code shown there." />
       <View style={styles.fields}>
         <View style={styles.field}>
-          <Txt variant="label" tone="text2">Mac address</Txt>
-          <TextField value={address} onChangeText={setAddress} placeholder="your-mac.tailnet.ts.net" label="Mac address" keyboardType="url" />
+          <Txt variant="label" tone="text2">Address shown on your Mac</Txt>
+          <TextField value={address} onChangeText={setAddress} placeholder="http://192.168.1.20:47810" label="Address shown on your Mac" keyboardType="url" />
         </View>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>

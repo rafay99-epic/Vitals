@@ -3,7 +3,7 @@ import type { Alert, AlertRuleKind } from "@vitals/contracts";
 /** Plain-language names for alert rules, the same in the app and in the notification shade. */
 export const ALERT_TITLE: Record<AlertRuleKind, string> = {
   memoryPressure: "Memory is full",
-  swapGrowth: "Swap keeps growing",
+  swapGrowth: "Memory on disk keeps growing",
   cpuSaturated: "CPU is maxed out",
   agentOverload: "Too many agents",
   emulatorStack: "Emulators short on memory",

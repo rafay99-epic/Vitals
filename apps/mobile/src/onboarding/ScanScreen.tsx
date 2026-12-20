@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   topRight: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: radius.l },
   bottomLeft: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: radius.l },
   bottomRight: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: radius.l },
-  close: { position: "absolute", left: 16, width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  close: { position: "absolute", left: 16, width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   panel: { position: "absolute", left: 16, right: 16, padding: 16, gap: 6, borderRadius: radius.xl },
   busy: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 4 },
   enter: { marginLeft: -16, marginBottom: -8 },

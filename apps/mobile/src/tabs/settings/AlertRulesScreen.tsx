@@ -30,7 +30,7 @@ const heatLevel = named({ 1: "Warm", 2: "Hot", 3: "Too hot" });
 /** Per rule: the sheet's question, its presets, and `limit`, the rule's limit as the start of a sentence ("Above 4 GB and growing"). */
 const LIMITS: Record<GuardRuleKind, { readonly question: string; readonly scale: Scale; readonly limit: (value: number) => string }> = {
   memoryPressure: { question: "When memory is", scale: { values: [1, 2], label: memoryLevel }, limit: memoryLevel },
-  swapGrowth: { question: "When swap is above", scale: { values: [2, 4, 8, 16], label: (gb) => `${String(gb)} GB and growing` }, limit: (gb) => `Above ${String(gb)} GB and growing` },
+  swapGrowth: { question: "When memory on disk is above", scale: { values: [2, 4, 8, 16], label: (gb) => `${String(gb)} GB and growing` }, limit: (gb) => `Above ${String(gb)} GB and growing` },
   cpuSaturated: { question: "When CPU is above", scale: { values: [80, 90, 95], label: (percent) => `${String(percent)}%` }, limit: (percent) => `Above ${String(percent)}%` },
   agentOverload: { question: "When this many agents run", scale: { values: [4, 6, 8, 12, 16], label: orMore }, limit: orMore },
   emulatorStack: { question: "When this many emulators run under pressure", scale: { values: [2, 3, 4], label: orMore }, limit: (count) => `${orMore(count)} under pressure` },

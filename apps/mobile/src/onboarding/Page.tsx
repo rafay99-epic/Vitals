@@ -91,8 +91,8 @@ export function Outcome({ icon, tone, step, title, body, footer, onBack }: { rea
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  bar: { height: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center" },
-  back: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  bar: { height: 48, paddingHorizontal: 8, flexDirection: "row", alignItems: "center" },
+  back: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 24 },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   headline: { gap: 8 },
