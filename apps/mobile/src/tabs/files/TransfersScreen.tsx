@@ -80,7 +80,7 @@ interface Group {
 }
 
 /**
- * Transfers under way (running, then queued) under "Moving" with their count, then a Received / Sent switch showing
+ * Transfers under way (running, then queued) under "Moving", counted when there are several, then a Received / Sent switch showing
  * one history list, newest first, Received first. The note on leaving Vitals shows only while bytes actually move.
  * Offers wait in the TransferBar. With nothing under way and no history at all, one empty state.
  */
@@ -120,10 +120,16 @@ export function TransfersScreen() {
       renderItem={({ item }) => <ItemRow item={item} now={now} />}
       ItemSeparatorComponent={Line}
       renderSectionHeader={({ section }) =>
-        section.key === "now" ? <Section title="Moving" meta={String(section.data.length)}>{null}</Section> : <Segmented options={sides} value={side} onChange={setSide} />
+        section.key === "now" ? (
+          <Section title="Moving" meta={section.data.length > 1 ? String(section.data.length) : undefined}>{null}</Section>
+        ) : (
+          <View style={moving.length === 0 ? null : { marginTop: 16 }}>
+            <Segmented options={sides} value={side} onChange={setSide} />
+          </View>
+        )
       }
       renderSectionFooter={({ section }) => {
-        if (section.key === "now") return counts.moving === 0 ? null : <View style={{ paddingTop: 4 }}><Txt variant="footnote" tone="text3">{transfersNote}</Txt></View>;
+        if (section.key === "now") return counts.moving === 0 ? null : <View style={{ paddingTop: 8, paddingBottom: 16 }}><Txt variant="footnote" tone="text3">{transfersNote}</Txt></View>;
         if (section.data.length > 0) return null;
         if (side === "in") return <Row title="On the Mac, right-click a file and choose Send to Phone" titleTone="text3" />;
         return <Row title="Nothing sent yet" titleTone="text3" trailing={canSend ? { kind: "custom", node: <TextAction label="Send files" onPress={sendFiles} /> } : { kind: "none" }} />;

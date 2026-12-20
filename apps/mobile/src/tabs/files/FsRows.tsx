@@ -149,7 +149,7 @@ export const EntryRow = memo(function EntryRow({
         <Check on={selected} />
       ) : more === undefined ? null : (
         <Pressable onPress={more} hitSlop={MORE_SLOP} accessibilityRole="button" accessibilityLabel={`More for ${entry.name}`} android_ripple={{ color: theme.selected, borderless: true }} style={styles.more}>
-          <Icon name="dotsThree" size={20} color={theme.text3} />
+          <Icon name="dotsThree" size={22} color={theme.text2} />
         </Pressable>
       )}
     </Pressable>

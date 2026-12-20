@@ -99,7 +99,7 @@ export function TransferRow({
 /**
  * One drop under way: its name, how far, Try again or Pause/Resume, and Cancel. Tapping opens its sheet. `more`
  * names how many others run beside it, for the dock that shows only the newest. In a list it lines up with the
- * other rows and keeps two lines for its progress.
+ * other rows and keeps two lines for its progress, time left on the second; docked it stays on one.
  */
 export function Running({ drop, me, more = 0, docked = false }: { readonly drop: Drop; readonly me: DeviceId; readonly more?: number; readonly docked?: boolean }) {
   const remote = useRemote();
@@ -124,7 +124,7 @@ export function Running({ drop, me, more = 0, docked = false }: { readonly drop:
       tint={tint ?? theme.brandText}
       bar={tint ?? theme.progress}
       title={`${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`}
-      line={liveLine(live, holdLine(drop, live, outgoing, online), online, left)}
+      line={liveLine(live, holdLine(drop, live, outgoing, online), online, left, !docked)}
       tone={lineTone(failed, stopped, online)}
       progress={live === null || live.total === 0 ? 0 : live.done / live.total}
       controls={[...first, { icon: "x", label: "Cancel transfer", onPress: () => confirmCancel(drop, live, outgoing, () => void remote.drops.cancel(drop.id)) }]}

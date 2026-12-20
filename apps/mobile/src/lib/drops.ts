@@ -201,14 +201,19 @@ export const askCancel = (label: string, detail: string, cancel: () => void): vo
   ]);
 
 /**
- * What cancelling a drop leaves. Past halfway it names what is already across: "265 of 400 MB is already here."
- * Otherwise where the files that made it stay: nothing for one incoming file, Downloads › Vitals (the phone's own
- * folder) for several, the Mac for a send (a relayed send stops there too).
+ * What cancelling a drop leaves: where the files that made it stay. Nothing for one incoming file, the phone's own
+ * folder for several, the Mac for a send (a relayed send stops there too). Past halfway it leads with what is already
+ * across: "265 of 400 MB is already here. Cancelling throws it away." for one incoming file.
  */
 const cancelDetail = (drop: Drop, live: DropLive | null, outgoing: boolean): string => {
-  if (live !== null && live.total > 0 && live.done * 2 > live.total) return `${formatAmount(live.done, live.total, false)} is already ${outgoing ? "sent" : "here"}.`;
+  const one = drop.files.length === 1;
+  if (live !== null && live.total > 0 && live.done * 2 > live.total) {
+    const amount = formatAmount(live.done, live.total, false);
+    if (outgoing) return `${amount} is sent. Finished files stay on your Mac.`;
+    return one ? `${amount} is already here. Cancelling throws it away.` : `${amount} is here. Finished files stay in ${savedTo}.`;
+  }
   if (outgoing) return "Files already sent stay on your Mac.";
-  return drop.files.length === 1 ? "Nothing is saved yet." : `Files already here stay in ${savedTo}.`;
+  return one ? "Nothing is saved yet." : `Files already here stay in ${savedTo}.`;
 };
 
 /** Cancel for a drop, saying what it leaves behind. */
@@ -330,9 +335,10 @@ const amountThen = (live: DropLive | null, word: string): string => (live !== nu
  * share). A drop still moving on a confirmed route while the Mac can't be reached loses the percent and the time
  * left, since a frozen number reads as progress, and says it still moves: "109 of 400 MB · still moving on Wi-Fi".
  * A drop sitting still or one that failed keeps its amount: "342 of 400 MB · Paused", "109 of 400 MB · Didn't
- * finish". Each part keeps its words together, so a wrap only falls at " · ".
+ * finish". Each part keeps its words together, so a wrap only falls at " · ". `split` (list rows, never the dock)
+ * puts time left on a line of its own, "109 of 400 MB · Wi-Fi" then "about 2 min left", so no line ends in " ·".
  */
-export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean, left: string | null = null): string => {
+export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean, left: string | null = null, split = false): string => {
   if (live?.failed === true) return amountThen(live, "Didn't finish");
   if (hold !== null) return hold.still ? amountThen(live, hold.text) : hold.text;
   if (live === null) return "Starting";
@@ -340,8 +346,10 @@ export const liveLine = (live: DropLive | null, hold: Hold | null, online: boole
   const timed = online && left !== null;
   const amount = formatAmount(live.done, live.total, online && !timed).split(" · ");
   const route = live.route === null ? null : live.route === "lan" ? "Wi-Fi" : "Tailscale";
-  const parts = online ? [...amount, route, timed ? left : null] : [...amount, route === null ? null : `still moving on ${route}`];
-  return parts.filter((part) => part !== null).map(glued).join(" · ");
+  const parts = online ? [...amount, route] : [...amount, route === null ? null : `still moving on ${route}`];
+  const head = parts.filter((part) => part !== null).map(glued).join(" · ");
+  if (!timed) return head;
+  return `${head}${split ? "\n" : " · "}${glued(left)}`;
 };
 
 /** The tone of a drop's line: failed in red, paused in amber, grey otherwise and whenever the Mac can't be reached. */

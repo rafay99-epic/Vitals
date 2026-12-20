@@ -71,7 +71,7 @@ function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me:
         <Txt variant="footnote" tone="text3" lines={1}>{line}</Txt>
       </View>
       {clip.pinned ? <Icon name="pushPin" size={16} color={theme.brandText} /> : null}
-      <Icon name="dotsThree" size={20} color={theme.text3} />
+      <Icon name="dotsThree" size={22} color={theme.text2} />
     </Pressable>
   );
 }
@@ -79,13 +79,16 @@ function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me:
 /** Takes a 36 dp chip to a 48 dp target. Chips sit edge to edge, their own padding apart, so the slop reaches only up and down. */
 const CHIP_SLOP = { top: 6, bottom: 6, left: 0, right: 0 } as const;
 
-/** A filter above the history: the picked one on the segment fill with a ring and full-strength text; the rest bare and grey. */
+/**
+ * A filter above the history: the picked one on the segment fill with a ring and full-strength text; the rest bare and
+ * grey. The count sits beside the label in the same tone, set apart by weight (600 against 400).
+ */
 function FilterChip({ label, count, on, onPress }: { readonly label: string; readonly count: number; readonly on: boolean; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
     <Pressable onPress={onPress} hitSlop={CHIP_SLOP} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${String(count)}`} android_ripple={{ color: theme.selected }} style={[styles.chip, on ? { backgroundColor: theme.segment, borderColor: theme.ring } : styles.chipOff]}>
       <Txt variant="label" tone={on ? "text" : "text2"}>{label}</Txt>
-      <Txt variant="label" tone={on ? "text2" : "text3"} tabular>{String(count)}</Txt>
+      <Txt variant="label" tone={on ? "text" : "text3"} tabular style={styles.count}>{String(count)}</Txt>
     </Pressable>
   );
 }
@@ -177,6 +180,9 @@ function PasteRow({ disabled, onText, onImage }: { readonly disabled: boolean; r
 }
 
 const PASTE = "Paste what you copied";
+
+/** Where picked photos and files land on the Mac. */
+const TO_CLIPBOARD = "Copies to the Mac's clipboard";
 
 /** Pasted text joins whatever is already typed, after a space, so nothing typed is lost. */
 const withPasted = (draft: string, text: string): string => (draft.trim() === "" ? text : `${draft.trimEnd()} ${text}`);
@@ -354,8 +360,8 @@ export function ClipboardScreen() {
       {online || !canSend ? null : <Note>Sends when your Mac is back</Note>}
       <List>
         <PasteRow disabled={!canSend} onText={pasteText} onImage={pasteImage} />
-        <Row icon="image" title="Photos" disabled={!canFiles} onPress={() => pick(pickPhotos)} wide />
-        <Row icon="fileText" title="Files" disabled={!canFiles} onPress={() => pick(pickFiles)} wide />
+        <Row icon="image" title="Photos" detail={TO_CLIPBOARD} disabled={!canFiles} onPress={() => pick(pickPhotos)} wide />
+        <Row icon="fileText" title="Files" detail={TO_CLIPBOARD} disabled={!canFiles} onPress={() => pick(pickFiles)} wide />
       </List>
       {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note> : null}
       <TransferCard />
@@ -377,7 +383,7 @@ export function ClipboardScreen() {
       keyExtractor={(clip) => clip.id}
       renderItem={({ item }) => <ClipRow clip={item} me={me} now={now} onPress={() => sheet.open(clipSheet(item))} />}
       ItemSeparatorComponent={ClipLine}
-      renderSectionHeader={({ section }) => <Section title={section.title} meta={String(section.data.length)}>{null}</Section>}
+      renderSectionHeader={({ section }) => <Section title={section.title}>{null}</Section>}
       ListHeaderComponent={header}
       ListEmptyComponent={
         !showHistory ? undefined : clips.length === 0 || filter === "all" ? (
@@ -417,6 +423,7 @@ const styles = StyleSheet.create({
   fadeLeft: { left: 0 },
   fadeRight: { right: 0 },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, paddingHorizontal: 8, borderRadius: radius.full, borderWidth: 1, overflow: "hidden" },
+  count: { fontWeight: "400" },
   chipOff: { backgroundColor: "transparent", borderColor: "transparent" },
   oldText: { borderRadius: radius.m, padding: 12 },
 });
