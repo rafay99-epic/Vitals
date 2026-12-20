@@ -65,13 +65,13 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
             <Row icon="play" title="Resume" detail="Picks up where it stopped" onPress={() => run(act(row, "resume"), `${row.name} resumed`, { command: act(row, "pause"), done: `${row.name} paused` })} />
           ) : null}
           {row.group !== "protected" && access.operate && !row.paused ? (
-            <Row icon="pause" title="Pause" detail="Freezes it. Resume any time" onPress={() => run(act(row, "pause"), `${row.name} paused`, { command: act(row, "resume"), done: `${row.name} resumed` })} />
+            <Row icon="pause" title="Pause" detail="Freezes it. Resume any time." onPress={() => run(act(row, "pause"), `${row.name} paused`, { command: act(row, "resume"), done: `${row.name} resumed` })} />
           ) : null}
           {row.group !== "protected" && access.operate ? (
             row.throttled ? (
               <Row icon="arrowUp" title="Normal priority" detail="Back to full speed" onPress={() => run(act(row, "unthrottle"), `${row.name} back to normal`, { command: act(row, "throttle"), done: `${row.name} slowed down` })} />
             ) : (
-              <Row icon="arrowDown" title="Slow it down" detail="Runs when the Mac is idle" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
+              <Row icon="arrowDown" title="Slow it down" detail="Lets other apps go first" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
             )
           ) : null}
           {row.group !== "protected" && access.operate ? (

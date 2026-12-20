@@ -111,7 +111,10 @@ const coreLabel = (cores: ReadonlyArray<CoreSample>, index: number): string => {
   return `${kind ? "P" : "E"}${String(number)}`;
 };
 
-/** Every core in the stats grid's two columns. All the lines share one canvas over the grid, placed from the cells' layout. */
+/**
+ * Every core in the stats grid's two columns. All the lines share one canvas over the grid, placed from the cells'
+ * layout. A kept reading draws no lines, values only, like the hero.
+ */
 function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
   const remote = useRemote();
   const theme = useTheme();
@@ -133,7 +136,7 @@ function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
       {cores.map((core, index) => (
         <CoreCell key={core.id} label={coreLabel(cores, index)} value={core.percent} left={index % 2 === 0} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
       ))}
-      <SparkGrid source={remote.live.cores} count={cores.length} cells={cells} offset={offset} color={live ? channelColor(theme, "pulse") : theme.text3} width={SPARK.width} height={SPARK.height} max={100} />
+      {live ? <SparkGrid source={remote.live.cores} count={cores.length} cells={cells} offset={offset} color={channelColor(theme, "pulse")} width={SPARK.width} height={SPARK.height} max={100} /> : null}
     </View>
   );
 }
@@ -171,7 +174,7 @@ function PressDetail() {
   const parts: ReadonlyArray<Part> = [
     { key: "app", label: "App memory", value: memory.appBytes, color: hue, display: app },
     { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.55, display: wired },
-    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: theme.text2, display: compressed },
+    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: hue, shade: 0.3, display: compressed },
     { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: cached },
     { key: "free", label: "Free", value: memory.freeBytes, color: theme.surface2, track: true, display: free },
   ];
@@ -366,16 +369,17 @@ function TeleDetail() {
   const wifi = network?.wifi;
   const links = network?.links ?? [];
   const primary = network?.primaryInterface ?? null;
-  // The connection the Mac uses by its plain name ("Wi-Fi"), not its interface ("en0").
-  const using = primary === null ? "--" : (links.find((link) => link.name === primary)?.label ?? primary);
+  // The route the Mac uses goes in the Wi-Fi meta when it is Wi-Fi; Connections lists every other link, and the active
+  // one too when it isn't Wi-Fi (Ethernet), so the link in use always shows somewhere.
+  const wifiInUse = wifi !== undefined && links.some((link) => link.name === primary && link.kind === "wifi");
+  const others = links.filter((link) => !(wifiInUse && link.name === primary));
   return (
     <>
-      <Stats items={[{ key: "Using", value: using }]} />
       <Section title="Since the Mac started">
         <Stats items={[byteItem("Down", network?.totalInBytes), byteItem("Up", network?.totalOutBytes)]} />
       </Section>
       {wifi === undefined ? null : (
-        <Section title="Wi-Fi" meta={wifi.ssid}>
+        <Section title="Wi-Fi" meta={wifiInUse ? [wifi.ssid, "in use"].filter((part) => part !== undefined).join(" · ") : wifi.ssid}>
           <Stats
             items={[
               reading("Signal", wifi.rssi, 0, "dBm"),
@@ -386,9 +390,9 @@ function TeleDetail() {
           />
         </Section>
       )}
-      {links.length === 0 ? null : (
+      {others.length === 0 ? null : (
         <Section title="Connections">
-          {links.map((link) => (
+          {others.map((link) => (
             <Row key={link.name} title={link.label} trailing={{ kind: "value", text: link.active ? `${rateText(link.inBytesPerSec)} down · ${rateText(link.outBytesPerSec)} up` : "Idle", tone: !live ? "textStale" : link.active ? "text" : "text3" }} />
           ))}
         </Section>

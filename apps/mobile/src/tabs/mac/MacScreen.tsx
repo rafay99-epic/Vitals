@@ -21,7 +21,7 @@ import { type Theme, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useMacReset } from "../../lib/macReset.ts";
 import { alertTitle, send, useAccess, useMac } from "../../lib/remote.ts";
-import { type MacStackParams, navigationRef, openAlerts } from "../../navigation.ts";
+import { type MacStackParams, openAlerts } from "../../navigation.ts";
 import { useReach } from "../../Reach.tsx";
 import { LinkSheet } from "../files/SendSheets.tsx";
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
@@ -29,8 +29,8 @@ import { ago, shows } from "./freshness.ts";
 
 type Props = NativeStackScreenProps<MacStackParams, "Mac">;
 
-/** A tile's icon color: its vital's hue, or plain grey for Disk, which has no vital hue of its own. */
-type Accent = keyof Theme["chart"] | "text2";
+/** A tile's icon color: its vital's hue, or plain text color for Disk, which has no vital hue of its own (grey means stale). */
+type Accent = keyof Theme["chart"] | "text";
 
 /** A tile's `note` is a second fact under its number ("2.1 GB on disk"), `null` when the Mac doesn't report it. */
 type TileDef = { readonly channel: Channel; readonly icon: IconName; readonly accent: Accent; readonly note?: (sample: LiveSample | null) => string | null };
@@ -56,7 +56,7 @@ const TILES: ReadonlyArray<TileDef> = [
   { channel: "press", icon: "memory", accent: "memory", note: swapNote },
   { channel: "temp", icon: "thermometerSimple", accent: "temperature" },
   { channel: "tele", icon: "globe", accent: "network", note: signalNote },
-  { channel: "disk", icon: "hardDrives", accent: "text2" },
+  { channel: "disk", icon: "arrowsDownUp", accent: "text" },
   { channel: "resp", icon: "fan", accent: "fans" },
   { channel: "oxy", icon: "batteryHigh", accent: "battery" },
 ];
@@ -83,7 +83,7 @@ const MINIS: ReadonlyArray<MiniDef> = [
   { id: "power", icon: "lightning", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading },
 ];
 
-const accentOf = (theme: Theme, accent: Accent): string => (accent === "text2" ? theme.text2 : theme.chart[accent]);
+const accentOf = (theme: Theme, accent: Accent): string => (accent === "text" ? theme.text : theme.chart[accent]);
 
 const fansOf = (sample: LiveSample | null): boolean | null => (sample?.fans === undefined ? null : sample.fans.length > 0);
 const batteryOf = (sample: LiveSample | null): boolean | null => (sample?.battery === undefined ? null : sample.battery !== null);
@@ -117,6 +117,7 @@ function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly 
       noteTone={live ? "text3" : "textStale"}
       accent={accentOf(theme, def.accent)}
       dim={!live}
+      reserveNote
       onPress={() => onOpen(def.channel)}
     />
   );
@@ -141,11 +142,14 @@ const AWAKE: ReadonlyArray<{ readonly value: Awake; readonly label: string }> = 
   { value: "4h", label: "4 hours" },
 ];
 
-/** Which option matches what the Mac reports, `null` until it reports. A pick the Mac accepted holds; otherwise the nearest choice. */
+/**
+ * Which option matches what the Mac reports, `null` until it reports or while it stays awake with no end (until
+ * stopped, or while a process runs), which no option names. A pick the Mac accepted holds; otherwise the nearest choice.
+ */
 const awakeOf = (state: KeepAwakeState | null, chosen: Awake | null): Awake | null => {
   if (state === null) return null;
   if (!state.active) return "off";
-  if (state.until === null) return "4h";
+  if (state.until === null) return null;
   if (chosen !== null && chosen !== "off") return chosen;
   return state.until - Date.now() <= 2.5 * HOUR ? "1h" : "4h";
 };
@@ -182,9 +186,9 @@ function KeepAwake({ live }: { readonly live: boolean }) {
     if (state?.active !== true) return;
     void send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
   };
-  // Until the Mac answers there is nothing honest to show: no "Off", no selected option. Offline the greyed
-  // controls say it; Power, the first section that needs the Mac, says why.
-  const meta = !live ? undefined : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until === null ? "Until you stop it" : `Until ${formatClock(state.until)}`;
+  // Until the Mac answers there is nothing honest to show: no "Off", no selected option. The state names a process
+  // only by pid, so one that follows a process says so without naming it.
+  const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until !== null ? `Until ${formatClock(state.until)}` : state.whileProcess !== null ? "Until an app quits" : "Until you stop it";
   const awake = state?.active === true;
   return (
     <Section title="Keep awake" meta={meta}>
@@ -202,7 +206,7 @@ const ENDINGS: Record<Ending, { readonly title: (who: string) => string; readonl
   LogOut: { title: (who) => `Log out of ${who}?`, action: "Log Out", command: { _tag: "LogOut", graceSeconds: GRACE_SECONDS } },
 };
 
-/** What the first section that needs the Mac (Power) says beside its title while the Mac doesn't answer; the greyed rows under it say the rest. */
+/** What each section that needs the Mac (Power, Control, Keep awake) says beside its title while the Mac doesn't answer. */
 const OFFLINE = "Needs your Mac";
 
 /**
@@ -291,7 +295,7 @@ function Control({ live }: { readonly live: boolean }) {
     void send(remote, { _tag: "Locate" }, "Playing a sound on your Mac").finally(() => setLocating(false));
   };
   return (
-    <Section title="Control">
+    <Section title="Control" meta={live ? undefined : OFFLINE}>
       <Row
         icon="speakerSlash"
         title="Mute"
@@ -300,7 +304,7 @@ function Control({ live }: { readonly live: boolean }) {
         trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted"), onRevert: () => toast.show("Didn't reach your Mac", { tone: "bad" }) }}
       />
       <Row icon="speakerHigh" title="Play a sound on the Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
-      <Row icon="link" title="Open a link" disabled={!live || !access.operate} trailing={{ kind: "more" }} onPress={() => sheet.open(LinkSheet)} />
+      <Row icon="link" title="Open a link" disabled={!live || !access.operate} onPress={() => sheet.open(LinkSheet)} />
     </Section>
   );
 }
@@ -389,16 +393,12 @@ function Attention() {
   );
 }
 
-/** Settings' Connection screen, over the Settings tab's root so back returns there. */
-const openConnection = (): void => {
-  if (navigationRef.isReady()) navigationRef.navigate("SettingsTab", { screen: "Connection", initial: false });
-};
-
 /**
  * One line under the title while the Mac answers: how it's doing and how it's reached. An open alert speaks
- * for itself in the notice under this line, so then the line names only the route. It opens Connection.
+ * for itself in the notice under this line, so then the line names only the route. It opens Connection, which
+ * the Mac stack carries too, so back returns to the Mac tab.
  */
-function Header({ freshness }: { readonly freshness: Freshness }) {
+function Header({ freshness, onOpen }: { readonly freshness: Freshness; readonly onOpen: () => void }) {
   const remote = useRemote();
   const route = useConnection(routeOf);
   const signal = useSignal();
@@ -411,8 +411,8 @@ function Header({ freshness }: { readonly freshness: Freshness }) {
   const quiet = alerts.length > 0 || freshness.kind !== "live";
   const text = quiet ? link.label : `${word.word.replace(/\.$/, "")} · ${link.label}`;
   return (
-    <Pressable onPress={openConnection} accessibilityRole="button" accessibilityLabel="Connection" accessibilityValue={{ text }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.connection, { opacity: pressed && Platform.OS === "ios" ? 0.5 : 1 }]}>
-      <StatusLine icon={icon} tone={quiet ? "neutral" : statusTone(alerts, word.tone)} text={text} />
+    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Connection" accessibilityValue={{ text }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.connection, { opacity: pressed && Platform.OS === "ios" ? 0.5 : 1 }]}>
+      <StatusLine icon={icon} tone={quiet ? "neutral" : statusTone(alerts, word.tone)} text={text} opens />
     </Pressable>
   );
 }
@@ -422,10 +422,8 @@ const readingsTitle = (freshness: Freshness, now: number): { readonly title: str
   switch (freshness.kind) {
     case "live":
       return { title: "Live" };
-    case "saved": {
-      const age = ago(freshness.at, now);
-      return { title: "Last reading", meta: `${age.charAt(0).toUpperCase()}${age.slice(1)}` };
-    }
+    case "saved":
+      return { title: "Last reading", meta: ago(freshness.at, now) };
     case "old":
       return { title: "Last reading", meta: `Last seen ${formatClock(freshness.at)}` };
     case "none":
@@ -454,7 +452,7 @@ export function MacScreen({ navigation }: Props) {
   const heading = readingsTitle(freshness, now);
   return (
     <Screen>
-      <Header freshness={freshness} />
+      <Header freshness={freshness} onOpen={() => navigation.navigate("Connection")} />
       <Attention />
       <Section title={heading.title} meta={heading.meta}>
         <Grid>
