@@ -119,7 +119,7 @@ function ItemRow({ item, disabled, started, cores }: { readonly item: Item; read
       title={item.name}
       detail={parts.length === 0 ? undefined : parts.join(" · ")}
       detailTone={row?.paused === true && !disabled ? "warning" : "text3"}
-      trailing={row === null ? { kind: "more" } : { kind: "value", text: usage(row, cores), tone: disabled ? "text3" : "text2", more: true }}
+      trailing={row === null ? { kind: "more" } : { kind: "value", text: usage(row, cores), tone: disabled ? "textStale" : "text2", more: true }}
       onPress={open}
       disabled={disabled}
     />

@@ -56,6 +56,7 @@ function Body({ channel, status, shown, settled, onRetry }: { readonly channel: 
       floor={def.floor}
       ceiling={def.ceiling}
       settled={settled}
+      range={shown.range}
       dim={loading}
     />
   );

@@ -69,9 +69,9 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
           ) : null}
           {row.group !== "protected" && access.operate ? (
             row.throttled ? (
-              <Row icon="lightning" title="Normal priority" detail="Back to full speed" onPress={() => run(act(row, "unthrottle"), `${row.name} back to normal`, { command: act(row, "throttle"), done: `${row.name} slowed down` })} />
+              <Row icon="arrowUp" title="Normal priority" detail="Back to full speed" onPress={() => run(act(row, "unthrottle"), `${row.name} back to normal`, { command: act(row, "throttle"), done: `${row.name} slowed down` })} />
             ) : (
-              <Row icon="hourglassMedium" title="Slow it down" detail="Runs when the Mac is idle" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
+              <Row icon="arrowDown" title="Slow it down" detail="Runs when the Mac is idle" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
             )
           ) : null}
           {row.group !== "protected" && access.operate ? (
@@ -95,7 +95,7 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
             <Row icon="x" title="Quit" detail="Lets it save and close" onPress={() => confirm(`Quit ${row.name}?`, "It gets the chance to save and close.", "Quit", () => fire(act(row, "terminate"), `Asked ${row.name} to quit`))} />
           ) : null}
           {canEnd ? (
-            <Row icon="lightning" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
+            <Row icon="xCircle" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
           ) : null}
         </List>
         <SheetCancel />
@@ -152,7 +152,7 @@ export function appSheet(app: RunningApp, row: ProcessRow | null, started: strin
             <Row icon="x" title="Quit" detail="Lets it save and close" onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => void send(remote, { _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
           ) : null}
           {access.destructive && !isProtected ? (
-            <Row icon="lightning" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => void send(remote, { _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
+            <Row icon="xCircle" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => void send(remote, { _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
           ) : null}
         </List>
         <SheetCancel />

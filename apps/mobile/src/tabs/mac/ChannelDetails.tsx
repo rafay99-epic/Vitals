@@ -1,7 +1,7 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useLastReading } from "@vitals/app/state/useVitals.ts";
 import { bytes, fixed } from "@vitals/app/state/vitals.ts";
-import type { CoreSample, LiveSample } from "@vitals/contracts";
+import type { BatterySample, CoreSample, LiveSample } from "@vitals/contracts";
 import { formatCelsius, formatMinutes, formatPercent, formatRpm, groupDigits, type Precision } from "@vitals/shared";
 import type { Channel } from "@vitals/ui";
 import { createContext, type ReactNode, use, useState } from "react";
@@ -60,7 +60,7 @@ function Stats({ items }: { readonly items: ReadonlyArray<Stat> }) {
       {items.map((item) => (
         <View key={item.key} style={{ paddingVertical: 8, gap: 2 }} accessible accessibilityLabel={item.value === "--" ? `${item.key}, no signal` : `${item.key}, ${item.value} ${item.unit ?? ""}`}>
           <Txt variant="caption" tone="text3">{item.key}</Txt>
-          <ValueUnit variant="title" unitVariant="footnote" value={item.value} unit={item.unit} tone={live ? (item.tone ?? "text") : "text3"} />
+          <ValueUnit variant="title" unitVariant="footnote" value={item.value} unit={item.unit} tone={live ? (item.tone ?? "text") : "textStale"} />
         </View>
       ))}
     </Grid>
@@ -95,7 +95,7 @@ function CoreCell({ label, value, left, onLayout, onSpark }: { readonly label: s
         <Txt variant="caption" tone="text3" style={{ width: 28 }}>{label}</Txt>
         <View style={SPARK} onLayout={onSpark} />
         <View style={styles.coreValue}>
-          <ValueUnit variant="bodyStrong" unitVariant="footnote" value={fixed(value)} unit="%" tone={live ? "text" : "text3"} />
+          <ValueUnit variant="bodyStrong" unitVariant="footnote" value={fixed(value)} unit="%" tone={live ? "text" : "textStale"} />
         </View>
       </View>
     </View>
@@ -202,7 +202,7 @@ function TempDetail() {
       {sensors.length === 0 ? null : (
         <Section title="Sensors">
           {sensors.map((sensor) => (
-            <Row key={sensor.id} title={sensor.label} trailing={{ kind: "value", text: formatCelsius(sensor.celsius), tone: live ? "text" : "text3" }} />
+            <Row key={sensor.id} title={sensor.label} trailing={{ kind: "value", text: formatCelsius(sensor.celsius), tone: live ? "text" : "textStale" }} />
           ))}
         </Section>
       )}
@@ -218,7 +218,7 @@ function RespDetail() {
   return (
     <Section>
       {fans.map((fan) => (
-        <Row key={fan.id} icon="fan" title={`Fan ${String(fan.id + 1)}`} detail={`${groupDigits(String(Math.round(fan.minRpm)))} to ${formatRpm(fan.maxRpm)}`} trailing={{ kind: "value", text: formatRpm(fan.rpm), tone: live ? "text" : "text3" }} />
+        <Row key={fan.id} icon="fan" title={`Fan ${String(fan.id + 1)}`} detail={`${groupDigits(String(Math.round(fan.minRpm)))} to ${formatRpm(fan.maxRpm)}`} trailing={{ kind: "value", text: formatRpm(fan.rpm), tone: live ? "text" : "textStale" }} />
       ))}
     </Section>
   );
@@ -231,14 +231,21 @@ const batteryState = (charging: boolean, externalPower: boolean, full: boolean):
 };
 
 /**
- * Battery power as its direction: "Charging" in, "Draw" out. `--` when the Mac doesn't say, or says 0 W while a
- * current flows (a "0.0 W" beside "1.25 A" can't both be true). `prefix` names it among other rails.
+ * The battery's power, positive while it charges: the Mac's own watts, or voltage times current when it reports
+ * 0 W or nothing (a "0.0 W" beside "1.25 A" can't both be true). `null` when that leaves nothing to go on.
  */
-const batteryFlow = (watts: number | null | undefined, amperage: number | null | undefined, prefix = ""): Stat => {
-  const word = watts !== null && watts !== undefined && watts > 0 ? "Charging" : "Draw";
+const flowWatts = (watts: number | null | undefined, voltage: number | undefined, amperage: number | undefined): number | null => {
+  if (watts !== null && watts !== undefined && watts !== 0) return watts;
+  if (voltage === undefined || amperage === undefined) return null;
+  return voltage * amperage;
+};
+
+/** Battery power as its direction: "Charging" in, "Draw" out, `--` when unknown. `prefix` names it among other rails. */
+const batteryFlow = (battery: BatterySample | undefined, prefix = ""): Stat => {
+  const watts = battery === undefined ? null : flowWatts(battery.watts, battery.voltage, battery.amperage);
+  const word = watts !== null && watts > 0 ? "Charging" : "Draw";
   const key = prefix === "" ? word : `${prefix} ${word.toLowerCase()}`;
-  const flowing = amperage !== null && amperage !== undefined && fixed(Math.abs(amperage), 2) !== "0.00";
-  if (watts === null || watts === undefined || (flowing && fixed(Math.abs(watts), 1) === "0.0")) return { key, value: "--" };
+  if (watts === null) return { key, value: "--" };
   return { key, value: fixed(Math.abs(watts), 1), unit: "W" };
 };
 
@@ -253,7 +260,7 @@ function OxyDetail() {
       <Stats
         items={[
           { key: "State", value: battery === undefined ? "--" : batteryState(battery.charging, battery.externalPower, battery.fullyCharged === true) },
-          batteryFlow(battery?.watts, battery?.amperage),
+          batteryFlow(battery),
           { key: battery?.charging === true ? "Full in" : "Time left", value: battery === undefined ? "--" : timeLeft(battery.timeRemainingMinutes) },
           reading("Voltage", battery?.voltage, 2, "V"),
           reading("Current", battery?.amperage, 2, "A"),
@@ -327,7 +334,7 @@ function EegDetail() {
       {gpu === null || gpu.memoryUsedBytes === null ? null : (
         <Section title="GPU memory">
           {total === undefined ? (
-            <Row title="In use" trailing={{ kind: "value", text: bytesText(gpu.memoryUsedBytes), tone: live ? "text" : "text3" }} />
+            <Row title="In use" trailing={{ kind: "value", text: bytesText(gpu.memoryUsedBytes), tone: live ? "text" : "textStale" }} />
           ) : (
             <UsedFree used={gpu.memoryUsedBytes} free={Math.max(0, total - gpu.memoryUsedBytes)} total={total} labels={["In use", "Available"]} hue={hue} />
           )}
@@ -347,7 +354,7 @@ function DripDetail() {
         reading("CPU", power?.cpuWatts, 1, "W"),
         reading("GPU", power?.gpuWatts, 1, "W"),
         reading("Neural Engine", power?.aneWatts, 1, "W"),
-        batteryFlow(battery?.watts, battery?.amperage, "Battery"),
+        batteryFlow(battery ?? undefined, "Battery"),
       ]}
     />
   );
@@ -382,7 +389,7 @@ function TeleDetail() {
       {links.length === 0 ? null : (
         <Section title="Connections">
           {links.map((link) => (
-            <Row key={link.name} title={link.label} trailing={{ kind: "value", text: link.active ? `${rateText(link.inBytesPerSec)} down · ${rateText(link.outBytesPerSec)} up` : "Idle", tone: live && link.active ? "text" : "text3" }} />
+            <Row key={link.name} title={link.label} trailing={{ kind: "value", text: link.active ? `${rateText(link.inBytesPerSec)} down · ${rateText(link.outBytesPerSec)} up` : "Idle", tone: !live ? "textStale" : link.active ? "text" : "text3" }} />
           ))}
         </Section>
       )}

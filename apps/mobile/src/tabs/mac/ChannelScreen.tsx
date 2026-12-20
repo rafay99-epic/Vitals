@@ -48,6 +48,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const signal = useSignal();
   const memory = useConnection(memoryOf);
   const Details = CHANNEL_DETAILS[channel];
+  const hue = channelColor(theme, channel);
   const live = freshness.kind === "live";
   // Connected, but the Mac hasn't sent a reading since the kept one: the number keeps its hue and the trace stays, flat.
   const waiting = signal && freshness.kind === "saved";
@@ -67,14 +68,14 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
     <Screen>
       <Reach />
       <View accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
-        <ValueUnit variant="display" unitVariant="title" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "textDisabled"} color={current && shown ? channelColor(theme, channel) : undefined} />
-        {showPair && def.pair !== undefined ? <Txt variant="callout" tone={current ? "text2" : "text3"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
+        <ValueUnit variant="display" unitVariant="title" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "textStale"} color={current && shown ? hue : undefined} />
+        {showPair && def.pair !== undefined ? <Txt variant="callout" tone={current ? "text2" : "textStale"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
       </View>
       {signal ? (
         <>
           {caption}
           <View style={{ paddingVertical: 8 }}>
-            <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={TRACE_HEIGHT} flat={waiting} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
+            <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={TRACE_HEIGHT} flat={waiting} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: hue, pair: pairColor(theme, channel), head: hue, mute: theme.textDisabled }} />
           </View>
         </>
       ) : (

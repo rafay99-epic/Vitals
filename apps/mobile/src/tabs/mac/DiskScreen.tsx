@@ -169,22 +169,22 @@ export function DiskScreen({ navigation }: Props) {
   return (
     <Screen refresh={{ refreshing: asking, onRefresh: retry, enabled: signal }}>
       <Reach />
-      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Couldn't get folder sizes" detail="Your Mac is connected but didn't send them." action="Try again" onAction={retry} busy={asking} /> : null}
       {space === null && !signal ? (
         report === null ? <Empty icon="hardDrives" title="Disk comes back with your Mac" /> : null
       ) : (
         <>
-          <ValueUnit variant="display" unitVariant="title" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "textDisabled"} />
+          <ValueUnit variant="display" unitVariant="title" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "textStale"} />
           {kept === null ? null : <Txt variant="footnote" tone="text3">{kept}</Txt>}
           <View style={styles.bar}>
             <Progress value={space === null || space.total <= 0 ? 0 : space.used / space.total} tone={live ? theme.text : theme.text3} />
             <View style={styles.between}>
-              <Txt variant="footnote" tone={live ? "text2" : "text3"} tabular>{`${sizeText(space?.used ?? null)} used`}</Txt>
-              <Txt variant="footnote" tone={live ? "text2" : "text3"} tabular>{`of ${sizeText(space?.total ?? null)}`}</Txt>
+              <Txt variant="footnote" tone={live ? "text2" : "textStale"} tabular>{`${sizeText(space?.used ?? null)} used`}</Txt>
+              <Txt variant="footnote" tone={live ? "text2" : "textStale"} tabular>{`of ${sizeText(space?.total ?? null)}`}</Txt>
             </View>
           </View>
         </>
       )}
+      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Couldn't get folder sizes" detail="Your Mac is connected but didn't send them." action="Try again" onAction={retry} busy={asking} /> : null}
       {line === null ? null : (
         <View style={styles.between}>
           <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{line}</Txt>
@@ -232,7 +232,7 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
     );
   }
   const sizedAt = saved?.report.sizedAt ?? null;
-  const tone = reachable ? "text" : "textDisabled";
+  const tone = reachable ? "text" : "textStale";
   const biggest = biggestOf(category.items.map((item) => item.bytes));
   const when = sizedAt === null ? "" : reachable ? ` · sized ${sizedAgo(sizedAt, now)}` : ` · from ${formatClock(sizedAt)}`;
   const note = NOTES[category.id];

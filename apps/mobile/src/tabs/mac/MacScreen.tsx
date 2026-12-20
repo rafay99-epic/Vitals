@@ -13,7 +13,7 @@ import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample } from "@vi
 import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
 import { useEffect, useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Platform, Pressable, StyleSheet } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
 import { Banner, Grid, HeaderIcon, List, Notice, Notices, Row, Screen, Section, Segmented, StatusLine, type StatusTone, Tile } from "../../kit/parts.tsx";
@@ -21,7 +21,7 @@ import { type Theme, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useMacReset } from "../../lib/macReset.ts";
 import { alertTitle, send, useAccess, useMac } from "../../lib/remote.ts";
-import { type MacStackParams, openAlerts } from "../../navigation.ts";
+import { type MacStackParams, navigationRef, openAlerts } from "../../navigation.ts";
 import { useReach } from "../../Reach.tsx";
 import { LinkSheet } from "../files/SendSheets.tsx";
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
@@ -32,14 +32,30 @@ type Props = NativeStackScreenProps<MacStackParams, "Mac">;
 /** A tile's icon color: its vital's hue, or plain grey for Disk, which has no vital hue of its own. */
 type Accent = keyof Theme["chart"] | "text2";
 
-type TileDef = { readonly channel: Channel; readonly icon: IconName; readonly accent: Accent };
+/** A tile's `note` is a second fact under its number ("2.1 GB on disk"), `null` when the Mac doesn't report it. */
+type TileDef = { readonly channel: Channel; readonly icon: IconName; readonly accent: Accent; readonly note?: (sample: LiveSample | null) => string | null };
+
+/** Memory written out to disk (swap). */
+const swapNote = (sample: LiveSample | null): string | null => {
+  const swap = bytes(sample?.memory?.swapUsedBytes, 1, "fixed");
+  return swap.value === "--" ? null : `${swap.value} ${swap.unit} on disk`;
+};
+
+/** Wi-Fi strength in words; the dBm stays on the Network screen. */
+const signalNote = (sample: LiveSample | null): string | null => {
+  const rssi = sample?.network?.wifiRssi;
+  if (rssi === null || rssi === undefined) return null;
+  return `Wi-Fi ${rssi >= -60 ? "strong" : rssi >= -70 ? "fair" : "weak"}`;
+};
+
+const NO_NOTE = (): string | null => null;
 
 const TILES: ReadonlyArray<TileDef> = [
   { channel: "pulse", icon: "cpu", accent: "cpu" },
   { channel: "eeg", icon: "monitorPlay", accent: "gpu" },
-  { channel: "press", icon: "memory", accent: "memory" },
+  { channel: "press", icon: "memory", accent: "memory", note: swapNote },
   { channel: "temp", icon: "thermometerSimple", accent: "temperature" },
-  { channel: "tele", icon: "globe", accent: "network" },
+  { channel: "tele", icon: "globe", accent: "network", note: signalNote },
   { channel: "disk", icon: "hardDrives", accent: "text2" },
   { channel: "resp", icon: "fan", accent: "fans" },
   { channel: "oxy", icon: "batteryHigh", accent: "battery" },
@@ -51,12 +67,6 @@ const TILES: ReadonlyArray<TileDef> = [
  * channel's screen, or `screen` when it has a page of its own.
  */
 type MiniDef = { readonly id: string; readonly icon: IconName; readonly label: (sample: LiveSample | null) => string; readonly reading: (sample: LiveSample | null) => Reading } & ({ readonly channel: Channel } | { readonly screen: "Disk" });
-
-/** Wi-Fi strength in words; the dBm stays on the Network screen. */
-const signalWord = (rssi: number | null | undefined): Reading => {
-  if (rssi === null || rssi === undefined) return { value: "--", unit: "" };
-  return { value: rssi >= -60 ? "Strong" : rssi >= -70 ? "Fair" : "Weak", unit: "" };
-};
 
 const freeSpace = (sample: LiveSample | null): Reading => {
   const free = bytes(sample?.disk?.freeBytes, 0);
@@ -71,8 +81,6 @@ const freeSpace = (sample: LiveSample | null): Reading => {
 const MINIS: ReadonlyArray<MiniDef> = [
   { id: "disk", icon: "hardDrives", label: () => "Disk space", screen: "Disk", reading: freeSpace },
   { id: "power", icon: "lightning", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading },
-  { id: "swap", icon: "memory", label: () => "Memory on disk", channel: "press", reading: (sample) => bytes(sample?.memory?.swapUsedBytes, 1, "fixed") },
-  { id: "wifi", icon: "wifiHigh", label: () => "Wi-Fi signal", channel: "tele", reading: (sample) => signalWord(sample?.network?.wifiRssi) },
 ];
 
 const accentOf = (theme: Theme, accent: Accent): string => (accent === "text2" ? theme.text2 : theme.chart[accent]);
@@ -94,6 +102,7 @@ function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly 
   const theme = useTheme();
   const channel = CHANNELS[def.channel];
   const reading = useLastReading(channel.reading);
+  const note = useLastReading(def.note ?? NO_NOTE);
   const shown = shows(freshness) && reading.value !== "--";
   const live = freshness.kind === "live";
   // A paired reading says which half it is ("MB/s down"), as on its own screen.
@@ -104,6 +113,8 @@ function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly 
       label={channel.label}
       value={shown ? reading.value : "--"}
       unit={shown && reading.unit !== "" ? unit : undefined}
+      note={shown && note !== null ? note : undefined}
+      noteTone={live ? "text3" : "textStale"}
       accent={accentOf(theme, def.accent)}
       dim={!live}
       onPress={() => onOpen(def.channel)}
@@ -117,7 +128,7 @@ function Mini({ def, freshness, onOpen }: { readonly def: MiniDef; readonly fres
   const label = useLastReading(def.label);
   const text = shows(freshness) && reading.value !== "--" ? `${reading.value}${reading.unit === "" ? "" : ` ${reading.unit}`}` : "--";
   const live = freshness.kind === "live";
-  return <Row icon={def.icon} iconTone={live ? undefined : theme.text3} title={label} titleTone={live ? "text" : "text3"} trailing={{ kind: "value", text, tone: live ? "text" : "text3" }} accessibilityLabel={readingLabel(label, text)} onPress={() => onOpen(def)} />;
+  return <Row icon={def.icon} iconTone={live ? undefined : theme.text3} title={label} titleTone={live ? "text" : "text3"} trailing={{ kind: "value", text, tone: live ? "text" : "textStale" }} accessibilityLabel={readingLabel(label, text)} onPress={() => onOpen(def)} />;
 }
 
 const HOUR = 3_600_000;
@@ -282,13 +293,13 @@ function Control({ live }: { readonly live: boolean }) {
   return (
     <Section title="Control">
       <Row
-        icon={muted ? "speakerSlash" : "speakerHigh"}
+        icon="speakerSlash"
         title="Mute"
         detail={live && unheard ? "Your Mac hasn't reported its sound" : undefined}
         disabled={!live || !access.operate || unheard}
         trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted"), onRevert: () => toast.show("Didn't reach your Mac", { tone: "bad" }) }}
       />
-      <Row icon="broadcast" title="Play a sound on the Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
+      <Row icon="speakerHigh" title="Play a sound on the Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
       <Row icon="link" title="Open a link" disabled={!live || !access.operate} trailing={{ kind: "more" }} onPress={() => sheet.open(LinkSheet)} />
     </Section>
   );
@@ -378,9 +389,14 @@ function Attention() {
   );
 }
 
+/** Settings' Connection screen, over the Settings tab's root so back returns there. */
+const openConnection = (): void => {
+  if (navigationRef.isReady()) navigationRef.navigate("SettingsTab", { screen: "Connection", initial: false });
+};
+
 /**
  * One line under the title while the Mac answers: how it's doing and how it's reached. An open alert speaks
- * for itself in the notice under this line, so then the line names only the route.
+ * for itself in the notice under this line, so then the line names only the route. It opens Connection.
  */
 function Header({ freshness }: { readonly freshness: Freshness }) {
   const remote = useRemote();
@@ -389,10 +405,16 @@ function Header({ freshness }: { readonly freshness: Freshness }) {
   const alerts = useStore(remote.events.alerts);
   const word = useWord();
   const link = useLink();
+  const theme = useTheme();
   if (route === null || !signal) return null;
   const icon = route === "lan" ? "wifiHigh" : "shareNetwork";
-  if (alerts.length > 0 || freshness.kind !== "live") return <StatusLine icon={icon} tone="neutral" text={link.label} />;
-  return <StatusLine icon={icon} tone={statusTone(alerts, word.tone)} text={`${word.word.replace(/\.$/, "")} · ${link.label}`} />;
+  const quiet = alerts.length > 0 || freshness.kind !== "live";
+  const text = quiet ? link.label : `${word.word.replace(/\.$/, "")} · ${link.label}`;
+  return (
+    <Pressable onPress={openConnection} accessibilityRole="button" accessibilityLabel="Connection" accessibilityValue={{ text }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.connection, { opacity: pressed && Platform.OS === "ios" ? 0.5 : 1 }]}>
+      <StatusLine icon={icon} tone={quiet ? "neutral" : statusTone(alerts, word.tone)} text={text} />
+    </Pressable>
+  );
 }
 
 /** The readings section's title says how current the numbers under it are. */
@@ -455,3 +477,8 @@ export function MacScreen({ navigation }: Props) {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  // A 48 dp target over the 28 dp line, without moving what sits under it.
+  connection: { justifyContent: "center", minHeight: 48, marginVertical: -10, marginHorizontal: -16, paddingHorizontal: 16 },
+});

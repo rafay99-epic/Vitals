@@ -4,7 +4,7 @@ import { type ParamListBase, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, useDerivedValue } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Icon } from "../../kit/Icon.tsx";
 import { TextAction } from "../../kit/parts.tsx";
@@ -158,7 +158,8 @@ export const useSettled = (): boolean => {
 /**
  * History as a min/max band with the average on top, the peak above it on the left, the scale's ends on the right,
  * time along the bottom. Screen readers hear one summary: `name` ("CPU, last hour"), the peak and the scale.
- * The band and line fade in once `settled` (see `useSettled`); `dim` holds the last chart at 0.4 while the next loads.
+ * The band and line fade in once `settled` (see `useSettled`), and again whenever `range` changes; `dim` eases the
+ * last chart to 0.4 (160 ms) while the next loads.
  */
 export function HistoryChart({
   channel,
@@ -173,6 +174,7 @@ export function HistoryChart({
   ceiling,
   height = CHART_HEIGHT,
   settled,
+  range,
   dim = false,
 }: {
   readonly channel: Channel;
@@ -187,6 +189,8 @@ export function HistoryChart({
   readonly ceiling?: number | undefined;
   readonly height?: number;
   readonly settled: boolean;
+  /** Which span the buckets cover: a new one fades its band and line in. */
+  readonly range: string;
   readonly dim?: boolean;
 }) {
   const theme = useTheme();
@@ -197,14 +201,19 @@ export function HistoryChart({
   const shapes = useMemo(() => geometry(buckets, pair, from, to, width, height, floor, top), [buckets, pair, from, to, width, height, floor, top]);
   // A peak that reads the same as the top of the scale says nothing new.
   const peak = shapes.peak === null || format(shapes.peak.max) === format(top) ? null : shapes.peak;
+  const opacity = useSharedValue(dim ? 0.4 : 1);
+  useEffect(() => {
+    opacity.set(withTiming(dim ? 0.4 : 1, { duration: 160, easing: Easing.out(Easing.quad) }));
+  }, [opacity, dim]);
+  const dimmed = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   const summary = [name, shapes.peak === null ? null : `peak ${format(shapes.peak.max)}`, `${format(floor)} to ${format(top)}`].filter((part) => part !== null).join(", ");
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={summary} style={{ opacity: dim ? 0.4 : 1 }}>
+    <Animated.View accessible accessibilityRole="image" accessibilityLabel={summary} style={dimmed}>
       <View style={{ height: PEAK_HEIGHT }}>{peak === null ? null : <Txt variant="caption" tone="text2" tabular lines={1}>{`Peak ${format(peak.max)}`}</Txt>}</View>
       <View style={{ height, marginTop: 6 }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
         <GridLines />
         {width === 0 || !settled ? null : (
-          <Animated.View entering={FadeIn.duration(180)}>
+          <Animated.View key={range} entering={FadeIn.duration(180)}>
             <Canvas key={theme.scheme} style={{ width, height }}>
               <Path path={shapes.band} color={color} opacity={theme.scheme === "dark" ? 0.14 : 0.24} />
               <Path path={shapes.line} style="stroke" strokeWidth={1.5} color={color} strokeJoin="round" />
@@ -224,7 +233,7 @@ export function HistoryChart({
           <Txt key={label} variant="caption" tone="text3">{label}</Txt>
         ))}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -283,7 +292,7 @@ export interface Part {
   readonly color: string;
   /** How strong `color` shows, so parts of one family step from full to faint. */
   readonly shade?: number;
-  /** Drawn as the bar's empty track (free space): its legend dot gets an edge so it shows on the page. */
+  /** Drawn as the bar's empty track (free space): its segment and legend dot get an edge so they show on the page. */
   readonly track?: boolean;
   readonly display: string;
 }
@@ -301,7 +310,7 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
     <View style={{ gap: 10, paddingVertical: 8 }}>
       <View style={{ flexDirection: "row", columnGap: 1, height: 8, borderRadius: radius.full, overflow: "hidden", backgroundColor: theme.bg }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {shown.map((part) => (
-          <View key={part.key} style={{ flexGrow: part.value, flexBasis: 0, backgroundColor: part.color, opacity: part.shade ?? 1 }} />
+          <View key={part.key} style={[{ flexGrow: part.value, flexBasis: 0, backgroundColor: part.color, opacity: part.shade ?? 1 }, part.track === true ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.ring } : null]} />
         ))}
         {rest > 0 ? <View style={{ flexGrow: rest, flexBasis: 0, backgroundColor: theme.surface2 }} /> : null}
       </View>
@@ -309,7 +318,7 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
         <View key={part.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${part.label}, ${part.display}`}>
           <View style={[styles.dot, { backgroundColor: part.color, opacity: part.shade ?? 1 }, part.track === true ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.ring } : null]} />
           <Txt variant="callout" tone="text2" style={{ flex: 1 }}>{part.label}</Txt>
-          <Txt variant="callout" tone={live ? "text" : "text3"} tabular>{part.display}</Txt>
+          <Txt variant="callout" tone={live ? "text" : "textStale"} tabular>{part.display}</Txt>
         </View>
       ))}
     </View>
