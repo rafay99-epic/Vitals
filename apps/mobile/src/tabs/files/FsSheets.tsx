@@ -1,6 +1,7 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { deviceInfo } from "@vitals/app/lib/device.ts";
 import { type Destination, destinationsFor, type FsSource } from "@vitals/app/state/files.ts";
+import type { Remote } from "@vitals/app/state/remote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import type { FsEntry } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
@@ -22,7 +23,7 @@ import { useThumb, whatOf, whereOf } from "./FsRows.tsx";
 
 const folderOf = (path: string): string => path.split("/").slice(-3, -1).join(" › ");
 
-/** One file: its thumbnail, Transfer, Open (the preview here), and Open on the Mac for Mac files. */
+/** One file: its thumbnail, Open (the preview here), Open on the Mac for Mac files, and Save to phone. */
 export const fileSheet = (entry: FsEntry, source: FsSource): ComponentType =>
   function FileSheet() {
     const remote = useRemote();
@@ -41,7 +42,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource): ComponentType =>
           <Row
             icon="eye"
             title="Open"
-            detail="See it here without transferring"
+            detail="See it here without saving it"
             onPress={() => {
               sheet.close();
               openPreview({ entry, source, parent: entry.path.split("/").at(-2) ?? whereOf(source) });
@@ -50,8 +51,8 @@ export const fileSheet = (entry: FsEntry, source: FsSource): ComponentType =>
           {source.device === null ? <Row icon="laptop" title="Open on the Mac" onPress={openOnMac} /> : null}
         </List>
         <SheetActions>
-          <Button label="Transfer" icon="paperPlaneTilt" onPress={() => sheet.open(transferSheet([entry], source))} />
-          <SheetCancel label="Close" />
+          <Button label="Save to phone" icon="downloadSimple" onPress={() => saveFiles(remote, [entry], source)} />
+          <SheetCancel />
         </SheetActions>
       </>
     );
@@ -68,7 +69,7 @@ const detailOf = (to: Destination): string => {
   return (to.device.connected ?? to.device.online) ? `Into ${into}` : `Not connected now · into ${into}`;
 };
 
-/** One place files can go: its name, where they land there, and Send (or Here). */
+/** One place files can go: its name, where they land there, and Save (this phone) or Send (anywhere else). */
 function DestinationRow({ to, disabled = false, onPress }: { readonly to: Destination; readonly disabled?: boolean; readonly onPress: () => void }) {
   return (
     <Row
@@ -77,7 +78,7 @@ function DestinationRow({ to, disabled = false, onPress }: { readonly to: Destin
       detail={detailOf(to)}
       disabled={disabled}
       onPress={onPress}
-      trailing={{ kind: "custom", node: <Txt variant="label" tone="brandText">{to._tag === "Here" ? "Here" : "Send"}</Txt> }}
+      trailing={{ kind: "custom", node: <Txt variant="label" tone="brandText">{to._tag === "Here" ? "Save" : "Send"}</Txt> }}
     />
   );
 }
@@ -93,8 +94,8 @@ const usePhones = () => {
 
 const keyOf = (to: Destination): string => (to._tag === "Phone" ? to.device.deviceId : to._tag);
 
-/** Where picked files on the Mac or a phone can go. Never the device they're on; copy only. `onDone` runs once a transfer starts. */
-export const transferSheet = (entries: ReadonlyArray<FsEntry>, source: FsSource, onDone?: () => void): ComponentType =>
+/** Where picked files on the Mac or a phone can go. Never the device they're on; copy only. `onDone` runs once a copy starts. */
+const transferSheet = (entries: ReadonlyArray<FsEntry>, source: FsSource, onDone?: () => void): ComponentType =>
   function TransferSheet() {
     const remote = useRemote();
     const phones = usePhones();
@@ -112,7 +113,7 @@ export const transferSheet = (entries: ReadonlyArray<FsEntry>, source: FsSource,
     };
     return (
       <>
-        <SheetTitle title={`Transfer ${what}`} detail={`From ${whereOf(source)}. It keeps its copy.`} />
+        <SheetTitle title={what} detail={`From ${whereOf(source)}. It keeps its copy.`} />
         <List>
           {destinationsFor(source.device, remote.credentials.deviceId, phones).map((to) => (
             <DestinationRow key={keyOf(to)} to={to} onPress={() => go(to)} />
@@ -124,6 +125,25 @@ export const transferSheet = (entries: ReadonlyArray<FsEntry>, source: FsSource,
       </>
     );
   };
+
+/**
+ * Save to phone: copies straight here when this phone is the only place the files can go, otherwise opens the
+ * sheet of places. `onDone` runs once a copy starts.
+ */
+export const saveFiles = (remote: Remote, entries: ReadonlyArray<FsEntry>, source: FsSource, onDone?: () => void): void => {
+  const places = destinationsFor(source.device, remote.credentials.deviceId, remote.files.phones.get());
+  const only = places.length === 1 ? places[0] : undefined;
+  if (only === undefined || only._tag !== "Here") return sheet.open(transferSheet(entries, source, onDone));
+  sheet.close();
+  onDone?.();
+  void transferFiles(
+    remote,
+    source,
+    entries.map((entry) => entry.path),
+    whatOf(entries),
+    only,
+  );
+};
 
 /**
  * Sends files picked on this phone to the Mac (Downloads › Vitals) or, through the Mac, to another phone.

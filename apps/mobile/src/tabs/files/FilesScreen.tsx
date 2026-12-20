@@ -1,6 +1,7 @@
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { isOutgoing } from "@vitals/app/state/drops.ts";
 import { type FsSource, type KindPage, mergeNewest, type Outcome, type RecentPage } from "@vitals/app/state/files.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { helloOf, useConnection, useNow } from "@vitals/app/state/useVitals.ts";
@@ -14,7 +15,8 @@ import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { Button, Row, Screen, SearchField, Section, Segmented, Status } from "../../kit/parts.tsx";
 import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
-import { BLOCK_NOTE, useFilesBlock } from "../../lib/drops.ts";
+import { BLOCK_NOTE, isOffer, useFilesBlock, useMyDrops } from "../../lib/drops.ts";
+import { Reach } from "../../Reach.tsx";
 import { useAccess } from "../../lib/remote.ts";
 import { askFullStorage, shareFiles, shareThisPhone, useLimitedStorage } from "../../lib/share.ts";
 import type { FilesStackParams } from "../../navigation.ts";
@@ -80,7 +82,9 @@ function MacFolders({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<Fs
 
   return (
     <>
-      <SearchField placeholder="Search your Mac" value={query} onChangeText={type} />
+      <View style={{ paddingVertical: 12 }}>
+        <SearchField placeholder="Search your Mac" value={query} onChangeText={type} />
+      </View>
       {searching ? (
         found === null ? (
           <Quiet>Searching</Quiet>
@@ -208,16 +212,28 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
   );
 }
 
-/** Why a tab has nothing to show, or null when it can show its files. `macFs` is null until the Mac connects. */
-const blockedTab = (phone: FsDevice | null, browse: boolean, macFs: boolean | null): { readonly title: string; readonly detail?: string } | null => {
+/** What a device tab shows: its files, nothing while the Mac can't be reached (the Reach notice says so), or why not. */
+type TabView = { readonly _tag: "Open" } | { readonly _tag: "Unreached" } | { readonly _tag: "Blocked"; readonly title: string; readonly detail?: string };
+
+const OPEN: TabView = { _tag: "Open" };
+
+/** `macFs` is null until the Mac connects. */
+const tabView = (phone: FsDevice | null, browse: boolean, macFs: boolean | null): TabView => {
   if (phone === null) {
-    if (!browse) return { title: "This phone can't browse your Mac", detail: "Allow it in Vitals on the Mac, under Remote." };
-    if (macFs === null) return { title: "Waiting for your Mac" };
-    return macFs ? null : { title: "Update Vitals on your Mac to browse its files" };
+    if (!browse) return { _tag: "Blocked", title: "This phone can't browse your Mac", detail: "Allow it in Vitals on the Mac, under Remote." };
+    if (macFs === null) return { _tag: "Unreached" };
+    return macFs ? OPEN : { _tag: "Blocked", title: "Update Vitals on your Mac to browse its files" };
   }
-  if (phone.online) return null;
-  if (phone.connected === true) return { title: `${phone.name} isn't sharing its files`, detail: "On it, open Files and turn on This phone is shared." };
-  return { title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on This phone is shared, in Files." };
+  if (phone.online) return OPEN;
+  if (phone.connected === true) return { _tag: "Blocked", title: `${phone.name} isn't sharing its files`, detail: "On it, open Files and turn on This phone is shared." };
+  return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on This phone is shared, in Files." };
+};
+
+/** The Transfers row's value: what's under way ("Getting 1 · Sending 2"), else the history ("3 received · 2 sent"), else nothing. */
+const transfersValue = (getting: number, sending: number, received: number, sent: number): string | null => {
+  const active = [getting > 0 ? `Getting ${String(getting)}` : null, sending > 0 ? `Sending ${String(sending)}` : null].filter((part) => part !== null);
+  if (active.length > 0) return active.join(" · ");
+  return received === 0 && sent === 0 ? null : `${String(received)} received · ${String(sent)} sent`;
 };
 
 /** Sending from this phone, the one action Files leads with. */
@@ -245,7 +261,7 @@ function ThisPhone() {
   );
 }
 
-/** Files: send on top, offers waiting, then a tab per other device (the Mac, then each phone), Transfers and this phone's sharing. */
+/** Files: send on top, transfers under way, Transfers and Clipboard, then a tab per other device (the Mac, then each phone) and this phone's sharing. */
 export function FilesScreen() {
   const remote = useRemote();
   const access = useAccess();
@@ -254,9 +270,13 @@ export function FilesScreen() {
   const phones = useStore(remote.files.phones);
   const received = useStore(remote.drops.received);
   const sent = useStore(remote.drops.sent);
+  const queued = useStore(remote.drops.outbox);
+  const me = remote.credentials.deviceId;
+  const running = useMyDrops().filter((drop) => !isOffer(drop, me));
+  const getting = running.filter((drop) => !isOutgoing(drop, me)).length;
+  const sending = queued.length + running.length - getting;
   const [picked, setPicked] = useState<DeviceId | "mac">("mac");
   const ready = hello !== null;
-  const me = remote.credentials.deviceId;
 
   useFocusEffect(
     useCallback(() => {
@@ -267,19 +287,22 @@ export function FilesScreen() {
   const others = phones.filter((device) => device.deviceId !== me);
   const phone = others.find((device) => device.deviceId === picked) ?? null;
   const tabs: ReadonlyArray<{ readonly value: DeviceId | "mac"; readonly label: string }> = [{ value: "mac", label: "Mac" }, ...others.map((device) => ({ value: device.deviceId, label: device.name }))];
-  const blocked = blockedTab(phone, access.browse, hello === null ? null : hello.fs === true);
+  const view = tabView(phone, access.browse, hello === null ? null : hello.fs === true);
+  const transfers = transfersValue(getting, sending, received.length, sent.length);
   const source: FsSource = phone === null ? MAC : { device: phone.deviceId, name: phone.name };
 
   return (
     <Screen>
+      <Reach />
       <SendButton />
       <TransferRows />
       <Section>
-        <Row icon="arrowUp" title="Transfers" trailing={{ kind: "value", text: `${String(received.length)} in · ${String(sent.length)} out` }} onPress={() => navigation.navigate("Transfers")} />
+        <Row icon="arrowsDownUp" title="Transfers" trailing={transfers === null ? { kind: "chevron" } : { kind: "value", text: transfers }} onPress={() => navigation.navigate("Transfers")} />
         <Row icon="clipboardText" title="Clipboard" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Clipboard")} />
       </Section>
       {tabs.length > 1 ? <Segmented options={tabs} value={phone?.deviceId ?? "mac"} onChange={setPicked} /> : null}
-      {blocked === null ? <DeviceTab key={source.device ?? "mac"} source={source} limited={phone?.limited === true} /> : <Status icon="lockSimple" tone="neutral" title={blocked.title} {...(blocked.detail === undefined ? {} : { detail: blocked.detail })} />}
+      {view._tag === "Open" ? <DeviceTab key={source.device ?? "mac"} source={source} limited={phone?.limited === true} /> : null}
+      {view._tag === "Blocked" ? <Status icon="lockSimple" tone="neutral" title={view.title} {...(view.detail === undefined ? {} : { detail: view.detail })} /> : null}
       <ThisPhone />
     </Screen>
   );

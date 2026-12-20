@@ -1,7 +1,7 @@
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { clipAge } from "@vitals/app/features/clips/format.ts";
-import { type FsSource, thumbKey } from "@vitals/app/state/files.ts";
+import { type FsSource, hasPreview, thumbKey } from "@vitals/app/state/files.ts";
 import { useSelect } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, FsEntry, FsRecentKind } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
@@ -62,18 +62,33 @@ export const useThumb = (entry: FsEntry, device: DeviceId | null): string | null
 };
 
 const THUMB = 36;
-/** Where a hairline between entry rows starts: past the thumbnail and its gap. */
-const ROW_INSET = THUMB + 14;
+const ICON = 22;
+const GAP = 14;
 
-/** The entry's thumbnail, or its kind icon until there is one. Subscribes to its own thumbnail only, so one arriving re-renders just this. */
+/**
+ * Where a row's text starts: past a thumbnail for files that can have one, so the text doesn't jump when it lands,
+ * else past a bare icon, like a kit `Row`.
+ */
+const leadOf = (entry: FsEntry): number => (hasPreview(entry) ? THUMB : ICON);
+
+/**
+ * The entry's thumbnail on a rounded tile, or its bare kind icon while there is none. Subscribes to its own
+ * thumbnail only, so one arriving re-renders just this.
+ */
 function FsThumb({ entry, device, square = false, dim = false }: { readonly entry: FsEntry; readonly device: DeviceId | null; readonly square?: boolean; readonly dim?: boolean }) {
   const theme = useTheme();
   const uri = useThumb(entry, device);
-  const shape = [square ? styles.square : styles.thumb, { backgroundColor: theme.surface }, dim ? styles.dim : null];
-  if (uri !== null) return <Image source={uri} recyclingKey={entry.path} cachePolicy="memory" transition={THUMB_FADE} style={shape} accessibilityIgnoresInvertColors />;
+  if (uri !== null) return <Image source={uri} recyclingKey={entry.path} cachePolicy="memory" transition={THUMB_FADE} style={[square ? styles.square : styles.thumb, { backgroundColor: theme.surface }, dim ? styles.dim : null]} accessibilityIgnoresInvertColors />;
+  if (square) {
+    return (
+      <View style={[styles.square, styles.center, { backgroundColor: theme.surface }, dim ? styles.dim : null]}>
+        <Icon name={iconOf(entry)} size={28} color={theme.text2} />
+      </View>
+    );
+  }
   return (
-    <View style={[shape, styles.center]}>
-      <Icon name={iconOf(entry)} size={square ? 28 : 20} color={theme.text2} />
+    <View style={[styles.slot, { width: leadOf(entry) }]}>
+      <Icon name={iconOf(entry)} size={ICON} color={theme.text2} />
     </View>
   );
 }
@@ -82,7 +97,7 @@ function FsThumb({ entry, device, square = false, dim = false }: { readonly entr
 function Check({ on, overlay = false }: { readonly on: boolean; readonly overlay?: boolean }) {
   const theme = useTheme();
   return (
-    <View style={[styles.check, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: overlay ? theme.knob : theme.line2, backgroundColor: overlay ? theme.scrim : "transparent" }]}>
+    <View style={[styles.check, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: overlay ? theme.knob : theme.ring, backgroundColor: overlay ? theme.scrim : "transparent" }]}>
       {on ? <Icon name="check" size={14} color={theme.textInverted} /> : null}
     </View>
   );
@@ -165,9 +180,9 @@ export const PhotoTile = memo(function PhotoTile({
   );
 });
 
-/** A hairline between two entry rows, starting past the thumbnail. */
-export function EntryLine() {
-  return <Hairline inset={ROW_INSET} />;
+/** A hairline above an entry row, starting where that row's text does. */
+export function EntryLine({ below }: { readonly below: FsEntry }) {
+  return <Hairline inset={leadOf(below) + GAP} />;
 }
 
 /** Picking files in a list. The result only changes when the selection does, so it can feed the native header. */
@@ -205,16 +220,16 @@ function HeaderButton({ label, onPress, disabled = false }: { readonly label: st
 
 /**
  * The native header while a list can select: its title and Select, or while selecting, how many are picked,
- * Transfer and Done. Folder and Recent share it, so selecting looks the same in both.
+ * Save and Done. Folder and Recent share it, so selecting looks the same in both.
  */
-export const selectHeader = ({ title, canSelect, selection, onTransfer }: { readonly title: string; readonly canSelect: boolean; readonly selection: Selection; readonly onTransfer: () => void }): NativeStackNavigationOptions => {
+export const selectHeader = ({ title, canSelect, selection, onSave }: { readonly title: string; readonly canSelect: boolean; readonly selection: Selection; readonly onSave: () => void }): NativeStackNavigationOptions => {
   const count = selection.picked.size;
   if (!selection.selecting) return { title, headerRight: () => (canSelect ? <HeaderButton label="Select" onPress={selection.start} /> : null) };
   return {
     title: count === 0 ? "Select files" : `${String(count)} selected`,
     headerRight: () => (
       <View style={styles.headerButtons}>
-        <HeaderButton label="Transfer" disabled={count === 0} onPress={onTransfer} />
+        <HeaderButton label="Save" disabled={count === 0} onPress={onSave} />
         <HeaderButton label="Done" onPress={selection.stop} />
       </View>
     ),
@@ -242,10 +257,10 @@ export const useSeenFade = (stale: boolean) => {
   return useAnimatedStyle(() => ({ opacity: opacity.get() }));
 };
 
+/** The age mid-sentence: "From just now", "From 5 min ago", "From yesterday", "From Dec 3". */
 const agoOf = (at: number, now: number): string => {
   const age = clipAge(at, now);
-  if (age === "now") return "just now";
-  return /^\d+ (min|h)$/.test(age) ? `${age} ago` : age;
+  return age === "Just now" || age === "Yesterday" ? age.toLowerCase() : age;
 };
 
 /** Above a remembered page: its age and that it's updating, or why the device didn't answer and Try again. */
@@ -291,11 +306,12 @@ export function Ghost({ gallery, size, gap }: { readonly gallery: boolean; reado
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
+  row: { flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   text: { flex: 1, gap: 2 },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.s },
   square: { width: "100%", height: "100%", borderRadius: radius.s },
   center: { alignItems: "center", justifyContent: "center" },
+  slot: { alignItems: "center", justifyContent: "center" },
   dim: { opacity: 0.6 },
   squareCheck: { position: "absolute", top: 6, right: 6 },
   check: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },

@@ -29,24 +29,23 @@ export const clipSize = (clip: Clip): string | null => {
   return clip.kind === "image" || clip.kind === "file" ? (clip.bytes > 0 ? formatBytes(clip.bytes) : null) : null;
 };
 
-/** "now", "5 min", "2 h", "Yesterday", then a date. */
+/** "Just now", "5 min ago", "2 h ago", "Yesterday", then a date. */
 export const clipAge = (at: number, now: number): string => {
   const gap = Math.max(0, now - at);
-  if (gap < MINUTE) return "now";
-  if (gap < HOUR) return `${String(Math.floor(gap / MINUTE))} min`;
-  if (isSameDay(at, now)) return `${String(Math.floor(gap / HOUR))} h`;
+  if (gap < MINUTE) return "Just now";
+  if (gap < HOUR) return `${String(Math.floor(gap / MINUTE))} min ago`;
+  if (isSameDay(at, now)) return `${String(Math.floor(gap / HOUR))} h ago`;
   if (isSameDay(at, now - 24 * HOUR)) return "Yesterday";
   return new Date(at).toLocaleDateString([], { month: "short", day: "numeric" });
 };
 
 export const isSameDay = (left: number, right: number): boolean => new Date(left).toDateString() === new Date(right).toDateString();
 
-/** Who copied it: the Mac app, this phone, or another phone by name. */
 /** Who made the clip. `here` names this device: "this phone" in the app, "this browser" on the web. */
 export const clipWho = (clip: Clip, me: DeviceId, here = "this phone"): string | null =>
   clip.deviceId === null ? clip.source : clip.deviceId === me ? `From ${here}` : clip.source;
 
-/** "Safari · 1.8 MB · 5 min" */
+/** "Safari · 1.8 MB · 5 min ago" */
 export const clipMeta = (clip: Clip, me: DeviceId, now: number, here?: string): string =>
   [clipWho(clip, me, here), clipSize(clip), clipAge(clip.at, now)].filter((part) => part !== null && part !== "").join(" · ");
 

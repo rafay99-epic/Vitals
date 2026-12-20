@@ -147,7 +147,7 @@ export const clipSheet = (clip: Clip): ComponentType =>
           ))}
         </List>
         <SheetActions>
-          <SheetCancel label="Close" />
+          <SheetCancel />
         </SheetActions>
       </>
     );
@@ -212,7 +212,7 @@ export const sendSheet = (batch: Batch, onDone?: () => void): ComponentType =>
       sheet.close();
       void (drop ? sendDrop(remote, batch) : sendBatch(remote, batch, to)).finally(() => onDone?.());
     };
-    const route = via === null ? "Waiting for your Mac." : via === "lan" ? "Over Wi-Fi now." : "Over Tailscale now.";
+    const route = via === null ? "Goes when your Mac is back." : via === "lan" ? "Over Wi-Fi now." : "Over Tailscale now.";
     const foot = drop ? keepsGoing : `${route} If the connection drops, it picks up where it stopped.`;
     return (
       <>

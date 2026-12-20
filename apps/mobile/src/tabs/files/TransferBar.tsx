@@ -1,35 +1,35 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { dropLabel, isEnded, isIncoming, isOutgoing, senderOf } from "@vitals/app/state/drops.ts";
-import { useSelect } from "@vitals/app/state/useStore.ts";
+import { dropLabel, isOutgoing, senderOf } from "@vitals/app/state/drops.ts";
 import type { DeviceId, Drop } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
-import { useCallback } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { useSyncExternalStore } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { Progress } from "../../kit/parts.tsx";
+import { sheet } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { holdLine, isStopped, liveLine, useDropLive, useOnline } from "../../lib/drops.ts";
-import { openTransfers } from "../../navigation.ts";
+import { confirmCancel, holdLine, isOffer, isStopped, liveLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
+import { navigationRef } from "../../navigation.ts";
+import { dropSheet } from "./TransferSheet.tsx";
 
+/** Screens that already list running transfers as rows, so the bar would show them twice. */
+const LISTS_TRANSFERS: ReadonlySet<string> = new Set(["Files", "Transfers"]);
 
-/** Asks before stopping, since a stopped send can't be picked up again. */
-export const confirmCancel = (drop: Drop, cancel: () => void) =>
-  Alert.alert(`Stop ${dropLabel(drop)}?`, "Files already sent stay where they landed.", [
-    { text: "Keep Going", style: "cancel" },
-    { text: "Stop", style: "destructive", onPress: cancel },
-  ]);
+const onRouteChange = (listener: () => void): (() => void) => navigationRef.addListener("state", listener);
+const focusedRoute = (): string | null => (navigationRef.isReady() ? (navigationRef.getCurrentRoute()?.name ?? null) : null);
 
-/** The newest transfer above the tabs, on every screen: what, how far, pause or resume, stop. Tapping opens Transfers. */
+/** The newest transfer above the tabs: what, how far, pause or resume, stop. Tapping opens its sheet, like its row does. */
 export function TransferBar() {
   const remote = useRemote();
   const me = remote.credentials.deviceId;
-  const mine = useCallback((all: ReadonlyArray<Drop>) => all.filter((drop) => !isEnded(drop) && (isIncoming(drop, me) || isOutgoing(drop, me))), [me]);
-  const drops = useSelect(remote.drops.drops, mine);
-  const offer = drops.find((drop) => drop.state === "asking" && isIncoming(drop, me));
+  const drops = useMyDrops();
+  const route = useSyncExternalStore(onRouteChange, focusedRoute);
+  const offer = drops.find((drop) => isOffer(drop, me));
   if (offer !== undefined) return <Offer drop={offer} />;
-  const running = drops.filter((drop) => !(drop.state === "asking" && isIncoming(drop, me)));
+  if (route !== null && LISTS_TRANSFERS.has(route)) return null;
+  const running = drops.filter((drop) => !isOffer(drop, me));
   const drop = running[0];
   if (drop === undefined) return null;
   return <Bar drop={drop} more={running.length - 1} me={me} />;
@@ -47,10 +47,10 @@ function Offer({ drop }: { readonly drop: Drop }) {
           <Txt variant="label" lines={1} middle>{dropLabel(drop)}</Txt>
           <Txt variant="caption" tone="text3" lines={1} tabular>{`${senderOf(drop)} · ${formatBytes(drop.bytes)}`}</Txt>
         </View>
-        <Pressable onPress={() => void remote.drops.decline(drop.id)} accessibilityRole="button" hitSlop={8} style={[styles.pill, { backgroundColor: theme.surface2 }]}>
+        <Pressable onPress={() => void remote.drops.decline(drop.id)} accessibilityRole="button" hitSlop={SLOP} style={[styles.pill, { backgroundColor: theme.surface2 }]}>
           <Txt variant="label">Decline</Txt>
         </Pressable>
-        <Pressable onPress={() => void remote.drops.accept(drop.id)} accessibilityRole="button" hitSlop={8} style={[styles.pill, { backgroundColor: theme.brand }]}>
+        <Pressable onPress={() => void remote.drops.accept(drop.id)} accessibilityRole="button" hitSlop={SLOP} style={[styles.pill, { backgroundColor: theme.brand }]}>
           <Txt variant="label" style={{ color: "#000000" }}>Accept</Txt>
         </Pressable>
       </View>
@@ -70,7 +70,7 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
   const title = `${outgoing ? "Sending" : "Getting"} ${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`;
   const value = live === null || live.total === 0 ? 0 : live.done / live.total;
   return (
-    <Pressable onPress={openTransfers} accessibilityRole="button" accessibilityHint="Opens Transfers" style={[styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+    <Pressable onPress={() => sheet.open(dropSheet(drop.id))} accessibilityRole="button" accessibilityHint="Shows every file" style={[styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }]}>
       <View style={styles.top}>
         <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={18} color={stopped ? theme.warning : theme.brand} />
         <View style={styles.text}>
@@ -78,11 +78,11 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
           <Txt variant="caption" tone={stopped ? "warning" : "text3"} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online))}</Txt>
         </View>
         {canPause ? (
-          <Pressable onPress={() => void remote.drops.pause(drop.id, !paused)} accessibilityRole="button" accessibilityLabel={paused ? "Resume" : "Pause"} hitSlop={8} style={[styles.button, { backgroundColor: theme.surface2 }]}>
+          <Pressable onPress={() => void remote.drops.pause(drop.id, !paused)} accessibilityRole="button" accessibilityLabel={paused ? "Resume" : "Pause"} hitSlop={SLOP} style={[styles.button, { backgroundColor: theme.surface2 }]}>
             <Icon name={paused ? "play" : "pause"} size={16} color={theme.text} />
           </Pressable>
         ) : null}
-        <Pressable onPress={() => confirmCancel(drop, () => void remote.drops.cancel(drop.id))} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={8} style={[styles.button, { backgroundColor: theme.surface2 }]}>
+        <Pressable onPress={() => confirmCancel(drop, () => void remote.drops.cancel(drop.id))} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={SLOP} style={[styles.button, { backgroundColor: theme.surface2 }]}>
           <Icon name="x" size={16} color={theme.text} />
         </Pressable>
       </View>
@@ -91,10 +91,13 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
   );
 }
 
+/** Takes a 40 dp control to a 48 dp target; half the 12 dp gap on each side, so neighbours never overlap. */
+const SLOP = { top: 4, bottom: 4, left: 6, right: 6 } as const;
+
 const styles = StyleSheet.create({
   bar: { marginHorizontal: 12, padding: 12, gap: 10, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
-  top: { flexDirection: "row", alignItems: "center", gap: 10 },
+  top: { flexDirection: "row", alignItems: "center", gap: 12 },
   text: { flex: 1, gap: 1 },
-  pill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  button: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  pill: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
+  button: { width: 40, height: 40, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
 });

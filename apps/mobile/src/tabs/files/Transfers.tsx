@@ -31,9 +31,9 @@ const confirmStop = (moving: Moving) =>
 /** The Mac may clone or zip a file before the first chunk, which can take a while for big folders. */
 const preparing = (moving: Moving, progress: TransferProgress): boolean => moving.direction === "down" && progress.done === 0 && progress.phase === "running";
 
-/** "3.1 of 7.9 MB", "Preparing on your Mac", "Placing on your Mac" once uploaded, or "Waiting for your Mac" while the connection is down. */
+/** "3.1 of 7.9 MB", "Preparing on your Mac", "Placing on your Mac" once uploaded, or "Paused · no connection" while the connection is down, like a paused drop. */
 const amountLine = (moving: Moving, progress: TransferProgress): string => {
-  if (progress.phase === "waiting") return "Waiting for your Mac";
+  if (progress.phase === "waiting") return "Paused · no connection";
   if (moving.direction === "up" && progress.phase === "done") return "Placing on your Mac";
   if (preparing(moving, progress)) return "Preparing on your Mac";
   return formatAmount(progress.done, progress.total);
@@ -60,7 +60,7 @@ function Moved({ moving, floating }: { readonly moving: Moving; readonly floatin
           <Txt variant={floating ? "caption" : "footnote"} tone={waiting ? "warning" : "text3"} lines={1} tabular>{live ? `${amount} · ${route}` : amount}</Txt>
         </View>
         {canStop ? (
-          <Pressable onPress={() => confirmStop(moving)} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={8} style={[styles.round, { backgroundColor: theme.surface2 }]}>
+          <Pressable onPress={() => confirmStop(moving)} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }} style={[styles.round, { backgroundColor: theme.surface2 }]}>
             <Icon name="x" size={16} color={theme.text} />
           </Pressable>
         ) : null}
@@ -87,5 +87,5 @@ const styles = StyleSheet.create({
   item: { paddingVertical: 12, gap: 10 },
   top: { flexDirection: "row", alignItems: "center", gap: 12 },
   grow: { flex: 1, gap: 1 },
-  round: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
 });

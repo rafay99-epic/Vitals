@@ -15,6 +15,9 @@ const DONE = "On your Mac's clipboard. Paste with ⌘V.";
 const IN_MS = 240;
 const OUT_MS = 160;
 
+/** Takes a 40 dp control to a 48 dp target, and no further sideways than half the 12 dp gap. */
+const SLOP = { top: 4, bottom: 4, left: 6, right: 6 } as const;
+
 const preview = (text: string): string => text.replace(/^https?:\/\//, "").replace(/\s+/g, " ");
 
 /** Above the tabs when this phone copied something: what it was, and one tap to send it to the Mac. */
@@ -50,11 +53,11 @@ export function CopyStrip() {
           onPress={(data) => void (data.type === "text" ? sendText(remote, data.text, DONE) : sendPastedImage(remote, data.data, DONE))}
         />
       ) : (
-        <Pressable onPress={() => void sendText(remote, copy.text, DONE)} accessibilityRole="button" hitSlop={8} style={[styles.pill, { backgroundColor: theme.brand }]}>
+        <Pressable onPress={() => void sendText(remote, copy.text, DONE)} accessibilityRole="button" hitSlop={SLOP} style={[styles.pill, { backgroundColor: theme.brand }]}>
           <Txt variant="label" style={{ color: "#000000" }}>Send to Mac</Txt>
         </Pressable>
       )}
-      <Pressable onPress={() => phoneCopy.set(null)} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={10} style={[styles.round, { backgroundColor: theme.surface2 }]}>
+      <Pressable onPress={() => phoneCopy.set(null)} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={SLOP} style={[styles.round, { backgroundColor: theme.surface2 }]}>
         <Icon name="x" size={16} color={theme.text} />
       </Pressable>
     </Animated.View>
@@ -62,9 +65,9 @@ export function CopyStrip() {
 }
 
 const styles = StyleSheet.create({
-  strip: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 12, padding: 12, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
+  strip: { flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 12, padding: 12, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
   text: { flex: 1, gap: 1 },
-  pill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  round: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  paste: { width: 96, height: 32 },
+  pill: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
+  round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  paste: { width: 96, height: 40 },
 });

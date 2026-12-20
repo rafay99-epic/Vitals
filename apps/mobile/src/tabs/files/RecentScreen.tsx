@@ -14,7 +14,8 @@ import { useTheme } from "../../kit/theme.ts";
 import { FRESH_MS, RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { EntryLine, EntryRow, Ghost, isGallery, KIND_TITLE, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection, whereOf } from "./FsRows.tsx";
-import { fileSheet, transferSheet } from "./FsSheets.tsx";
+import { fileSheet, saveFiles } from "./FsSheets.tsx";
+import { Reach } from "../../Reach.tsx";
 
 type Props = NativeStackScreenProps<FilesStackParams, "Recent">;
 
@@ -38,7 +39,7 @@ const EDGE = 16;
 const rowsOf = (entries: ReadonlyArray<FsEntry>, size: number): ReadonlyArray<ReadonlyArray<FsEntry>> =>
   Array.from({ length: Math.ceil(entries.length / size) }, (_, index) => entries.slice(index * size, (index + 1) * size));
 
-/** Everything of one kind on a device, newest first and paged: a grid for pictures, a list for files. Select in the header, then Transfer. */
+/** Everything of one kind on a device, newest first and paged: a grid for pictures, a list for files. Select in the header, then Save. */
 export function RecentScreen({ navigation, route }: Props) {
   const remote = useRemote();
   const theme = useTheme();
@@ -104,8 +105,8 @@ export function RecentScreen({ navigation, route }: Props) {
   const canSelect = entries.length > 0;
 
   useLayoutEffect(() => {
-    navigation.setOptions(selectHeader({ title, canSelect, selection, onTransfer: () => sheet.open(transferSheet([...selection.picked.values()], source, selection.stop)) }));
-  }, [navigation, title, canSelect, selection, source]);
+    navigation.setOptions(selectHeader({ title, canSelect, selection, onSave: () => saveFiles(remote, [...selection.picked.values()], source, selection.stop) }));
+  }, [navigation, remote, title, canSelect, selection, source]);
 
   const open = (entry: FsEntry) => (selection.selecting ? selection.toggle(entry) : navigation.push("Preview", { entry, source, parent: title, siblings: entries }));
   const showSheet = (entry: FsEntry) => sheet.open(fileSheet(entry, source));
@@ -137,7 +138,7 @@ export function RecentScreen({ navigation, route }: Props) {
           </Animated.View>
         ) : (
           <Animated.View style={fade}>
-            {index > 0 ? <EntryLine /> : null}
+            {index > 0 && item[0] !== undefined ? <EntryLine below={item[0]} /> : null}
             {item.map((entry) => (
               <EntryRow key={entry.path} entry={entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
             ))}
@@ -152,7 +153,12 @@ export function RecentScreen({ navigation, route }: Props) {
       onEndReached={loadMore}
       onEndReachedThreshold={0.6}
       onViewableItemsChanged={onViewable}
-      ListHeaderComponent={<SeenLine since={since} now={now} onRetry={retry} />}
+      ListHeaderComponent={
+        <View>
+          <Reach />
+          <SeenLine since={since} now={now} onRetry={retry} />
+        </View>
+      }
       ListEmptyComponent={empty}
       ListFooterComponent={<View style={styles.footer} />}
       contentInsetAdjustmentBehavior="automatic"

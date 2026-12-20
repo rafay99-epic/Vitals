@@ -10,8 +10,7 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Button, List } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { holdLine, isStopped, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
-import { confirmCancel } from "./TransferBar.tsx";
+import { confirmCancel, holdLine, isStopped, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
 
 interface FileRow {
   readonly key: string;
@@ -123,10 +122,10 @@ export const dropSheet = (id: DropId): ComponentType =>
     const live = useDropLive(id);
     const online = useOnline();
     const checkedAt = useStore(remote.drops.checkedAt);
-    if (drop === null) return <><SheetTitle title="This transfer has ended" /><SheetActions><SheetCancel label="Close" /></SheetActions></>;
+    if (drop === null) return <><SheetTitle title="This transfer has ended" /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const incoming = isIncoming(drop, remote.credentials.deviceId);
     const title = `${incoming ? "Getting" : "Sending"} ${dropLabel(drop)}`;
-    if (isEnded(drop)) return <><SheetTitle title={title} detail={endedLine(drop, incoming)} /><SheetActions><SheetCancel label="Close" /></SheetActions></>;
+    if (isEnded(drop)) return <><SheetTitle title={title} detail={endedLine(drop, incoming)} /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const rows = (live?.files ?? []).map(({ file, status, done }): FileRow => ({ key: file.id, name: file.path ?? file.name, size: file.size, status, done }));
     const sections = sectionsOf(rows);
     const stopped = isStopped(drop, live, online);
@@ -152,7 +151,7 @@ export const dropSheet = (id: DropId): ComponentType =>
               })
             }
           />
-          <SheetCancel label="Close" />
+          <SheetCancel label="Done" />
         </SheetActions>
       </>
     );
@@ -177,7 +176,7 @@ export const queuedSheet = (sent: QueuedSend): ComponentType =>
     const remote = useRemote();
     const pick = useCallback((outbox: ReadonlyArray<QueuedSend>) => outbox.find((item) => item.id === sent.id) ?? null, []);
     const current = useSelect(remote.drops.outbox, pick);
-    if (current === null) return <><SheetTitle title={`Sending ${queuedLabel(sent)}`} detail="It started. Follow it on the Transfers screen." /><SheetActions><SheetCancel label="Close" /></SheetActions></>;
+    if (current === null) return <><SheetTitle title={`Sending ${queuedLabel(sent)}`} detail="It started. Follow it on the Transfers screen." /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const queued = current;
     const rows = queued.files.map((file, index): FileRow => ({ key: String(index), name: file.path ?? file.name, size: file.size, status: "waiting", done: 0 }));
     return (
@@ -194,7 +193,7 @@ export const queuedSheet = (sent: QueuedSend): ComponentType =>
               remote.drops.unqueue(queued.id);
             }}
           />
-          <SheetCancel label="Close" />
+          <SheetCancel label="Done" />
         </SheetActions>
       </>
     );

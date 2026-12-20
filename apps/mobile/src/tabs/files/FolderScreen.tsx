@@ -20,7 +20,8 @@ import { useAccess } from "../../lib/remote.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { toast } from "../../kit/toast.tsx";
 import { EntryLine, EntryRow, Ghost, isFolder, isPicture, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection } from "./FsRows.tsx";
-import { fileSheet, transferSheet } from "./FsSheets.tsx";
+import { fileSheet, saveFiles } from "./FsSheets.tsx";
+import { Reach } from "../../Reach.tsx";
 
 type Props = NativeStackScreenProps<FilesStackParams, "Folder">;
 
@@ -41,6 +42,8 @@ const remembered = (key: string, failed: string | null = null): Listing => {
 };
 
 const COLUMNS = 3;
+/** Taller targets for the small crumb links, kept clear of the next crumb. */
+const CRUMB_SLOP = { top: 14, bottom: 14, left: 10, right: 10 } as const;
 const GAP = 4;
 const EDGE = 16;
 
@@ -77,7 +80,7 @@ function Crumbs({ parts, onPick }: { readonly parts: ReadonlyArray<string>; read
             {last ? (
               <Txt variant="footnote" lines={1}>{part}</Txt>
             ) : (
-              <Pressable onPress={() => onPick(index)} accessibilityRole="button" accessibilityLabel={`Go to ${part}`} hitSlop={8}>
+              <Pressable onPress={() => onPick(index)} accessibilityRole="button" accessibilityLabel={`Go to ${part}`} hitSlop={CRUMB_SLOP}>
                 <Txt variant="footnote" tone="brandText" lines={1}>{part}</Txt>
               </Pressable>
             )}
@@ -94,7 +97,7 @@ function EmptyFolder({ listing, size, onRetry }: { readonly listing: Listing; re
   return <Empty icon="folderSimple" title="Empty" />;
 }
 
-/** A folder on the Mac or a phone, as deep as it goes. Select in the header, then Transfer. */
+/** A folder on the Mac or a phone, as deep as it goes. Select in the header, then Save. */
 export function FolderScreen({ navigation, route }: Props) {
   const remote = useRemote();
   const access = useAccess();
@@ -153,8 +156,8 @@ export function FolderScreen({ navigation, route }: Props) {
   const hasFiles = lines.some((line) => line._tag === "pictures" || !isFolder(line.entry));
 
   useLayoutEffect(() => {
-    navigation.setOptions(selectHeader({ title, canSelect: hasFiles, selection, onTransfer: () => sheet.open(transferSheet([...selection.picked.values()], source, selection.stop)) }));
-  }, [navigation, title, hasFiles, selection, source]);
+    navigation.setOptions(selectHeader({ title, canSelect: hasFiles, selection, onSave: () => saveFiles(remote, [...selection.picked.values()], source, selection.stop) }));
+  }, [navigation, remote, title, hasFiles, selection, source]);
 
   const open = (entry: FsEntry) => {
     if (isFolder(entry)) navigation.push("Folder", { path: entry.path, source, trail: [...trail, entry.name] });
@@ -185,6 +188,7 @@ export function FolderScreen({ navigation, route }: Props) {
 
   const header = (
     <View>
+      <Reach />
       {trail.length > 1 ? <Crumbs parts={crumbs} onPick={(index) => navigation.pop(crumbs.length - 1 - index)} /> : null}
       <SeenLine since={since} now={now} onRetry={retry} />
     </View>
@@ -194,7 +198,7 @@ export function FolderScreen({ navigation, route }: Props) {
     <View style={styles.footer}>
       {listing._tag === "loaded" && listing.total > FILES_PAGE ? <Note>{`${listing.total.toLocaleString()} items`}</Note> : null}
       {access.change && source.device === null && listing._tag === "loaded" && !selection.selecting ? (
-        <Row icon="plus" iconTone={theme.brandText} title="Put files here" titleTone="brandText" detail={`From this phone into ${title}`} onPress={() => void putHere()} />
+        <Row icon="plus" iconTone={theme.brandText} title="Send files here" titleTone="brandText" detail={`From this phone into ${title}`} onPress={() => void putHere()} />
       ) : null}
     </View>
   );
@@ -208,7 +212,7 @@ export function FolderScreen({ navigation, route }: Props) {
       renderItem={({ item, index }) =>
         item._tag === "entry" ? (
           <Animated.View style={fade}>
-            {lines[index - 1]?._tag === "entry" ? <EntryLine /> : null}
+            {lines[index - 1]?._tag === "entry" ? <EntryLine below={item.entry} /> : null}
             <EntryRow entry={item.entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(item.entry.path)} onPress={open} onLongPress={showSheet} />
           </Animated.View>
         ) : (

@@ -1,7 +1,7 @@
 import type { Remote } from "@vitals/app/state/remote.ts";
-import type { DropLive, DropTarget, OutgoingFile, QueuedSend, SavedFile, SendResult } from "@vitals/app/state/drops.ts";
+import { dropLabel, type DropLive, type DropTarget, isEnded, isIncoming, isOutgoing, type OutgoingFile, type QueuedSend, type SavedFile, type SendResult } from "@vitals/app/state/drops.ts";
 import type { Destination, FsSource } from "@vitals/app/state/files.ts";
-import type { Drop, DropId, FsDevice } from "@vitals/contracts";
+import type { DeviceId, Drop, DropId, FsDevice } from "@vitals/contracts";
 import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
@@ -11,7 +11,7 @@ import { Directory, File } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { useCallback } from "react";
-import { Platform } from "react-native";
+import { Alert, Platform } from "react-native";
 
 import { toast } from "../kit/toast.tsx";
 import { type Batch, batchOf, isFile, type PickedFile } from "./clips.ts";
@@ -148,6 +148,24 @@ export const useDropLive = (id: DropId): DropLive | null => {
 
 export const useOnline = (): boolean => useConnection(isReady);
 
+/** An offer to this phone it hasn't answered yet. It waits in the TransferBar, never in the lists. */
+export const isOffer = (drop: Drop, me: DeviceId): boolean => drop.state === "asking" && isIncoming(drop, me);
+
+/** This phone's drops that haven't ended, coming in or going out, offers included. */
+export const useMyDrops = (): ReadonlyArray<Drop> => {
+  const remote = useRemote();
+  const me = remote.credentials.deviceId;
+  const mine = useCallback((all: ReadonlyArray<Drop>) => all.filter((drop) => !isEnded(drop) && (isIncoming(drop, me) || isOutgoing(drop, me))), [me]);
+  return useSelect(remote.drops.drops, mine);
+};
+
+/** Asks before stopping, since a stopped send can't be picked up again. */
+export const confirmCancel = (drop: Drop, cancel: () => void): void =>
+  Alert.alert(`Stop ${dropLabel(drop)}?`, "Files already sent stay where they landed.", [
+    { text: "Keep Going", style: "cancel" },
+    { text: "Stop", style: "destructive", onPress: cancel },
+  ]);
+
 /** Paused, or the connection is down and the engine says nothing moves. Bytes still moving on another route don't count. */
 export const isStopped = (drop: Drop, live: DropLive | null, online: boolean): boolean => drop.state === "paused" || (!online && drop.state === "running" && live?.stalled !== false);
 
@@ -160,7 +178,7 @@ export const holdLine = (drop: Drop, live: DropLive | null, outgoing: boolean, o
   return null;
 };
 
-const QUEUED_LINE = "Waiting for your Mac · goes when it's back";
+const QUEUED_LINE = "Queued · goes when your Mac is back";
 
 /** The queued line, or the Mac's reason when it turned the send down; it's offered again either way. */
 export const queuedLine = (queued: QueuedSend): string => (queued.refused === undefined ? QUEUED_LINE : `Your Mac said: ${queued.refused.replace(/\.$/, "")}. Trying again later.`);

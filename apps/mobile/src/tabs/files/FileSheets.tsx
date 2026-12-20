@@ -45,7 +45,7 @@ export const receivedSheet = (file: SavedFile): ComponentType =>
           <Row icon="trash" iconTone={theme.error} title="Remove from this list" titleTone="error" detail="The file stays saved" onPress={remove} />
         </List>
         <SheetActions>
-          <SheetCancel label="Close" />
+          <SheetCancel />
         </SheetActions>
       </>
     );
@@ -69,7 +69,7 @@ export const sentSheet = (drop: SentDrop): ComponentType =>
           <Row icon="trash" iconTone={theme.error} title="Remove from this list" titleTone="error" detail="It stays where it landed" onPress={remove} />
         </List>
         <SheetActions>
-          <SheetCancel label="Close" />
+          <SheetCancel />
         </SheetActions>
       </>
     );
