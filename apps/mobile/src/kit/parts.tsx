@@ -244,11 +244,13 @@ export function TextAction({ label, onPress, busy = false, disabled = false }: {
   const off = busy || disabled || onPress === undefined;
   return (
     <Pressable
+      key={busy ? "busy" : "idle"}
       onPress={onPress}
       disabled={off}
+      accessibilityLabel={label}
       hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
       accessibilityRole="button"
-      accessibilityState={{ busy, disabled: off }}
+      accessibilityState={busy ? { busy: true, disabled: true } : { disabled: off }}
       android_ripple={{ color: theme.selected, borderless: true }}
       style={({ pressed }) => ({ minHeight: 20, justifyContent: "center", opacity: pressed && ios ? 0.5 : 1 })}
     >
@@ -354,10 +356,13 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
   const theme = useTheme();
   return (
     <Pressable
+      // Android keeps a "busy" state description after busy turns false, so the button remounts when it changes.
+      key={busy ? "busy" : "idle"}
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || busy, busy }}
+      accessibilityLabel={label}
+      accessibilityState={busy ? { disabled: true, busy: true } : { disabled }}
       style={({ pressed }) => {
         const colors = buttonColors(theme, type, pressed);
         const base: ViewStyle = {
