@@ -2,7 +2,7 @@ import { haptics } from "@vitals/app/lib/haptics.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { Children, Fragment, isValidElement, type ReactNode, useEffect } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
-import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Icon, type IconName } from "./Icon.tsx";
 import { Txt, type Tone } from "./Text.tsx";
@@ -34,24 +34,25 @@ export function Hairline({ inset = 36 }: { readonly inset?: number }) {
 /** A titled group of rows. `action` is a tappable word on the right; `meta` is plain grey text there instead. */
 export function Section({ title, action, onAction, meta, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; readonly children: ReactNode }) {
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={{ marginTop: title === undefined ? 0 : 16 }}>
+    <Animated.View entering={FadeIn.duration(180)} style={{ marginTop: 16 }}>
       {title === undefined ? null : (
         <View style={styles.sectionHead}>
           <Txt variant="title" accessibilityRole="header">{title}</Txt>
           {action === undefined ? null : onAction === undefined ? (
-            <Txt variant="label" tone="text3">{action}</Txt>
+            <Txt variant="footnote" tone="text3">{action}</Txt>
           ) : (
-            <Pressable onPress={onAction} hitSlop={14} accessibilityRole="button">
-              <Txt variant="label" tone="brandText">{action}</Txt>
-            </Pressable>
+            <TextAction label={action} onPress={onAction} />
           )}
-          {action === undefined && meta !== undefined ? <Txt variant="label" tone="text3">{meta}</Txt> : null}
+          {action === undefined && meta !== undefined ? <Txt variant="footnote" tone="text3">{meta}</Txt> : null}
         </View>
       )}
       <List>{children}</List>
     </Animated.View>
   );
 }
+
+/** Controls that sit in a list without being rows: no hairline touches them. */
+const isBare = (child: ReactNode): boolean => isValidElement(child) && (child.type === Segmented || child.type === SearchField || child.type === TextField);
 
 const hasIcon = (child: ReactNode): boolean => isValidElement(child) && typeof child.props === "object" && child.props !== null && "icon" in child.props && child.props.icon !== undefined;
 
@@ -62,7 +63,7 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
     <View>
       {items.map((child, index) => (
         <Fragment key={isValidElement(child) && child.key !== null ? child.key : index}>
-          {index > 0 ? <Hairline inset={inset ?? (hasIcon(child) ? 36 : 0)} /> : null}
+          {index > 0 && !isBare(child) && !isBare(items[index - 1]) ? <Hairline inset={inset ?? (hasIcon(child) ? 36 : 0)} /> : null}
           {child}
         </Fragment>
       ))}
@@ -85,6 +86,7 @@ export function Row({
   onPress,
   disabled = false,
   accessibilityLabel,
+  fileName = false,
 }: {
   readonly icon?: IconName | undefined;
   readonly iconTone?: string | undefined;
@@ -96,6 +98,8 @@ export function Row({
   readonly onPress?: (() => void) | undefined;
   readonly disabled?: boolean;
   readonly accessibilityLabel?: string | undefined;
+  /** A file name keeps one line and loses its middle, so the extension stays; other titles wrap to two lines. */
+  readonly fileName?: boolean;
 }) {
   const theme = useTheme();
   // A disabled row greys its icon, title and controls but keeps its detail readable: the detail says why.
@@ -103,7 +107,7 @@ export function Row({
     <>
       {icon === undefined ? null : <Icon name={icon} size={22} color={disabled ? theme.textDisabled : (iconTone ?? theme.text2)} />}
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt tone={disabled ? "text3" : titleTone} lines={1} middle>{title}</Txt>
+        <Txt tone={disabled ? "text3" : titleTone} lines={fileName ? 1 : 2} middle={fileName}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone={detailTone} lines={2}>{detail}</Txt>}
       </View>
       {trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
@@ -115,7 +119,7 @@ export function Row({
   // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
   const control =
     trailing.kind === "switch" ? (
-      <Switch value={trailing.on} onValueChange={(next) => { haptics.light(); trailing.onChange(next); }} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={ios || trailing.on ? theme.knob : theme.text3} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
+      <Switch value={trailing.on} onValueChange={(next) => { haptics.light(); trailing.onChange(next); }} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={theme.knob} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
     ) : null;
   if (onPress === undefined) {
     return (
@@ -147,9 +151,9 @@ export function Row({
 export function Tile({ icon, label, value, unit, note, noteTone = "text3", accent, dim = false, onPress }: { readonly icon: IconName; readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly note?: string | undefined; readonly noteTone?: Tone; readonly accent: string; readonly dim?: boolean; readonly onPress?: (() => void) | undefined }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}>
+    <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.tile, { opacity: pressed && ios ? 0.6 : 1 }]}>
       <View style={styles.tileHead}>
-        <Icon name={icon} size={16} color={dim ? theme.textDisabled : accent} />
+        <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
         <Txt variant="caption" tone="text2">{label}</Txt>
       </View>
       <View style={styles.valueRow}>
@@ -188,7 +192,7 @@ export function Status({ icon, tone, title, detail }: { readonly icon: IconName;
   const colors = toneSurface(theme, tone);
   return (
     <View style={[styles.status]} accessibilityRole="summary">
-      <View style={[styles.badge, { backgroundColor: colors.bg }]}><Icon name={icon} size={24} color={colors.fg} /></View>
+      <Icon name={icon} size={28} color={colors.fg} />
       <View style={{ flex: 1, gap: 2 }}>
         <Txt variant="title">{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
@@ -197,20 +201,30 @@ export function Status({ icon, tone, title, detail }: { readonly icon: IconName;
   );
 }
 
-export function Banner({ icon, tone, title, detail, action, onAction }: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+/** Something to know about this phone or pairing, with one action. The same flat row as `Notice`. */
+export function Banner(props: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+  return <Notice {...props} />;
+}
+
+/**
+ * A tappable word (Try now, See all, Undo): brand text, a 48 dp target, a ripple on Android and a fade on iOS.
+ * `busy` greys it while its work runs.
+ */
+export function TextAction({ label, onPress, busy = false, disabled = false }: { readonly label: string; readonly onPress?: (() => void) | undefined; readonly busy?: boolean; readonly disabled?: boolean }) {
   const theme = useTheme();
-  const colors = toneSurface(theme, tone);
+  const off = busy || disabled || onPress === undefined;
   return (
-    <View style={[styles.banner, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityRole="alert">
-      <Icon name={icon} size={22} color={colors.fg} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant="label">{title}</Txt>
-        {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
-      </View>
-      {action === undefined ? null : (
-        <Pressable onPress={onAction} hitSlop={14} accessibilityRole="button"><Txt variant="label" tone="brandText">{action}</Txt></Pressable>
-      )}
-    </View>
+    <Pressable
+      onPress={onPress}
+      disabled={off}
+      hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
+      accessibilityRole="button"
+      accessibilityState={{ busy, disabled: off }}
+      android_ripple={{ color: theme.selected, borderless: true }}
+      style={({ pressed }) => ({ minHeight: 20, justifyContent: "center", opacity: pressed && ios ? 0.5 : 1 })}
+    >
+      <Txt variant="label" tone={off ? "text3" : "brandText"}>{label}</Txt>
+    </Pressable>
   );
 }
 
@@ -228,23 +242,32 @@ export function StatusLine({ icon, tone, text }: { readonly icon: IconName; read
 /**
  * A flat full-width row for something that needs attention (an alert, a Mac that can't be reached), with at most
  * one action on the right. Hairlines above and below, no card. `busy` keeps the row while its action runs.
+ * `onPress` makes the whole row open what it is about, with a chevron when there is no action word.
  */
-export function Notice({ icon, tone, title, detail, action, onAction, busy = false }: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly busy?: boolean }) {
+export function Notice({ icon, tone, title, detail, action, onAction, busy = false, onPress }: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly busy?: boolean; readonly onPress?: (() => void) | undefined }) {
   const theme = useTheme();
   const colors = toneSurface(theme, tone);
-  return (
-    <View style={[styles.notice, { borderColor: theme.line }]} accessibilityRole="alert">
+  const body = (
+    <>
       <Icon name={icon} size={22} color={colors.fg} />
       <View style={{ flex: 1, gap: 2 }}>
         <Txt variant="label">{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
-      {action === undefined ? null : (
-        <Pressable onPress={onAction} disabled={busy || onAction === undefined} hitSlop={14} accessibilityRole="button" accessibilityState={{ busy, disabled: busy || onAction === undefined }}>
-          <Txt variant="label" tone={busy ? "text3" : "brandText"}>{action}</Txt>
+      {action === undefined ? null : <TextAction label={action} onPress={onAction} busy={busy} />}
+      {action === undefined && onPress !== undefined ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
+    </>
+  );
+  return (
+    <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} layout={LinearTransition.duration(220)} style={[styles.notice, { borderColor: theme.line }]} accessibilityRole="alert">
+      {onPress === undefined ? (
+        <View style={styles.noticeBody}>{body}</View>
+      ) : (
+        <Pressable onPress={onPress} accessibilityRole="button" android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.noticeBody, styles.noticePress, { backgroundColor: pressed && ios ? theme.surface : "transparent" }]}>
+          {body}
         </Pressable>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -346,7 +369,7 @@ export function MeterRow({ title, value, detail, fraction, dim = false, onPress 
     );
   }
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.meterPress, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.meterPress, { backgroundColor: pressed && ios ? theme.surface : "transparent" }]}>
       {body}
     </Pressable>
   );
@@ -364,7 +387,7 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
           onChange(option.value);
         };
         return (
-          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.brandSubtle } : null, disabled ? { opacity: 0.35 } : null]}>
+          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.selected } : null, disabled ? { opacity: 0.35 } : null]}>
             {!ios && on ? <Icon name="check" size={16} color={theme.text} /> : null}
             <Txt variant="label" style={{ color: ios && on ? theme.textInverted : on ? theme.text : theme.text2 }}>{option.label}</Txt>
           </Pressable>
@@ -384,7 +407,8 @@ export function Choice({ label, detail, on, onPress }: { readonly label: string;
       }}
       accessibilityRole="radio"
       accessibilityState={{ checked: on }}
-      style={({ pressed }) => [styles.choice, { backgroundColor: pressed ? theme.surface : "transparent" }]}
+      android_ripple={{ color: theme.selected }}
+      style={({ pressed }) => [styles.choice, { backgroundColor: pressed && ios ? theme.surface : "transparent" }]}
     >
       <View style={{ flex: 1, gap: 2 }}>
         <Txt>{label}</Txt>
@@ -403,11 +427,11 @@ const styles = StyleSheet.create({
   tileHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   valueRow: { flexDirection: "row", alignItems: "baseline", gap: 4 },
   status: { flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 12 },
-  badge: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  banner: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
   statusLine: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 2, paddingBottom: 8 },
-  notice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
-  segmented: { flexDirection: "row", borderRadius: radius.full },
+  notice: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  noticeBody: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingVertical: 12 },
+  noticePress: { marginHorizontal: -16, paddingHorizontal: 16 },
+  segmented: { flexDirection: "row", borderRadius: radius.full, marginTop: 8, marginBottom: 12 },
   meterRow: { gap: 6, paddingVertical: 12 },
   meterHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   meterPress: { marginHorizontal: -16, paddingHorizontal: 16 },
@@ -439,7 +463,7 @@ export function SearchField({ value, onChangeText, placeholder }: { readonly val
 }
 
 const searchStyles = StyleSheet.create({
-  field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40, borderRadius: radius.m, paddingHorizontal: 12 },
+  field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, borderRadius: radius.m, paddingHorizontal: 12 },
   input: { flex: 1, fontSize: 17, paddingVertical: 8 },
 });
 
@@ -482,7 +506,7 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       autoCorrect={false}
       selectionColor={theme.brand}
       onSubmitEditing={onSubmit}
-      style={{ color: theme.text, backgroundColor: theme.surface2, borderRadius: radius.m, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 44, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
+      style={{ color: theme.text, backgroundColor: theme.surface2, borderRadius: radius.m, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
     />
   );
 }

@@ -3,10 +3,13 @@ import type { FsSource } from "@vitals/app/state/files.ts";
 import type { DiskCategoryId, FsEntry, FsRecentKind, ProcessGroupId } from "@vitals/contracts";
 import type { Channel } from "@vitals/ui";
 
+/** How Apps opens: sorted by what an alert is about, or filtered to one program's processes. */
+export type AppsParams = { readonly sortBy?: "cpu" | "memory"; readonly query?: string } | undefined;
+
 export type MacStackParams = {
   Mac: undefined;
   Channel: { readonly channel: Channel };
-  Apps: undefined;
+  Apps: AppsParams;
   Terminal: undefined;
   Disk: undefined;
   DiskCategory: { readonly category: DiskCategoryId };
@@ -24,7 +27,7 @@ export type FilesStackParams = {
 export type AlertsStackParams = {
   Alerts: undefined;
   AlertRules: undefined;
-  Apps: undefined;
+  Apps: AppsParams;
   Calmed: undefined;
   Group: { readonly group: ProcessGroupId };
 };

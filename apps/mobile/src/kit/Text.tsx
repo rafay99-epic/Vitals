@@ -7,6 +7,7 @@ const variants = {
   hero: { fontSize: 36, lineHeight: 40, fontWeight: "700" },
   display: { fontSize: 48, lineHeight: 52, fontWeight: "600" },
   value: { fontSize: 30, lineHeight: 36, fontWeight: "700" },
+  large: { fontSize: 24, lineHeight: 30, fontWeight: "700" },
   title: { fontSize: 20, lineHeight: 26, fontWeight: "600" },
   headline: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
   body: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "400" },

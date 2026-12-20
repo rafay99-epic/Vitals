@@ -72,12 +72,17 @@ export interface Link {
 
 const OUT_OF_STEP_LABEL: Record<OutdatedSide, string> = { phone: "Update this app", mac: "Update the Mac", unknown: "Update both apps" };
 
+/** A round trip above this reads as slow. */
+const SLOW_MS = 600;
+
 export const linkOf = (state: ConnectionState): Link => {
   switch (state._tag) {
     case "Ready": {
       if (state.hello.mac === null) return { label: "No signal", tone: "off" };
       const route = state.route === "lan" ? "Wi-Fi" : "Tailscale";
       const latency = state.latencyMs === null ? "" : ` · ${String(state.latencyMs)} ms`;
+      // A slow round trip is a warning whatever the route; otherwise the route keeps its own quiet tone.
+      if (state.latencyMs !== null && state.latencyMs > SLOW_MS) return { label: `${route}${latency} · slow`, tone: "warn" };
       return { label: `${route}${latency}`, tone: state.route === "lan" ? "live" : "away" };
     }
     case "Connecting":
