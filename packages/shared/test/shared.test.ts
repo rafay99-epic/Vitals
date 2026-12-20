@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { byteParts, formatBytes, formatCelsius, formatCpuShare, formatWhen, formatLatency, formatMinutes, formatPercent, formatRpm, formatWatts, groupDigits, newId, RingBuffer, uuidv7 } from "../src/index.ts";
+import { byteParts, formatBytes, formatCelsius, formatCpuShare, formatWhen, routeWord, formatLatency, formatMinutes, formatPercent, formatRpm, formatWatts, groupDigits, newId, RingBuffer, uuidv7 } from "../src/index.ts";
 
 describe("format", () => {
   test("bytes scale through units and reject junk", () => {
@@ -122,5 +122,16 @@ describe("formatWhen", () => {
   test("older days keep the date", () => {
     const text = formatWhen(new Date(2026, 11, 18, 6, 8).getTime(), now);
     expect(text.startsWith("Today") || text.startsWith("Yesterday")).toBe(false);
+  });
+});
+
+describe("routeWord", () => {
+  test("a saved Wi-Fi address is Wi-Fi even when the connection calls it tailnet", () => {
+    expect(routeWord("tailnet", "http://192.168.1.20:47810")).toBe("Wi-Fi");
+    expect(routeWord("tailnet", null)).toBe("Wi-Fi");
+  });
+  test("a saved Tailscale address is Tailscale", () => {
+    expect(routeWord("tailnet", "https://mac.tail1234.ts.net:7443")).toBe("Tailscale");
+    expect(routeWord("lan", "https://mac.tail1234.ts.net:7443")).toBe("Wi-Fi");
   });
 });

@@ -38,7 +38,7 @@ import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSha
 import type { SettingsStackParams } from "../../navigation.ts";
 import { useUpdateStatus } from "../../UpdateSync.tsx";
 import { useGuard } from "../alerts/guard.ts";
-import { isAwayRoute } from "../../onboarding/address.ts";
+import { isAwayRoute } from "@vitals/shared";
 import { DiagnosticsScreen } from "./DiagnosticsScreen.tsx";
 
 /** How the connection's word reads: either route in plain grey, only a slow or broken link stands out. */

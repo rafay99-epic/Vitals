@@ -41,7 +41,7 @@ const dark = {
   segment: "#3A3A3A",
   progress: "#F5F5F5",
   badge: "#C62828",
-  ring: "#6B6B6B",
+  ring: "#777777",
   switchOn: "#3DDC97",
   switchOff: "#6B6B6B",
   toast: "#272727",

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { isAwayRoute, withScheme } from "../src/onboarding/address.ts";
+import { isAwayRoute } from "@vitals/shared";
+
+import { withScheme } from "../src/onboarding/address.ts";
 
 describe("typed Mac address", () => {
   test("a private IPv4 address or a .local name gets http", () => {

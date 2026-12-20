@@ -5,7 +5,7 @@ import { secondsLeft } from "@vitals/app/state/countdown.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
 import { type CommandReceipt, type OutdatedSide, outdatedSide } from "@vitals/contracts";
-import { formatClock } from "@vitals/shared";
+import { formatClock, isAwayRoute, routeWord } from "@vitals/shared";
 import { type ReactElement, useEffect, useState } from "react";
 
 import type { IconName } from "./kit/Icon.tsx";
@@ -13,10 +13,11 @@ import { Notice } from "./kit/parts.tsx";
 import { useMac } from "./lib/remote.ts";
 import { ago } from "./tabs/mac/freshness.ts";
 
-const ROUTE_WORD = { lan: "Wi-Fi", tailnet: "Tailscale" } as const;
+/** "Wi-Fi, then Tailscale": the routes the last try went through, in order, named by what they really are. */
+const triedRoutes = (failures: ReadonlyArray<{ readonly kind: "lan" | "tailnet" }>, baseUrl: string | null): string => [...new Set(failures.map((failure) => routeWord(failure.kind, baseUrl)))].join(", then ");
 
-/** "Wi-Fi, then Tailscale": the routes the last try went through, in order. */
-const triedRoutes = (failures: ReadonlyArray<{ readonly kind: keyof typeof ROUTE_WORD }>): string => [...new Set(failures.map((failure) => failure.kind))].map((kind) => ROUTE_WORD[kind]).join(", then ");
+/** What a connect tries, in order: Wi-Fi, then Tailscale only when an away route is saved. */
+const plan = (baseUrl: string | null): string => (isAwayRoute(baseUrl) ? "Wi-Fi first, then Tailscale" : "Over Wi-Fi");
 
 
 type Ending = { readonly icon: IconName; readonly title: (who: string) => string; readonly detail: string };
@@ -55,10 +56,14 @@ const useAfter = (ms: number): boolean => {
 
 function Connecting({ who }: { readonly who: string }) {
   const remote = useRemote();
+  const baseUrl = useStore(remote.link).baseUrl;
+  const at = useStore(remote.live.readingAt);
+  // "Last seen" counts in minutes, so a slow clock is enough while connecting.
+  const now = useNow(15_000);
   const shown = useAfter(500);
   if (!shown) return null;
   // The same shape as Can't reach (two lines, a Try now in place), so a failed connect doesn't push the page down.
-  return <Notice icon="clock" tone="neutral" title={`Connecting to ${who}`} detail={"Wi-Fi first, then Tailscale\nConnecting"} action="Try now" onAction={() => remote.connection.wake("manual")} />;
+  return <Notice icon="clock" tone="neutral" title={`Connecting to ${who}`} detail={`${plan(baseUrl)}\n${at === null ? "No reading yet" : `Last seen ${ago(at, now)}`}`} action="Try now" onAction={() => remote.connection.wake("manual")} />;
 }
 
 /**
@@ -99,6 +104,7 @@ function Unreachable({ state, name }: { readonly state: Trouble; readonly name: 
   const asleep = useStore(remote.events.asleepSince);
   const receipts = useStore(remote.events.receipts);
   const at = useStore(remote.live.readingAt);
+  const baseUrl = useStore(remote.link).baseUrl;
   const now = useNow(1000);
   const who = name ?? "your Mac";
   const Who = name ?? "Your Mac";
@@ -124,12 +130,12 @@ function Unreachable({ state, name }: { readonly state: Trouble; readonly name: 
   if (ended !== null) return <Notice icon={ended.ending.icon} tone="neutral" title={ended.ending.title(Who)} detail={`${ended.deviceId === remote.credentials.deviceId ? "From this phone" : "From another device"} at ${formatClock(ended.at)} · ${ended.ending.detail.toLowerCase()}`} {...action} />;
   if (asleep !== null) return <Notice icon="moonStars" tone="neutral" title={`${Who} is asleep`} detail={`Since ${formatClock(asleep)} · reconnects when it wakes`} {...action} />;
   if (away) return <Notice icon="wifiSlash" tone="warning" title={`${Who} is away`} detail={`Reconnects on its own${seen}`} {...action} />;
-  const routes = state._tag === "Backoff" ? triedRoutes(state.failures) : "";
+  const routes = state._tag === "Backoff" ? triedRoutes(state.failures, baseUrl) : "";
   // Two lines in both phases: what was tried, then when the next try is, so the notice never changes size and a line
   // never ends on a dangling dot.
   const when = state._tag === "Connecting" || trying ? "retrying" : `next try in ${secondsLeft(state.retryAt, now)}`;
   const last = at === null ? `${when.charAt(0).toUpperCase()}${when.slice(1)}` : `Last seen ${ago(at, now)} · ${when}`;
-  const detail = `${routes === "" ? "Wi-Fi first, then Tailscale" : `Tried ${routes}`}\n${last}`;
+  const detail = `${routes === "" ? plan(baseUrl) : `Tried ${routes}`}\n${last}`;
   return <Notice icon="wifiSlash" tone="warning" title={`Can't reach ${who}`} detail={detail} {...action} />;
 }
 

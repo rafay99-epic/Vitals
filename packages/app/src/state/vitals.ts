@@ -1,6 +1,6 @@
 import type { ConnectionState } from "@vitals/client-runtime";
 import { type Alert, type AlertRuleKind, type LiveSample, type OutdatedSide, outdatedSide } from "@vitals/contracts";
-import { byteParts, formatLatency, type Precision } from "@vitals/shared";
+import { byteParts, formatLatency, type Precision, routeWord } from "@vitals/shared";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 export interface Word {
@@ -75,15 +75,16 @@ const OUT_OF_STEP_LABEL: Record<OutdatedSide, string> = { phone: "Update this ap
 /** A round trip above this reads as slow. */
 const SLOW_MS = 600;
 
-export const linkOf = (state: ConnectionState): Link => {
+/** The connection as a short label. `baseUrl` is the saved route, so a typed Wi-Fi address reads as Wi-Fi. */
+export const linkOf = (state: ConnectionState, baseUrl: string | null = null): Link => {
   switch (state._tag) {
     case "Ready": {
       if (state.hello.mac === null) return { label: "No signal", tone: "off" };
-      const route = state.route === "lan" ? "Wi-Fi" : "Tailscale";
+      const route = routeWord(state.route, baseUrl);
       const latency = state.latencyMs === null ? "" : ` · ${formatLatency(state.latencyMs)}`;
       // A slow round trip is a warning whatever the route; otherwise the route keeps its own quiet tone.
       if (state.latencyMs !== null && state.latencyMs > SLOW_MS) return { label: `${route}${latency} · slow`, tone: "warn" };
-      return { label: `${route}${latency}`, tone: state.route === "lan" ? "live" : "away" };
+      return { label: `${route}${latency}`, tone: route === "Wi-Fi" ? "live" : "away" };
     }
     case "Connecting":
       return { label: "Connecting", tone: "quiet" };

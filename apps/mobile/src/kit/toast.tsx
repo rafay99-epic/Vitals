@@ -18,6 +18,7 @@ type Message = {
   readonly text: string;
   readonly tone: ToastTone;
   readonly action: { readonly label: string; readonly run: () => void } | null;
+  readonly onExpire: (() => void) | null;
 };
 
 const ease = Easing.bezier(0.2, 0.8, 0.2, 1);
@@ -26,6 +27,8 @@ export type ToastOptions = {
   readonly tone?: ToastTone;
   readonly action?: string;
   readonly onAction?: () => void;
+  /** Runs when the toast leaves without its action pressed (timed out, swiped, replaced): where an Undo commits. */
+  readonly onExpire?: () => void;
 };
 
 /** A plain confirmation stays 4 s; one with an action, or any error, 8 s (inside Material's 4 to 10 s). */
@@ -50,25 +53,48 @@ const weighty = (message: Message): boolean => message.tone === "bad" || message
 export const toast = {
   show(text: string, options: ToastOptions = {}): void {
     const action = options.action !== undefined && options.onAction !== undefined ? { label: options.action, run: options.onAction } : null;
-    const message: Message = { id: ++nextId, text, tone: options.tone ?? "ok", action };
+    const message: Message = { id: ++nextId, text, tone: options.tone ?? "ok", action, onExpire: options.onExpire ?? null };
     const showing = current.get();
-    if (showing !== null && weighty(showing) && !weighty(message)) return;
-    current.set(message);
-    const hold = weighty(message) ? LONG_HOLD_MS : HOLD_MS;
-    const schedule = (ms: number) => {
-      if (current.get() !== message) return;
-      if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (current.get() === message) current.set(null);
-      }, ms);
-    };
-    schedule(hold);
-    // Android lets people ask for longer timeouts in its accessibility settings; honor that.
-    if (Platform.OS === "android") void AccessibilityInfo.getRecommendedTimeoutMillis(hold).then(schedule);
+    // A plain confirmation waits behind an Undo or an error instead of being lost: it shows when that one leaves.
+    if (showing !== null && weighty(showing) && !weighty(message)) {
+      queued = message;
+      return;
+    }
+    present(message);
   },
   hide(): void {
-    current.set(null);
+    leave(null);
   },
+};
+
+/** A plain confirmation that arrived while an Undo or error was up. */
+let queued: Message | null = null;
+
+/** Replaces the toast on screen. One that leaves without its action pressed gets its `onExpire`. */
+const leave = (next: Message | null, acted = false): void => {
+  const previous = current.get();
+  if (previous !== null && previous !== next && !acted) previous.onExpire?.();
+  current.set(next);
+  if (next === null && queued !== null) {
+    const waiting = queued;
+    queued = null;
+    present(waiting);
+  }
+};
+
+const present = (message: Message): void => {
+  leave(message);
+  const hold = weighty(message) ? LONG_HOLD_MS : HOLD_MS;
+  const schedule = (ms: number) => {
+    if (current.get() !== message) return;
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (current.get() === message) leave(null);
+    }, ms);
+  };
+  schedule(hold);
+  // Android lets people ask for longer timeouts in its accessibility settings; honor that.
+  if (Platform.OS === "android") void AccessibilityInfo.getRecommendedTimeoutMillis(hold).then(schedule);
 };
 
 /** Height the native tab bar takes above the bottom safe-area inset. */
@@ -105,7 +131,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
   useEffect(
     () => () => {
       if (timer !== null) clearTimeout(timer);
-      current.set(null);
+      leave(null);
     },
     [],
   );
@@ -147,7 +173,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
                 accessibilityRole="button"
                 onPress={() => {
                   const run = message.action?.run;
-                  current.set(null);
+                  leave(null, true);
                   run?.();
                 }}
                 android_ripple={{ color: tone.selected }}

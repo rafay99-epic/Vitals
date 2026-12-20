@@ -3,6 +3,9 @@ import { Platform, Text, type TextStyle } from "react-native";
 
 import { type Theme, useTheme } from "./theme.ts";
 
+/** One footnote line, for rows that reserve room for lines that arrive later (time left on a transfer). */
+export const FOOTNOTE_LINE = Platform.OS === "ios" ? 18 : 20;
+
 /** The body size, for text inputs that must match the rows around them. */
 export const BODY_SIZE = Platform.OS === "ios" ? 17 : 16;
 
@@ -17,7 +20,8 @@ const variants = {
   label: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
   // Details under 16 sp titles: 14 on Android (Material body-medium) so the step to the title stays readable; 13 on iOS.
   footnote: { fontSize: Platform.OS === "ios" ? 13 : 14, lineHeight: Platform.OS === "ios" ? 18 : 20, fontWeight: "400" },
-  caption: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
+  // Labels over numbers: the same size as footnote, told apart by weight, so the small text is one step, not two.
+  caption: { fontSize: Platform.OS === "ios" ? 13 : 14, lineHeight: Platform.OS === "ios" ? 18 : 20, fontWeight: "500" },
 } as const satisfies Record<string, TextStyle>;
 
 export type Variant = keyof typeof variants;

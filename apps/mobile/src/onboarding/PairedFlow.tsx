@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 
 import { Banner, Button, List, Row } from "../kit/parts.tsx";
 import { useMac } from "../lib/remote.ts";
-import { isAwayRoute } from "./address.ts";
+import { isAwayRoute } from "@vitals/shared";
 import { Headline, Outcome, Page } from "./Page.tsx";
 
 const finish = () => sessions.finishWelcome();

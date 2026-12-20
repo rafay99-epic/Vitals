@@ -112,7 +112,9 @@ const historyActions = (remote: Remote, clip: Clip, mac: IconName): ReadonlyArra
     danger: true,
     run: () => {
       sheet.close();
-      toast.show("Removed from history", { action: "Undo", onAction: remote.clips.remove(clip) });
+      const removed = remote.clips.remove(clip);
+      // The Mac deletes it when the toast leaves, so Undo works for as long as it is on screen.
+      toast.show("Removed from history", { action: "Undo", onAction: removed.undo, onExpire: removed.commit });
     },
   },
 ];

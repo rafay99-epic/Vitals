@@ -34,7 +34,7 @@ describe("MacClips", () => {
     const clips = new MacClips(idle(), () => {});
     const first = clip("clip-one-1", 1);
     clips.apply({ _tag: "Snapshot", enabled: true, keepDays: 7, clips: [first] });
-    const undo = clips.remove(first);
+    const { undo } = clips.remove(first);
     clips.apply({ _tag: "Snapshot", enabled: true, keepDays: 7, clips: [first] });
     expect(clips.clips.get()).toEqual([]);
     undo();

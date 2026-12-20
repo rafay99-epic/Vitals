@@ -488,16 +488,32 @@ export class MacDrops {
     return true;
   }
 
+  /** Removes one received file from the history; Undo puts back only that one, keeping anything that arrived since. */
   forgetReceived(id: string): () => void {
     const before = this.received.get();
+    const at = before.findIndex((file) => file.id === id);
+    const gone = before[at];
     this.setReceived(before.filter((file) => file.id !== id));
-    return () => this.setReceived(before);
+    return () => {
+      if (gone === undefined) return;
+      const now = this.received.get();
+      if (now.some((file) => file.id === id)) return;
+      this.setReceived([...now.slice(0, at), gone, ...now.slice(at)]);
+    };
   }
 
+  /** Removes one sent drop from the history; Undo puts back only that one, keeping anything sent since. */
   forgetSent(id: string): () => void {
     const before = this.sent.get();
+    const at = before.findIndex((drop) => drop.id === id);
+    const gone = before[at];
     this.setSent(before.filter((drop) => drop.id !== id));
-    return () => this.setSent(before);
+    return () => {
+      if (gone === undefined) return;
+      const now = this.sent.get();
+      if (now.some((drop) => drop.id === id)) return;
+      this.setSent([...now.slice(0, at), gone, ...now.slice(at)]);
+    };
   }
 
   dispose(): void {

@@ -39,7 +39,8 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
     >
       {Children.toArray(children).map((child, index) => (
         <First.Provider key={isValidElement(child) && child.key !== null ? child.key : index} value={index === 0 ? top : null}>
-          {child}
+          {/* Every block glides when one above it comes or goes (a notice on reconnect), so nothing jumps past another. */}
+          <Animated.View layout={LinearTransition.duration(220)}>{child}</Animated.View>
         </First.Provider>
       ))}
     </ScrollView>
@@ -75,7 +76,7 @@ export function Section({ title, action, onAction, meta, inset, children }: { re
   const claim = useContext(First);
   const [first] = useState(() => claim?.() ?? false);
   return (
-    <Animated.View entering={FadeIn.duration(180)} layout={LinearTransition.duration(220)} style={{ marginTop: first ? 0 : 16 }}>
+    <Animated.View entering={FadeIn.duration(180)} style={{ marginTop: first ? 0 : 16 }}>
       {title === undefined ? null : (
         <View style={styles.sectionHead}>
           <Txt variant="title" accessibilityRole="header" lines={1} style={{ flexShrink: 1 }}>{title}</Txt>
@@ -128,7 +129,7 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
   );
 }
 
-type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean; /** Meta, not a reading (a date, a count): footnote size, so it never outshouts the title. */ readonly small?: boolean } | { readonly kind: "switch"; readonly on: boolean; /** May resolve whether the order landed: false puts the switch back at once (the failure was already shown). */ readonly onChange: (next: boolean) => void | Promise<boolean>; /** The order landed but the Mac never reported the change within 5 s and the switch went back: say so. */ readonly onRevert?: (() => void) | undefined } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
+type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean; /** Meta, not a reading (a date, a count): footnote size, so it never outshouts the title. */ readonly small?: boolean; /** A quieter value before the main one ("3.1 GB" before "1% CPU" when sorting by CPU): `text3`, then " · ". */ readonly lead?: string | undefined } | { readonly kind: "switch"; readonly on: boolean; /** May resolve whether the order landed: false puts the switch back at once (the failure was already shown). */ readonly onChange: (next: boolean) => void | Promise<boolean>; /** The order landed but the Mac never reported the change within 5 s and the switch went back: say so. */ readonly onRevert?: (() => void) | undefined } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
 
 const NO_TRAILING: Trailing = { kind: "none" };
 
@@ -207,7 +208,16 @@ export function Row({
       {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
       {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
       {trailing.kind === "more" ? <Icon name="dotsThree" size={22} color={disabled ? theme.textDisabled : theme.text2} /> : null}
-      {trailing.kind === "value" ? <Txt variant={trailing.small === true ? "footnote" : "body"} tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt> : null}
+      {trailing.kind === "value" ? (
+        trailing.lead === undefined ? (
+          <Txt variant={trailing.small === true ? "footnote" : "body"} tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt>
+        ) : (
+          <Txt variant={trailing.small === true ? "footnote" : "body"} tone="text3" tabular lines={1} style={styles.trailingValue}>
+            {`${trailing.lead} · `}
+            <Txt variant={trailing.small === true ? "footnote" : "body"} tone={trailing.tone ?? "text"} tabular>{trailing.text}</Txt>
+          </Txt>
+        )
+      ) : null}
       {trailing.kind === "value" && onPress !== undefined && !disabled ? (trailing.more === true ? <Icon name="dotsThree" size={22} color={theme.text2} /> : <Icon name="caretRight" size={16} color={theme.text3} />) : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
     </>
@@ -600,7 +610,7 @@ export function MeterRow({ title, value, detail, fraction, dim = false, onPress 
  * A few exclusive choices. The selected one is a solid capsule that slides to the new choice (180 ms, one shot),
  * so the change reads as one movement; the first placement, a value arriving after none, and reduced motion skip the slide.
  */
-export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; /** `null` while nothing is known yet: no option looks chosen. */ readonly value: T | null; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
+export function Segmented<T extends string>({ options, value, onChange, disabled = false, label }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; /** `null` while nothing is known yet: no option looks chosen. */ readonly value: T | null; readonly onChange: (next: T) => void; readonly disabled?: boolean; /** What the choice is, for screen readers ("Keep awake", "History range"). */ readonly label?: string | undefined }) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
   const found = options.findIndex((option) => option.value === value);
@@ -624,7 +634,7 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
   }, [x, found, segment]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="radiogroup" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="radiogroup" accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {segment === 0 || found === -1 ? null : <Animated.View pointerEvents="none" style={[styles.thumb, { width: segment, backgroundColor: theme.segment, borderColor: theme.ring }, thumb]} />}
       {options.map((option) => {
         const on = option.value === value;
@@ -718,7 +728,8 @@ export function SearchField({ value, onChangeText, placeholder, disabled = false
         autoCorrect={false}
         returnKeyType="search"
         clearButtonMode="while-editing"
-        selectionColor={theme.brand}
+        selectionColor={theme.brandSubtle}
+        cursorColor={theme.brandText}
         style={[searchStyles.input, { color: theme.text }]}
       />
       {ios || value === "" || disabled ? null : (
@@ -783,7 +794,9 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       autoComplete={oneTimeCode ? "one-time-code" : undefined}
       autoCapitalize={oneTimeCode ? "characters" : "none"}
       autoCorrect={false}
-      selectionColor={theme.brand}
+      // A subtle wash keeps selected text readable (full brand under white text was 1.6:1); the caret stays brand.
+      selectionColor={theme.brandSubtle}
+      cursorColor={theme.brandText}
       onSubmitEditing={onSubmit}
       accessibilityHint={error ?? undefined}
       style={{ ...fieldEdge(theme, focused, error !== null && error !== undefined), color: theme.text, backgroundColor: theme.surface2, borderRadius: multiline ? radius.m : radius.full, paddingHorizontal: multiline ? 12 : 16, paddingVertical: 10, fontSize: BODY_SIZE, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
