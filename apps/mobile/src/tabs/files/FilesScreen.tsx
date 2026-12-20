@@ -12,7 +12,7 @@ import { TransferRows } from "./TransferRows.tsx";
 import { EntryRow, isFolder, KIND_TITLE, LEAD_INSET, PhotoTile, whereOf } from "./FsRows.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Button, List, Row, Screen, SearchField, Section, Segmented, Status, TextAction, Waiting } from "../../kit/parts.tsx";
+import { Away, Button, List, Row, Screen, SearchField, Section, Segmented, Status, TextAction, Waiting } from "../../kit/parts.tsx";
 import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
 import { BLOCK_NOTE, type DropCounts, isOffer, useDropCounts, useFilesBlock, useMyDrops, useOnline } from "../../lib/drops.ts";
 import { Reach } from "../../Reach.tsx";
@@ -126,42 +126,53 @@ function Roots({ roots, onRoot, onRetry }: { readonly roots: Loaded<ReadonlyArra
 
 /**
  * One device's page: four kinds, the newest images, then its folders. Shows at once, then fills in one
- * section at a time. Reloads each time Files comes back into view. `limited` is a phone without All files
- * access, which can't show its recent files. `onRetry` starts the page over when the device hasn't answered.
+ * section at a time. Reloads each time Files comes back into view, and in place when `reload` changes (pull to
+ * refresh), calling `onLoaded` once its folders answer. `limited` is a phone without All files access, which can't
+ * show its recent files. `onRetry` starts the page over when the device hasn't answered.
  */
-function DeviceTab({ source, limited, onRetry }: { readonly source: FsSource; readonly limited: boolean; readonly onRetry: () => void }) {
+function DeviceTab({ source, limited, reload, onLoaded, onRetry }: { readonly source: FsSource; readonly limited: boolean; readonly reload: number; readonly onLoaded: () => void; readonly onRetry: () => void }) {
   const remote = useRemote();
   const navigation = useNavigation<Nav>();
   const device = source.device ?? undefined;
   const [recents, setRecents] = useState<Readonly<Record<FsRecentKind, Loaded<RecentPage>>>>(() => rememberedRecents(device));
   const [roots, setRoots] = useState<Loaded<ReadonlyArray<FsRoot>>>(LOADING);
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      void remote.files.roots(device).then((listed) => {
-        if (!cancelled) setRoots(listed.ok ? { _tag: "loaded", value: listed.value.roots } : { _tag: "failed", message: listed.message });
-      });
-      void (async () => {
-        if (limited) return;
-        const pages: Array<KindPage> = [];
-        for (const kind of LOAD_ORDER) {
-          const outcome = await remote.files.recent(kind, 0, RECENT_PAGE, device);
-          if (cancelled) return;
-          setRecents((current) => ({ ...current, [kind]: refreshed(current[kind], outcome) }));
-          if (!outcome.ok) continue;
-          remote.files.want(outcome.value.entries.slice(0, kind === "screenshots" || kind === "photos" ? STRIP : 1), device);
-          const page = { kind, entries: outcome.value.entries, more: outcome.value.more };
-          seeRecent(recentKey(kind, device), [page]);
-          if (kind === "screenshots" || kind === "photos") pages.push(page);
-          if (pages.length === 2) seeRecent(recentKey("images", device), pages);
-        }
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }, [remote, device, limited]),
-  );
+  /** Asks the device for its folders and recent files; the returned cleanup drops answers that arrive after it. */
+  const load = useCallback(() => {
+    let cancelled = false;
+    void remote.files.roots(device).then((listed) => {
+      if (cancelled) return;
+      setRoots(listed.ok ? { _tag: "loaded", value: listed.value.roots } : { _tag: "failed", message: listed.message });
+      onLoaded();
+    });
+    void (async () => {
+      if (limited) return;
+      const pages: Array<KindPage> = [];
+      for (const kind of LOAD_ORDER) {
+        const outcome = await remote.files.recent(kind, 0, RECENT_PAGE, device);
+        if (cancelled) return;
+        setRecents((current) => ({ ...current, [kind]: refreshed(current[kind], outcome) }));
+        if (!outcome.ok) continue;
+        remote.files.want(outcome.value.entries.slice(0, kind === "screenshots" || kind === "photos" ? STRIP : 1), device);
+        const page = { kind, entries: outcome.value.entries, more: outcome.value.more };
+        seeRecent(recentKey(kind, device), [page]);
+        if (kind === "screenshots" || kind === "photos") pages.push(page);
+        if (pages.length === 2) seeRecent(recentKey("images", device), pages);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [remote, device, limited, onLoaded]);
+
+  useFocusEffect(load);
+  // A pull to refresh asks again in place. The focus effect already asked for the `reload` this tab mounted with.
+  const asked = useRef(reload);
+  useEffect(() => {
+    if (asked.current === reload) return;
+    asked.current = reload;
+    return load();
+  }, [reload, load]);
 
   const openRoot = (root: FsRoot) => navigation.push("Folder", { path: root.path, source, trail: [root.label] });
 
@@ -208,7 +219,8 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
       <Section title="Newest">
         {KINDS.map((kind) => {
           const newest = pageOf(recents[kind]).entries[0];
-          return <Row key={kind} icon="clock" title={KIND_TITLE[kind]} trailing={{ kind: "value", text: lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now)) }} onPress={() => navigation.push("Recent", { kind, source })} />;
+          const value = lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now));
+          return <Row key={kind} icon="clock" title={KIND_TITLE[kind]} detail={newest?.name} detailFileName trailing={{ kind: "value", text: value }} onPress={() => navigation.push("Recent", { kind, source })} />;
         })}
       </Section>
       <Section title="Newest images" {...(seeAll === undefined ? {} : { action: "See all", onAction: seeAll })}>
@@ -252,12 +264,14 @@ const countLine = (parts: ReadonlyArray<readonly [number, (count: string) => str
 
 /**
  * The Transfers row's value, number first: what's under way ("1 coming in · 1 paused · 2 queued"), else the history
- * ("3 received · 2 sent"), else nothing. Drops held while the Mac can't be reached count as paused, not as coming in.
+ * ("3 received · 2 sent"), else nothing. Drops held while the Mac can't be reached count as waiting, apart from the
+ * ones the user paused, and never as coming in.
  */
 const transfersValue = (counts: DropCounts, queued: number, received: number, sent: number): string | null =>
   countLine([
     [counts.incoming, (count) => `${count} coming in`],
     [counts.outgoing, (count) => `${count} going out`],
+    [counts.held, (count) => `${count} waiting`],
     [counts.paused, (count) => `${count} paused`],
     [queued, (count) => `${count} queued`],
   ]) ??
@@ -328,9 +342,22 @@ export function FilesScreen() {
   const canSearch = access.browse && (hello === null || hello.fs === true);
   const transfers = transfersValue(counts, queued.length, received.length, sent.length);
   const source: FsSource = phone === null ? MAC : { device: phone.deviceId, name: phone.name };
+  const open = !searching && view._tag === "Open";
+
+  // Pull to refresh asks for the device list again, and the open tab for its files in place; it ends once the tab's
+  // folders answer (or the list does, when no tab is open).
+  const [reload, setReload] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const settle = useCallback(() => setRefreshing(false), []);
+  const refresh = () => {
+    setRefreshing(true);
+    const listed = access.browse ? remote.files.devices() : Promise.resolve(null);
+    if (open) setReload((current) => current + 1);
+    else void listed.finally(settle);
+  };
 
   return (
-    <Screen>
+    <Screen refresh={{ refreshing, onRefresh: refresh, enabled: ready }}>
       <Reach />
       <SendButton />
       {canSearch ? <MacSearch disabled={!ready} onSearching={setSearching} /> : null}
@@ -342,12 +369,8 @@ export function FilesScreen() {
       {searching ? null : (
         <>
           {tabs.length > 1 ? <Segmented options={tabs} value={phone?.deviceId ?? "mac"} onChange={setPicked} /> : null}
-          {view._tag === "Open" ? <DeviceTab key={`${source.device ?? "mac"}:${String(round)}`} source={source} limited={phone?.limited === true} onRetry={() => setRound((current) => current + 1)} /> : null}
-          {view._tag === "Unreached" ? (
-            <Section>
-              <Quiet>Folders come back with your Mac</Quiet>
-            </Section>
-          ) : null}
+          {view._tag === "Open" ? <DeviceTab key={`${source.device ?? "mac"}:${String(round)}`} source={source} limited={phone?.limited === true} reload={reload} onLoaded={settle} onRetry={() => setRound((current) => current + 1)} /> : null}
+          {view._tag === "Unreached" ? <Away what="Folders" /> : null}
           {view._tag === "Blocked" ? <Status icon="lockSimple" tone="neutral" title={view.title} {...(view.detail === undefined ? {} : { detail: view.detail })} /> : null}
         </>
       )}

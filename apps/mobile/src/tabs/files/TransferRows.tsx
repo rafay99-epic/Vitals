@@ -9,7 +9,7 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Progress, WIDE_LEAD } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { confirmCancel, confirmUnqueue, holdLine, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
+import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
 import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
 
 const ios = Platform.OS === "ios";
@@ -25,7 +25,7 @@ export interface TransferControl {
 function Round({ control }: { readonly control: TransferControl }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }} style={[styles.round, { backgroundColor: theme.surface2 }]}>
+    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.round, { backgroundColor: pressed && ios ? theme.selected : theme.surface2 }]}>
       <Icon name={control.icon} size={16} color={theme.text} />
     </Pressable>
   );
@@ -98,7 +98,7 @@ export function Running({ drop, me, more = 0, docked = false }: { readonly drop:
   const canPause = online && (drop.state === "running" || paused);
   const stopped = isStopped(drop, live, online);
   const failed = live?.failed === true;
-  const tint = failed ? theme.error : !online ? theme.text3 : stopped ? theme.warning : theme.brand;
+  const tint = failed ? theme.error : !isConfirmed(drop, live, online) ? theme.text3 : stopped ? theme.warning : theme.brand;
   const first: ReadonlyArray<TransferControl> = failed
     ? [{ icon: "arrowClockwise", label: "Try again", onPress: () => remote.drops.retry(drop.id) }]
     : canPause
@@ -160,5 +160,5 @@ const styles = StyleSheet.create({
   lead: { width: WIDE_LEAD, alignItems: "center" },
   grow: { flex: 1, gap: 2 },
   controls: { flexDirection: "row", alignItems: "center", gap: 12 },
-  round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  round: { width: 40, height: 40, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });

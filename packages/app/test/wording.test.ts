@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { clipAge, formatAmount } from "../src/features/clips/format.ts";
+import { clipAge, formatAmount, metaLine } from "../src/features/clips/format.ts";
 import { alertTitle } from "../src/notifications/titles.ts";
 import { sizedAgo } from "../src/state/disk.ts";
 
@@ -13,6 +13,14 @@ describe("clipAge", () => {
     expect(clipAge(noon - 5 * MINUTE, noon)).toBe("5 min ago");
     expect(clipAge(noon - 2 * 60 * MINUTE, noon)).toBe("2 h ago");
     expect(clipAge(noon - 24 * 60 * MINUTE, noon)).toBe("Yesterday");
+  });
+});
+
+describe("metaLine", () => {
+  test("an age after a dot is lowercase, one on its own is not", () => {
+    expect(metaLine(["1.8 MB", null], noon - 20_000, noon)).toBe("1.8 MB · just now");
+    expect(metaLine(["Sent"], noon - 24 * 60 * MINUTE, noon)).toBe("Sent · yesterday");
+    expect(metaLine([null, ""], noon - 20_000, noon)).toBe("Just now");
   });
 });
 

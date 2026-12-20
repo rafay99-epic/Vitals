@@ -1,5 +1,5 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { clipAge } from "@vitals/app/features/clips/format.ts";
+import { metaLine } from "@vitals/app/features/clips/format.ts";
 import type { QueuedSend, SavedFile, SentDrop } from "@vitals/app/state/drops.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
@@ -50,7 +50,7 @@ function DoneRow({ item, now }: { readonly item: Extract<Item, { readonly _tag: 
   const what = item._tag === "out" && item.drop.files > 1 ? `${String(item.drop.files)} files` : KIND_NAME[kind];
   const bytes = item._tag === "in" ? item.file.size : item.drop.bytes;
   const at = item._tag === "in" ? item.file.at : item.drop.at;
-  return <Row icon={KIND_ICON[kind]} title={title} fileName detail={`${what} · ${formatBytes(bytes)} · ${clipAge(at, now)}`} trailing={MORE} onPress={() => sheet.open(item._tag === "in" ? receivedSheet(item.file) : sentSheet(item.drop))} />;
+  return <Row icon={KIND_ICON[kind]} title={title} fileName detail={metaLine([what, formatBytes(bytes)], at, now)} trailing={MORE} onPress={() => sheet.open(item._tag === "in" ? receivedSheet(item.file) : sentSheet(item.drop))} />;
 }
 
 function ItemRow({ item, now }: { readonly item: Item; readonly now: number }) {
@@ -95,8 +95,8 @@ export function TransfersScreen() {
   const underWay: ReadonlyArray<Item> = [...running.map((drop): Item => ({ _tag: "running", drop })), ...queued.map((item): Item => ({ _tag: "queued", queued: item }))];
   const groups: ReadonlyArray<Group> = [
     { key: "now", title: null, empty: null, done: 0, data: underWay },
-    { key: "in", title: "Received", empty: "On the Mac, right-click a file and choose Send to Phone.", done: received.length, data: received.map((file): Item => ({ _tag: "in", file })) },
-    { key: "out", title: "Sent", empty: "Nothing sent yet.", done: sent.length, data: sent.map((drop): Item => ({ _tag: "out", drop })) },
+    { key: "in", title: "Received", empty: "On the Mac, right-click a file and choose Send to Phone", done: received.length, data: received.map((file): Item => ({ _tag: "in", file })) },
+    { key: "out", title: "Sent", empty: "Nothing sent yet", done: sent.length, data: sent.map((drop): Item => ({ _tag: "out", drop })) },
   ];
   const nothing = groups.every((group) => group.data.length === 0);
   const sections = nothing ? [] : groups.filter((group) => group.key !== "now" || group.data.length > 0);

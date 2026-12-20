@@ -41,13 +41,27 @@ export const clipAge = (at: number, now: number): string => {
 
 export const isSameDay = (left: number, right: number): boolean => new Date(left).toDateString() === new Date(right).toDateString();
 
+/** The age mid-line, after a "·" or a word: "just now", "5 min ago", "yesterday", "Dec 3". */
+export const inlineAge = (at: number, now: number): string => {
+  const age = clipAge(at, now);
+  return age === "Just now" || age === "Yesterday" ? age.toLowerCase() : age;
+};
+
+/**
+ * Meta parts joined with "·", the age last: lowercase after another part ("1.8 MB · just now"), capitalized when it
+ * stands alone ("Just now").
+ */
+export const metaLine = (parts: ReadonlyArray<string | null>, at: number, now: number): string => {
+  const shown = parts.filter((part): part is string => part !== null && part !== "");
+  return shown.length === 0 ? clipAge(at, now) : [...shown, inlineAge(at, now)].join(" · ");
+};
+
 /** Who made the clip. `here` names this device: "this phone" in the app, "this browser" on the web. */
 export const clipWho = (clip: Clip, me: DeviceId, here = "this phone"): string | null =>
   clip.deviceId === null ? clip.source : clip.deviceId === me ? `From ${here}` : clip.source;
 
-/** "Safari · 1.8 MB · 5 min ago" */
-export const clipMeta = (clip: Clip, me: DeviceId, now: number, here?: string): string =>
-  [clipWho(clip, me, here), clipSize(clip), clipAge(clip.at, now)].filter((part) => part !== null && part !== "").join(" · ");
+/** "Safari · 1.8 MB · 5 min ago". `lead` goes first, as "Sent" does on the phone's own clips. */
+export const clipMeta = (clip: Clip, me: DeviceId, now: number, here?: string, lead: string | null = null): string => metaLine([lead, clipWho(clip, me, here), clipSize(clip)], clip.at, now);
 
 /** A name to save the clip's bytes under. Folders arrive as a zip. */
 export const fileNameOf = (clip: Clip): string => {

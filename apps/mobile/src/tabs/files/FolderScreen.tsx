@@ -10,12 +10,12 @@ import Animated from "react-native-reanimated";
 
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Empty, Note, Row, Waiting } from "../../kit/parts.tsx";
+import { Away, Empty, Note, Row, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { FRESH_MS, folderKey, folderSeen, seeFolder } from "../../lib/browseCache.ts";
 import { pickFiles } from "../../lib/clips.ts";
-import { sendDrop, sendNote } from "../../lib/drops.ts";
+import { sendDrop, sendNote, useOnline } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { toast } from "../../kit/toast.tsx";
@@ -91,7 +91,10 @@ function Crumbs({ parts, onPick }: { readonly parts: ReadonlyArray<string>; read
   );
 }
 
+/** Nothing to show yet: waiting for the device, why it failed, or one quiet line while the Mac can't be reached. */
 function EmptyFolder({ listing, onRetry }: { readonly listing: Listing; readonly onRetry: () => void }) {
+  const online = useOnline();
+  if (!online && listing._tag !== "loaded") return <Away what="Files" />;
   if (listing._tag === "loading") return <Waiting onRetry={onRetry} />;
   if (listing._tag === "failed") return <Empty icon="warningCircle" title="Can't open this folder" detail={listing.message} action="Try again" onAction={onRetry} />;
   return <Empty icon="folderSimple" title="Empty" />;

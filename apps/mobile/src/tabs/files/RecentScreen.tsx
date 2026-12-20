@@ -8,10 +8,11 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { Empty, Waiting } from "../../kit/parts.tsx";
+import { Away, Empty, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { FRESH_MS, RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
+import { useOnline } from "../../lib/drops.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { EntryLine, EntryRow, isGallery, KIND_TITLE, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection, whereOf } from "./FsRows.tsx";
 import { fileSheet, saveFiles } from "./FsSheets.tsx";
@@ -46,6 +47,7 @@ export function RecentScreen({ navigation, route }: Props) {
   const now = useNow(60_000);
   const { width } = useWindowDimensions();
   const { kind, source } = route.params;
+  const online = useOnline();
   const device = source.device ?? undefined;
   const gallery = isGallery(kind);
   const key = recentKey(kind, device);
@@ -120,7 +122,8 @@ export function RecentScreen({ navigation, route }: Props) {
 
   const rows = rowsOf(entries, gallery ? COLUMNS : 1);
   const size = Math.floor((width - EDGE * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
-  const empty = {
+  // While the Mac can't be reached, a list with nothing remembered is one quiet line, not a wait or an error.
+  const empty = !online && paged._tag !== "loaded" ? <Away what={title} /> : {
     loading: <Waiting key={round} onRetry={retry} />,
     failed: <Empty icon="warningCircle" title={`Can't see ${whereOf(source)}`} detail={paged._tag === "failed" ? paged.message : undefined} action="Try again" onAction={retry} />,
     loaded: <Empty icon={gallery ? "image" : "fileText"} title="Nothing yet" />,

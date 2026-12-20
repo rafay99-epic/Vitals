@@ -4,10 +4,11 @@ import type { FsSource } from "@vitals/app/state/files.ts";
 import { type DeviceId, type FsEntry, FS_LIMITS } from "@vitals/contracts";
 import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import { formatBytes } from "@vitals/shared";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
@@ -24,11 +25,14 @@ import { SheetViewer } from "../../viewers/SheetViewer.tsx";
 import { TextViewer } from "../../viewers/TextViewer.tsx";
 import { ZipViewer } from "../../viewers/ZipViewer.tsx";
 import { iconOf, useThumb, whereOf } from "./FsRows.tsx";
-import { saveFiles } from "./FsSheets.tsx";
+import { fileSheet, saveFiles } from "./FsSheets.tsx";
 import { Reach } from "../../Reach.tsx";
-import { toast } from "../../kit/toast.tsx";
+import { sheet } from "../../kit/sheet.tsx";
+import { pinnedHeight, TAB_BAR } from "../../kit/toast.tsx";
 
 type Props = NativeStackScreenProps<FilesStackParams, "Preview">;
+
+const ios = Platform.OS === "ios";
 
 /** Where the file is: not fetched (kinds only another app opens), coming over in chunks, here, or failed. */
 type Copy =
@@ -51,28 +55,16 @@ const pathOf = (uri: string): string => decodeURIComponent(uri.replace(/^file:\/
 function HeaderIcon({ icon, label, onPress }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, padding: 4 })}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} android_ripple={{ color: theme.selected, borderless: true }} style={({ pressed }) => ({ opacity: pressed && ios ? 0.5 : 1, padding: 4 })}>
       <Icon name={icon} size={22} color={theme.text} />
     </Pressable>
   );
 }
 
-interface HeaderActions {
-  readonly openOnMac: (() => void) | null;
-  readonly openWith: (() => void) | null;
-  readonly save: (() => void) | null;
-}
-
-/** The header: the file's name, then Open on your Mac, Open with and Save to phone when they apply. */
-const previewHeader = (title: string, actions: HeaderActions): NativeStackNavigationOptions => ({
+/** The header: the file's name, then one more button for the file sheet, or nothing when the sheet would be empty. */
+const previewHeader = (title: string, onMore: (() => void) | null): NativeStackNavigationOptions => ({
   title,
-  headerRight: () => (
-    <View style={styles.actions}>
-      {actions.openOnMac === null ? null : <HeaderIcon icon="laptop" label="Open on your Mac" onPress={actions.openOnMac} />}
-      {actions.openWith === null ? null : <HeaderIcon icon="arrowSquareOut" label="Open with" onPress={actions.openWith} />}
-      {actions.save === null ? null : <HeaderIcon icon="downloadSimple" label="Save to phone" onPress={actions.save} />}
-    </View>
-  ),
+  headerRight: () => (onMore === null ? null : <HeaderIcon icon="dotsThree" label="More" onPress={onMore} />),
 });
 
 /** What a viewer-less file shows: its icon, name and size, and the ways to open it elsewhere. */
@@ -127,13 +119,14 @@ const pathKey = (entry: FsEntry): string => entry.path;
 /**
  * One file from the Mac or another phone, viewed right here: pictures, PDFs, Markdown, spreadsheets, text,
  * video and sound, and what's inside a zip. Swipe sideways for the files next to it. Only the file showing
- * comes over into this phone's cache; swiping away or leaving stops it. The header carries its name, Open on
- * your Mac (for Mac files), Open with and Save to phone.
+ * comes over into this phone's cache; swiping away or leaving stops it. The header carries its name and one more
+ * button for the file sheet (Open with, Open on your Mac, Save to phone); Mac files keep Save to phone pinned below.
  */
 export function PreviewScreen({ navigation, route }: Props) {
   const remote = useRemote();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const pinned = useStore(pinnedHeight);
   const { entry: opened, source, parent, local, siblings } = route.params;
   const files = useMemo(() => (siblings?.some((item) => item.path === opened.path) === true ? siblings : [opened]), [siblings, opened]);
   const [start] = useState(() => Math.max(0, files.findIndex((item) => item.path === opened.path)));
@@ -176,7 +169,9 @@ export function PreviewScreen({ navigation, route }: Props) {
   }, [fetching, remote, entry, source]);
 
   const save = local === undefined ? () => saveFiles(remote, [entry], source) : null;
-  const openOnMac = local === undefined && source.device === null ? () => void remote.files.open(entry.path).then((outcome) => toast.show(outcome.ok ? "Opened on your Mac" : outcome.message, { tone: outcome.ok ? "ok" : "bad" })) : null;
+  // A Mac file keeps Save to phone pinned under it; anywhere else it sits in the file card and the sheet.
+  const pinnedSave = save !== null && source.device === null ? save : null;
+  const cardSave = pinnedSave === null ? save : null;
   // Reads only the ready file and whether it's fetching, so progress ticks don't rebuild the header.
   const readyFile = copy._tag === "ready" ? copy.file : null;
   const openElsewhere = () => {
@@ -187,23 +182,25 @@ export function PreviewScreen({ navigation, route }: Props) {
   const openUnpacked = (inner: FsEntry, unpacked: File) => navigation.push("Preview", { entry: inner, source, parent: entry.name, local: unpacked.uri });
 
   const canOpenWith = kind !== "other" && entry.size <= FS_LIMITS.previewBytes;
+  const inside = local !== undefined;
+  const more = inside && !canOpenWith ? null : () => sheet.open(fileSheet(entry, source, { openWith: canOpenWith ? openElsewhere : null, inside }));
   useLayoutEffect(() => {
-    navigation.setOptions(previewHeader(entry.name, { openOnMac, openWith: canOpenWith ? openElsewhere : null, save }));
-  }, [navigation, entry.name, canOpenWith, openElsewhere, save, openOnMac]);
+    navigation.setOptions(previewHeader(entry.name, more));
+  }, [navigation, entry.name, more]);
 
-  const bottom = insets.bottom + 16;
+  const bottom = pinnedSave === null ? insets.bottom + 16 : 16;
   const body = (() => {
     if (copy._tag === "failed") {
       const canRetry = copy.message !== TOO_BIG && save !== null;
       return (
         <View style={styles.center}>
           <Empty icon="warningCircle" title="Can't preview this" detail={copy.message} {...(canRetry ? { action: "Try again", onAction: () => setCopy({ _tag: "fetching", done: 0, total: entry.size }) } : {})} />
-          {copy.message === TOO_BIG && save !== null ? <View style={styles.buttons}><Button label="Save to phone" icon="downloadSimple" onPress={save} /></View> : null}
+          {copy.message === TOO_BIG && cardSave !== null ? <View style={styles.buttons}><Button label="Save to phone" icon="downloadSimple" onPress={cardSave} /></View> : null}
         </View>
       );
     }
     if (copy._tag === "fetching") return <Fetching entry={entry} device={source.device} done={copy.done} total={copy.total} />;
-    if (copy._tag === "waiting" || kind === "other") return <FileCard entry={entry} onOpenWith={openElsewhere} onSave={save} />;
+    if (copy._tag === "waiting" || kind === "other") return <FileCard entry={entry} onOpenWith={openElsewhere} onSave={cardSave} />;
     switch (kind) {
       case "image":
         return <ImageViewer uri={copy.file.uri} onZoom={setZoomed} />;
@@ -259,12 +256,16 @@ export function PreviewScreen({ navigation, route }: Props) {
           />
         )}
       </View>
+      {pinnedSave === null ? null : (
+        <View style={[styles.saveBar, { paddingBottom: 12 + pinned + (ios ? insets.bottom + TAB_BAR : 0) }]}>
+          <Button label="Save to phone" icon="downloadSimple" onPress={pinnedSave} />
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: "row", alignItems: "center", gap: 16 },
   meta: { paddingHorizontal: 16, paddingBottom: 8 },
   reach: { paddingHorizontal: 16 },
   body: { flex: 1 },
@@ -272,4 +273,5 @@ const styles = StyleSheet.create({
   buttons: { alignSelf: "stretch", gap: 8, marginTop: 16 },
   thumb: { width: 160, height: 160, borderRadius: radius.m },
   bar: { alignSelf: "stretch", marginTop: 8 },
+  saveBar: { paddingHorizontal: 16, paddingTop: 8 },
 });

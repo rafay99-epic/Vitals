@@ -22,35 +22,62 @@ import { useThumb, whatOf, whereOf } from "./FsRows.tsx";
 
 const folderOf = (path: string): string => path.split("/").slice(-3, -1).join(" › ");
 
-/** One file: its thumbnail, Open (the preview here), Open on your Mac for Mac files, and Save to phone. */
-export const fileSheet = (entry: FsEntry, source: FsSource): ComponentType =>
+/**
+ * The file sheet opened from the preview itself: `openWith` hands the file to another app (null when it can't),
+ * `inside` is a file unpacked from a zip here, which can only go to another app.
+ */
+export interface Viewing {
+  readonly openWith: (() => void) | null;
+  readonly inside: boolean;
+}
+
+/**
+ * One file: its thumbnail, Open (the preview here), Open on your Mac for Mac files, and Save to phone. From the
+ * preview (`viewing`), Open gives way to Open with.
+ */
+export const fileSheet = (entry: FsEntry, source: FsSource, viewing?: Viewing): ComponentType =>
   function FileSheet() {
     const remote = useRemote();
     const theme = useTheme();
     const thumb = useThumb(entry, source.device);
     const size = entry.kind === "file" ? formatBytes(entry.size) : "Package";
+    const inside = viewing?.inside === true;
     const openOnMac = () => {
       sheet.close();
       void remote.files.open(entry.path).then((outcome) => toast.show(outcome.ok ? "Opened on your Mac" : outcome.message, { tone: outcome.ok ? "ok" : "bad" }));
     };
+    const openWith = viewing?.openWith ?? null;
     return (
       <>
-        <SheetTitle title={entry.name} detail={[size, `On ${whereOf(source)}`, folderOf(entry.path)].filter((part) => part !== "").join(" · ")} />
-        {thumb === null ? null : <Image source={thumb} contentFit="contain" style={[styles.preview, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel={entry.name} />}
+        <SheetTitle title={entry.name} detail={inside ? size : [size, `On ${whereOf(source)}`, folderOf(entry.path)].filter((part) => part !== "").join(" · ")} />
+        {thumb === null || viewing !== undefined ? null : <Image source={thumb} contentFit="contain" style={[styles.preview, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel={entry.name} />}
         <List>
-          <Row
-            icon="eye"
-            title="Open"
-            detail="See it here without saving it"
-            onPress={() => {
-              sheet.close();
-              openPreview({ entry, source, parent: entry.path.split("/").at(-2) ?? whereOf(source) });
-            }}
-          />
-          {source.device === null ? <Row icon="laptop" title="Open on your Mac" onPress={openOnMac} /> : null}
+          {viewing === undefined ? (
+            <Row
+              icon="eye"
+              title="Open"
+              detail="See it here without saving it"
+              onPress={() => {
+                sheet.close();
+                openPreview({ entry, source, parent: entry.path.split("/").at(-2) ?? whereOf(source) });
+              }}
+            />
+          ) : null}
+          {openWith === null ? null : (
+            <Row
+              icon="arrowSquareOut"
+              title="Open with"
+              detail="Another app on this phone"
+              onPress={() => {
+                sheet.close();
+                openWith();
+              }}
+            />
+          )}
+          {source.device === null && !inside ? <Row icon="laptop" title="Open on your Mac" onPress={openOnMac} /> : null}
         </List>
         <SheetActions>
-          <Button label="Save to phone" icon="downloadSimple" onPress={() => saveFiles(remote, [entry], source)} />
+          {inside ? null : <Button label="Save to phone" icon="downloadSimple" onPress={() => saveFiles(remote, [entry], source)} />}
           <SheetCancel />
         </SheetActions>
       </>

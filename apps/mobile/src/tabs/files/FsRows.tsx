@@ -1,6 +1,6 @@
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { clipAge } from "@vitals/app/features/clips/format.ts";
+import { inlineAge, metaLine } from "@vitals/app/features/clips/format.ts";
 import { type FsSource, thumbKey } from "@vitals/app/state/files.ts";
 import { useSelect } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, FsEntry, FsRecentKind } from "@vitals/contracts";
@@ -50,8 +50,8 @@ export const iconOf = (entry: FsEntry): IconName => {
   return EXTENSIONS.find(([pattern]) => pattern.test(entry.name))?.[1] ?? "fileText";
 };
 
-const metaOf = (entry: FsEntry, now: number): string =>
-  entry.kind === "folder" ? clipAge(entry.modifiedAt, now) : [entry.kind === "package" ? "Package" : formatBytes(entry.size), clipAge(entry.modifiedAt, now)].join(" · ");
+/** "1.2 MB · just now", or a folder's age alone ("Just now"). */
+const metaOf = (entry: FsEntry, now: number): string => metaLine([entry.kind === "folder" ? null : entry.kind === "package" ? "Package" : formatBytes(entry.size)], entry.modifiedAt, now);
 
 /** The thumbnail for an entry on the Mac or on `device`, once fetched. */
 export const useThumb = (entry: FsEntry, device: DeviceId | null): string | null => {
@@ -261,20 +261,14 @@ export const useSeenFade = (stale: boolean) => {
   return useAnimatedStyle(() => ({ opacity: opacity.get() }));
 };
 
-/** The age mid-sentence: "From just now", "From 5 min ago", "From yesterday", "From Dec 3". */
-const agoOf = (at: number, now: number): string => {
-  const age = clipAge(at, now);
-  return age === "Just now" || age === "Yesterday" ? age.toLowerCase() : age;
-};
-
-/** Above a remembered page: its age and that it's updating, or why the device didn't answer and Try again. */
+/** Above a remembered page: its age ("From 5 min ago") and that it's updating, or why the device didn't answer and Try again. */
 export function SeenLine({ since, now, onRetry }: { readonly since: Since | null; readonly now: number; readonly onRetry: () => void }) {
   if (since === null) return null;
   return (
     <View style={styles.seen}>
       <View style={styles.text}>
         <Txt variant="footnote" tone={since.failed === null ? "text3" : "warning"} lines={2}>
-          {since.failed === null ? `From ${agoOf(since.at, now)} · updating` : `From ${agoOf(since.at, now)} · ${since.failed}`}
+          {since.failed === null ? `From ${inlineAge(since.at, now)} · updating` : `From ${inlineAge(since.at, now)} · ${since.failed}`}
         </Txt>
       </View>
       {since.failed === null ? null : <TextAction label="Try again" onPress={onRetry} />}

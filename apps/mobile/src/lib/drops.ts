@@ -192,13 +192,14 @@ export const holdLine = (drop: Drop, live: DropLive | null, outgoing: boolean, o
 };
 
 /**
- * What the Transfers row counts: drops under way each way, drops sitting still (paused or held), and how many of
- * those under way actually move bytes right now (running, not waiting to be accepted).
+ * What the Transfers row counts: drops under way each way, drops the user paused, drops held while the Mac can't be
+ * reached, and how many of those under way actually move bytes right now (running, not waiting to be accepted).
  */
 export interface DropCounts {
   readonly incoming: number;
   readonly outgoing: number;
   readonly paused: number;
+  readonly held: number;
   readonly moving: number;
 }
 
@@ -210,7 +211,8 @@ export const useDropCounts = (drops: ReadonlyArray<Drop>, me: DeviceId): DropCou
     (live: ReadonlyMap<DropId, DropLive>): DropCounts => {
       const going = drops.filter((drop) => !isStopped(drop, live.get(drop.id) ?? null, online));
       const incoming = going.filter((drop) => !isOutgoing(drop, me)).length;
-      return { incoming, outgoing: going.length - incoming, paused: drops.length - going.length, moving: going.filter((drop) => drop.state === "running").length };
+      const paused = drops.filter((drop) => drop.state === "paused").length;
+      return { incoming, outgoing: going.length - incoming, paused, held: drops.length - going.length - paused, moving: going.filter((drop) => drop.state === "running").length };
     },
     [drops, me, online],
   );
@@ -231,22 +233,31 @@ export const confirmUnqueue = (queued: QueuedSend, remove: () => void): void =>
     { text: "Remove", style: "destructive", onPress: remove },
   ]);
 
+/** A drop's amount with a word after it, or just the word while nothing is known yet: "109 of 400 MB · Paused". */
+const amountThen = (live: DropLive | null, word: string): string => (live !== null && live.total > 0 ? `${formatAmount(live.done, live.total, false)} · ${word}` : word);
+
 /**
- * How far a drop got, with the route it moves on while the Mac answers. While it can't be reached there is no
- * route word and no percent, since a frozen percent reads as progress. A drop sitting still keeps its amount:
- * "342 of 400 MB · Paused".
+ * How far a drop got, with the route it moves on. A drop still moving on a confirmed route while the Mac can't be
+ * reached keeps its route word but loses the percent, since a frozen percent reads as progress. A drop sitting still
+ * or one that failed keeps its amount: "342 of 400 MB · Paused", "109 of 400 MB · Didn't finish".
  */
 export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean): string => {
-  if (hold !== null) return hold.still && live !== null && live.total > 0 ? `${formatAmount(live.done, live.total, false)} · ${hold.text}` : hold.text;
+  if (live?.failed === true) return amountThen(live, "Didn't finish");
+  if (hold !== null) return hold.still ? amountThen(live, hold.text) : hold.text;
   if (live === null) return "Starting";
-  if (live.failed) return "Stopped";
   if (live.stalled) return HELD;
   const amount = formatAmount(live.done, live.total, online);
-  return live.route === null || !online ? amount : `${amount} · ${live.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
+  return live.route === null ? amount : `${amount} · ${live.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
 };
 
 /** The tone of a drop's line: failed in red, paused in amber, grey otherwise and whenever the Mac can't be reached. */
 export const lineTone = (failed: boolean, stopped: boolean, online: boolean): "error" | "warning" | "text3" => (failed ? "error" : stopped && online ? "warning" : "text3");
+
+/**
+ * Whether a drop's row shows a confirmed state: the Mac answers, or the drop still runs on a route the engine
+ * confirmed while the Mac can't be reached. Its tint stays in colour only then; anything else is grey.
+ */
+export const isConfirmed =(drop: Drop, live: DropLive | null, online: boolean): boolean => online || (drop.state === "running" && !isStopped(drop, live, online));
 
 
 export const openSaved = async (file: SavedFile): Promise<void> => {
