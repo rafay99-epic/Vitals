@@ -11,18 +11,13 @@ import { type ReactElement, useEffect, useState } from "react";
 import type { IconName } from "./kit/Icon.tsx";
 import { Notice } from "./kit/parts.tsx";
 import { useMac } from "./lib/remote.ts";
+import { ago } from "./tabs/mac/freshness.ts";
 
 const ROUTE_WORD = { lan: "Wi-Fi", tailnet: "Tailscale" } as const;
 
 /** "Wi-Fi, then Tailscale": the routes the last try went through, in order. */
 const triedRoutes = (failures: ReadonlyArray<{ readonly kind: keyof typeof ROUTE_WORD }>): string => [...new Set(failures.map((failure) => failure.kind))].map((kind) => ROUTE_WORD[kind]).join(", then ");
 
-/** "3 min ago" within the hour, the clock time after that: the same words the Mac tab uses for a kept reading. */
-const seenAgo = (at: number, now: number): string => {
-  const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return "just now";
-  return minutes < 60 ? `${String(minutes)} min ago` : formatClock(at);
-};
 
 type Ending = { readonly icon: IconName; readonly title: (who: string) => string; readonly detail: string };
 
@@ -121,7 +116,7 @@ function Unreachable({ state, name }: { readonly state: Trouble; readonly name: 
   const trying = running && (!away || pressed);
   // A spinner only answers a press; a background retry reads as a quiet grey "Trying" with nothing turning.
   const action = trying ? (pressed ? { action: "Trying", busy: true } : { action: "Trying" }) : { action: "Try now", onAction: tryNow };
-  const seen = at === null ? "" : ` · last seen ${seenAgo(at, now)}`;
+  const seen = at === null ? "" : ` · last seen ${ago(at, now)}`;
   const ended = endingOf(receipts, now);
   if (ended !== null) return <Notice icon={ended.ending.icon} tone="neutral" title={ended.ending.title(Who)} detail={`${ended.deviceId === remote.credentials.deviceId ? "From this phone" : "From another device"} at ${formatClock(ended.at)} · ${ended.ending.detail.toLowerCase()}`} {...action} />;
   if (asleep !== null) return <Notice icon="moonStars" tone="neutral" title={`${Who} is asleep`} detail={`Since ${formatClock(asleep)} · reconnects when it wakes`} {...action} />;

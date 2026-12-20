@@ -95,7 +95,7 @@ function FsThumb({ entry, device, square = false, dim = false }: { readonly entr
 function Check({ on, overlay = false }: { readonly on: boolean; readonly overlay?: boolean }) {
   const theme = useTheme();
   return (
-    <View style={[styles.check, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: overlay ? theme.knob : theme.ring, backgroundColor: overlay ? theme.scrim : "transparent" }]}>
+    <View style={[styles.check, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: overlay ? theme.onImage : theme.ring, backgroundColor: overlay ? theme.scrim : "transparent" }]}>
       {on ? <Icon name="check" size={14} color={theme.textInverted} /> : null}
     </View>
   );

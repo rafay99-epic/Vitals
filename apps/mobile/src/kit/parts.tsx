@@ -212,7 +212,7 @@ export function Row({
   // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
   const control =
     trailing.kind === "switch" ? (
-      <Switch value={on} onValueChange={ask} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={theme.knob} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
+      <Switch value={on} onValueChange={ask} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={on ? theme.knob : theme.knobOff} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
     ) : null;
   if (onPress === undefined && trailing.kind === "switch") {
     // The whole row flips the switch, as Android lists do; screen readers hear one switch, not a row and a switch.
@@ -394,7 +394,7 @@ export function Notice({ icon, tone, title, detail, action, onAction, busy = fal
   );
   const grouped = useContext(InNotices);
   return (
-    <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} layout={LinearTransition.duration(220)} style={grouped ? null : [styles.notice, { borderColor: theme.line }]} accessibilityRole="alert">
+    <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} layout={LinearTransition.duration(220)} style={grouped ? null : [styles.notice, { borderColor: theme.line }]} accessibilityRole={tone === "error" || tone === "warning" ? "alert" : "summary"}>
       {onPress === undefined ? (
         <View style={styles.noticeBody}>{body}</View>
       ) : (
