@@ -8,9 +8,19 @@ describe("format", () => {
     expect(formatBytes(Number.NaN)).toBe("0 B");
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(1536)).toBe("1.5 KB");
-    expect(formatBytes(1024 ** 5 * 3)).toBe("3072.0 TB");
+    expect(formatBytes(1024 ** 5 * 3)).toBe("3072 TB");
     expect(formatBytes(0.5)).toBe("1 B");
     expect(formatPercent(null)).toBe("--");
+  });
+
+  test("bytes drop a trailing .0 and decimals from 100 up", () => {
+    expect(formatBytes(820 * 1024 ** 2)).toBe("820 MB");
+    expect(formatBytes(200 * 1024 ** 2)).toBe("200 MB");
+    expect(formatBytes(3.1 * 1024 ** 3)).toBe("3.1 GB");
+    expect(formatBytes(12 * 1024 ** 3)).toBe("12 GB");
+    expect(formatBytes(99.96 * 1024 ** 2)).toBe("100 MB");
+    expect(formatBytes(150.4 * 1024 ** 3)).toBe("150 GB");
+    expect(formatBytes(3.14 * 1024 ** 3, 0)).toBe("3 GB");
   });
 });
 

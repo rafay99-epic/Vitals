@@ -58,5 +58,7 @@ describe("bytes", () => {
   test("splits value and unit and never invents zero", () => {
     expect(bytes(13_743_895_347)).toEqual({ value: "12.8", unit: "GB" });
     expect(bytes(null)).toEqual({ value: "--", unit: "" });
+    expect(bytes(0)).toEqual({ value: "0", unit: "B" });
+    expect(bytes(200 * 1024 ** 2)).toEqual({ value: "200", unit: "MB" });
   });
 });

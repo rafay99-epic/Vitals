@@ -10,13 +10,14 @@ import { formatClock } from "@vitals/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { Empty, MeterRow, Note, Progress, Row, Screen, Section } from "../../kit/parts.tsx";
+import { Empty, MeterRow, Note, Notice, Progress, Screen, Section } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { diskUnanswered, keepDisk, keptDisk, loadSavedDisk, savedDisk } from "../../lib/diskReport.ts";
 import { useAccess } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
+import { Reach } from "../../Reach.tsx";
 
 const DISK_TOPICS = ["disk"] as const;
 const POLL_MS = 3_000;
@@ -52,15 +53,16 @@ function NoBrowse() {
 }
 
 /**
- * Asks the Mac for its disk report while a Disk screen (Disk or a category) is in front and `allowed`:
- * once on open, sizing at once when the last sizing is missing or over a day old, every few seconds
- * while a sizing runs, and again every few seconds after a failure. `sizeNow` starts a sizing, and says
- * so when the Mac sized moments ago and declines; `retry` wakes the connection and asks at once. While
- * the Mac doesn't answer, `diskUnanswered` names this pairing.
+ * Asks the Mac for its disk report while a Disk screen (Disk or a category) is in front, `allowed`, and the
+ * Mac is connected: once on open or on reconnect, sizing at once when the last sizing is missing or over a
+ * day old, every few seconds while a sizing runs, and again every few seconds after a failure. `sizeNow`
+ * starts a sizing, and says so when the Mac sized moments ago and declines; `retry` wakes the connection
+ * and asks at once. While the connected Mac doesn't answer, `diskUnanswered` names this pairing.
  */
 const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readonly retry: () => void } => {
   const remote = useRemote();
   const owner = remote.credentials.deviceId;
+  const signal = useSignal();
   const [request, setRequest] = useState({ round: 0, size: false });
   const handled = useRef(0);
   useEffect(() => diskUnanswered.set(null), [owner]);
@@ -88,7 +90,7 @@ const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readon
           if (result.value.sizing !== null) later(false, POLL_MS);
         });
       };
-      if (!allowed) return;
+      if (!allowed || !signal) return;
       const size = request.size && handled.current !== request.round;
       handled.current = request.round;
       ask(size, size);
@@ -96,7 +98,7 @@ const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readon
         live = false;
         if (timer !== null) clearTimeout(timer);
       };
-    }, [remote, owner, request, allowed]),
+    }, [remote, owner, request, allowed, signal]),
   );
 
   return {
@@ -108,36 +110,16 @@ const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readon
   };
 };
 
-/** Whether the Mac answers: both Disk screens grey everything when it doesn't, and Disk offers Try now. */
-const useReachable = (): { readonly reachable: boolean; readonly trouble: boolean } => {
+/**
+ * Two separate questions. `signal`: the Mac is connected, so its live free space is current. `reachable`: it also
+ * answered the last report call, so the folder sizes are current. Both Disk screens grey sizes that aren't.
+ */
+const useReachable = (): { readonly signal: boolean; readonly reachable: boolean } => {
   const remote = useRemote();
   const signal = useSignal();
   const unanswered = useStore(diskUnanswered) === remote.credentials.deviceId;
-  const connecting = useStore(remote.connection.state)._tag === "Connecting";
-  const reachable = signal && !unanswered;
-  return { reachable, trouble: !reachable && !connecting };
+  return { signal, reachable: signal && !unanswered };
 };
-
-function CantReach({ who, sizedAt, onRetry }: { readonly who: string; readonly sizedAt: number | null; readonly onRetry: () => void }) {
-  const theme = useTheme();
-  const from = sizedAt === null ? "" : `Sizes are from ${formatClock(sizedAt)}. `;
-  return (
-    <Row
-      icon="wifiSlash"
-      iconTone={theme.warning}
-      title={`Can't reach ${who}`}
-      detail={`${from}It may be asleep or offline.`}
-      trailing={{
-        kind: "custom",
-        node: (
-          <Pressable onPress={onRetry} hitSlop={12} accessibilityRole="button">
-            <Txt variant="label" tone="brandText">Try now</Txt>
-          </Pressable>
-        ),
-      }}
-    />
-  );
-}
 
 const sizedLine = (report: DiskReport | null, reachable: boolean, now: number): string => {
   if (report !== null && report.sizing !== null) return "Sizing your folders";
@@ -151,21 +133,21 @@ export function DiskScreen({ navigation }: Props) {
   useLiveTopics(DISK_TOPICS);
   const allowed = useAccess().browse;
   const { sizeNow, retry } = useDiskReport(allowed);
-  const { reachable, trouble } = useReachable();
+  const { signal, reachable } = useReachable();
   const saved = useSavedDisk(reachable);
   const now = useNow(60_000);
   const theme = useTheme();
   const free = useLatest(liveFree);
   const total = useLatest(liveTotal);
   const report = saved?.report ?? null;
-  const shownFree = reachable && free !== null ? free : (report?.freeBytes ?? null);
-  const shownTotal = reachable && total !== null ? total : (report?.totalBytes ?? null);
+  const liveSpace = signal && free !== null && total !== null;
+  const shownFree = liveSpace ? free : (report?.freeBytes ?? null);
+  const shownTotal = liveSpace ? total : (report?.totalBytes ?? null);
   const used = shownFree === null || shownTotal === null ? null : Math.max(0, shownTotal - shownFree);
-  const tone = reachable ? "text" : "text3";
+  const tone = liveSpace ? "text" : "text3";
   const sizing = report?.sizing ?? null;
   const rows = report === null ? [] : diskRows(report);
   const biggest = biggestOf(rows.map((row) => row.bytes));
-  const who = saved?.mac ?? "your Mac";
   const canSize = reachable && sizing === null;
   const sizedAt = report?.sizedAt ?? null;
   const listMeta = !reachable && sizedAt !== null ? `From ${formatClock(sizedAt)}` : undefined;
@@ -174,7 +156,8 @@ export function DiskScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      {trouble ? <CantReach who={who} sizedAt={sizedAt} onRetry={retry} /> : null}
+      <Reach />
+      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Couldn't get folder sizes" detail="Your Mac is connected but didn't send them." action="Try again" onAction={retry} /> : null}
       <Txt variant="hero" tone={tone} tabular>{shownFree === null ? "--" : `${sizeText(shownFree)} free`}</Txt>
       <View style={styles.between}>
         <Txt variant="footnote" tone="text3">{sizedLine(report, reachable, now)}</Txt>
@@ -183,15 +166,13 @@ export function DiskScreen({ navigation }: Props) {
         </Pressable>
       </View>
       <View style={styles.bar}>
-        <Progress value={used === null || shownTotal === null || shownTotal <= 0 ? 0 : used / shownTotal} tone={reachable ? theme.text : theme.text3} />
+        <Progress value={used === null || shownTotal === null || shownTotal <= 0 ? 0 : used / shownTotal} tone={liveSpace ? theme.text : theme.text3} />
         <View style={styles.between}>
           <Txt variant="footnote" tone="text2" tabular>{`${sizeText(used)} used`}</Txt>
           <Txt variant="footnote" tone="text2" tabular>{`${sizeText(shownFree)} free`}</Txt>
         </View>
       </View>
-      {report === null ? (
-        trouble ? <Empty icon="hardDrives" title="Not sized yet" detail={`Open Disk again when ${who} is reachable.`} /> : null
-      ) : (
+      {report === null ? null : (
         <Section title={sizing === null ? "Biggest first" : `Sizing ${String(sizing.done)} of ${String(sizing.total)}`} meta={listMeta}>
           {rows.map((row) => (
             <MeterRow
@@ -237,6 +218,7 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
   const note = NOTES[category.id];
   return (
     <Screen>
+      <Reach />
       <Txt variant="hero" tone={tone} tabular>{sizeText(category.bytes)}</Txt>
       <Txt variant="footnote" tone="text3">{`Biggest folders${when}`}</Txt>
       <Section>

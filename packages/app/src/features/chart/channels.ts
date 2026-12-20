@@ -1,5 +1,5 @@
 import type { AlertRuleKind, HistorySeries, LiveSample, Topic } from "@vitals/contracts";
-import { formatCelsius, formatPercent, formatRate, formatRpm, formatWatts } from "@vitals/shared";
+import { formatBytes, formatCelsius, formatPercent, formatRate, formatRpm, formatWatts } from "@vitals/shared";
 import { type Channel, type ChannelState, channels } from "@vitals/ui";
 
 import type { SeriesKey } from "../../state/live.ts";
@@ -29,6 +29,8 @@ export interface PairDef {
 }
 
 export interface ChannelDef {
+  /** What the phone calls it: the tile on the Mac tab and the title of its screen. */
+  readonly label: string;
   readonly series: SeriesKey;
   readonly topics: ReadonlyArray<Topic>;
   readonly reading: (sample: LiveSample | null) => Reading;
@@ -53,6 +55,7 @@ const percent = (value: number | null | undefined): Reading => ({ value: fixed(v
 
 export const CHANNELS: Record<Channel, ChannelDef> = {
   pulse: {
+    label: "CPU",
     series: "cpu",
     topics: ["cpu"],
     reading: (sample) => percent(sample?.cpu?.overall),
@@ -64,23 +67,25 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: 100,
     elevated: (sample) => (sample?.cpu?.overall ?? 0) > 75,
     rules: ["cpuSaturated"],
-    context: "load across every core",
+    context: "Load across every core",
   },
   press: {
+    label: "Memory",
     series: "memoryUsed",
     topics: ["memory"],
     reading: (sample) => ({ value: fixed(sample?.memory === undefined ? null : sample.memory.usedBytes / GB, 1), unit: sample?.memory === undefined ? "" : `/${String(Math.round(sample.memory.totalBytes / GB))} GB` }),
     min: 0,
     max: null,
     history: "memoryUsedGb",
-    historyFormat: (value) => `${value.toFixed(1)} GB`,
+    historyFormat: (value) => (value <= 0 ? "0 GB" : formatBytes(value * GB)),
     floor: 0,
     ceiling: undefined,
     elevated: (sample) => sample?.memory?.pressure === "warning" || sample?.memory?.pressure === "critical",
     rules: ["memoryPressure", "swapGrowth", "emulatorStack"],
-    context: "unified memory in use",
+    context: "Unified memory in use",
   },
   temp: {
+    label: "Temperature",
     series: "cpuTemp",
     topics: ["thermal"],
     reading: (sample) => ({ value: sample?.thermal?.cpuC === null || sample?.thermal?.cpuC === undefined ? "--" : `${String(Math.round(sample.thermal.cpuC))}°`, unit: "" }),
@@ -95,6 +100,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     context: "CPU die temperature",
   },
   resp: {
+    label: "Fans",
     series: "fan",
     topics: ["fans"],
     reading: (sample) => ({ value: fixed(sample?.fans?.[0]?.rpm), unit: sample?.fans?.[0] === undefined ? "" : "rpm" }),
@@ -106,9 +112,10 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: (sample) => fanLoad(sample) > 0.8,
     rules: [],
-    context: "fan speed",
+    context: "Fan speed",
   },
   oxy: {
+    label: "Battery",
     series: "battery",
     topics: ["battery"],
     reading: (sample) => percent(sample?.battery?.percent),
@@ -120,9 +127,10 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: 100,
     elevated: () => false,
     rules: [],
-    context: "battery charge",
+    context: "Battery charge",
   },
   eeg: {
+    label: "GPU",
     series: "gpu",
     topics: ["gpu", "power", "thermal"],
     reading: (sample) => percent(sample?.gpu?.utilization),
@@ -137,6 +145,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     context: "GPU and Neural Engine",
   },
   drip: {
+    label: "Power",
     series: "socWatts",
     topics: ["power", "battery"],
     reading: (sample) => ({ value: fixed(socWatts(sample), 1), unit: socWatts(sample) === null ? "" : "W" }),
@@ -148,9 +157,10 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: () => false,
     rules: [],
-    context: "package power",
+    context: "Package power",
   },
   tele: {
+    label: "Network",
     series: "netIn",
     topics: ["network"],
     reading: (sample) => rate(sample?.network?.inBytesPerSec),
@@ -162,10 +172,11 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: () => false,
     rules: [],
-    context: "down and up",
+    context: "Down and up",
     pair: { series: "netOut", history: "networkOut", reading: (sample) => rate(sample?.network?.outBytesPerSec), label: "up" },
   },
   disk: {
+    label: "Disk",
     series: "diskRead",
     topics: ["disk"],
     reading: (sample) => rate(sample?.disk?.readBytesPerSec),
@@ -177,7 +188,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: (sample) => diskFull(sample),
     rules: [],
-    context: "read and write",
+    context: "Read and write",
     pair: { series: "diskWrite", history: "diskWrite", reading: (sample) => rate(sample?.disk?.writeBytesPerSec), label: "write" },
   },
 };

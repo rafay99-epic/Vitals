@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { useDerivedValue } from "react-native-reanimated";
 
+import { Button } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { radius, type Theme, useTheme } from "../../kit/theme.ts";
 
@@ -67,7 +68,40 @@ const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, f
   return { band: band.build(), line: line.build(), pair: second.build(), grid: grid.build(), peak, peakX: peak === null ? 0 : x(peak.t) };
 };
 
-/** History as a min/max band with the average on top, the peak labelled, time along the bottom. */
+const PEAK_HEIGHT = 18;
+const CHART_HEIGHT = 140;
+
+/** The hairlines a history chart sits on, drawn with plain views so a placeholder needs no canvas. */
+function GridLines() {
+  const theme = useTheme();
+  return (
+    <>
+      {GRID.map((level) => (
+        <View key={level} style={{ position: "absolute", left: 0, right: 0, top: `${level * 100}%`, height: StyleSheet.hairlineWidth, backgroundColor: theme.line }} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * The space a history chart takes, with only its grid: while history loads, while the Mac is away, or with a
+ * message and one action in the middle when loading failed. It keeps the chart's height so nothing jumps.
+ */
+export function ChartPlaceholder({ label, message, action, onAction }: { readonly label: string; readonly message?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+  return (
+    <View accessible={message === undefined} accessibilityLabel={label}>
+      <View style={{ height: PEAK_HEIGHT }} />
+      <View style={{ height: CHART_HEIGHT, marginTop: 6, alignItems: "center", justifyContent: "center", gap: 4 }}>
+        <GridLines />
+        {message === undefined ? null : <Txt variant="footnote" tone="text3" align="center">{message}</Txt>}
+        {action === undefined || onAction === undefined ? null : <Button type="tertiary" size="md" grow={false} label={action} onPress={onAction} />}
+      </View>
+      <Txt variant="caption" tone="text3" style={{ marginTop: 4 }}>{" "}</Txt>
+    </View>
+  );
+}
+
+/** History as a min/max band with the average on top, the peak labelled, the scale's ends on the right, time along the bottom. */
 export function HistoryChart({
   channel,
   buckets,
@@ -78,7 +112,7 @@ export function HistoryChart({
   format,
   floor = 0,
   ceiling,
-  height = 140,
+  height = CHART_HEIGHT,
 }: {
   readonly channel: Channel;
   readonly buckets: ReadonlyArray<Bucket>;
@@ -95,20 +129,18 @@ export function HistoryChart({
   const [width, setWidth] = useState(0);
   const color = channelColor(theme, channel);
   const second = pairColor(theme, channel);
-  const shapes = useMemo(() => {
-    const top = ceiling ?? Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg));
-    return geometry(buckets, pair, from, to, width, height, floor, top);
-  }, [buckets, pair, from, to, width, height, floor, ceiling]);
+  const top = ceiling ?? Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg));
+  const shapes = useMemo(() => geometry(buckets, pair, from, to, width, height, floor, top), [buckets, pair, from, to, width, height, floor, top]);
   return (
-    <View style={{ gap: 6 }}>
-      <View style={{ height: 18 }}>
+    <View>
+      <View style={{ height: PEAK_HEIGHT }}>
         {shapes.peak === null ? null : (
           <View style={{ position: "absolute", left: Math.min(Math.max(shapes.peakX - 60, 0), Math.max(width - 120, 0)), width: 120 }}>
             <Txt variant="caption" tone="text2" align="center" tabular>{`Peak ${format(shapes.peak.max)}`}</Txt>
           </View>
         )}
       </View>
-      <View style={{ height }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
+      <View style={{ height, marginTop: 6 }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
         {width === 0 ? null : (
           <Canvas style={{ width, height }}>
             <Path path={shapes.grid} style="stroke" strokeWidth={StyleSheet.hairlineWidth} color={theme.line} />
@@ -117,8 +149,14 @@ export function HistoryChart({
             {pair.length === 0 || second === undefined ? null : <Path path={shapes.pair} style="stroke" strokeWidth={1.3} color={second} strokeJoin="round" />}
           </Canvas>
         )}
+        <View style={[styles.scale, { top: 0, backgroundColor: theme.bg }]}>
+          <Txt variant="caption" tone="text3" tabular>{format(top)}</Txt>
+        </View>
+        <View style={[styles.scale, { bottom: 0, backgroundColor: theme.bg }]}>
+          <Txt variant="caption" tone="text3" tabular>{format(floor)}</Txt>
+        </View>
       </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}>
         {labels.map((label) => (
           <Txt key={label} variant="caption" tone="text3">{label}</Txt>
         ))}
@@ -180,26 +218,32 @@ export interface Part {
   readonly label: string;
   readonly value: number;
   readonly color: string;
+  /** How strong `color` shows, so parts of one family step from full to faint. */
+  readonly shade?: number;
   readonly display: string;
 }
 
-/** One bar split into parts, with a legend row per part under it. */
+/** One bar split into parts, with a legend row per part under it: its swatch, its name, its size. */
 export function StackBar({ parts, total }: { readonly parts: ReadonlyArray<Part>; readonly total: number }) {
   const theme = useTheme();
   return (
     <View style={{ gap: 10, paddingVertical: 8 }}>
       <View style={{ flexDirection: "row", height: 8, borderRadius: radius.full, overflow: "hidden", backgroundColor: theme.surface2 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {parts.map((part) => (
-          <View key={part.key} style={{ width: `${(Math.max(0, part.value) / Math.max(total, 1)) * 100}%`, backgroundColor: part.color }} />
+          <View key={part.key} style={{ width: `${(Math.max(0, part.value) / Math.max(total, 1)) * 100}%`, backgroundColor: part.color, opacity: part.shade ?? 1 }} />
         ))}
       </View>
       {parts.map((part) => (
         <View key={part.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${part.label}, ${part.display}`}>
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: part.color }} />
-          <Txt variant="callout" style={{ flex: 1 }}>{part.label}</Txt>
-          <Txt variant="callout" tone="text3" tabular>{part.display}</Txt>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: part.color, opacity: part.shade ?? 1 }} />
+          <Txt variant="callout" tone="text2" style={{ flex: 1 }}>{part.label}</Txt>
+          <Txt variant="callout" tabular>{part.display}</Txt>
         </View>
       ))}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  scale: { position: "absolute", right: 0, paddingLeft: 4, pointerEvents: "none" },
+});

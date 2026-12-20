@@ -16,7 +16,7 @@ import { callback } from "react-native-nitro-modules";
 import { type TerminalSurfaceHandle, TerminalSurface, type TerminalTheme } from "vitals-terminal";
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Button, Empty } from "../../kit/parts.tsx";
+import { Empty } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useAccess } from "../../lib/remote.ts";
@@ -289,8 +289,7 @@ function Locked({ onUnlock }: { readonly onUnlock: () => void }) {
   useEffect(unlock, []);
   return (
     <Center>
-      <Empty icon="lockSimple" title="Terminal is locked" detail="Unlock with Face ID or your passcode. Asked again after 5 minutes away." />
-      <Button label="Unlock" grow={false} onPress={unlock} />
+      <Empty icon="lockSimple" title="Terminal is locked" detail="Unlock with your phone's screen lock. Asked again after 5 minutes away." action="Unlock" onAction={unlock} />
     </Center>
   );
 }
@@ -388,8 +387,7 @@ export function TerminalScreen({ navigation }: Props) {
   if (current === null) {
     return (
       <Center>
-        <Empty icon="terminalWindow" title="No terminals open" />
-        <Button label="Open a terminal" grow={false} onPress={start} />
+        <Empty icon="terminalWindow" title="No terminals open" action="Open a terminal" onAction={start} />
       </Center>
     );
   }

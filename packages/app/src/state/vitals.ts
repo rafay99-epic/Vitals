@@ -1,5 +1,6 @@
 import type { ConnectionState } from "@vitals/client-runtime";
 import { type Alert, type AlertRuleKind, type LiveSample, type OutdatedSide, outdatedSide } from "@vitals/contracts";
+import { byteParts } from "@vitals/shared";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 export interface Word {
@@ -96,8 +97,6 @@ export const linkOf = (state: ConnectionState): Link => {
 
 export const hasSignal = (state: ConnectionState): boolean => state._tag === "Ready" && state.hello.mac !== null;
 
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
-
 export interface Reading {
   readonly value: string;
   readonly unit: string;
@@ -106,8 +105,7 @@ export interface Reading {
 export const bytes = (value: number | null | undefined, digits = 1): Reading => {
   if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return { value: "--", unit: "" };
   if (value === 0) return { value: "0", unit: "B" };
-  const exponent = Math.max(0, Math.min(Math.floor(Math.log(value) / Math.log(1024)), BYTE_UNITS.length - 1));
-  return { value: (value / 1024 ** exponent).toFixed(exponent === 0 ? 0 : digits), unit: BYTE_UNITS[exponent] ?? "B" };
+  return byteParts(value, digits);
 };
 
 export const fixed = (value: number | null | undefined, digits = 0): string =>

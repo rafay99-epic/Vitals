@@ -2,9 +2,9 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { CHANNELS } from "@vitals/app/features/chart/channels.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
-import { memoryOf, useConnection, useLatest, useSignal } from "@vitals/app/state/useVitals.ts";
+import { memoryOf, useConnection, useFreshness, useLastReading, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { Reading } from "@vitals/app/state/vitals.ts";
-import { type Channel, channels, Trace } from "@vitals/ui";
+import { type Channel, Trace } from "@vitals/ui";
 import { useEffect } from "react";
 import { View } from "react-native";
 
@@ -12,8 +12,10 @@ import { Txt } from "../../kit/Text.tsx";
 import { Row, Screen, Section } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import type { MacStackParams } from "../../navigation.ts";
-import { CHANNEL_DETAILS } from "./ChannelDetails.tsx";
+import { Reach } from "../../Reach.tsx";
+import { CHANNEL_DETAILS, KeptReading } from "./ChannelDetails.tsx";
 import { channelColor, pairColor } from "./Chart.tsx";
+import { keptLine, shows } from "./freshness.ts";
 import { History } from "./History.tsx";
 
 type Props = NativeStackScreenProps<MacStackParams, "Channel">;
@@ -25,45 +27,55 @@ const NO_PAIR = (): Reading => ({ value: "", unit: "" });
 /** Detail for one reading. The channel comes from a deep link too, so an unknown one says so. */
 export function ChannelScreen({ route, navigation }: Props) {
   const channel: string = route.params.channel;
-  const title = isChannel(channel) ? channels[channel].label : "Nothing here";
+  const title = isChannel(channel) ? CHANNELS[channel].label : "Nothing here";
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
   return isChannel(channel) ? <ChannelDetail channel={channel} /> : <Screen><Section><Row title="That reading does not exist." titleTone="text3" /></Section></Screen>;
 }
 
-/** The live value, a larger trace, history, and the extra numbers. */
+/** The value (live, or the kept one in grey), a trace, history, and the extra numbers. */
 function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const def = CHANNELS[channel];
   useLiveTopics(def.topics);
   const remote = useRemote();
   const theme = useTheme();
-  const reading = useLatest(def.reading);
-  const pair = useLatest(def.pair?.reading ?? NO_PAIR);
+  const now = useNow(5000);
+  const freshness = useFreshness(now);
+  const kept = useLastReading(def.reading);
+  const keptPair = useLastReading(def.pair?.reading ?? NO_PAIR);
   const signal = useSignal();
   const memory = useConnection(memoryOf);
   const Details = CHANNEL_DETAILS[channel];
-  const shown = signal && reading.value !== "--";
-  const label = channels[channel].label;
-  const showPair = signal && def.pair !== undefined && pair.value !== "--";
+  const live = freshness.kind === "live";
+  const visible = shows(freshness);
+  const reading = visible ? kept : def.reading(null);
+  const pair = visible ? keptPair : NO_PAIR();
+  const shown = reading.value !== "--";
+  const label = def.label;
+  const showPair = shown && def.pair !== undefined && pair.value !== "--" && pair.value !== "";
   const spoken = shown ? `${label}, ${reading.value} ${reading.unit}${showPair && def.pair !== undefined ? `, ${def.pair.label} ${pair.value} ${pair.unit}` : ""}` : `${label}, no signal`;
+  const line = keptLine(freshness, now);
   return (
     <Screen>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }} accessible accessibilityLabel={spoken}>
-        <Txt variant="display" tabular style={{ color: signal ? channelColor(theme, channel) : theme.textDisabled }}>{signal ? reading.value : "--"}</Txt>
-        {signal && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
+      <Reach />
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }} accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
+        <Txt variant="display" tabular style={{ color: live && shown ? channelColor(theme, channel) : theme.textDisabled }}>{shown ? reading.value : "--"}</Txt>
+        {shown && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
         {showPair && def.pair !== undefined ? (
           <View style={{ marginLeft: 14 }}>
-            <Txt variant="bodyStrong" tabular style={{ color: pairColor(theme, channel) ?? theme.text2 }}>{`${pair.value} ${pair.unit}`}</Txt>
+            <Txt variant="bodyStrong" tabular style={{ color: live ? (pairColor(theme, channel) ?? theme.text2) : theme.textDisabled }}>{`${pair.value} ${pair.unit}`}</Txt>
             <Txt variant="caption" tone="text3">{def.pair.label}</Txt>
           </View>
         ) : null}
       </View>
-      <Txt variant="footnote" tone="text3">{def.context}</Txt>
+      <Txt variant="footnote" tone="text3">{line ?? def.context}</Txt>
       <View style={{ paddingVertical: 8 }}>
-        <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={110} min={def.min} max={channel === "press" ? memory : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
+        <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={64} min={def.min} max={channel === "press" ? memory : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
       </View>
       <History channel={channel} />
       <View style={{ paddingTop: 12 }}>
-        <Details />
+        <KeptReading value={{ shown: visible, live }}>
+          <Details />
+        </KeptReading>
       </View>
     </Screen>
   );

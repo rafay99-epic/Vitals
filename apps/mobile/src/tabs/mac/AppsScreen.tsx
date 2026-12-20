@@ -1,13 +1,15 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { useSignal } from "@vitals/app/state/useVitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
 import { Banner, Empty, Row, SearchField, Section, Segmented } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
+import { Reach } from "../../Reach.tsx";
 import { appSheet, EMULATOR_KIND, emulatorSheet, processSheet, usage } from "./ProcessSheets.tsx";
 
 type GroupKey = "apps" | ProcessGroupId;
@@ -18,7 +20,7 @@ const GROUPS: ReadonlyArray<{ readonly key: GroupKey; readonly label: string; re
   { key: "agents", label: "Agents", icon: "sparkle" },
   { key: "emulators", label: "Emulators", icon: "deviceMobile" },
   { key: "devServers", label: "Dev servers", icon: "terminalWindow" },
-  { key: "browsers", label: "Browsers", icon: "link" },
+  { key: "browsers", label: "Browsers", icon: "globe" },
   { key: "other", label: "Background", icon: "gearSix" },
   { key: "protected", label: "System", icon: "shieldCheck" },
 ];
@@ -30,6 +32,10 @@ const SORTS: ReadonlyArray<{ readonly value: SortBy; readonly label: string }> =
 
 const COLLAPSED = 5;
 const APPS_EVERY_MS = 10_000;
+/** Rows hold their places at most this long while values change under them. */
+const RESORT_MS = 10_000;
+/** How long the first load may spin before it says the Mac hasn't answered. */
+const FIRST_LOAD_MS = 3_000;
 
 type Item =
   | { readonly kind: "app"; readonly key: string; readonly name: string; readonly app: RunningApp; readonly row: ProcessRow | null }
@@ -67,13 +73,32 @@ const itemsOf = (snapshot: ProcessesSnapshot | null, apps: AppsSnapshot | null, 
     if (group.key === "apps") continue;
     const processes = rows
       .filter((row) => row.group === group.key && !appPids.has(row.pid))
-      .map((row): Item => ({ kind: "process", key: `${String(row.pid)}-${String(row.startTimeMs)}`, name: row.name, row, emulator: emulators.get(row.pid) ?? null }));
+      .map((row): Item => ({ kind: "process", key: `${String(row.pid)}-${String(row.startTimeMs)}`, name: row.name, row, emulator: emulators.get(row.pid) ?? null }))
+      .sort((left, right) => weight(right.row, sortBy) - weight(left.row, sortBy));
     result.set(group.key, group.key === "emulators" ? emulatorItems(loose, processes, apps?.emulators.length ?? 0) : processes);
   }
   return result;
 };
 
-function ItemRow({ item, icon }: { readonly item: Item; readonly icon: IconName }) {
+type Order = ReadonlyMap<GroupKey, ReadonlyArray<string>>;
+
+const orderOf = (items: ReadonlyMap<GroupKey, ReadonlyArray<Item>>): Order => new Map([...items].map(([group, list]) => [group, list.map((item) => item.key)]));
+
+/**
+ * Each group in its kept order, with new values in place: rows that are still there keep their places,
+ * new rows follow in sorted order, gone rows drop out. So nothing moves under a finger between re-sorts.
+ */
+const arrange = (items: ReadonlyMap<GroupKey, ReadonlyArray<Item>>, order: Order): ReadonlyMap<GroupKey, ReadonlyArray<Item>> =>
+  new Map(
+    [...items].map(([group, list]) => {
+      const byKey = new Map(list.map((item) => [item.key, item]));
+      const kept = (order.get(group) ?? []).flatMap((key) => byKey.get(key) ?? []);
+      const placed = new Set(kept.map((item) => item.key));
+      return [group, [...kept, ...list.filter((item) => !placed.has(item.key))]];
+    }),
+  );
+
+function ItemRow({ item, icon, disabled }: { readonly item: Item; readonly icon: IconName; readonly disabled: boolean }) {
   const row = item.row;
   const tags = [
     item.kind === "app" && row?.group === "protected" ? "System" : null,
@@ -83,7 +108,7 @@ function ItemRow({ item, icon }: { readonly item: Item; readonly icon: IconName 
   ].filter((tag) => tag !== null);
   const detail = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : usage(row), ...tags].join(" · ");
   const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row) : item.kind === "emulator" ? emulatorSheet(item.emulator) : processSheet(item.row, item.emulator));
-  return <Row icon={icon} title={item.name} detail={detail} detailTone={row?.paused === true ? "warning" : "text3"} onPress={open} />;
+  return <Row icon={icon} title={item.name} detail={detail} detailTone={row?.paused === true && !disabled ? "warning" : "text3"} onPress={open} disabled={disabled} />;
 }
 
 export function AppsScreen() {
@@ -95,6 +120,11 @@ export function AppsScreen() {
   const [appsFailed, setAppsFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<ReadonlySet<GroupKey>>(new Set());
+  const [reload, setReload] = useState(0);
+  const [round, setRound] = useState(0);
+  const [kept, setKept] = useState<{ readonly round: number; readonly order: Order }>({ round: -1, order: new Map() });
+  const [slowAt, setSlowAt] = useState<number | null>(null);
+  const signal = useSignal();
 
   useFocusEffect(useCallback(() => remote.connection.watch((client) => client["processes.watch"]({ sortBy, limit: 200 }), setSnapshot), [remote, sortBy]));
   useFocusEffect(
@@ -120,8 +150,33 @@ export function AppsScreen() {
       };
     }, [remote]),
   );
+  useFocusEffect(
+    useCallback(() => {
+      const next = () => setRound((last) => last + 1);
+      next();
+      const timer = setInterval(next, RESORT_MS);
+      return () => clearInterval(timer);
+    }, []),
+  );
 
-  const items = useMemo(() => itemsOf(snapshot, apps, sortBy), [snapshot, apps, sortBy]);
+  const hasData = snapshot !== null || apps !== null;
+  // The first load spins only while the Mac answers, and only for a few seconds; Try again starts it over.
+  const waiting = signal && !hasData;
+  const slow = slowAt === reload;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlowAt(reload), FIRST_LOAD_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, reload]);
+
+  const fresh = useMemo(() => itemsOf(snapshot, apps, sortBy), [snapshot, apps, sortBy]);
+  // A re-sort takes the fresh order once; between re-sorts rows keep their places.
+  let order = kept.order;
+  if (kept.round !== round) {
+    order = orderOf(fresh);
+    setKept({ round, order });
+  }
+  const items = arrange(fresh, order);
   const needle = query.trim().toLowerCase();
   const sections = GROUPS.flatMap((group) => {
     const all = (items.get(group.key) ?? []).filter((item) => needle === "" || item.name.toLowerCase().includes(needle));
@@ -129,7 +184,10 @@ export function AppsScreen() {
     const collapse = needle === "" && !expanded.has(group.key);
     return [{ group, all, shown: collapse ? all.slice(0, COLLAPSED) : all }];
   });
-  const loading = snapshot === null && apps === null && !appsFailed;
+  const tryAgain = () => {
+    remote.connection.wake("manual");
+    setReload((last) => last + 1);
+  };
 
   return (
     <ScrollView
@@ -139,15 +197,24 @@ export function AppsScreen() {
       keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120, gap: 8 }}
     >
+      <Reach />
       <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" />
-      <Segmented options={SORTS} value={sortBy} onChange={setSortBy} />
-      {appsFailed ? <Banner icon="warningCircle" tone="warning" title="Open apps could not be read" detail="Trying again." /> : null}
-      {loading ? (
+      <Segmented
+        options={SORTS}
+        value={sortBy}
+        onChange={(next) => {
+          setSortBy(next);
+          setRound((last) => last + 1);
+        }}
+      />
+      {signal && appsFailed ? <Banner icon="warningCircle" tone="warning" title="Open apps could not be read" detail="Trying again." /> : null}
+      {waiting && !slow ? (
         <View style={{ paddingVertical: 40 }}>
           <ActivityIndicator color={theme.text3} />
         </View>
       ) : null}
-      {!loading && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
+      {waiting && slow ? <Empty icon="appWindow" title="Your Mac hasn't sent its apps yet" action="Try again" onAction={tryAgain} /> : null}
+      {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
       {sections.map(({ group, all, shown }) => (
         <Section
           key={group.key}
@@ -156,7 +223,7 @@ export function AppsScreen() {
           onAction={() => setExpanded(new Set([...expanded, group.key]))}
         >
           {shown.map((item) => (
-            <ItemRow key={item.key} item={item} icon={group.icon} />
+            <ItemRow key={item.key} item={item} icon={group.icon} disabled={!signal} />
           ))}
         </Section>
       ))}

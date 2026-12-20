@@ -1,16 +1,28 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { useLatest } from "@vitals/app/state/useVitals.ts";
+import { useLastReading } from "@vitals/app/state/useVitals.ts";
 import { bytes, fixed } from "@vitals/app/state/vitals.ts";
 import type { CoreSample, LiveSample } from "@vitals/contracts";
 import { formatCelsius, formatPercent, formatRpm } from "@vitals/shared";
 import type { Channel } from "@vitals/ui";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, use, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 
 import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Empty, Grid, Row, Section } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { channelColor, type Part, SparkGrid, type Spot, StackBar } from "./Chart.tsx";
+
+/** How current the numbers under a reading are: `shown` false shows `--`, `live` false shows kept ones in grey. */
+export type Kept = { readonly shown: boolean; readonly live: boolean };
+
+export const KeptReading = createContext<Kept>({ shown: true, live: true });
+
+/** The reading these numbers come from: live, or the kept one while it's recent enough to show. */
+const useReading = <S,>(select: (sample: LiveSample | null) => S): S => {
+  const kept = use(KeptReading);
+  const value = useLastReading(select);
+  return kept.shown ? value : select(null);
+};
 
 type Stat = { readonly key: string; readonly value: string; readonly unit?: string | undefined; readonly tone?: Tone };
 
@@ -33,17 +45,21 @@ const bytesText = (value: number): string => {
 
 const rateText = (value: number): string => `${bytesText(value)}/s`;
 
+/** Watts with one decimal, and no ".0" on a whole number: "0 W", "4.2 W". */
+const wattsText = (watts: number): string => watts.toFixed(1).replace(/\.0$/, "");
+
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Label over value, two to a row: the extra numbers for a reading. */
 function Stats({ items }: { readonly items: ReadonlyArray<Stat> }) {
+  const { live } = use(KeptReading);
   return (
     <Grid>
       {items.map((item) => (
         <View key={item.key} style={{ paddingVertical: 8, gap: 2 }} accessible accessibilityLabel={item.value === "--" ? `${item.key}, no signal` : `${item.key}, ${item.value} ${item.unit ?? ""}`}>
           <Txt variant="caption" tone="text3">{item.key}</Txt>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-            <Txt variant="headline" tone={item.tone ?? "text"} tabular lines={1}>{item.value}</Txt>
+            <Txt variant="headline" tone={live ? (item.tone ?? "text") : "text3"} tabular lines={1}>{item.value}</Txt>
             {item.unit === undefined ? null : <Txt variant="footnote" tone="text3">{item.unit}</Txt>}
           </View>
         </View>
@@ -81,6 +97,13 @@ function CoreCell({ label, value, onLayout, onSpark }: { readonly label: string;
 
 const spotOf = (event: LayoutChangeEvent): Spot => ({ x: event.nativeEvent.layout.x, y: event.nativeEvent.layout.y });
 
+/** "E3", "P1": a core numbered within its cluster. */
+const coreLabel = (cores: ReadonlyArray<CoreSample>, index: number): string => {
+  const kind = cores[index]?.isPerformance === true;
+  const number = cores.slice(0, index + 1).filter((core) => core.isPerformance === kind).length;
+  return `${kind ? "P" : "E"}${String(number)}`;
+};
+
 /** Every core in a two-column grid. All the lines share one canvas over the grid, placed from the cells' layout. */
 function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
   const remote = useRemote();
@@ -100,7 +123,7 @@ function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
       {cores.map((core, index) => (
-        <CoreCell key={core.id} label={`${core.isPerformance ? "P" : "E"}${String(index + 1)}`} value={core.percent} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
+        <CoreCell key={core.id} label={coreLabel(cores, index)} value={core.percent} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
       ))}
       <SparkGrid source={remote.live.cores} count={cores.length} cells={cells} offset={offset} color={channelColor(theme, "pulse")} width={SPARK.width} height={SPARK.height} max={100} />
     </View>
@@ -108,8 +131,9 @@ function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
 }
 
 function PulseDetail() {
-  const cpu = useLatest(cpuOf);
+  const cpu = useReading(cpuOf);
   const performance = cpu?.perCore.filter((core) => core.isPerformance).length ?? 0;
+  const efficiency = (cpu?.perCore.length ?? 0) - performance;
   return (
     <>
       <Stats
@@ -117,7 +141,7 @@ function PulseDetail() {
           reading("Total", cpu?.overall, 0, "%"),
           reading("Performance", cpu?.performance, 0, "%"),
           reading("Efficiency", cpu?.efficiency, 0, "%"),
-          { key: "Cores", value: cpu === null ? "--" : String(cpu.perCore.length), unit: cpu === null ? undefined : `${String(performance)} P` },
+          { key: "Cores", value: cpu === null ? "--" : String(cpu.perCore.length), unit: cpu === null ? undefined : `· ${String(efficiency)} E · ${String(performance)} P` },
         ]}
       />
       {cpu === null || cpu.perCore.length === 0 ? null : (
@@ -131,12 +155,12 @@ function PulseDetail() {
 
 function PressDetail() {
   const theme = useTheme();
-  const memory = useLatest(memoryOf);
+  const memory = useReading(memoryOf);
   if (memory === null) return <Stats items={[{ key: "Used", value: "--" }]} />;
   const parts: ReadonlyArray<Part> = [
     { key: "app", label: "App memory", value: memory.appBytes, color: channelColor(theme, "press"), display: bytesText(memory.appBytes) },
-    { key: "wired", label: "Wired", value: memory.wiredBytes, color: theme.text2, display: bytesText(memory.wiredBytes) },
-    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: theme.chart.temperature, display: bytesText(memory.compressedBytes) },
+    { key: "wired", label: "Wired", value: memory.wiredBytes, color: channelColor(theme, "press"), shade: 0.6, display: bytesText(memory.wiredBytes) },
+    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: channelColor(theme, "press"), shade: 0.32, display: bytesText(memory.compressedBytes) },
     { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: bytesText(memory.cachedBytes) },
     { key: "free", label: "Free", value: memory.freeBytes, color: theme.line2, display: bytesText(memory.freeBytes) },
   ];
@@ -158,7 +182,7 @@ function PressDetail() {
 }
 
 function TempDetail() {
-  const thermal = useLatest(thermalOf);
+  const thermal = useReading(thermalOf);
   const sensors = thermal?.sensors ?? [];
   return (
     <>
@@ -183,7 +207,7 @@ function TempDetail() {
 }
 
 function RespDetail() {
-  const fans = useLatest(fansOf);
+  const fans = useReading(fansOf);
   if (fans === null) return null;
   if (fans.length === 0) return <Empty icon="fan" title="This Mac is fanless" detail="Temperature still reports thermal pressure." />;
   return (
@@ -201,15 +225,18 @@ const batteryState = (charging: boolean, externalPower: boolean, full: boolean):
   return externalPower ? "On power" : "On battery";
 };
 
-const batteryFlow = (watts: number | null | undefined): Stat => {
-  if (watts === null || watts === undefined) return reading("Draw", watts);
-  return reading(watts > 0 ? "Charging" : "Draw", Math.abs(watts), 1, "W");
+/** Battery power as its direction: "Charging" in, "Draw" out, `--` when the Mac doesn't say. `prefix` names it among other rails. */
+const batteryFlow = (watts: number | null | undefined, prefix = ""): Stat => {
+  const word = watts !== null && watts !== undefined && watts > 0 ? "Charging" : "Draw";
+  const key = prefix === "" ? word : `${prefix} ${word.toLowerCase()}`;
+  if (watts === null || watts === undefined) return reading(key, watts);
+  return { key, value: wattsText(Math.abs(watts)), unit: "W" };
 };
 
 const timeLeft = (minutes: number | null): string => (minutes === null ? "--" : `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} m`);
 
 function OxyDetail() {
-  const battery = useLatest(batteryOf);
+  const battery = useReading(batteryOf);
   if (battery === null) return <Empty icon="lightning" title="This Mac runs on wall power only" />;
   const adapter = battery?.adapter;
   return (
@@ -228,7 +255,7 @@ function OxyDetail() {
       <Section title="Health">
         <Stats
           items={[
-            reading("Of new", battery?.healthPercent, 0, "%"),
+            reading("Health", battery?.healthPercent, 0, "%"),
             reading("Max capacity", battery?.maxCapacityMah, 0, "mAh"),
             reading("Design capacity", battery?.designCapacityMah, 0, "mAh"),
             { key: "Cycles", value: fixed(battery?.cycleCount), unit: battery === undefined || battery.cycleCount === null || battery.designCycleCount === undefined ? undefined : `of ${String(battery.designCycleCount)}` },
@@ -255,9 +282,9 @@ function OxyDetail() {
 
 function EegDetail() {
   const theme = useTheme();
-  const gpu = useLatest(gpuOf);
-  const power = useLatest(powerOf);
-  const thermal = useLatest(thermalOf);
+  const gpu = useReading(gpuOf);
+  const power = useReading(powerOf);
+  const thermal = useReading(thermalOf);
   const total = gpu?.memoryTotalBytes;
   return (
     <>
@@ -292,9 +319,9 @@ function EegDetail() {
 }
 
 function DripDetail() {
-  const power = useLatest(powerOf);
-  const system = useLatest(systemWattsOf);
-  const battery = useLatest(batteryOf);
+  const power = useReading(powerOf);
+  const system = useReading(systemWattsOf);
+  const battery = useReading(batteryOf);
   return (
     <Stats
       items={[
@@ -302,14 +329,14 @@ function DripDetail() {
         reading("CPU", power?.cpuWatts, 1, "W"),
         reading("GPU", power?.gpuWatts, 1, "W"),
         reading("Neural Engine", power?.aneWatts, 1, "W"),
-        reading("Battery", battery?.watts, 1, "W"),
+        batteryFlow(battery?.watts, "Battery"),
       ]}
     />
   );
 }
 
 function TeleDetail() {
-  const network = useLatest(networkOf);
+  const network = useReading(networkOf);
   const wifi = network?.wifi;
   const links = network?.links ?? [];
   return (
@@ -353,7 +380,7 @@ function TeleDetail() {
 
 function DiskDetail() {
   const theme = useTheme();
-  const disk = useLatest(diskOf);
+  const disk = useReading(diskOf);
   const health = disk?.health;
   const free = disk?.freeBytes;
   const total = disk?.totalBytes;

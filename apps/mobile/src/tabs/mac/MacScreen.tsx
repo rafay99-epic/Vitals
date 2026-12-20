@@ -6,41 +6,41 @@ import { CHANNELS, LIVE_TOPICS } from "@vitals/app/features/chart/channels.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
 import { isBroken, LinkState } from "./LinkState.tsx";
 import { GRACE_SECONDS } from "@vitals/app/features/orders/labels.ts";
-import { secondsLeft } from "@vitals/app/state/countdown.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { type Freshness, useFreshness, useLastReading, useLink, useLive, useNow, useWord } from "@vitals/app/state/useVitals.ts";
+import { type Freshness, routeOf, useConnection, useFreshness, useLastReading, useLink, useLive, useNow, useSignal, useWord } from "@vitals/app/state/useVitals.ts";
 import { bytes, fixed, type Reading } from "@vitals/app/state/vitals.ts";
 import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
 import { Alert } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
 import { Banner, Grid, Notice, Row, Screen, Section, Segmented, StatusLine, type StatusTone, Tile } from "../../kit/parts.tsx";
 import { type Theme, useTheme } from "../../kit/theme.ts";
 import { useMacReset } from "../../lib/macReset.ts";
-import { ALERT_TITLE, send, useAccess, useMac } from "../../lib/remote.ts";
+import { alertTitle, send, useAccess, useMac } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
+import { Reach } from "../../Reach.tsx";
 import { LinkSheet } from "../files/SendSheets.tsx";
 import { sheet } from "../../kit/sheet.tsx";
+import { ago, shows } from "./freshness.ts";
 
 type Props = NativeStackScreenProps<MacStackParams, "Mac">;
 
 type Accent = keyof Theme["chart"] | "info";
 
-type TileDef = { readonly channel: Channel; readonly label: string; readonly icon: IconName; readonly accent: Accent };
+type TileDef = { readonly channel: Channel; readonly icon: IconName; readonly accent: Accent };
 
 const TILES: ReadonlyArray<TileDef> = [
-  { channel: "pulse", label: "CPU", icon: "cpu", accent: "cpu" },
-  { channel: "eeg", label: "GPU", icon: "monitorPlay", accent: "gpu" },
-  { channel: "press", label: "Memory", icon: "memory", accent: "memory" },
-  { channel: "temp", label: "Temperature", icon: "thermometerSimple", accent: "temperature" },
-  { channel: "tele", label: "Network", icon: "wifiHigh", accent: "network" },
-  { channel: "disk", label: "Disk", icon: "hardDrives", accent: "info" },
-  { channel: "resp", label: "Fans", icon: "fan", accent: "fans" },
-  { channel: "oxy", label: "Battery", icon: "batteryHigh", accent: "battery" },
+  { channel: "pulse", icon: "cpu", accent: "cpu" },
+  { channel: "eeg", icon: "monitorPlay", accent: "gpu" },
+  { channel: "press", icon: "memory", accent: "memory" },
+  { channel: "temp", icon: "thermometerSimple", accent: "temperature" },
+  { channel: "tele", icon: "wifiHigh", accent: "network" },
+  { channel: "disk", icon: "hardDrives", accent: "info" },
+  { channel: "resp", icon: "fan", accent: "fans" },
+  { channel: "oxy", icon: "batteryHigh", accent: "battery" },
 ];
 
 /** A small reading row. It opens its channel's screen, or `screen` when it has a page of its own. */
@@ -68,9 +68,6 @@ const statusTone = (alerts: ReadonlyArray<{ readonly severity: string }>, tone: 
   return "success";
 };
 
-/** Whether a reading is shown at all, and whether in grey, for how current it is. */
-const shows = (freshness: Freshness): boolean => freshness.kind === "live" || freshness.kind === "saved";
-
 function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly freshness: Freshness; readonly onOpen: (channel: Channel) => void }) {
   const theme = useTheme();
   const reading = useLastReading(CHANNELS[def.channel].reading);
@@ -79,7 +76,7 @@ function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly 
   return (
     <Tile
       icon={def.icon}
-      label={def.label}
+      label={CHANNELS[def.channel].label}
       value={shown ? reading.value : "--"}
       unit={shown && reading.unit !== "" ? reading.unit : undefined}
       accent={live ? accentOf(theme, def.accent) : theme.textDisabled}
@@ -92,7 +89,8 @@ function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly 
 function Mini({ def, freshness, onOpen }: { readonly def: MiniDef; readonly freshness: Freshness; readonly onOpen: (def: MiniDef) => void }) {
   const reading = useLastReading(def.reading);
   const text = shows(freshness) && reading.value !== "--" ? `${reading.value}${reading.unit === "" ? "" : ` ${reading.unit}`}` : "--";
-  return <Row title={def.label} trailing={{ kind: "value", text, tone: freshness.kind === "live" ? "text2" : "text3" }} accessibilityLabel={readingLabel(def.label, text)} onPress={() => onOpen(def)} />;
+  const live = freshness.kind === "live";
+  return <Row title={def.label} titleTone={live ? "text" : "text3"} trailing={{ kind: "value", text, tone: live ? "text2" : "text3" }} accessibilityLabel={readingLabel(def.label, text)} onPress={() => onOpen(def)} />;
 }
 
 const HOUR = 3_600_000;
@@ -130,85 +128,68 @@ function KeepAwake({ live }: { readonly live: boolean }) {
     void send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
   };
   // Until the Mac answers there is nothing honest to show: no "Off", no selected option.
-  const detail = !live || state === null ? "Needs your Mac" : !state.active ? "Sleeps on its own" : state.until === null ? "Until you stop it" : `Until ${formatClock(state.until)}`;
+  const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until === null ? "Until you stop it" : `Until ${formatClock(state.until)}`;
+  const awake = state?.active === true;
   return (
-    <Section title="Keep awake">
-      <Row icon="coffee" title="Keep awake" detail={detail} disabled={!live} />
-      <Segmented options={AWAKE} value={awakeOf(state, chosen)} onChange={choose} disabled={!live} />
-      <Row icon="monitorPlay" title="Keep the screen on" disabled={!live || !access.operate || state?.active !== true} trailing={{ kind: "switch", on: screen, onChange: keepScreen }} />
+    <Section title="Keep awake" meta={meta}>
+      <Segmented options={AWAKE} value={awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
+      <Row icon="monitorPlay" title="Keep the screen on" detail={live && !awake ? "Pick 1 hour or 4 hours first" : undefined} disabled={!live || !access.operate || !awake} trailing={{ kind: "switch", on: screen, onChange: keepScreen }} />
     </Section>
   );
 }
 
 type Ending = "Restart" | "ShutDown" | "LogOut";
 
-const ENDINGS: Record<Ending, { readonly title: string; readonly action: string; readonly command: Command }> = {
-  Restart: { title: "Restart your Mac?", action: "Restart", command: { _tag: "Restart", graceSeconds: GRACE_SECONDS } },
-  ShutDown: { title: "Shut down your Mac?", action: "Shut Down", command: { _tag: "ShutDown", graceSeconds: GRACE_SECONDS } },
-  LogOut: { title: "Log out of your Mac?", action: "Log Out", command: { _tag: "LogOut", graceSeconds: GRACE_SECONDS } },
+const ENDINGS: Record<Ending, { readonly title: (who: string) => string; readonly action: string; readonly command: Command }> = {
+  Restart: { title: (who) => `Restart ${who}?`, action: "Restart", command: { _tag: "Restart", graceSeconds: GRACE_SECONDS } },
+  ShutDown: { title: (who) => `Shut down ${who}?`, action: "Shut Down", command: { _tag: "ShutDown", graceSeconds: GRACE_SECONDS } },
+  LogOut: { title: (who) => `Log out of ${who}?`, action: "Log Out", command: { _tag: "LogOut", graceSeconds: GRACE_SECONDS } },
 };
+
+/** What a section that needs the Mac says beside its title while the Mac doesn't answer. */
+const OFFLINE = "Needs your Mac";
+
+function Power({ live, who }: { readonly live: boolean; readonly who: string }) {
+  const remote = useRemote();
+  const access = useAccess();
+  const theme = useTheme();
+  const confirm = (ending: Ending) => {
+    const spec = ENDINGS[ending];
+    Alert.alert(spec.title(who), `Open apps may ask to save first. You have ${String(GRACE_SECONDS)} seconds to cancel.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: spec.action, style: "destructive", onPress: () => void send(remote, spec.command, null) },
+    ]);
+  };
+  const off = !live || !access.destructive;
+  return (
+    <Section title="Power" meta={live ? undefined : OFFLINE}>
+      <Row icon="power" iconTone={theme.error} title="Shut down" titleTone="error" disabled={off} onPress={() => confirm("ShutDown")} />
+      <Row icon="arrowClockwise" title="Restart" disabled={off} onPress={() => confirm("Restart")} />
+      <Row icon="signOut" title="Log out of Mac" disabled={off} onPress={() => confirm("LogOut")} />
+    </Section>
+  );
+}
 
 function Control({ live }: { readonly live: boolean }) {
   const remote = useRemote();
   const access = useAccess();
   const audio = useStore(remote.events.audio);
   const navigation = useNavigation<NativeStackNavigationProp<MacStackParams>>();
-  const theme = useTheme();
   const muted = audio?.muted === true;
-  const offline = live ? undefined : "Needs your Mac";
-  const confirm = (ending: Ending) => {
-    const spec = ENDINGS[ending];
-    Alert.alert(spec.title, `Open apps may ask to save first. You have ${String(GRACE_SECONDS)} seconds to cancel.`, [
-      { text: "Cancel", style: "cancel" },
-      { text: spec.action, style: "destructive", onPress: () => void send(remote, spec.command, null) },
-    ]);
-  };
   return (
-    <>
-      <Section title="Control">
-        <Row icon={muted ? "speakerSlash" : "speakerHigh"} title="Mute" detail={offline} disabled={!live || !access.operate || (audio?.muted ?? null) === null} trailing={{ kind: "switch", on: muted && live, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }} />
-        <Row icon="mapPin" title="Find my Mac" detail={offline ?? "Plays a sound"} disabled={!live || !access.operate} onPress={() => void send(remote, { _tag: "Locate" }, "Playing a sound on your Mac")} />
-        <Row icon="link" title="Open a link" detail={offline} disabled={!live || !access.operate} trailing={{ kind: "chevron" }} onPress={() => sheet.open(LinkSheet)} />
-        <Row icon="appWindow" title="Apps" detail={offline} disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
-        <Row icon="terminalWindow" title="Terminal" detail={offline} disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
-      </Section>
-      <Section title="Power">
-        <Row icon="arrowClockwise" title="Restart" detail={offline} disabled={!live || !access.destructive} onPress={() => confirm("Restart")} />
-        <Row icon="power" iconTone={theme.error} title="Shut down" titleTone="error" detail={offline} disabled={!live || !access.destructive} onPress={() => confirm("ShutDown")} />
-        <Row icon="lockSimple" title="Log out" detail={offline} disabled={!live || !access.destructive} onPress={() => confirm("LogOut")} />
-      </Section>
-    </>
+    <Section title="Control" meta={live ? undefined : OFFLINE}>
+      <Row icon={muted ? "speakerSlash" : "speakerHigh"} title="Mute" disabled={!live || !access.operate || (audio?.muted ?? null) === null} trailing={{ kind: "switch", on: muted && live, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }} />
+      <Row icon="speakerHigh" title="Find my Mac" detail="Plays a sound" disabled={!live || !access.operate} onPress={() => void send(remote, { _tag: "Locate" }, "Playing a sound on your Mac")} />
+      <Row icon="link" title="Open a link" disabled={!live || !access.operate} trailing={{ kind: "chevron" }} onPress={() => sheet.open(LinkSheet)} />
+      <Row icon="appWindow" title="Apps" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
+      <Row icon="terminalWindow" title="Terminal" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
+    </Section>
   );
 }
-
-const ROUTE_WORD = { lan: "Wi-Fi", tailnet: "Tailscale" } as const;
-
-/** "Trying Wi-Fi, then Tailscale. ": the routes the last try went through, in order. */
-const triedRoutes = (failures: ReadonlyArray<{ readonly kind: keyof typeof ROUTE_WORD }>): string => {
-  const kinds = [...new Set(failures.map((failure) => failure.kind))];
-  return kinds.length === 0 ? "" : `Trying ${kinds.map((kind) => ROUTE_WORD[kind]).join(", then ")}. `;
-};
-
-/** After this many failed tries the row stops counting down and says the Mac is away. */
-const AWAY_AFTER = 4;
 
 const UNDO = { command: { _tag: "UndoCalm" }, done: "Back to normal priority" } as const;
 
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
-/** Why the Mac can't be reached right now, and a way to try again. */
-function Unreachable({ who }: { readonly who: string }) {
-  const remote = useRemote();
-  const state = useStore(remote.connection.state);
-  const asleep = useStore(remote.events.asleepSince);
-  const at = useStore(remote.live.readingAt);
-  const now = useNow(1000);
-  if (state._tag !== "Backoff") return null;
-  const tryNow = () => remote.connection.wake("manual");
-  if (asleep !== null) return <Notice icon="moonStars" tone="neutral" title={`${who} is asleep`} detail={`Since ${formatClock(asleep)}. It reconnects when it wakes.`} action="Try now" onAction={tryNow} />;
-  if (state.attempt >= AWAY_AFTER) return <Notice icon="wifiSlash" tone="neutral" title="Away" detail={`Reconnects on its own${at === null ? "" : ` · last seen ${formatClock(at)}`}`} action="Try now" onAction={tryNow} />;
-  return <Notice icon="wifiSlash" tone="warning" title={`Can't reach ${who}`} detail={`It may be asleep or offline. ${triedRoutes(state.failures)}Next try in ${secondsLeft(state.retryAt, now)}.`} action="Try now" onAction={tryNow} />;
-}
 
 /** The Mac's open alert, calmed straight from here after a native confirm. */
 function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: number }) {
@@ -219,7 +200,7 @@ function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: nu
   const calmed = calmedRecently && calmedAlert === alert.id;
   const [busy, setBusy] = useState(false);
   const extra = more > 0 ? ` · ${String(more)} more` : "";
-  const title = ALERT_TITLE[alert.rule];
+  const title = alertTitle(alert);
   if (calmed) {
     return <Notice icon="checkCircle" tone="success" title={`Calmed · ${title}`} detail={`Nothing was closed${extra}`} {...(access.operate ? { action: "Undo", onAction: () => void send(remote, UNDO.command, UNDO.done) } : {})} />;
   }
@@ -246,7 +227,8 @@ function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: nu
   );
 }
 
-function Attention({ who }: { readonly who: string }) {
+/** What needs attention first: a Mac with a new key, the Mac's open alert, or why the Mac can't be reached. */
+function Attention() {
   const remote = useRemote();
   const alerts = useStore(remote.events.alerts);
   const ready = useStore(remote.connection.state)._tag === "Ready";
@@ -270,52 +252,35 @@ function Attention({ who }: { readonly who: string }) {
   }
   const first = alerts.find((alert) => alert.severity === "critical") ?? alerts[0];
   if (ready && first !== undefined) return <AlertRow alert={first} more={alerts.length - 1} />;
-  return <Unreachable who={who} />;
+  return <Reach />;
 }
 
-/** "Connecting", but only after half a second: a fast connect never flashes it. The line keeps its height either way. */
-function Connecting() {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(true), 500);
-    return () => clearTimeout(timer);
-  }, []);
-  return (
-    <View style={{ opacity: shown ? 1 : 0 }} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>
-      <StatusLine icon="clock" tone="neutral" text="Connecting" />
-    </View>
-  );
-}
-
-/** One line under the title: how the Mac is doing and how it is reached, once it is. */
+/**
+ * One line under the title while the Mac answers: how it's doing and how it's reached. An open alert speaks
+ * for itself in the notice under this line, so then the line names only the route.
+ */
 function Header({ freshness }: { readonly freshness: Freshness }) {
   const remote = useRemote();
-  const state = useStore(remote.connection.state);
+  const route = useConnection(routeOf);
+  const signal = useSignal();
   const alerts = useStore(remote.events.alerts);
   const word = useWord();
   const link = useLink();
-  if (state._tag === "Backoff") return null;
-  if (state._tag !== "Ready") return <Connecting />;
-  const icon = state.route === "lan" ? "wifiHigh" : "shareNetwork";
-  if (freshness.kind !== "live") return <StatusLine icon={icon} tone="neutral" text={`Connected · ${link.label}`} />;
+  if (route === null || !signal) return null;
+  const icon = route === "lan" ? "wifiHigh" : "shareNetwork";
+  if (alerts.length > 0 || freshness.kind !== "live") return <StatusLine icon={icon} tone="neutral" text={link.label} />;
   return <StatusLine icon={icon} tone={statusTone(alerts, word.tone)} text={`${word.word.replace(/\.$/, "")} · ${link.label}`} />;
 }
 
-const ago = (at: number, now: number): string => {
-  const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return "Just now";
-  return minutes < 60 ? `${String(minutes)} min ago` : formatClock(at);
-};
-
 /** The readings section's title says how current the numbers under it are. */
-const readingsTitle = (freshness: Freshness, now: number): { readonly title: string; readonly action?: string } => {
+const readingsTitle = (freshness: Freshness, now: number): { readonly title: string; readonly meta?: string } => {
   switch (freshness.kind) {
     case "live":
       return { title: "Live" };
     case "saved":
-      return { title: "Last reading", action: ago(freshness.at, now) };
+      return { title: "Last reading", meta: ago(freshness.at, now) };
     case "old":
-      return { title: "Last reading", action: `Last seen ${formatClock(freshness.at)}` };
+      return { title: "Last reading", meta: `Last seen ${formatClock(freshness.at)}` };
     case "none":
       return { title: "Waiting for the first reading" };
   }
@@ -342,8 +307,8 @@ export function MacScreen({ navigation }: Props) {
   return (
     <Screen>
       <Header freshness={freshness} />
-      <Attention who={title} />
-      <Section title={heading.title} action={heading.action}>
+      <Attention />
+      <Section title={heading.title} meta={heading.meta}>
         <Grid>
           {tiles.map((tile) => (
             <LiveTile key={tile.channel} def={tile} freshness={freshness} onOpen={open} />
@@ -355,8 +320,9 @@ export function MacScreen({ navigation }: Props) {
           <Mini key={mini.label} def={mini} freshness={freshness} onOpen={openMini} />
         ))}
       </Section>
-      <KeepAwake live={live} />
+      <Power live={live} who={mac?.name ?? "your Mac"} />
       <Control live={live} />
+      <KeepAwake live={live} />
       {access.operate ? null : <Banner icon="eye" tone="neutral" title="Watch only" detail="Turn on control for this phone in Vitals on the Mac." />}
     </Screen>
   );

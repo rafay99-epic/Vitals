@@ -72,9 +72,7 @@ export const needsSizing = (report: DiskReport | null, now: number): boolean =>
 /** "12 min ago", "just now", "yesterday", "Dec 3". */
 export const sizedAgo = (at: number, now: number): string => {
   const age = clipAge(at, now);
-  if (age === "now") return "just now";
-  if (age === "Yesterday") return "yesterday";
-  return /^\d+ (min|h)$/.test(age) ? `${age} ago` : age;
+  return age === "Just now" || age === "Yesterday" ? age.toLowerCase() : age;
 };
 
 /** The last report this phone saw for one pairing (`owner` is this phone's device id in it), and the Mac's name then. */

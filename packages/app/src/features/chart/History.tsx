@@ -38,13 +38,14 @@ interface Loaded {
 
 export type Status = { readonly _tag: "loading" } | { readonly _tag: "offline" } | { readonly _tag: "failed"; readonly message: string } | { readonly _tag: "loaded"; readonly data: Loaded };
 
-/** Loads one channel's logged history for a range, refetching when the range or the link changes. */
-export const useHistory = (channel: Channel, range: Range): Status => {
+/** Loads one channel's logged history for a range, refetching when the range or the link changes, or on `retry`. */
+export const useHistory = (channel: Channel, range: Range): { readonly status: Status; readonly retry: () => void } => {
   const remote = useRemote();
   const { history, pair } = CHANNELS[channel];
   const pairHistory = pair?.history;
   const ready = useConnection(hasSignal);
-  const [result, setResult] = useState<{ readonly range: Range; readonly status: Status } | null>(null);
+  const [result, setResult] = useState<{ readonly range: Range; readonly round: number; readonly status: Status } | null>(null);
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     if (!ready) return;
@@ -55,24 +56,24 @@ export const useHistory = (channel: Channel, range: Range): Status => {
     void remote.connection.call((client) => client["history.range"]({ series, from, to, points: 120 })).then((outcome) => {
       if (cancelled) return;
       if (!outcome.ok) {
-        setResult({ range, status: { _tag: "failed", message: outcome.error.message } });
+        setResult({ range, round, status: { _tag: "failed", message: outcome.error.message } });
         return;
       }
       const of = (key: HistorySeries | undefined) => outcome.value.series.find((entry) => entry.name === key)?.buckets ?? [];
-      setResult({ range, status: { _tag: "loaded", data: { buckets: of(history), pair: of(pairHistory), from, to } } });
+      setResult({ range, round, status: { _tag: "loaded", data: { buckets: of(history), pair: of(pairHistory), from, to } } });
     });
     return () => {
       cancelled = true;
     };
-  }, [remote, ready, range, history, pairHistory]);
+  }, [remote, ready, range, round, history, pairHistory]);
 
-  const current = result !== null && result.range === range ? result.status : LOADING;
-  return ready ? current : OFFLINE;
+  const current = result !== null && result.range === range && result.round === round ? result.status : LOADING;
+  return { status: ready ? current : OFFLINE, retry: () => setRound((last) => last + 1) };
 };
 
 export function History({ channel }: { readonly channel: Channel }) {
   const [range, setRange] = useState<Range>("1h");
-  const status = useHistory(channel, range);
+  const { status } = useHistory(channel, range);
 
   return (
     <View className="pt-4">
