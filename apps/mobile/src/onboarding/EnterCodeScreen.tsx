@@ -8,20 +8,31 @@ import { Button, TextField } from "../kit/parts.tsx";
 import { clearPairingError, pairWith, pastePairingLink } from "./link.ts";
 import { Headline, Page } from "./Page.tsx";
 
+/** The address as typed, with `https://` added when it has no scheme and any trailing slash dropped. */
+const withScheme = (typed: string): string => {
+  const trimmed = typed.trim().replace(/\/+$/, "");
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+};
+
+/** "AAAABBBBCCCC" shown as "AAAA BBBB CCCC", so it reads and checks in groups. */
+const grouped = (code: string): string => code.replace(/(.{4})(?=.)/g, "$1 ");
+
 /**
  * Step 2 without the camera: the Mac's address and the 12-letter code it shows, typed or pasted as one link.
- * `codeError` is a code the Mac turned down; it shows under Code and clears once the code changes.
+ * The code shows in groups of four; spaces typed or pasted are dropped, so it's kept and sent without them.
+ * `codeError` is a code the Mac turned down; it shows under Code and clears once the code changes or is sent again.
  */
 export function EnterCodeScreen({ busy, error, codeError, onBack }: { readonly busy: boolean; readonly error: string | null; readonly codeError: string | null; readonly onBack: () => void }) {
-  const [address, setAddress] = useState("https://");
+  const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
   const [local, setLocal] = useState<string | null>(null);
   const shown = local ?? error;
-  const ready = code.length === PAIRING_CODE_LENGTH && address.trim().length > "https://".length;
+  const ready = code.length === PAIRING_CODE_LENGTH && address.trim().length > 0;
 
   const submit = () => {
     if (!ready || busy) return;
-    const started = pairWith(parsePairingUrl(`${address.trim().replace(/\/$/, "")}/pair#code=${code}`));
+    clearPairingError();
+    const started = pairWith(parsePairingUrl(`${withScheme(address)}/pair#code=${normalizeCode(code)}`));
     setLocal(started ? null : "Check the Mac's address. It's shown under the code on your Mac.");
   };
   const changeCode = (value: string) => {
@@ -44,11 +55,11 @@ export function EnterCodeScreen({ busy, error, codeError, onBack }: { readonly b
       <View style={styles.fields}>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Mac address</Txt>
-          <TextField value={address} onChangeText={setAddress} placeholder="https://your-mac.tailnet.ts.net" label="Mac address" keyboardType="url" />
+          <TextField value={address} onChangeText={setAddress} placeholder="your-mac.tailnet.ts.net" label="Mac address" keyboardType="url" />
         </View>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>
-          <TextField value={code} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} label="Code" onSubmit={submit} />
+          <TextField value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} label="Code" onSubmit={submit} oneTimeCode />
           <View accessibilityLiveRegion="polite">
             {codeError === null ? null : (
               <Txt variant="footnote" tone="error" accessibilityRole="text">

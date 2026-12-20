@@ -8,7 +8,7 @@ export const GROUP: Record<ProcessGroupId, { readonly name: string; readonly ico
   agents: { name: "AI agents", icon: "sparkle" },
   devServers: { name: "Dev servers", icon: "terminalWindow" },
   emulators: { name: "Emulators", icon: "deviceMobile" },
-  browsers: { name: "Browsers", icon: "appWindow" },
+  browsers: { name: "Browsers", icon: "globe" },
   other: { name: "Other apps", icon: "gridFour" },
   protected: { name: "System", icon: "desktopTower" },
 };

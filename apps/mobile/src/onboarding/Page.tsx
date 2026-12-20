@@ -25,7 +25,7 @@ export const useHardwareBack = (onBack: (() => void) | undefined) => {
  * One full-screen onboarding page: an optional back button, scrolling content, and the actions
  * pinned at the bottom above the home indicator. Every onboarding and pairing screen uses it.
  */
-export function Page({ children, footer, onBack, center = false }: { readonly children: ReactNode; readonly footer?: ReactNode; readonly onBack?: (() => void) | undefined; readonly center?: boolean }) {
+export function Page({ children, footer, onBack }: { readonly children: ReactNode; readonly footer?: ReactNode; readonly onBack?: (() => void) | undefined }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   useHardwareBack(onBack);
@@ -41,7 +41,7 @@ export function Page({ children, footer, onBack, center = false }: { readonly ch
           </Pressable>
         )}
       </View>
-      <ScrollView style={styles.fill} contentContainerStyle={[styles.content, center ? styles.center : null, footer === undefined ? contentBottom : null]} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
+      <ScrollView style={styles.fill} contentContainerStyle={[styles.content, footer === undefined ? contentBottom : null]} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
         {children}
       </ScrollView>
       {footer === undefined ? null : <View style={[styles.footer, bottom]}>{footer}</View>}
@@ -49,11 +49,16 @@ export function Page({ children, footer, onBack, center = false }: { readonly ch
   );
 }
 
+/** The step label, the same on every onboarding page: left, right above the title. */
+function Step({ step }: { readonly step: string | undefined }) {
+  return step === undefined ? null : <Txt variant="caption" tone="brandText">{step}</Txt>;
+}
+
 /** The step, a large title and one short explainer, at the top of a page. */
 export function Headline({ step, title, detail }: { readonly step?: string | undefined; readonly title: string; readonly detail?: string | undefined }) {
   return (
     <View style={styles.headline}>
-      {step === undefined ? null : <Txt variant="caption" tone="brandText">{step}</Txt>}
+      <Step step={step} />
       <Txt variant="hero" accessibilityRole="header">{title}</Txt>
       {detail === undefined ? null : <Txt tone="text2">{detail}</Txt>}
     </View>
@@ -71,19 +76,21 @@ const badgeColors = (theme: Theme, tone: OutcomeTone): { readonly bg: string; re
   }
 };
 
-/** A centered outcome: a round badge, a title, a few lines, and the page's actions. Success, every failure and each ask use it; `step` shows where it sits in pairing. */
+/** An outcome: a round badge, then the step, a title and a few lines laid out like `Headline`, and the page's actions. Success, every failure and each ask use it; `step` shows where it sits in pairing. */
 export function Outcome({ icon, tone, step, title, body, footer, onBack }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly footer: ReactNode; readonly onBack?: (() => void) | undefined }) {
   const theme = useTheme();
   const colors = badgeColors(theme, tone);
   return (
-    <Page center footer={footer} onBack={onBack}>
+    <Page footer={footer} onBack={onBack}>
       <View style={styles.outcome} accessibilityLiveRegion="polite">
         <View style={[styles.badge, { backgroundColor: colors.bg }]}>
           <Icon name={icon} size={36} color={colors.fg} />
         </View>
-        {step === undefined ? null : <Txt variant="caption" tone="brandText">{step}</Txt>}
-        <Txt variant="title" align="center" accessibilityRole="header" style={styles.outcomeTitle}>{title}</Txt>
-        <Txt variant="callout" tone="text2" align="center">{body}</Txt>
+        <View style={styles.headline}>
+          <Step step={step} />
+          <Txt variant="large" accessibilityRole="header">{title}</Txt>
+          <Txt tone="text2">{body}</Txt>
+        </View>
       </View>
     </Page>
   );
@@ -94,10 +101,8 @@ const styles = StyleSheet.create({
   bar: { height: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center" },
   back: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 24 },
-  center: { flexGrow: 1, justifyContent: "center" },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   headline: { gap: 8 },
-  outcome: { alignItems: "center", gap: 12, paddingHorizontal: 16 },
-  badge: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  outcomeTitle: { fontSize: 24, lineHeight: 30, fontWeight: "700" },
+  outcome: { gap: 24, paddingTop: 32 },
+  badge: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center" },
 });

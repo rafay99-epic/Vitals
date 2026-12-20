@@ -4,33 +4,21 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
-import type { Alert, AlertRuleKind, CalmPlanGroup, CalmState, GroupTotals, MemoryPressure, ProcessGroupId, ThermalState } from "@vitals/contracts";
+import type { Alert, AlertRuleKind, CalmPlanGroup, CalmState, GroupTotals, ProcessGroupId } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 
 import { Txt, type Tone } from "../../kit/Text.tsx";
-import { Button, Grid, Note, Row, Screen, Section, Status } from "../../kit/parts.tsx";
+import { Button, Grid, Note, Row, Screen, Section, Status, TextAction } from "../../kit/parts.tsx";
 import { alertTitle, send, useAccess } from "../../lib/remote.ts";
+import { HEAT, PRESSURE } from "../../lib/words.ts";
 import { Reach } from "../../Reach.tsx";
-import type { AlertsStackParams } from "../../navigation.ts";
+import type { AlertsStackParams, AppsParams } from "../../navigation.ts";
 import { useGuard } from "./guard.ts";
 import { GROUP, gb, LEFT_ALONE_REASON, percent, UNDO_WORD, WILL } from "./groups.ts";
 
 type AlertsNav = NativeStackNavigationProp<AlertsStackParams>;
-
-const PRESSURE: Record<MemoryPressure, { readonly word: string; readonly tone: Tone }> = {
-  normal: { word: "Normal", tone: "text" },
-  warning: { word: "Tight", tone: "warning" },
-  critical: { word: "Full", tone: "error" },
-};
-
-const HEAT: Record<ThermalState, { readonly word: string; readonly tone: Tone }> = {
-  nominal: { word: "Cool", tone: "text" },
-  fair: { word: "Warm", tone: "text" },
-  serious: { word: "Hot", tone: "warning" },
-  critical: { word: "Too hot", tone: "error" },
-};
 
 type Nav = AlertsNav;
 
@@ -39,16 +27,23 @@ const RULE_GROUP: Partial<Record<AlertRuleKind, ProcessGroupId>> = { agentOverlo
 
 const UNDO_ALL = { command: { _tag: "UndoCalm" }, done: "Back to normal priority" } as const;
 
-/** A memory or swap alert is about memory; the rest are about CPU. The plan is sorted, and "Uses the most" picked, by that. */
+/** A memory or swap alert is about memory; the rest are about CPU. The plan is sorted, "Uses the most" picked, and Apps opened by that. */
 const byMemory = (alert: Alert): boolean => alert.rule === "memoryPressure" || alert.rule === "swapGrowth";
 
-function TextAction({ label, onPress, disabled = false }: { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean }) {
-  return (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={12} accessibilityRole="button" accessibilityState={{ disabled }}>
-      <Txt variant="label" tone={disabled ? "text3" : "brandText"}>{label}</Txt>
-    </Pressable>
-  );
-}
+type SortBy = NonNullable<NonNullable<AppsParams>["sortBy"]>;
+
+const sortOf = (alert: Alert | undefined): SortBy => (alert !== undefined && byMemory(alert) ? "memory" : "cpu");
+
+/** What to do about an alert Vitals has no way to calm, in the rule's own terms. */
+const CANT_CALM: Record<AlertRuleKind, string> = {
+  agentOverload: "Vitals can't calm this one. Quit the agents you don't need.",
+  emulatorStack: "Vitals can't calm this one. Quit the emulators you don't need.",
+  memoryPressure: "Vitals can't calm this one. Quit an app to free memory.",
+  swapGrowth: "Vitals can't calm this one. Quit an app to free memory.",
+  cpuSaturated: "Vitals can't calm this one. Quit an app to free the CPU.",
+  thermal: "Vitals can't calm this one. Quit an app to let the Mac cool down.",
+  overheat: "Vitals can't calm this one. Quit an app to let the Mac cool down.",
+};
 
 const totalsOf = (groups: ReadonlyArray<GroupTotals>, group: ProcessGroupId): GroupTotals | undefined => groups.find((entry) => entry.group === group);
 
@@ -76,10 +71,17 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
   };
   const plan = [...(alert.plan.groups ?? [])].sort((left, right) => weight(right) - weight(left));
   if (alert.plan.actions.length === 0) {
+    const group = RULE_GROUP[alert.rule];
+    const usage = group === undefined ? "" : usageLine(totalsOf(groups, group));
     return (
       <>
-        <Note>Vitals can&apos;t calm this one. Quit an app to free memory.</Note>
-        <QuitAnApp />
+        <Section>
+          {group === undefined ? null : (
+            <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={usage === "" ? undefined : usage} trailing={{ kind: "chevron" }} disabled={!online} onPress={() => navigation.navigate("Group", { group })} />
+          )}
+          <QuitAnApp sortBy={sortOf(alert)} disabled={!online} />
+        </Section>
+        <Note>{CANT_CALM[alert.rule]}</Note>
       </>
     );
   }
@@ -208,17 +210,17 @@ function Calmed({ calm, alert, groups, canAct }: { readonly calm: CalmState; rea
       <Note>{alert === undefined ? "They stay calmed until you undo." : "Already calmed. If something new starts using the Mac, you can calm that too."}</Note>
       {alert === undefined ? null : (
         <Section title="Still not enough?">
-          <QuitAnApp />
+          <QuitAnApp sortBy={sortOf(alert)} />
         </Section>
       )}
     </>
   );
 }
 
-/** Opens Apps on the Alerts stack, so Back returns here. Alerts and a group's list both end with it. */
-export function QuitAnApp() {
+/** Opens Apps on the Alerts stack, sorted by what the alert is about, so Back returns here. Alerts and a group's list both end with it. */
+export function QuitAnApp({ sortBy, disabled = false }: { readonly sortBy: SortBy; readonly disabled?: boolean }) {
   const navigation = useNavigation<Nav>();
-  return <Row icon="xCircle" title="Quit an app" detail="Opens Apps, biggest first. Vitals never closes anything on its own." trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />;
+  return <Row icon="appWindow" title="Quit an app" detail={sortBy === "memory" ? "Opens Apps sorted by memory" : "Opens Apps sorted by CPU"} trailing={{ kind: "chevron" }} disabled={disabled} onPress={() => navigation.navigate("Apps", { sortBy })} />;
 }
 
 /** Groups Calm it down doesn't touch, and why. */
@@ -340,7 +342,7 @@ export function AlertsScreen() {
           })}
         </Section>
       )}
-      {!online || top === undefined || (calm === null && top.plan.groups === undefined) ? null : <LeftAlone groups={groups} touched={touched} />}
+      {!online || top === undefined || (calm === null && (top.plan.groups === undefined || top.plan.actions.length === 0)) ? null : <LeftAlone groups={groups} touched={touched} />}
       {guard === null ? null : (
         <Section title="Right now">
           <Grid columns={3}>

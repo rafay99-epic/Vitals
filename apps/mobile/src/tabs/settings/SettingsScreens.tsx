@@ -37,7 +37,8 @@ import type { SettingsStackParams } from "../../navigation.ts";
 import { useUpdateStatus } from "../../UpdateSync.tsx";
 import { DiagnosticsScreen } from "./DiagnosticsScreen.tsx";
 
-const LINK_TONE: Record<LinkTone, Tone> = { live: "success", away: "info", quiet: "text3", warn: "warning", off: "textDisabled" };
+/** How the connection's word reads: either route in plain grey, only a slow or broken link stands out. */
+const LINK_TONE: Record<LinkTone, Tone> = { live: "text2", away: "text2", quiet: "text3", warn: "warning", off: "textDisabled" };
 
 const APPEARANCE_WORD = { system: "Match phone", light: "Light", dark: "Dark" } as const;
 
@@ -111,7 +112,7 @@ function BuiltInTailscale() {
   };
   const value = { Off: "Turn on", Starting: "Starting", NeedsLogin: "Sign in", Ready: "On", Failed: "Try again" }[state._tag];
   const idle = state._tag === "Ready" || state._tag === "Starting";
-  return <Row icon="deviceMobile" title="Built-in Tailscale" detail={state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed"} trailing={{ kind: "value", text: value, tone: state._tag === "Ready" ? "info" : "text" }} onPress={idle ? undefined : press} />;
+  return <Row icon="deviceMobile" title="Built-in Tailscale" detail={state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed"} trailing={{ kind: "value", text: value, tone: state._tag === "Ready" ? "text2" : "text" }} onPress={idle ? undefined : press} />;
 }
 
 interface RouteRow {
@@ -133,8 +134,8 @@ const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readon
   const wifiValue = route === "lan" ? "In use" : lan === undefined ? "Not on this Wi-Fi" : "Ready";
   const awayValue = route === "tailnet" ? "In use" : link.baseUrl === null ? "Not set up" : "Ready as backup";
   return {
-    wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, tone: route === "lan" ? "success" : "text3" },
-    away: { detail: link.baseUrl === null ? "Reach the Mac away from home" : hostOf(link.baseUrl), value: awayValue, tone: route === "tailnet" ? "info" : "text3" },
+    wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, tone: route === "lan" ? "text2" : "text3" },
+    away: { detail: link.baseUrl === null ? "Reach the Mac away from home" : hostOf(link.baseUrl), value: awayValue, tone: route === "tailnet" ? "text2" : "text3" },
     latency: session !== null && session.latencyMs !== null ? `${String(session.latencyMs)} ms` : null,
     hasAway: link.baseUrl !== null,
   };
@@ -147,7 +148,7 @@ export function ConnectionScreen() {
       <Section>
         <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
         <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
-        {latency === null ? null : <Row icon="clock" title="Round trip" trailing={{ kind: "value", text: latency }} />}
+        {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency }} />}
         {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
       </Section>
       <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it switches to Tailscale on its own." : "At home Vitals uses Wi-Fi. To reach the Mac away from home, open Vitals on the Mac, then Remote, then Tailscale."}</Note>
@@ -285,7 +286,8 @@ export function HelpScreen({ navigation }: Props<"Help">) {
     <Screen>
       <Section>
         <Row icon="info" title="App version" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
-        <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label }} />
+        <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} />
+        <Row icon="heartbeat" title="Can't connect?" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
       </Section>
       <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on the Mac, with Remote turned on.</Note>

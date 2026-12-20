@@ -2,10 +2,8 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { CalmedProcess } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
-import { Pressable } from "react-native";
 
-import { Txt } from "../../kit/Text.tsx";
-import { Button, Empty, Note, Row, Screen, Section } from "../../kit/parts.tsx";
+import { Button, Empty, Note, Row, Screen, Section, TextAction } from "../../kit/parts.tsx";
 import { send, useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { useGuard } from "./guard.ts";
@@ -70,7 +68,7 @@ export function CalmedScreen() {
         icon={GROUP[entry.group].icon}
         title={entry.name}
         detail={`${GROUP[entry.group].name} · ${plural(entry.members.length, "process", "processes")} · ${gb(entry.memoryBytes)}`}
-        trailing={access.operate ? { kind: "custom", node: <Pressable onPress={() => undo(entry)} hitSlop={12} accessibilityRole="button"><Txt variant="label" tone="brandText">{UNDO_WORD[entry.action]}</Txt></Pressable> } : { kind: "none" }}
+        trailing={access.operate ? { kind: "custom", node: <TextAction label={UNDO_WORD[entry.action]} onPress={() => undo(entry)} /> } : { kind: "none" }}
       />
     ));
   return (

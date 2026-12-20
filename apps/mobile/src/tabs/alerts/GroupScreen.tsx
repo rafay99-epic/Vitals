@@ -5,10 +5,10 @@ import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { ProcessesSnapshot, ProcessGroupId } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
 
-import { Empty, Note, Row, Screen, Section } from "../../kit/parts.tsx";
+import { Empty, Row, Screen, Section } from "../../kit/parts.tsx";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
-import { GROUP, gb, LEFT_ALONE_REASON, percent } from "./groups.ts";
+import { GROUP, gb, percent } from "./groups.ts";
 import type { AlertsStackParams } from "../../navigation.ts";
 
 type Props = NativeStackScreenProps<AlertsStackParams, "Group">;
@@ -34,7 +34,7 @@ const programs = (snapshot: ProcessesSnapshot, group: string): ReadonlyArray<Pro
 
 const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
 
-/** What one process group is made of right now, biggest first. Read only: actions live on Alerts and in Apps, one row away. */
+/** What one process group is made of right now, biggest first. Read only: each program opens Apps filtered to it, where it can be quit. */
 export function GroupScreen({ route, navigation }: Props) {
   // A deep link carries any string here, whatever the param type says.
   const raw: string = route.params.group;
@@ -52,16 +52,14 @@ function GroupList({ group, navigation }: { readonly group: ProcessGroupId; read
   if (snapshot === null) return <Screen><Empty icon="clock" title="Asking your Mac" detail="The list shows once it answers." /></Screen>;
   const list = programs(snapshot, group);
   const totals = snapshot.groups.find((entry) => entry.group === group);
-  const reason = LEFT_ALONE_REASON[group];
   return (
     <Screen>
-      <Note>{`${reason === undefined ? "" : `${reason} `}${totals === undefined ? "" : `${percent(totals.cpuPercent)} CPU · ${gb(totals.memoryBytes)} in all.`}`}</Note>
       {list.length === 0 && (totals?.count ?? 0) > 0 ? (
         <Empty icon="info" title={`${String(totals?.count ?? 0)} running`} detail="None of them is among the busiest processes your Mac lists, so they aren't shown one by one." />
       ) : list.length === 0 ? (
         <Empty icon="checkCircle" title="Nothing running" />
       ) : (
-        <Section>
+        <Section title="Running" meta={totals === undefined ? undefined : `${percent(totals.cpuPercent)} · ${gb(totals.memoryBytes)}`}>
           {list.map((program) => (
             <Row
               key={program.name}
@@ -69,13 +67,14 @@ function GroupList({ group, navigation }: { readonly group: ProcessGroupId; read
               title={program.name}
               detail={`${program.count === 1 ? "1 process" : `${String(program.count)} processes`}${program.calmed ? " · calmed" : ""}`}
               trailing={{ kind: "value", text: `${percent(program.cpuPercent)} · ${gb(program.memoryBytes)}`, tone: "text2" }}
+              onPress={() => navigation.navigate("Apps", { query: program.name })}
             />
           ))}
         </Section>
       )}
       {list.length > 0 ? (
         <Section>
-          <QuitAnApp />
+          <QuitAnApp sortBy="memory" />
         </Section>
       ) : null}
     </Screen>

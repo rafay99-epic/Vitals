@@ -6,7 +6,7 @@ import { Pressable, Share, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../kit/Icon.tsx";
 import { Txt } from "../kit/Text.tsx";
 import { Button } from "../kit/parts.tsx";
-import { radius, useTheme } from "../kit/theme.ts";
+import { useTheme } from "../kit/theme.ts";
 import { Headline, Page } from "./Page.tsx";
 
 const FEATURES: ReadonlyArray<{ readonly icon: IconName; readonly title: string; readonly detail: string }> = [
@@ -21,9 +21,7 @@ function Feature({ icon, title, detail }: { readonly icon: IconName; readonly ti
   const theme = useTheme();
   return (
     <View style={styles.feature}>
-      <View style={[styles.tile, { backgroundColor: theme.surface }]}>
-        <Icon name={icon} size={20} color={theme.brandText} />
-      </View>
+      <Icon name={icon} size={22} color={theme.brandText} />
       <View style={styles.featureText}>
         <Txt>{title}</Txt>
         <Txt variant="footnote" tone="text3">{detail}</Txt>
@@ -54,7 +52,7 @@ export function WelcomeScreen() {
         </>
       }
     >
-      <View style={[styles.icon, { backgroundColor: theme.surface }]} accessible accessibilityLabel="Vitals Remote">
+      <View style={styles.icon} accessible accessibilityLabel="Vitals Remote">
         <Icon name="desktopTower" size={44} color={theme.brandText} />
       </View>
       <Headline title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Everything stays between your phone and your Mac." />
@@ -68,10 +66,9 @@ export function WelcomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  icon: { width: 88, height: 88, borderRadius: 22, alignItems: "center", justifyContent: "center", marginTop: 32 },
+  icon: { alignSelf: "flex-start", marginTop: 32 },
   features: { gap: 20 },
-  feature: { flexDirection: "row", alignItems: "center", gap: 16 },
-  tile: { width: 40, height: 40, borderRadius: radius.m, alignItems: "center", justifyContent: "center" },
+  feature: { flexDirection: "row", alignItems: "center", gap: 14 },
   featureText: { flex: 1, gap: 2 },
   requirement: { paddingVertical: 8 },
 });

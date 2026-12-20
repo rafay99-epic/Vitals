@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Choice, List, Note, Row, Screen, Section } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { Txt } from "../../kit/Text.tsx";
+import { toast } from "../../kit/toast.tsx";
 import { ALERT_TITLE, MEMORY_TIGHT, useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { type Edit, useGuard } from "../alerts/guard.ts";
@@ -126,6 +127,11 @@ export function AlertRulesScreen() {
   }
   const settings = state.settings;
   const locked = !access.operate || !fresh;
+  // The switch is shared by every paired phone, so turning it off says so and offers the way back.
+  const watch = (enabled: boolean) => {
+    update((latest) => ({ ...latest, enabled }));
+    if (!enabled) toast.show("Alerts are off for every paired phone", { action: "Undo", onAction: () => update((latest) => ({ ...latest, enabled: true })) });
+  };
   return (
     <Screen>
       <Section>
@@ -134,10 +140,10 @@ export function AlertRulesScreen() {
           title="Watch this Mac"
           detail={settings.enabled ? "Alerts and calming are on" : "Off: no alerts, no calming"}
           disabled={locked}
-          trailing={{ kind: "switch", on: settings.enabled, onChange: (enabled) => update((latest) => ({ ...latest, enabled })) }}
+          trailing={{ kind: "switch", on: settings.enabled, onChange: watch }}
         />
       </Section>
-      <Section title="Tell me when" meta={access.operate ? "Tap a rule to change its limit" : undefined}>
+      <Section title="Tell me when">
         {settings.rules.map((rule) => (
           <Row
             key={rule.kind}
@@ -148,7 +154,7 @@ export function AlertRulesScreen() {
             onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
           />
         ))}
-        <Row title={ALERT_TITLE.overheat} detail="Limit and switch live in Vitals on the Mac" trailing={{ kind: "value", text: "On Mac" }} />
+        <Row title={ALERT_TITLE.overheat} detail="Limit and switch live in Vitals on the Mac" trailing={{ kind: "value", text: "Set on the Mac" }} />
       </Section>
       <Section>
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />

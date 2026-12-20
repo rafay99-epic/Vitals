@@ -101,7 +101,9 @@ const useStackOptions = (): { readonly native: NativeStackNavigationOptions } =>
     headerStyle: { backgroundColor: theme.bg },
     headerLargeStyle: { backgroundColor: theme.bg },
     headerTintColor: theme.text,
-    headerTitleStyle: { color: theme.text },
+    // Bolder than a section title (600), so the screen's own title always ranks first.
+    headerTitleStyle: { color: theme.text, fontWeight: "700" },
+    headerLargeTitleStyle: { color: theme.text, fontWeight: "700" },
     headerBackButtonDisplayMode: "minimal",
     contentStyle: { backgroundColor: theme.bg },
     gestureEnabled: true,

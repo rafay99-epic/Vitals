@@ -43,7 +43,7 @@ const pick = (mac: FoundMac) => {
 /**
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. After 8 s with
- * none found the search stops spinning and "Can't see your Mac?" moves up.
+ * none found the search stops spinning and its row opens the checklist. The buttons never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
   const theme = useTheme();
@@ -54,8 +54,8 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
     <Page
       footer={
         <>
-          {stuck ? <Button type="secondary" label="Can't see your Mac?" onPress={onHelp} /> : <Button type="secondary" label="Scan QR code instead" onPress={onScan} />}
-          {stuck ? <Button type="tertiary" label="Scan QR code instead" onPress={onScan} /> : <Button type="tertiary" label="Can't see your Mac?" onPress={onHelp} />}
+          <Button type="secondary" label="Scan QR code instead" onPress={onScan} />
+          <Button type="tertiary" label="Can't see your Mac?" onPress={onHelp} />
           <Txt variant="caption" tone="text3" align="center">Away from home? Pair once here, then Vitals reaches your Mac over Tailscale.</Txt>
         </>
       }
@@ -70,7 +70,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
             <Row key={mac.name} icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
           ))}
           {stuck ? (
-            <Row icon="wifiHigh" title="No Macs found yet" detail="Check that Remote is on in Vitals on the Mac" />
+            <Row icon="wifiHigh" title="No Macs found yet" detail="Check that Remote is on in Vitals on the Mac" trailing={{ kind: "chevron" }} onPress={onHelp} />
           ) : searching ? (
             <Row
               icon="wifiHigh"
