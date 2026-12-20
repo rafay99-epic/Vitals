@@ -36,7 +36,9 @@ const ENDING_MS = 30 * 60_000;
 const STOPPED: ReadonlySet<string> = new Set(["cancelled", "failed", "rejected"]);
 
 const endingOf = (receipts: ReadonlyArray<CommandReceipt>, now: number): { readonly ending: Ending; readonly at: number; readonly deviceId: string } | null => {
-  const last = receipts.filter((receipt) => ENDINGS[receipt.kind] !== undefined && receipt.deadlineAt !== null && receipt.deadlineAt <= now && now - receipt.deadlineAt < ENDING_MS && !STOPPED.has(receipt.status)).at(-1);
+  const counts = (receipt: CommandReceipt): boolean => ENDINGS[receipt.kind] !== undefined && receipt.deadlineAt !== null && receipt.deadlineAt <= now && now - receipt.deadlineAt < ENDING_MS && !STOPPED.has(receipt.status);
+  let last: CommandReceipt | undefined;
+  for (const receipt of receipts) if (counts(receipt)) last = receipt;
   const ending = last === undefined ? undefined : ENDINGS[last.kind];
   return last === undefined || ending === undefined || last.deadlineAt === null ? null : { ending, at: last.deadlineAt, deviceId: last.deviceId };
 };
