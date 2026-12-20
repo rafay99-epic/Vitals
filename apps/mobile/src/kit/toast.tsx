@@ -1,7 +1,7 @@
 import { Store } from "@vitals/client-runtime";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { type ReactNode, useEffect } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInDown, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -143,7 +143,8 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
                   current.set(null);
                   run?.();
                 }}
-                style={styles.action}
+                android_ripple={{ color: tone.selected }}
+                style={({ pressed }) => [styles.action, { opacity: pressed ? 0.82 : 1 }]}
               >
                 <Txt variant="label" style={{ color: tone.brandText }}>{message.action.label}</Txt>
               </Pressable>
@@ -170,8 +171,8 @@ export function Dock({ children, accent }: { readonly children: ReactNode; reado
   );
 }
 
-/** A strip pinned above the tabs while something runs (a countdown). Text updates in place. */
-export function Strip({ text, action, onAction, tone = "ink" }: { readonly text: string; readonly action?: string; readonly onAction?: () => void; readonly tone?: "ink" | "warn" }) {
+/** A strip pinned above the tabs while something runs (a countdown). Text updates in place; `busy` while its action is on the way. */
+export function Strip({ text, action, onAction, tone = "ink", busy = false }: { readonly text: string; readonly action?: string; readonly onAction?: () => void; readonly tone?: "ink" | "warn"; readonly busy?: boolean }) {
   const theme = useTheme();
   const warn = tone === "warn";
   return (
@@ -180,8 +181,18 @@ export function Strip({ text, action, onAction, tone = "ink" }: { readonly text:
       {warn ? <Icon name="clock" size={18} color={theme.warning} /> : null}
       <Txt variant="label" lines={2} style={{ flex: 1 }}>{text}</Txt>
       {action === undefined || onAction === undefined ? null : (
-        <Pressable onPress={onAction} accessibilityRole="button" hitSlop={12} style={[styles.pill, { backgroundColor: warn ? theme.warning : theme.surface2 }]}>
-          <Txt variant="label" style={{ color: warn ? theme.onBrand : theme.text }}>{action}</Txt>
+        <Pressable
+          key={busy ? "busy" : "idle"}
+          onPress={onAction}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel={action}
+          accessibilityState={busy ? { busy: true, disabled: true } : {}}
+          hitSlop={12}
+          android_ripple={{ color: theme.selected }}
+          style={({ pressed }) => [styles.pill, { backgroundColor: warn ? theme.warning : theme.surface2, opacity: pressed || busy ? 0.82 : 1 }]}
+        >
+          {busy ? <ActivityIndicator size="small" color={warn ? theme.onBrand : theme.text} /> : <Txt variant="label" style={{ color: warn ? theme.onBrand : theme.text }}>{action}</Txt>}
         </Pressable>
       )}
       </View>
@@ -197,5 +208,5 @@ const styles = StyleSheet.create({
   bottom: { position: "absolute", left: 0, right: 0 },
   dock: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
   strip: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
-  pill: { minHeight: 48, paddingHorizontal: 16, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
+  pill: { minHeight: 48, minWidth: 88, paddingHorizontal: 16, borderRadius: radius.full, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });

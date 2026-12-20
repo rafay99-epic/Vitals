@@ -9,7 +9,6 @@ const variants = {
   value: { fontSize: 30, lineHeight: 36, fontWeight: "700" },
   large: { fontSize: 24, lineHeight: 30, fontWeight: "700" },
   title: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
-  headline: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
   body: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "400" },
   bodyStrong: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "600" },
   callout: { fontSize: 15, lineHeight: 20, fontWeight: "400" },
@@ -33,6 +32,8 @@ type Props = {
   readonly style?: TextStyle;
   readonly accessibilityRole?: "header" | "text";
   readonly selectable?: boolean;
+  /** Stops growing at 1.3x like the big numbers: for a unit set beside one, so "MB/s" never outgrows "1.7". */
+  readonly capped?: boolean;
 };
 
 const toneColor = (theme: Theme, tone: Tone): string => theme[tone];
@@ -42,13 +43,13 @@ const BIG: ReadonlySet<Variant> = new Set(["hero", "display", "value"]);
 /** Big numbers stop growing early so a tile still fits; reading text follows the phone's text size much further. */
 const maxScale = (variant: Variant): number => (BIG.has(variant) ? 1.3 : 2);
 
-export function Txt({ children, variant = "body", tone = "text", lines, middle = false, align, tabular = false, style, accessibilityRole, selectable }: Props) {
+export function Txt({ children, variant = "body", tone = "text", lines, middle = false, align, tabular = false, style, accessibilityRole, selectable, capped = false }: Props) {
   const theme = useTheme();
   return (
     <Text
       numberOfLines={lines}
       ellipsizeMode={middle ? "middle" : "tail"}
-      maxFontSizeMultiplier={maxScale(variant)}
+      maxFontSizeMultiplier={capped ? 1.3 : maxScale(variant)}
       accessibilityRole={accessibilityRole}
       selectable={selectable}
       style={[variants[variant], { color: toneColor(theme, tone), textAlign: align, fontVariant: tabular ? ["tabular-nums"] : undefined }, style]}

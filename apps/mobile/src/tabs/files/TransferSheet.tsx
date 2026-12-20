@@ -57,7 +57,7 @@ function Group({ title, tone = "text3", rows, render }: { readonly title: string
   return (
     <View style={styles.group}>
       <View style={styles.groupHead}>
-        <Txt variant="headline">{title}</Txt>
+        <Txt variant="title">{title}</Txt>
         <Txt variant="callout" tone="text3" tabular>{String(rows.length)}</Txt>
       </View>
       <List inset={0}>

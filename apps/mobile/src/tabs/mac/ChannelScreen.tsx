@@ -67,7 +67,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
     <Screen>
       <Reach />
       <View accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
-        <ValueUnit variant="display" unitVariant="headline" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "text3"} color={current && shown ? channelColor(theme, channel) : undefined} />
+        <ValueUnit variant="display" unitVariant="title" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "text3"} color={current && shown ? channelColor(theme, channel) : undefined} />
         {showPair && def.pair !== undefined ? <Txt variant="callout" tone={current ? "text2" : "text3"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
       </View>
       {signal ? (

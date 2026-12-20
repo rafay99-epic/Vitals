@@ -175,7 +175,7 @@ export function DiskScreen({ navigation }: Props) {
         report === null ? <Empty icon="hardDrives" title="Disk shows when your Mac is back" /> : null
       ) : (
         <>
-          <ValueUnit variant="display" unitVariant="headline" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "text3"} />
+          <ValueUnit variant="display" unitVariant="title" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "text3"} />
           {kept === null ? null : <Txt variant="footnote" tone="text3">{kept}</Txt>}
           <View style={styles.bar}>
             <Progress value={space === null || space.total <= 0 ? 0 : space.used / space.total} tone={live ? theme.text : theme.text3} />
@@ -245,7 +245,7 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
   return (
     <Screen>
       <Reach />
-      <ValueUnit variant="display" unitVariant="headline" value={categoryParts.value} unit={categoryParts.unit} tone={tone} />
+      <ValueUnit variant="display" unitVariant="title" value={categoryParts.value} unit={categoryParts.unit} tone={tone} />
       <Txt variant="footnote" tone="text3">{`Biggest folders${when}`}</Txt>
       <Section>
         {category.items.map((item) => (

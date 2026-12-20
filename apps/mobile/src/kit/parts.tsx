@@ -1,7 +1,7 @@
 import { haptics } from "@vitals/app/lib/haptics.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
+import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { ActivityIndicator, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Icon, type IconName } from "./Icon.tsx";
@@ -18,8 +18,18 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
   const theme = useTheme();
   const pinned = useStore(pinnedHeight);
   const [top] = useState(claimOnce);
+  // A hairline marks the header's edge once content scrolls under it and goes again at the top, so a line cut off
+  // under the header never reads as a glitch. A native header shadow is invisible on true black, so it is drawn here.
+  const [under, setUnder] = useState(false);
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = event.nativeEvent.contentOffset.y > 2;
+    if (next !== under) setUnder(next);
+  };
   return (
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
     <ScrollView
+      onScroll={onScroll}
+      scrollEventThrottle={64}
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
@@ -33,6 +43,8 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
         </First.Provider>
       ))}
     </ScrollView>
+    <View pointerEvents="none" style={[styles.edge, { backgroundColor: theme.line, opacity: under ? 1 : 0 }]} />
+    </View>
   );
 }
 
@@ -116,7 +128,7 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
   );
 }
 
-type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean } | { readonly kind: "switch"; readonly on: boolean; readonly onChange: (next: boolean) => void } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
+type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean } | { readonly kind: "switch"; readonly on: boolean; readonly onChange: (next: boolean) => void; /** The Mac never confirmed within 5 s and the switch went back: say so. */ readonly onRevert?: (() => void) | undefined } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
 
 const NO_TRAILING: Trailing = { kind: "none" };
 
@@ -148,7 +160,7 @@ export function Row({
   readonly accessibilityLabel?: string | undefined;
   /** A file name keeps one line and loses its middle, so the extension stays; other titles wrap to two lines. */
   readonly fileName?: boolean;
-  /** Centers the icon in a 36 dp slot, so the row lines up with file and clip rows that show thumbnails. */
+  /** Puts the icon in a 36 dp slot on the gutter, so the row's title lines up with file and clip rows that show thumbnails. */
   readonly wide?: boolean;
   /** While the order it sent runs: a small spinner in place of the trailing mark, and no second tap. */
   readonly busy?: boolean;
@@ -162,9 +174,13 @@ export function Row({
   const reported = trailing.kind === "switch" ? trailing.on : false;
   const pending = asked !== null && asked.from === reported;
   const on = pending ? asked.value : reported;
+  const revert = useEffectEvent(() => {
+    setAsked(null);
+    if (trailing.kind === "switch") trailing.onRevert?.();
+  });
   useEffect(() => {
     if (!pending) return;
-    const timer = setTimeout(() => setAsked(null), 5000);
+    const timer = setTimeout(revert, 5000);
     return () => clearTimeout(timer);
   }, [pending]);
   const ask = (next: boolean) => {
@@ -251,12 +267,12 @@ const unitGap = (unit: string): number => (unit === "%" ? 1 : unit.startsWith("Â
  * A number with its unit, the one way every reading is set: the number in `variant`, the unit smaller and grey.
  * Tiles, reading heroes, stat grids and Alerts all use it, so "75%", "68 Â°C" and "2.1 GB" read the same everywhere.
  */
-export function ValueUnit({ value, unit, variant = "value", tone = "text", unitVariant = "label", color }: { readonly value: string; readonly unit?: string | undefined; readonly variant?: "display" | "value" | "title" | "bodyStrong"; readonly tone?: Tone; readonly unitVariant?: "headline" | "label" | "footnote"; readonly color?: string | undefined }) {
+export function ValueUnit({ value, unit, variant = "value", tone = "text", unitVariant = "label", color }: { readonly value: string; readonly unit?: string | undefined; readonly variant?: "display" | "value" | "title" | "bodyStrong"; readonly tone?: Tone; readonly unitVariant?: "title" | "label" | "footnote"; readonly color?: string | undefined }) {
   const show = unit !== undefined && unit !== "" && value !== "--";
   return (
     <View style={[styles.valueRow, { gap: show ? unitGap(unit) : 0 }]}>
       {color === undefined ? <Txt variant={variant} tabular tone={tone}>{value}</Txt> : <Txt variant={variant} tabular style={{ color }}>{value}</Txt>}
-      {show ? <Txt variant={unitVariant} tone="text3">{unit}</Txt> : null}
+      {show ? <Txt variant={unitVariant} tone="text3" capped>{unit}</Txt> : null}
     </View>
   );
 }
@@ -297,15 +313,17 @@ const toneSurface = (theme: Theme, tone: StatusTone): { readonly bg: string; rea
   }
 };
 
-/** `dim` greys a status that is only last known (the Mac can't confirm it now), like a kept reading. */
+/** `dim` greys a status that is only last known (the Mac can't confirm it now), like a kept reading, at the same size so nothing below moves. */
 export function Status({ icon, tone, title, detail, dim = false, size = "large" }: { readonly icon: IconName; readonly tone: StatusTone; readonly title: string; readonly detail?: string | undefined; readonly dim?: boolean; /** `title` for plain facts (this Mac, updates off); `large` for alerts and outcomes. */ readonly size?: "large" | "title" }) {
   const theme = useTheme();
   const colors = toneSurface(theme, dim ? "neutral" : tone);
   return (
     <View style={[styles.status]} accessibilityRole="summary">
-      <Icon name={icon} size={22} color={colors.fg} />
+      <View style={{ marginTop: size === "large" ? 4 : 1 }}>
+        <Icon name={icon} size={22} color={colors.fg} />
+      </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant={dim ? "title" : size} tone={dim ? "text3" : "text"}>{title}</Txt>
+        <Txt variant={size} tone={dim ? "textDisabled" : "text"}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
     </View>
@@ -330,11 +348,11 @@ export function TextAction({ label, onPress, busy = false, disabled = false }: {
       onPress={onPress}
       disabled={off}
       accessibilityLabel={label}
-      hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
+      hitSlop={{ left: 8, right: 8 }}
       accessibilityRole="button"
       accessibilityState={busy ? { busy: true, disabled: true } : { disabled: off }}
       android_ripple={{ color: theme.selected, borderless: true }}
-      style={({ pressed }) => ({ minHeight: 20, justifyContent: "center", opacity: pressed && ios ? 0.5 : 1 })}
+      style={({ pressed }) => [styles.textActionTarget, { opacity: pressed && ios ? 0.5 : 1 }]}
     >
       <View style={styles.textAction}>
         {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
@@ -556,25 +574,30 @@ export function MeterRow({ title, value, detail, fraction, dim = false, onPress 
 
 /**
  * A few exclusive choices. The selected one is a solid capsule that slides to the new choice (180 ms, one shot),
- * so the change reads as one movement; the first placement and reduced motion skip the slide.
+ * so the change reads as one movement; the first placement, a value arriving after none, and reduced motion skip the slide.
  */
 export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; /** `null` while nothing is known yet: no option looks chosen. */ readonly value: T | null; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
   const found = options.findIndex((option) => option.value === value);
-  const index = Math.max(0, found);
   const segment = width > 0 ? (width - 4) / Math.max(options.length, 1) : 0;
   const x = useSharedValue(0);
-  const placed = useRef(false);
+  // Whether the thumb is on screen: it appears in place (a value arriving from the Mac is a report, not a change)
+  // and only slides between two shown choices.
+  const shown = useRef(false);
   useEffect(() => {
     if (segment === 0) return;
-    if (!placed.current) {
-      placed.current = true;
-      x.set(index * segment);
+    if (found === -1) {
+      shown.current = false;
       return;
     }
-    x.set(withTiming(index * segment, { duration: 180, easing: Easing.out(Easing.quad) }));
-  }, [x, index, segment]);
+    if (!shown.current) {
+      shown.current = true;
+      x.set(found * segment);
+      return;
+    }
+    x.set(withTiming(found * segment, { duration: 180, easing: Easing.out(Easing.quad) }));
+  }, [x, found, segment]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
     <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="radiogroup" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
@@ -624,24 +647,28 @@ const styles = StyleSheet.create({
   pressRow: { flexDirection: "row", alignItems: "center", marginHorizontal: -16 },
   tile: { paddingVertical: 12, gap: 6 },
   tileHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-  valueRow: { flexDirection: "row", alignItems: "baseline", gap: 4 },
-  status: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },
+  edge: { position: "absolute", top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth },
+  valueRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 4 },
+  status: { flexDirection: "row", alignItems: "flex-start", gap: 14, paddingVertical: 12 },
   statusLine: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 2, paddingBottom: 8 },
   notice: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   noticeBody: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingVertical: 12 },
   noticePress: { marginHorizontal: -16, paddingHorizontal: 16 },
   switchRow: { marginHorizontal: -16, paddingHorizontal: 16 },
-  wideLead: { width: WIDE_LEAD, alignItems: "center" },
+  wideLead: { width: WIDE_LEAD, alignItems: "flex-start" },
   waiting: { minHeight: 56, justifyContent: "center" },
   away: { minHeight: 44, justifyContent: "center" },
   textAction: { flexDirection: "row", alignItems: "center", gap: 6 },
-  headerIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  // 48 dp tall to the touch, ripple included, while taking 20 dp of the layout it sits in.
+  textActionTarget: { minHeight: 48, marginVertical: -14, justifyContent: "center" },
+  // The glyph ends on the 16 dp gutter on Android, where the header already pads its actions, and the target stays 48 dp.
+  headerIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center", marginRight: ios ? 0 : -13 },
   trailingValue: { flexShrink: 1, maxWidth: "60%", textAlign: "right" },
   segmented: { flexDirection: "row", borderRadius: radius.full, marginTop: 8, marginBottom: 12 },
   meterRow: { gap: 6, paddingVertical: 12 },
   meterHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   meterPress: { marginHorizontal: -16, paddingHorizontal: 16 },
-  thumb: { position: "absolute", top: 2, bottom: 2, left: 2, borderRadius: radius.full, borderWidth: StyleSheet.hairlineWidth },
+  thumb: { position: "absolute", top: 2, bottom: 2, left: 2, borderRadius: radius.full, borderWidth: 1 },
   segment: { flex: 1, minHeight: 44, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
@@ -703,7 +730,7 @@ export function Empty({ icon, title, detail, action, onAction, primary = false }
   return (
     <View style={{ alignItems: "center", gap: 8, paddingVertical: 40, paddingHorizontal: 24 }}>
       <Icon name={icon} size={32} color={theme.text3} />
-      <Txt variant="headline" align="center" style={{ alignSelf: "stretch" }}>{title}</Txt>
+      <Txt variant="title" align="center" style={{ alignSelf: "stretch" }}>{title}</Txt>
       {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center" style={{ alignSelf: "stretch" }}>{detail}</Txt>}
       {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type={primary ? "primary" : "secondary"} size="md" grow={false} label={action} onPress={onAction} /></View>}
     </View>
