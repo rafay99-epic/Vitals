@@ -65,12 +65,14 @@ package final class FolderSizer {
             let fd = open(dir.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
             guard fd >= 0 else {
                 markUnreadable(dir.path, error: Self.posixError(), into: &size)
+                if dir.carveRoot { size.carvedFolders += 1 }
                 continue
             }
             defer { close(fd) }
             var info = stat()
             guard fstat(fd, &info) == 0 else {
                 markUnreadable(dir.path, error: Self.posixError(), into: &size)
+                if dir.carveRoot { size.carvedFolders += 1 }
                 continue
             }
             guard info.st_dev == device else { continue }

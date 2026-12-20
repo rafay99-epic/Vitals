@@ -67,6 +67,10 @@ package final class DiskUsageCenter {
     package static let requestCooldown: TimeInterval = 5 * 60
 
     package func requested(now: Date = Date()) {
+        if task != nil {
+            scheduled = false
+            return
+        }
         if let cooldownFrom, now.timeIntervalSince(cooldownFrom) < Self.requestCooldown { return }
         sizeNow(now: now)
     }

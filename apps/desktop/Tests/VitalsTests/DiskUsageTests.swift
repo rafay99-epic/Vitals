@@ -295,6 +295,30 @@ struct DiskUsageTests {
     }
 
     @MainActor
+    @Test func askingFromThePhoneDuringABackgroundSizingKeepsItGoingWhenTheMacGetsBusy() {
+        let home = Home()
+        let slow = DiskLayout(home: home.url, applications: [URL(fileURLWithPath: "/System/Library")])
+        let center = DiskUsageCenter(file: nil, layout: slow)
+        let start = Date()
+        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, onBattery: false, now: start)
+        #expect(center.isSizing)
+        center.requested(now: start.addingTimeInterval(1))
+        center.sampled(cpuPercent: 90, thermal: .nominal, lowPower: false, onBattery: false, now: start.addingTimeInterval(2))
+        #expect(center.isSizing)
+        center.cancel()
+    }
+
+    @Test func aNodeModulesFolderThatCantBeReadStillCountsAsAProject() throws {
+        let home = Home()
+        try home.file("Code/app/src/main.ts", bytes: 4_096)
+        try home.lock("Code/app/node_modules")
+
+        let size = FolderSizer().measure(home.url.appendingPathComponent("Code"), carving: DiskSizing.carved)
+        #expect(size.carvedFolders == 1)
+        #expect(size.unreadable.map(\.lastPathComponent) == ["node_modules"])
+    }
+
+    @MainActor
     @Test func aSizingThePhoneAskedForFinishesEvenWhenTheMacIsBusy() {
         let home = Home()
         let slow = DiskLayout(home: home.url, applications: [URL(fileURLWithPath: "/System/Library")])
