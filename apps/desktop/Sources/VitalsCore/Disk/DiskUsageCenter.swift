@@ -4,16 +4,20 @@ import VitalsMachine
 
 @MainActor
 package final class DiskUsageCenter {
-    nonisolated package static let interval: TimeInterval = 3600
+    nonisolated package static let interval: TimeInterval = 24 * 3600
     nonisolated package static let idleCPUPercent = 20.0
+    nonisolated package static let busyCPUPercent = 50.0
+    nonisolated package static let busyRetry: TimeInterval = 15 * 60
 
     package private(set) var report: WireDiskReport
     private let file: URL?
     private let layout: DiskLayout
     private var task: Task<Void, Never>?
+    private var scheduled = false
     private var pass = 0
     private var lastStart: Date?
     private var cooldownFrom: Date?
+    private var notBefore: Date?
     private var settled: WireDiskReport
 
     package init(file: URL?, layout: DiskLayout = .current) {
@@ -31,9 +35,13 @@ package final class DiskUsageCenter {
 
     package var isSizing: Bool { task != nil }
 
-    nonisolated package static func isIdle(cpuPercent: Double?, thermal: ProcessInfo.ThermalState, lowPower: Bool) -> Bool {
+    nonisolated package static func isIdle(cpuPercent: Double?, thermal: ProcessInfo.ThermalState, lowPower: Bool, onBattery: Bool) -> Bool {
         guard let cpuPercent else { return false }
-        return cpuPercent < idleCPUPercent && (thermal == .nominal || thermal == .fair) && !lowPower
+        return cpuPercent < idleCPUPercent && (thermal == .nominal || thermal == .fair) && !lowPower && !onBattery
+    }
+
+    nonisolated package static func isBusy(cpuPercent: Double?, thermal: ProcessInfo.ThermalState, lowPower: Bool, onBattery: Bool) -> Bool {
+        (cpuPercent ?? 0) >= busyCPUPercent || thermal == .serious || thermal == .critical || lowPower || onBattery
     }
 
     nonisolated package static func isDue(sizedAt: Int64?, lastStart: Date?, now: Date) -> Bool {
@@ -42,11 +50,18 @@ package final class DiskUsageCenter {
         return now.timeIntervalSince(Date(timeIntervalSince1970: Double(sizedAt) / 1000)) >= interval
     }
 
-    package func sampled(cpuPercent: Double?, thermal: ProcessInfo.ThermalState, lowPower: Bool, now: Date = Date()) {
-        guard task == nil,
-              Self.isDue(sizedAt: report.sizedAt, lastStart: lastStart, now: now),
-              Self.isIdle(cpuPercent: cpuPercent, thermal: thermal, lowPower: lowPower) else { return }
-        sizeNow(now: now)
+    package func sampled(cpuPercent: Double?, thermal: ProcessInfo.ThermalState, lowPower: Bool, onBattery: Bool, now: Date = Date()) {
+        if task != nil {
+            guard scheduled, Self.isBusy(cpuPercent: cpuPercent, thermal: thermal, lowPower: lowPower, onBattery: onBattery) else { return }
+            cancel()
+            cooldownFrom = nil
+            notBefore = now.addingTimeInterval(Self.busyRetry)
+            return
+        }
+        if let notBefore, now < notBefore { return }
+        guard Self.isDue(sizedAt: report.sizedAt, lastStart: lastStart, now: now),
+              Self.isIdle(cpuPercent: cpuPercent, thermal: thermal, lowPower: lowPower, onBattery: onBattery) else { return }
+        sizeNow(now: now, scheduled: true)
     }
 
     package static let requestCooldown: TimeInterval = 5 * 60
@@ -56,11 +71,12 @@ package final class DiskUsageCenter {
         sizeNow(now: now)
     }
 
-    package func sizeNow(now: Date = Date()) {
+    package func sizeNow(now: Date = Date(), scheduled: Bool = false) {
         guard task == nil else { return }
         pass += 1
         let current = pass
         let layout = layout
+        self.scheduled = scheduled
         lastStart = now
         cooldownFrom = now
         settled = report
