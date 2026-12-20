@@ -18,15 +18,15 @@ import type { Scope } from "@vitals/contracts";
 import { formatDateTime, formatLatency } from "@vitals/shared";
 import Constants from "expo-constants";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, AppState, Linking, Platform } from "react-native";
+import { Alert, AppState, Linking, Platform, StyleSheet, View } from "react-native";
 
 import { sessions } from "@vitals/app/connection/session.ts";
 import type { LinkTone } from "@vitals/ui";
 import { holdsInBackground } from "vitals-share";
 
 import { openCheck } from "../../ConnectionCheck.tsx";
-import type { IconName } from "../../kit/Icon.tsx";
-import type { Tone } from "../../kit/Text.tsx";
+import { Icon, type IconName } from "../../kit/Icon.tsx";
+import { Txt, type Tone } from "../../kit/Text.tsx";
 import { List, Note, Row, Screen, Section, Status, TextAction } from "../../kit/parts.tsx";
 import { appearance, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
@@ -36,6 +36,7 @@ import { errorReports, setErrorReports } from "../../lib/reporting.ts";
 import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSharedFolder, setSharePhotos, shareThisPhone, sharedFolders, shareFiles, sharePhotos } from "../../lib/share.ts";
 import type { SettingsStackParams } from "../../navigation.ts";
 import { useUpdateStatus } from "../../UpdateSync.tsx";
+import { useGuard } from "../alerts/guard.ts";
 import { DiagnosticsScreen } from "./DiagnosticsScreen.tsx";
 
 /** How the connection's word reads: either route in plain grey, only a slow or broken link stands out. */
@@ -74,10 +75,22 @@ const usePermission = (): [PermissionState | null, () => void] => {
   return [permission, refresh];
 };
 
+/** A row's value with the mark for leaving the app: the row opens the phone's settings, not a screen here. */
+function OutsideValue({ text, tone }: { readonly text: string; readonly tone: Tone }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.outside}>
+      <Txt variant="callout" tone={tone} tabular lines={1}>{text}</Txt>
+      <Icon name="arrowSquareOut" size={16} color={theme.text3} />
+    </View>
+  );
+}
+
 const ALERTS_FROM_MAC = "When memory is tight, the Mac runs hot, or too many agents run";
 
 /**
- * Notifications in one row: off asks right here; allowed and blocked open the phone's settings for this app.
+ * Notifications in one row: off asks right here; allowed and blocked open the phone's settings for this app, so
+ * they end in the leaving-the-app mark instead of a chevron.
  * Coming back from those settings reads the permission again, and the background watch starts once it's allowed.
  */
 function NotificationsRow() {
@@ -99,13 +112,14 @@ function NotificationsRow() {
       .catch(() => undefined)
       .finally(refresh);
   const trailing = permission === null ? { kind: "none" as const } : { kind: "value" as const, ...PERMISSION[permission] };
+  const outside = permission === null ? trailing : { kind: "custom" as const, node: <OutsideValue {...PERMISSION[permission]} /> };
   switch (permission) {
     case "prompt":
       return <Row icon="bell" title="Notifications" detail={ALERTS_FROM_MAC} trailing={trailing} onPress={allow} />;
     case "denied":
-      return <Row icon="bell" title="Notifications" detail="Turn them on in the phone's settings" trailing={trailing} onPress={() => void Linking.openSettings()} />;
+      return <Row icon="bell" title="Notifications" detail="Turn them on in the phone's settings" trailing={outside} onPress={() => void Linking.openSettings()} />;
     case "granted":
-      return <Row icon="bell" title="Notifications" trailing={trailing} onPress={() => void Linking.openSettings()} />;
+      return <Row icon="bell" title="Notifications" trailing={outside} onPress={() => void Linking.openSettings()} />;
     default:
       return <Row icon="bell" title="Notifications" trailing={trailing} />;
   }
@@ -118,6 +132,8 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const link = useLink();
   const update = useUpdateStatus();
   const look = useStore(appearance);
+  // The same watch the Alerts tab reads, so both Alert rules rows say the same On or Off.
+  const guard = useGuard().state;
   const me = remote.credentials.deviceId;
   const underway = useMyDrops().some((drop) => !isOffer(drop, me));
   const queued = useStore(remote.drops.outbox).length > 0;
@@ -132,7 +148,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
       <Section>
         <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
         <NotificationsRow />
-        <Row icon="slidersHorizontal" title="Alert rules" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("AlertRules")} />
+        <Row icon="slidersHorizontal" title="Alert rules" trailing={guard === null ? { kind: "chevron" } : { kind: "value", text: guard.settings.enabled ? "On" : "Off" }} onPress={() => navigation.navigate("AlertRules")} />
         <Row icon="circleHalf" title="Appearance" trailing={{ kind: "value", text: APPEARANCE_WORD[look] }} onPress={() => navigation.navigate("Appearance")} />
         <Row icon="cloudArrowUp" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
       </Section>
@@ -342,3 +358,8 @@ function ErrorReports() {
 export function DiagnosticsRoute() {
   return <DiagnosticsScreen />;
 }
+
+const styles = StyleSheet.create({
+  // The gap a value keeps from its chevron in a kit Row.
+  outside: { flexDirection: "row", alignItems: "center", gap: 14 },
+});

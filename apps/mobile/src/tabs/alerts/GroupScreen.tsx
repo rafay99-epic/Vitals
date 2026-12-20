@@ -212,7 +212,7 @@ function programSheet(program: Program, group: ProcessGroupId, onEnd: (action: E
           ) : null}
           {canEnd ? (
             <Row
-              icon="lightning"
+              icon="xCircle"
               iconTone={theme.error}
               title={one ? "Force quit" : `Force quit all ${String(program.count)}`}
               titleTone="error"

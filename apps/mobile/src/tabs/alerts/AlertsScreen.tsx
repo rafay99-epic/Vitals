@@ -13,8 +13,9 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Button, Grid, Note, Row, Screen, Section, Status, TextAction, ValueUnit, Waiting } from "../../kit/parts.tsx";
 import { alertTitle, send, useAccess, useCores } from "../../lib/remote.ts";
 import { HEAT, PRESSURE } from "../../lib/words.ts";
-import { Reach } from "../../Reach.tsx";
+import { useReach } from "../../Reach.tsx";
 import type { AlertsStackParams, SortBy } from "../../navigation.ts";
+import { ago } from "../mac/freshness.ts";
 import { type Pending, useGuard, usePending } from "./guard.ts";
 import { cpu, GROUP, gb, LEFT_ALONE_REASON, UNDO_WORD, usage, WILL } from "./groups.ts";
 
@@ -72,10 +73,10 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
   if (alert.plan.actions.length === 0) {
     const group = RULE_GROUP[alert.rule];
     const used = group === undefined ? "" : usageLine(totalsOf(groups, group), cores);
-    // The note reads as part of the status above it and stays offline; the ways out need the Mac, so they show only while it answers.
+    // The note reads as part of the status above it and stays offline, grey like it; the ways out need the Mac, so they show only while it answers.
     return (
       <>
-        <Txt variant="callout" tone="text2">{CANT_CALM[alert.rule]}</Txt>
+        <Txt variant="callout" tone={online ? "text2" : "text3"}>{CANT_CALM[alert.rule]}</Txt>
         {online ? (
           <Section>
             {group === undefined ? null : (
@@ -339,6 +340,8 @@ export function AlertsScreen() {
   const orders = usePending();
   const online = useConnection(isReady);
   const lastHeard = useStore(remote.live.readingAt);
+  const reach = useReach();
+  const now = useNow(60_000);
   const events = useStore(remote.events.alerts);
   const watch = useGuard();
   const guard = watch.state;
@@ -360,8 +363,9 @@ export function AlertsScreen() {
   const swapText = swap.unit === "" ? swap.value : `${swap.value} ${swap.unit}`;
 
   const status = () => {
-    // Offline, an alert from before the drop is only what the Mac last said, never a live one.
-    if (!online) return top === undefined ? null : <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} dim title={alertTitle(top)} detail={`${top.summary} · last known ${formatClock(lastHeard ?? top.raisedAt)}`} />;
+    // Offline, an alert from before the drop is only what the Mac last said, never a live one. The Reach notice above
+    // already says when the Mac was last seen, so the alert repeats it only when that notice isn't showing.
+    if (!online) return top === undefined ? null : <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} dim title={alertTitle(top)} detail={reach === null ? `${top.summary} · last seen ${ago(lastHeard ?? top.raisedAt, now)}` : top.summary} />;
     if (top === undefined && guard === null) return <Waiting key={watch.attempt} label="Checking for alerts" onRetry={() => void watch.retry()} />;
     if (top === undefined) {
       const detail = guard === null ? undefined : `Memory ${PRESSURE[guard.pressure].word.toLowerCase()} · ${swapText} on disk`;
@@ -373,7 +377,7 @@ export function AlertsScreen() {
 
   return (
     <Screen refresh={{ refreshing, onRefresh: refresh, enabled: online }}>
-      <Reach />
+      {reach}
       {status()}
       {calm !== null ? (
         <Calmed calm={calm} alert={top} groups={groups} canAct={access.operate} online={online} orders={orders} />
@@ -409,7 +413,7 @@ export function AlertsScreen() {
       {guard === null ? null : (
         <Section title="Right now">
           <Grid>
-            <Stat label="Pressure" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
+            <Stat label="Memory" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
             <Stat label="Heat" value={HEAT[guard.thermal].word} tone={HEAT[guard.thermal].tone} />
             <Stat label="Memory on disk" value={swap.value} unit={swap.unit} />
           </Grid>

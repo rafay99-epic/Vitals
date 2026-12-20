@@ -26,7 +26,7 @@ const CODE_PROBLEMS: Record<"expired" | "used" | "invalid", { readonly icon: Ico
 };
 
 /** A typed code the Mac turned down, said under Code with Scan the QR code right below it. */
-const TYPED_CODE_WRONG = "That code didn't work. Edit the code to try again, or scan the code on your Mac.";
+const TYPED_CODE_WRONG = "That code didn't work. Check the letters and try again.";
 
 /**
  * iPhone only: whether Vitals may see devices on this Wi-Fi. Asked once, and again on coming back
@@ -47,13 +47,13 @@ const useLocalNetwork = (): LocalNetworkPermission | null => {
   return permission;
 };
 
-/** The checklist behind "Can't see your Mac?". */
-function CantFind({ onScan, onBack }: { readonly onScan: () => void; readonly onBack: () => void }) {
+/** The checklist behind "Can't see your Mac?", with the two ways to pair without finding it: scan, or type the code. */
+function CantFind({ onScan, onEnter, onBack }: { readonly onScan: () => void; readonly onEnter: () => void; readonly onBack: () => void }) {
   return (
     <Page
       onBack={onBack}
       primary={<Button label="Scan the QR code" onPress={onScan} />}
-      secondary={<Button type="tertiary" size="md" label="Try again" onPress={onBack} />}
+      secondary={<Button type="tertiary" size="md" label="Type the code" onPress={onEnter} />}
     >
       <Headline title="Can't see your Mac?" />
       <List>
@@ -128,7 +128,7 @@ export function PairFlow() {
     case "enter":
       return <EnterCodeScreen busy={pairing.busy} error={message} codeError={invalid ? TYPED_CODE_WRONG : null} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":
-      return <CantFind onScan={() => go("scan")} onBack={() => go("find")} />;
+      return <CantFind onScan={() => go("scan")} onEnter={() => go("enter")} onBack={() => go("find")} />;
     case "find":
       if (ios && permission === "denied") {
         return (
@@ -142,6 +142,6 @@ export function PairFlow() {
           />
         );
       }
-      return <FindScreen busy={pairing.busy} error={message ?? wrongCode} onScan={() => go("scan")} onHelp={() => go("help")} onWhy={openCheck} />;
+      return <FindScreen busy={pairing.busy} error={message} onScan={() => go("scan")} onHelp={() => go("help")} onWhy={openCheck} />;
   }
 }

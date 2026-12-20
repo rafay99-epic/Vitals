@@ -7,7 +7,7 @@ import { Txt } from "../kit/Text.tsx";
 import { Button, TextAction, TextField } from "../kit/parts.tsx";
 import { withScheme } from "./address.ts";
 import { clearPairingError, pairWith, pastePairingLink } from "./link.ts";
-import { Headline, Page } from "./Page.tsx";
+import { Headline, Page, useHardwareBack } from "./Page.tsx";
 
 /** "AAAABBBBCCCC" shown as "AAAA BBBB CCCC", so it reads and checks in groups. */
 const grouped = (code: string): string => code.replace(/(.{4})(?=.)/g, "$1 ");
@@ -34,6 +34,9 @@ const useShownBusy = (busy: boolean): { readonly shown: boolean; readonly hold: 
   return { shown: busy || holding, hold };
 };
 
+/** Android back while Pair is busy: taken, and nothing happens, as there is no back arrow then. */
+const ignore = () => {};
+
 /** An error line under its field, read out when it appears. */
 function FieldError({ text }: { readonly text: string | null }) {
   return (
@@ -53,7 +56,8 @@ function FieldError({ text }: { readonly text: string | null }) {
  * An address that can't be one shows under Address. `codeError` is a code the Mac turned down; it shows under Code
  * with Scan the QR code (`onScan`) under it, and Pair stays off until the code changes. Paste pairing link stays in
  * the footer. Anything else wrong (`error`, an empty clipboard) shows under the form. While Pair is busy (at least
- * 400 ms) the fields don't change and errors wait.
+ * 400 ms) it reads "Pairing", the fields don't change, errors wait, and there is no way back: no arrow, and Android
+ * back does nothing.
  * The address lives with the flow (`address`, `onAddress`), so it survives a trip through the expired-code page.
  */
 export function EnterCodeScreen({ busy, error, codeError, address, onAddress, onScan, onBack }: { readonly busy: boolean; readonly error: string | null; readonly codeError: string | null; readonly address: string; readonly onAddress: (next: string) => void; readonly onScan: () => void; readonly onBack: () => void }) {
@@ -64,6 +68,7 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
   const shown = pairing.shown ? null : (pasteError ?? error);
   const wrongCode = pairing.shown ? null : codeError;
   const ready = code.length === PAIRING_CODE_LENGTH && address.trim().length > 0 && codeError === null;
+  useHardwareBack(pairing.shown ? ignore : undefined);
 
   const submit = () => {
     if (!ready || pairing.shown) return;
@@ -89,8 +94,8 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
 
   return (
     <Page
-      onBack={onBack}
-      primary={<Button label="Pair" busy={pairing.shown} disabled={!ready} onPress={submit} />}
+      onBack={pairing.shown ? undefined : onBack}
+      primary={<Button label={pairing.shown ? "Pairing" : "Pair"} busy={pairing.shown} disabled={!ready} onPress={submit} />}
       secondary={<Button type="tertiary" size="md" label="Paste pairing link" disabled={pairing.shown} onPress={paste} />}
     >
       <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on the Mac, open Remote, then Pair new device. Type the address and code shown there." />
@@ -119,5 +124,6 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
 const styles = StyleSheet.create({
   fields: { gap: 16 },
   field: { gap: 6 },
-  scan: { alignSelf: "flex-start" },
+  // 12 dp from the error line above: the field's 6 dp gap plus 6.
+  scan: { alignSelf: "flex-start", marginTop: 6 },
 });

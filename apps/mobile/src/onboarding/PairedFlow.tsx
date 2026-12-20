@@ -11,6 +11,9 @@ import { Headline, Outcome, Page } from "./Page.tsx";
 
 const finish = () => sessions.finishWelcome();
 
+/** Where the Tailscale route is set up; said once, here, rather than on Find. */
+const AWAY = "Away from home it uses Tailscale. Set it up in Settings, Connection.";
+
 /** Step 3: asks for notifications, so the Mac's alerts reach the phone with the app closed. */
 function AllowAlerts() {
   const [asking, setAsking] = useState(false);
@@ -66,13 +69,14 @@ export function PairedFlow() {
   if (step === "alerts") return <AllowAlerts />;
   const next = () => (permission === "prompt" ? setStep("alerts") : finish());
   const last = permission !== null && permission !== "prompt";
+  const ready = mac === null ? "Live readings start now. Alerts, files and controls are ready." : `This phone now watches ${mac.name}. Live readings start now, and alerts, files and controls are ready.`;
   return (
     <Outcome
       icon="checkCircle"
       tone="success"
       step={last ? "Step 3 of 3" : undefined}
       title="Paired"
-      body={mac === null ? "Live readings start now. Alerts, files and controls are ready." : `This phone now watches ${mac.name}. Live readings start now, and alerts, files and controls are ready.`}
+      body={`${ready} ${AWAY}`}
       primary={<Button label="Continue" busy={permission === null} onPress={next} />}
     />
   );

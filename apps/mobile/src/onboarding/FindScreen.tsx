@@ -7,7 +7,6 @@ import type { FoundMac } from "@vitals/discovery";
 import { useEffect, useState } from "react";
 import { ActivityIndicator } from "react-native";
 
-import { Txt } from "../kit/Text.tsx";
 import { Banner, Button, List, Row, TextAction } from "../kit/parts.tsx";
 import { useTheme } from "../kit/theme.ts";
 import { pairingBusy } from "./link.ts";
@@ -24,6 +23,9 @@ const pairable = (macs: ReadonlyArray<FoundMac>): ReadonlyArray<FoundMac> => mac
 
 /** How long the search shows as running before it settles into "No Macs found yet". */
 const SEARCH_MS = 8000;
+
+/** The one hint the searching and the stuck rows share, so the row doesn't change height when the search settles. */
+const SAME_WIFI = "Both need to be on the same Wi-Fi";
 
 /** True for the first 8 s of the search; `again` browses afresh and starts the 8 s over. */
 const useSearching = (): { readonly searching: boolean; readonly again: () => void } => {
@@ -50,7 +52,7 @@ const pick = (mac: FoundMac) => {
 /**
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. After 8 s with none
- * found, "Looking for Macs" becomes "No Macs found yet" with Search again, and the Tailscale footnote steps aside.
+ * found, "Looking for Macs" becomes "No Macs found yet" with Search again; both say the two need the same Wi-Fi.
  * Scanning is the primary button from the start, and the buttons never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
@@ -71,12 +73,11 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
           <Row key={mac.name} icon="laptop" title={nameOf(mac)} detail={CHANNEL_NAME[mac.txt["c"] ?? "stable"] ?? mac.host} trailing={{ kind: "chevron" }} onPress={() => pick(mac)} disabled={busy} />
         ))}
         {stuck ? (
-          <Row icon="wifiHigh" title="No Macs found yet" trailing={{ kind: "custom", node: <TextAction label="Search again" onPress={again} /> }} />
+          <Row icon="wifiHigh" title="No Macs found yet" detail={SAME_WIFI} trailing={{ kind: "custom", node: <TextAction label="Search again" onPress={again} /> }} />
         ) : searching ? (
-          <Row icon="wifiHigh" title="Looking for Macs" detail="Make sure both are on the same network" />
+          <Row icon="wifiHigh" title="Looking for Macs" detail={SAME_WIFI} />
         ) : null}
       </List>
-      {stuck ? null : <Txt variant="footnote" tone="text3">Pair once at home. Away from home it uses Tailscale, set up in Settings, Connection.</Txt>}
     </Page>
   );
 }

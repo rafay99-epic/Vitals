@@ -280,7 +280,7 @@ export function ValueUnit({ value, unit, variant = "value", tone = "text", unitV
 export function Tile({ icon, label, value, unit, note, noteTone = "text3", accent, dim = false, onPress }: { readonly icon: IconName; readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly note?: string | undefined; readonly noteTone?: Tone; readonly accent: string; readonly dim?: boolean; readonly onPress?: (() => void) | undefined }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.tile, { opacity: pressed && ios ? 0.6 : 1 }]}>
+    <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={[value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`.trim(), note].filter((part) => part !== undefined).join(", ")} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.tile, { opacity: pressed && ios ? 0.6 : 1 }]}>
       <View style={styles.tileHead}>
         <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
         <Txt variant="caption" tone="text2">{label}</Txt>
@@ -548,7 +548,7 @@ export function Progress({ value, tone, height = 4 }: { readonly value: number; 
  */
 export function MeterRow({ title, value, detail, fraction, dim = false, onPress }: { readonly title: string; readonly value: string; readonly detail?: string | undefined; readonly fraction: number; readonly dim?: boolean; readonly onPress?: (() => void) | undefined }) {
   const theme = useTheme();
-  const tone: Tone = dim ? "text3" : "text";
+  const tone: Tone = dim ? "textStale" : "text";
   const label = [`${title}, ${value === "--" ? "no size" : value}`, detail].filter((part) => part !== undefined).join(". ");
   const body = (
     <View style={styles.meterRow}>
