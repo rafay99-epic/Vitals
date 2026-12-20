@@ -760,14 +760,14 @@ export function Note({ children }: { readonly children: string }) {
 }
 
 /** What a list says when it has nothing: an icon, a short title, at most one line more. */
-export function Empty({ icon, title, detail, action, onAction, primary = false }: { readonly icon: IconName; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; /** The action is the one thing to do here ("New terminal"), not a retry. */ readonly primary?: boolean }) {
+export function Empty({ icon, title, detail, action, onAction, primary = false, busy = false }: { readonly icon: IconName; readonly title: string; readonly detail?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; /** The action is the one thing to do here ("New terminal"), not a retry. */ readonly primary?: boolean; /** The action is on its way: a spinner in the button, no second tap. */ readonly busy?: boolean }) {
   const theme = useTheme();
   return (
     <View style={{ alignItems: "center", gap: 8, paddingVertical: 40, paddingHorizontal: 24 }}>
       <Icon name={icon} size={32} color={theme.text3} />
       <Txt variant="title" align="center" style={{ alignSelf: "stretch" }}>{title}</Txt>
       {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center" style={{ alignSelf: "stretch" }}>{detail}</Txt>}
-      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8, alignSelf: primary ? "stretch" : "center", marginHorizontal: primary ? -24 : 0 }}><Button type={primary ? "primary" : "secondary"} size="md" grow={primary} label={action} onPress={onAction} /></View>}
+      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8, alignSelf: primary ? "stretch" : "center", marginHorizontal: primary ? -24 : 0 }}><Button type={primary ? "primary" : "secondary"} size="md" grow={primary} label={action} busy={busy} onPress={onAction} /></View>}
     </View>
   );
 }
