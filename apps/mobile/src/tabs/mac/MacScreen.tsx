@@ -73,17 +73,17 @@ const TILES: ReadonlyArray<TileDef> = [
 ];
 
 /**
- * A small reading row, named for people rather than for the sensor, with its vital's icon so it lines up with Apps
- * and Terminal above it. Its name can follow the sample (the power row says what it measures). It opens its
- * channel's screen.
+ * A small reading row under the Live grid, named for people rather than for the sensor, its icon in its vital's hue
+ * like the tiles above. Its name can follow the sample (the power row says what it measures). It opens its channel's
+ * screen.
  */
-type MiniDef = { readonly id: string; readonly icon: IconName; readonly channel: Channel; readonly label: (sample: LiveSample | null) => string; readonly reading: (sample: LiveSample | null) => Reading };
+type MiniDef = { readonly id: string; readonly icon: IconName; readonly accent: keyof Theme["chart"]; readonly channel: Channel; readonly label: (sample: LiveSample | null) => string; readonly reading: (sample: LiveSample | null) => Reading };
 
 /**
- * They follow Apps and Terminal in one untitled section. The power row is the Power reading itself, so the row and
- * the Power screen's number always agree; its name says which draw it is.
+ * They close the Live section, after the grid. The power row is the Power reading itself, so the row and the Power
+ * screen's number always agree; its name says which draw it is.
  */
-const MINIS: ReadonlyArray<MiniDef> = [{ id: "power", icon: "lightning", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading }];
+const MINIS: ReadonlyArray<MiniDef> = [{ id: "power", icon: "lightning", accent: "power", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading }];
 
 const accentOf = (theme: Theme, accent: Accent): string => (accent === "text" ? theme.text : theme.chart[accent]);
 
@@ -135,7 +135,7 @@ function Mini({ def, freshness, onOpen }: { readonly def: MiniDef; readonly fres
   const label = useLastReading(def.label);
   const text = shows(freshness) && reading.value !== "--" ? `${reading.value}${reading.unit === "" ? "" : ` ${reading.unit}`}` : "--";
   const live = freshness.kind === "live";
-  return <Row icon={def.icon} iconTone={live ? undefined : theme.text3} title={label} titleTone={live ? "text" : "text3"} trailing={{ kind: "value", text, tone: live ? "text" : "textStale" }} accessibilityLabel={readingLabel(label, text)} onPress={() => onOpen(def)} />;
+  return <Row icon={def.icon} iconTone={live ? theme.chart[def.accent] : theme.text3} title={label} titleTone={live ? "text" : "textStale"} trailing={{ kind: "value", text, tone: live ? "text" : "textStale" }} accessibilityLabel={readingLabel(label, text)} onPress={() => onOpen(def)} />;
 }
 
 const HOUR = 3_600_000;
@@ -196,12 +196,15 @@ function KeepAwake({ live }: { readonly live: boolean }) {
     const until = Date.now() + (next === "1h" ? HOUR : 4 * HOUR);
     void send(remote, { _tag: "KeepAwake", until, display: screen, whileProcess: null }, `Keeping your Mac awake for ${next === "1h" ? "1 hour" : "4 hours"}`).then(done);
   };
-  // Free to sleep, turning the screen on keeps the Mac awake too, for an hour; otherwise it changes only the screen.
+  // Free to sleep, turning the screen on keeps the Mac awake too, for an hour, and "1 hour" shows chosen at once;
+  // otherwise it changes only the screen.
   const keepScreen = (display: boolean) => {
     if (state?.active !== true) {
       if (!display) return;
+      setAsked({ value: "1h", from: state });
       void send(remote, { _tag: "KeepAwake", until: Date.now() + HOUR, display: true, whileProcess: null }, "Keeping your Mac and its screen awake for 1 hour").then((ok) => {
-        if (ok) setChosen("1h");
+        if (!ok) return setAsked(null);
+        setChosen("1h");
       });
       return;
     }
@@ -212,7 +215,13 @@ function KeepAwake({ live }: { readonly live: boolean }) {
   return (
     <Section title="Keep awake" meta={meta}>
       <Segmented options={AWAKE} value={!live ? null : pending ? asked.value : awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
-      <Row icon="sun" title="Keep the screen on" disabled={!live || !access.operate || state === null} trailing={{ kind: "switch", on: screen, onChange: keepScreen }} />
+      <Row
+        icon="sun"
+        title="Keep the screen on"
+        detail={live && state === null ? "Your Mac hasn't reported this yet" : undefined}
+        disabled={!live || !access.operate || state === null}
+        trailing={{ kind: "switch", on: screen, onChange: keepScreen, onRevert: () => toast.show("Didn't reach your Mac", { tone: "bad" }) }}
+      />
     </Section>
   );
 }
@@ -479,13 +488,13 @@ export function MacScreen({ navigation }: Props) {
             <LiveTile key={tile.id} def={tile} freshness={freshness} reserveNote={tile.note !== undefined || tiles[index ^ 1]?.note !== undefined} onOpen={openTile} />
           ))}
         </Grid>
+        {MINIS.map((mini) => (
+          <Mini key={mini.id} def={mini} freshness={freshness} onOpen={(def) => open(def.channel)} />
+        ))}
       </Section>
       <Section>
         <Row icon="appWindow" title="Apps" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
         <Row icon="terminalWindow" title="Terminal" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
-        {MINIS.map((mini) => (
-          <Mini key={mini.id} def={mini} freshness={freshness} onOpen={(def) => open(def.channel)} />
-        ))}
       </Section>
       <Power live={live} />
       <Control live={live} />

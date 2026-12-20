@@ -180,7 +180,7 @@ function PressDetail() {
   const { live } = use(KeptReading);
   const hue = useHue("press");
   const memory = useReading(memoryOf);
-  if (memory === null) return <Stats items={[{ key: "Pressure", value: "--" }, { key: "Memory on disk", value: "--" }]} />;
+  if (memory === null) return <Stats items={[{ key: "Memory pressure", value: "--" }, { key: "Memory on disk", value: "--" }]} />;
   const [app = "--", wired = "--", compressed = "--", cached = "--", free = "--"] = sizesText([memory.appBytes, memory.wiredBytes, memory.compressedBytes, memory.cachedBytes, memory.freeBytes]);
   const steps = memorySteps(hue, theme.scheme === "light" && live);
   const parts: ReadonlyArray<Part> = [
@@ -192,7 +192,7 @@ function PressDetail() {
   ];
   return (
     <>
-      <Stats items={[{ key: "Pressure", value: PRESSURE[memory.pressure].word, tone: PRESSURE[memory.pressure].tone }, byteItem("Memory on disk", memory.swapUsedBytes, "fixed")]} />
+      <Stats items={[{ key: "Memory pressure", value: PRESSURE[memory.pressure].word, tone: PRESSURE[memory.pressure].tone }, byteItem("Memory on disk", memory.swapUsedBytes, "fixed")]} />
       <Section title="Composition">
         <StackBar parts={parts} total={memory.totalBytes} live={live} />
       </Section>
@@ -338,8 +338,8 @@ function EegDetail() {
     <>
       <Stats
         items={[
-          reading("Renderer", gpu?.rendererUtilization, 0, "%"),
-          reading("Tiler", gpu?.tilerUtilization, 0, "%"),
+          reading("Drawing", gpu?.rendererUtilization, 0, "%"),
+          reading("Geometry", gpu?.tilerUtilization, 0, "%"),
           reading("GPU cores", gpu?.coreCount),
           reading("GPU power", power?.gpuWatts, 1, "W"),
           reading("GPU temperature", thermal?.gpuC, 0, "°C"),

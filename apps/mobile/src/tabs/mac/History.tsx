@@ -5,7 +5,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { Segmented } from "../../kit/parts.tsx";
-import { ChartLine, ChartPlaceholder, HistoryChart, useSettled } from "./Chart.tsx";
+import { ChartPlaceholder, HistoryChart, useSettled } from "./Chart.tsx";
 
 const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> = [
   { value: "1h", label: "1 hour" },
@@ -39,10 +39,10 @@ export function History({ channel }: { readonly channel: Channel }) {
 
 function Body({ channel, status, shown, settled, onRetry }: { readonly channel: Channel; readonly status: Exclude<Status, { readonly _tag: "offline" }>; readonly shown: Shown | null; readonly settled: boolean; readonly onRetry: () => void }) {
   const def = CHANNELS[channel];
-  if (status._tag === "failed") return <ChartLine message="History didn't load" action="Try again" onAction={onRetry} />;
+  if (status._tag === "failed") return <ChartPlaceholder label="History didn't load" message={{ icon: "warningCircle", title: "History didn't load", action: { label: "Try again", onPress: onRetry } }} />;
   const loading = status._tag === "loading";
   if (shown === null || (loading && shown.data.buckets.length === 0)) return <ChartPlaceholder label="Loading history" />;
-  if (shown.data.buckets.length === 0) return <ChartPlaceholder label="Nothing logged yet" empty={{ title: "Nothing logged yet", detail: "Vitals on the Mac records history while it runs." }} />;
+  if (shown.data.buckets.length === 0) return <ChartPlaceholder label="Nothing logged yet" message={{ icon: "chartLine", title: "Nothing logged yet", detail: "Vitals on the Mac records history while it runs." }} />;
   return (
     <HistoryChart
       channel={channel}

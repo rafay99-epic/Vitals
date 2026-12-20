@@ -27,8 +27,8 @@ const GROUPS: ReadonlyArray<{ readonly key: GroupKey; readonly label: string }> 
 ];
 
 const SORTS: ReadonlyArray<{ readonly value: SortBy; readonly label: string }> = [
-  { value: "cpu", label: "CPU" },
-  { value: "memory", label: "Memory" },
+  { value: "cpu", label: "By CPU" },
+  { value: "memory", label: "By memory" },
 ];
 
 const COLLAPSED = 5;

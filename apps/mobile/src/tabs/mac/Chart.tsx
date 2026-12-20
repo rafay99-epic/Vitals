@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from "react-native-reanimated";
 
-import { Icon } from "../../kit/Icon.tsx";
+import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { TextAction } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { radius, type Theme, useTheme } from "../../kit/theme.ts";
@@ -110,37 +110,35 @@ function GridLines() {
   );
 }
 
+/** What a history chart's box says instead of a chart: nothing logged for the range, or history that didn't load. */
+type ChartMessage = { readonly icon: IconName; readonly title: string; readonly detail?: string | undefined; readonly action?: { readonly label: string; readonly onPress: () => void } | undefined };
+
 /**
- * The space a history chart takes, so nothing jumps when one lands: only its grid while history loads, or, for a
- * range with nothing logged, `empty` in the middle instead of the grid.
+ * The space a history chart takes, so nothing jumps when one lands or fails: only its grid while history loads, or
+ * `message` in the middle instead of the grid (nothing logged, or didn't load with Try again).
  */
-export function ChartPlaceholder({ label, empty }: { readonly label: string; readonly empty?: { readonly title: string; readonly detail: string } }) {
+export function ChartPlaceholder({ label, message }: { readonly label: string; readonly message?: ChartMessage }) {
   const theme = useTheme();
+  // The action stays its own control for screen readers, so the box groups only the words around it.
+  const spoken = message === undefined ? label : [message.title, message.detail].filter((part) => part !== undefined).join(". ");
   return (
-    <View accessible accessibilityLabel={empty === undefined ? label : `${empty.title}. ${empty.detail}`}>
+    <View accessible={message?.action === undefined} accessibilityLabel={message?.action === undefined ? spoken : undefined}>
       <View style={{ height: PEAK_HEIGHT }} />
       <View style={{ height: CHART_HEIGHT, marginTop: 6 }}>
-        {empty === undefined ? (
+        {message === undefined ? (
           <GridLines />
         ) : (
           <View style={styles.empty}>
-            <Icon name="chartLine" size={32} color={theme.text3} />
-            <Txt variant="title" align="center">{empty.title}</Txt>
-            <Txt variant="footnote" tone="text3" align="center">{empty.detail}</Txt>
+            <View style={styles.message} accessible={message.action !== undefined} accessibilityLabel={spoken}>
+              <Icon name={message.icon} size={32} color={theme.text3} />
+              <Txt variant="title" align="center">{message.title}</Txt>
+              {message.detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center">{message.detail}</Txt>}
+            </View>
+            {message.action === undefined ? null : <TextAction label={message.action.label} onPress={message.action.onPress} />}
           </View>
         )}
       </View>
       <Txt variant="caption" tone="text3" style={{ marginTop: 4 }}>{" "}</Txt>
-    </View>
-  );
-}
-
-/** History that can't show (the call failed): one short grey line with at most one action, not a chart-sized gap. */
-export function ChartLine({ message, action, onAction }: { readonly message: string; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
-  return (
-    <View style={styles.line}>
-      <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{message}</Txt>
-      {action === undefined || onAction === undefined ? null : <TextAction label={action} onPress={onAction} />}
     </View>
   );
 }
@@ -349,6 +347,6 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
 const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   scale: { position: "absolute", right: 0, paddingLeft: 4, pointerEvents: "none" },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 24 },
-  line: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 24 },
+  message: { alignItems: "center", gap: 8 },
 });
