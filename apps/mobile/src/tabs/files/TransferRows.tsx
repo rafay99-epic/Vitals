@@ -4,6 +4,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, Drop } from "@vitals/contracts";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt, type Tone } from "../../kit/Text.tsx";
@@ -17,6 +18,12 @@ const ios = Platform.OS === "ios";
 
 /** The kit's footnote line height. */
 const FOOTNOTE_LINE = 18;
+
+/** Time left joining the docked line fades in once, this fast. */
+const JOIN_FADE_MS = 160;
+
+/** A line that starts a row leads with a capital: "Under a minute left". */
+const leading = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** A round control on a transfer row: Try again, Pause or Resume, Cancel. */
 export interface TransferControl {
@@ -38,7 +45,8 @@ function Round({ control }: { readonly control: TransferControl }) {
 /**
  * One footnote line for the dock that adds `after` (time left) behind " · " only when the whole line fits on one
  * line at this width and text size; otherwise it leaves `after` out. A hidden copy of the whole line, laid out at
- * the same width, measures it, so the dock stays one line high whatever the text.
+ * the same width, measures it, so the dock stays one line high whatever the text. When `after` joins, it fades in
+ * once; a new time left after that just replaces the words.
  */
 function FitLine({ line, after, tone }: { readonly line: string; readonly after: string | null; readonly tone: Tone }) {
   const { fontScale } = useWindowDimensions();
@@ -46,9 +54,19 @@ function FitLine({ line, after, tone }: { readonly line: string; readonly after:
   const whole = after === null ? line : `${line} · ${after}`;
   // One footnote line at the phone's text size is FOOTNOTE_LINE scaled up to 2x; anything past half a line more wrapped.
   const oneLine = 1.5 * FOOTNOTE_LINE * Math.min(fontScale, 2);
+  const joined = fits && after !== null;
   return (
     <View>
-      <Txt variant="footnote" tone={tone} lines={1} tabular>{fits ? whole : line}</Txt>
+      <View style={styles.fit} accessible accessibilityLabel={joined ? whole : line}>
+        <View style={styles.shrink}>
+          <Txt variant="footnote" tone={tone} lines={1} tabular>{line}</Txt>
+        </View>
+        {joined ? (
+          <Animated.View entering={FadeIn.duration(JOIN_FADE_MS)}>
+            <Txt variant="footnote" tone={tone} lines={1} tabular>{` · ${after}`}</Txt>
+          </Animated.View>
+        ) : null}
+      </View>
       {after === null ? null : (
         <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={(event) => setFits(event.nativeEvent.layout.height < oneLine)}>
           <Txt variant="footnote" tabular>{whole}</Txt>
@@ -60,8 +78,9 @@ function FitLine({ line, after, tone }: { readonly line: string; readonly after:
 
 /**
  * The one transfer row, for drops, queued sends and clipboard transfers alike, in the lists and in the dock above
- * the tabs: the arrow says which way, then the name, how far, its controls and a bar. In a list the progress takes
- * up to two lines with `after` (time left) on the second; docked it is one line, with `after` only when it fits.
+ * the tabs: the arrow says which way, then the name (body in a list, bold in the dock), how far, its controls and a
+ * bar. In a list the progress takes up to two lines with `after` (time left) on the second, leading with a capital;
+ * docked it is one line, with `after` only when it fits.
  * `progress` null leaves the bar off. `bar` colors it when it differs from the arrow's `tint`. `wide` lines the arrow
  * up with thumbnail rows; `docked` lets the Dock pad it. `reserve` keeps room for two lines of progress, so a line
  * that grows (time left arriving) never moves the rows below.
@@ -106,11 +125,11 @@ export function TransferRow({
           <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={22} color={tint} />
         </View>
         <View style={styles.grow}>
-          <Txt variant="label" lines={1} middle>{title}</Txt>
+          <Txt variant={docked ? "bodyStrong" : "body"} lines={1} middle>{title}</Txt>
           {docked ? (
             <FitLine line={line} after={after} tone={tone} />
           ) : (
-            <Txt variant="footnote" tone={tone} lines={2} tabular {...(room === undefined ? {} : { style: room })}>{after === null ? line : `${line}\n${after}`}</Txt>
+            <Txt variant="footnote" tone={tone} lines={2} tabular {...(room === undefined ? {} : { style: room })}>{after === null ? line : `${line}\n${leading(after)}`}</Txt>
           )}
         </View>
         {controls.length === 0 ? null : <View style={styles.controls}>{controls.map((control) => <Round key={control.label} control={control} />)}</View>}
@@ -213,5 +232,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, gap: 2 },
   controls: { flexDirection: "row", alignItems: "center", gap: 8 },
   measure: { position: "absolute", top: 0, left: 0, right: 0, opacity: 0 },
+  fit: { flexDirection: "row" },
+  shrink: { flexShrink: 1 },
   round: { width: 40, height: 40, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });

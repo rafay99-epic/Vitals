@@ -1,3 +1,4 @@
+import { usePreventRemove } from "@react-navigation/native";
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { inlineAge, metaLine } from "@vitals/app/features/clips/format.ts";
@@ -198,7 +199,10 @@ export function EntryLine() {
   return <Hairline inset={LEAD_INSET} />;
 }
 
-/** Picking files in a list. The result only changes when the selection does, so it can feed the native header. */
+/**
+ * Picking files in a list. The result only changes when the selection does, so it can feed the native header.
+ * While selecting, Back (Android's and the header's) ends the selection instead of leaving the screen.
+ */
 export const useSelection = () => {
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<ReadonlyMap<string, FsEntry>>(new Map());
@@ -217,6 +221,7 @@ export const useSelection = () => {
     setPicked(new Map());
   }, []);
   const start = useCallback(() => setSelecting(true), []);
+  usePreventRemove(selecting, stop);
   return useMemo(() => ({ selecting, picked, toggle, stop, start }), [selecting, picked, toggle, stop, start]);
 };
 

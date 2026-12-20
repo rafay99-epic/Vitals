@@ -80,7 +80,7 @@ interface Group {
 }
 
 /**
- * Transfers under way (running, then queued) under "Moving", counted when there are several, then a Received / Sent switch showing
+ * Transfers under way (running, then queued) under "In progress", counted when there are several, then a Received / Sent switch showing
  * one history list, newest first, Received first. The note on leaving Vitals shows only while bytes actually move.
  * Offers wait in the TransferBar. With nothing under way and no history at all, one empty state.
  */
@@ -121,7 +121,7 @@ export function TransfersScreen() {
       ItemSeparatorComponent={Line}
       renderSectionHeader={({ section }) =>
         section.key === "now" ? (
-          <Section title="Moving" meta={section.data.length > 1 ? String(section.data.length) : undefined}>{null}</Section>
+          <Section title="In progress" meta={section.data.length > 1 ? `${String(section.data.length)} transfers` : undefined}>{null}</Section>
         ) : (
           <View style={moving.length === 0 ? null : { marginTop: 16 }}>
             <Segmented options={sides} value={side} onChange={setSide} />

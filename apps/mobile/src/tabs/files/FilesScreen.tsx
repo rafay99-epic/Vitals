@@ -17,8 +17,8 @@ import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseC
 import { BLOCK_NOTE, type DropCounts, isOffer, useDropCounts, useFilesBlock, useMyDrops, useOnline } from "../../lib/drops.ts";
 import { Reach } from "../../Reach.tsx";
 import { useAccess } from "../../lib/remote.ts";
-import { askFullStorage, shareFiles, shareThisPhone, useLimitedStorage } from "../../lib/share.ts";
-import type { FilesStackParams } from "../../navigation.ts";
+import { shareFiles } from "../../lib/share.ts";
+import { type FilesStackParams, navigationRef } from "../../navigation.ts";
 import { fileSheet, SendFromPhoneSheet } from "./FsSheets.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { clipAge } from "@vitals/app/features/clips/format.ts";
@@ -116,10 +116,10 @@ function MacSearch({ disabled, onSearching }: { readonly disabled: boolean; read
 /** A shared root: a drive shows as one, everything else as a folder. */
 const rootIcon = (place: FsPlace): IconName => (place === "disk" || place === "volume" ? "hardDrives" : "folderSimple");
 
-/** A device's shared folders, in their own list so each gets its hairline. */
+/** A device's shared folders, in their own list so each gets its hairline. A failed list says so with Try again, like search. */
 function Roots({ roots, onRoot, onRetry }: { readonly roots: Loaded<ReadonlyArray<FsRoot>>; readonly onRoot: (root: FsRoot) => void; readonly onRetry: () => void }) {
   if (roots._tag === "loading") return <Waiting onRetry={onRetry} />;
-  if (roots._tag === "failed") return <Quiet>{roots.message}</Quiet>;
+  if (roots._tag === "failed") return <Row title="Folders didn't load" titleTone="text3" trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={onRetry} /> }} />;
   if (roots.value.length === 0) return <Quiet>Nothing shared</Quiet>;
   return <List>{roots.value.map((root) => <Row key={root.path} icon={rootIcon(root.place)} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} wide />)}</List>;
 }
@@ -255,8 +255,8 @@ const tabView = (phone: FsDevice | null, browse: boolean, macFs: boolean | null)
     return macFs ? OPEN : { _tag: "Blocked", title: "Update Vitals on your Mac to browse its files" };
   }
   if (phone.online) return OPEN;
-  if (phone.connected === true) return { _tag: "Blocked", title: `${phone.name} isn't sharing its files`, detail: "On it, open Files and turn on Share this phone." };
-  return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on Share this phone, in Files." };
+  if (phone.connected === true) return { _tag: "Blocked", title: `${phone.name} isn't sharing its files`, detail: "On it, open Settings, This phone and turn on Share this phone." };
+  return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on Share this phone, in Settings, This phone." };
 };
 
 /** Parts of a count line that aren't zero, joined: "1 coming in · 2 paused", or null when every part is zero. */
@@ -298,21 +298,24 @@ function SendButton() {
   );
 }
 
-/** This phone's own sharing switch. */
+/** Settings, This phone, over Settings so Back lands there: where this phone's sharing is turned on and off. */
+const openPhone = (): void => {
+  if (navigationRef.isReady()) navigationRef.navigate("SettingsTab", { screen: "Phone", initial: false });
+};
+
+/** Whether this phone shares its files, opening the settings that change it. */
 function ThisPhone() {
   const sharing = useStore(shareFiles);
-  const limited = useLimitedStorage();
   return (
-    <Section title="This phone">
-      <Row icon="deviceMobile" title="Share this phone" detail={sharing ? "Your Mac and other phones can see its files" : "Off: nothing here is shared"} trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} wide />
-      {sharing && limited ? <Row title="All files on this phone" detail="Only Downloads › Vitals is shared now" trailing={{ kind: "value", text: "Off" }} onPress={() => void askFullStorage()} /> : null}
+    <Section>
+      <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: sharing ? "Shared" : "Not shared" }} onPress={openPhone} wide />
     </Section>
   );
 }
 
 /**
  * Files: send and search the Mac on top, transfers under way, Transfers and Clipboard, then a tab per other device
- * (the Mac, then each phone) and this phone's sharing. A search makes room for its results by hiding the tabs.
+ * (the Mac, then each phone) and a row for whether this phone shares, which opens its settings. A search makes room for its results by hiding the tabs.
  */
 export function FilesScreen() {
   const remote = useRemote();

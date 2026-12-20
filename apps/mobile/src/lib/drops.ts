@@ -319,7 +319,7 @@ export const queuedLabel = (queued: QueuedSend): string => (queued.files.length 
 /** Asks before taking a send off the queue, like Cancel does: a removed send is gone. */
 export const confirmUnqueue = (queued: QueuedSend, remove: () => void): void =>
   Alert.alert(`Remove ${queuedLabel(queued)} from the queue?`, "It won't be sent.", [
-    { text: "Keep It", style: "cancel" },
+    { text: "Keep it", style: "cancel" },
     { text: "Remove", style: "destructive", onPress: remove },
   ]);
 
