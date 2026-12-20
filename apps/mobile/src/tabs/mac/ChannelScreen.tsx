@@ -24,15 +24,15 @@ const isChannel = (value: string): value is Channel => Object.keys(CHANNELS).inc
 
 const NO_PAIR = (): Reading => ({ value: "", unit: "" });
 
-/** Detail for one reading. The channel comes from a deep link too, so an unknown one says so. */
+/** Detail for one reading, keyed by channel so a new reading never inherits scroll or range. A deep link can name an unknown one, which says so. */
 export function ChannelScreen({ route, navigation }: Props) {
   const channel: string = route.params.channel;
-  const title = isChannel(channel) ? CHANNELS[channel].label : "Nothing here";
+  const title = isChannel(channel) ? (CHANNELS[channel].screen ?? CHANNELS[channel].label) : "Nothing here";
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
-  return isChannel(channel) ? <ChannelDetail channel={channel} /> : <Screen><Section><Row title="That reading does not exist." titleTone="text3" /></Section></Screen>;
+  return isChannel(channel) ? <ChannelDetail key={channel} channel={channel} /> : <Screen><Section><Row title="That reading does not exist." titleTone="text3" /></Section></Screen>;
 }
 
-/** The value (live, or the kept one in grey), a trace, history, and the extra numbers. */
+/** The value (live, or the kept one in grey), its pair on one line under it in place of the caption, a trace, history, and the extra numbers. */
 function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const def = CHANNELS[channel];
   useLiveTopics(def.topics);
@@ -58,17 +58,14 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   return (
     <Screen>
       <Reach />
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }} accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
-        <Txt variant="display" tabular style={{ color: live && shown ? channelColor(theme, channel) : theme.text3 }}>{shown ? reading.value : "--"}</Txt>
-        {shown && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
-        {showPair && def.pair !== undefined ? (
-          <View style={{ marginLeft: 14 }}>
-            <Txt variant="bodyStrong" tabular style={{ color: live ? (pairColor(theme, channel) ?? theme.text2) : theme.text3 }}>{`${pair.value} ${pair.unit}`}</Txt>
-            <Txt variant="caption" tone="text3">{def.pair.label}</Txt>
-          </View>
-        ) : null}
+      <View accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+          <Txt variant="display" tabular style={{ color: live && shown ? channelColor(theme, channel) : theme.text3 }}>{shown ? reading.value : "--"}</Txt>
+          {shown && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
+        </View>
+        {showPair && def.pair !== undefined ? <Txt variant="callout" tone={live ? "text2" : "text3"} tabular>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
       </View>
-      <Txt variant="footnote" tone="text3">{line ?? context}</Txt>
+      {line === null && showPair ? null : <Txt variant="footnote" tone="text3">{line ?? context}</Txt>}
       <View style={{ paddingVertical: 8 }}>
         <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={64} min={def.min} max={channel === "press" ? memory : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
       </View>

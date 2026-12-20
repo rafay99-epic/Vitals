@@ -4,7 +4,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
 import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, sizedAgo, sizeText } from "@vitals/app/state/disk.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { useLatest, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
+import { useFreshness, useLastReading, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { DiskCategoryId, DiskReport, LiveSample } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import { diskUnanswered, keepDisk, keptDisk, loadSavedDisk, savedDisk } from "..
 import { useAccess } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
+import { keptLine, shows } from "./freshness.ts";
 
 const DISK_TOPICS = ["disk"] as const;
 const POLL_MS = 3_000;
@@ -57,13 +58,15 @@ function NoBrowse() {
  * Mac is connected: once on open or on reconnect, sizing at once when the last sizing is missing or over a
  * day old, every few seconds while a sizing runs, and again every few seconds after a failure. `sizeNow`
  * starts a sizing, and says so when the Mac sized moments ago and declines; `retry` wakes the connection
- * and asks at once. While the connected Mac doesn't answer, `diskUnanswered` names this pairing.
+ * and asks at once, `asking` while that call runs. While the connected Mac doesn't answer, `diskUnanswered`
+ * names this pairing.
  */
-const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readonly retry: () => void } => {
+const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readonly retry: () => void; readonly asking: boolean } => {
   const remote = useRemote();
   const owner = remote.credentials.deviceId;
   const signal = useSignal();
   const [request, setRequest] = useState({ round: 0, size: false });
+  const [asking, setAsking] = useState(false);
   const handled = useRef(0);
   useEffect(() => diskUnanswered.set(null), [owner]);
 
@@ -82,6 +85,7 @@ const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readon
       const ask = (size: boolean, byUser = false): void => {
         void remote.connection.call((client) => (size ? client["disk.size"]({}) : client["disk.usage"]({}))).then((result) => {
           if (!live) return;
+          setAsking(false);
           diskUnanswered.set(result.ok ? null : owner);
           if (!result.ok) return later(false, RETRY_MS);
           land(result.value);
@@ -105,8 +109,10 @@ const useDiskReport = (allowed: boolean): { readonly sizeNow: () => void; readon
     sizeNow: () => setRequest((last) => ({ round: last.round + 1, size: true })),
     retry: () => {
       remote.connection.wake("manual");
+      setAsking(true);
       setRequest((last) => ({ round: last.round + 1, size: false }));
     },
+    asking: asking && signal,
   };
 };
 
@@ -121,12 +127,16 @@ const useReachable = (): { readonly signal: boolean; readonly reachable: boolean
   return { signal, reachable: signal && !unanswered };
 };
 
-/** The line under the free space: how current the folder sizes are, or that the connected Mac didn't send them. */
-const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolean, now: number): string => {
-  if (signal && !reachable) return "Folder sizes unknown";
+/**
+ * The line beside Size now: how current the folder sizes are. Nothing when the connected Mac didn't send them,
+ * since the notice above says so.
+ */
+const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolean, now: number): string | null => {
+  if (!signal) return "Folder sizes come back with your Mac";
+  if (!reachable) return null;
   if (report !== null && report.sizing !== null) return "Sizing your folders";
   if (report === null || report.sizedAt === null) return "Folder sizes show here after the first sizing.";
-  return reachable ? `Sized ${sizedAgo(report.sizedAt, now)}` : `Sized at ${formatClock(report.sizedAt)}`;
+  return `Sized ${sizedAgo(report.sizedAt, now)}`;
 };
 
 type Props = NativeStackScreenProps<MacStackParams, "Disk">;
@@ -134,43 +144,52 @@ type Props = NativeStackScreenProps<MacStackParams, "Disk">;
 export function DiskScreen({ navigation }: Props) {
   useLiveTopics(DISK_TOPICS);
   const allowed = useAccess().browse;
-  const { sizeNow, retry } = useDiskReport(allowed);
+  const { sizeNow, retry, asking } = useDiskReport(allowed);
   const { signal, reachable } = useReachable();
   const saved = useSavedDisk(reachable);
-  const now = useNow(60_000);
+  const now = useNow(5_000);
   const theme = useTheme();
-  const free = useLatest(liveFree);
-  const total = useLatest(liveTotal);
+  const freshness = useFreshness(now);
+  const free = useLastReading(liveFree);
+  const total = useLastReading(liveTotal);
   const report = saved?.report ?? null;
-  const liveSpace = signal && free !== null && total !== null;
-  const shownFree = liveSpace ? free : (report?.freeBytes ?? null);
-  const shownTotal = liveSpace ? total : (report?.totalBytes ?? null);
-  const used = shownFree === null || shownTotal === null ? null : Math.max(0, shownTotal - shownFree);
-  const tone = liveSpace ? "text" : "text3";
+  const space = shows(freshness) && free !== null && total !== null ? { free, total, used: Math.max(0, total - free) } : null;
+  const live = freshness.kind === "live";
+  const kept = live ? null : keptLine(freshness, now);
   const sizing = report?.sizing ?? null;
   const rows = report === null ? [] : diskRows(report);
   const biggest = biggestOf(rows.map((row) => row.bytes));
   const sizedAt = report?.sizedAt ?? null;
   const listMeta = !reachable && sizedAt !== null ? `From ${formatClock(sizedAt)}` : undefined;
+  const line = sizedLine(report, signal, reachable, now);
 
   if (!allowed) return <NoBrowse />;
 
   return (
-    <Screen>
+    <Screen refresh={{ refreshing: asking, onRefresh: retry, enabled: signal }}>
       <Reach />
-      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Couldn't get folder sizes" detail="Your Mac is connected but didn't send them." action="Try again" onAction={retry} /> : null}
-      <Txt variant="hero" tone={tone} tabular style={{ marginTop: 16 }}>{shownFree === null ? "--" : `${sizeText(shownFree)} free`}</Txt>
-      <View style={styles.between}>
-        <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{sizedLine(report, signal, reachable, now)}</Txt>
-        {reachable ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
-      </View>
-      <View style={styles.bar}>
-        <Progress value={used === null || shownTotal === null || shownTotal <= 0 ? 0 : used / shownTotal} tone={liveSpace ? theme.text : theme.text3} />
+      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Couldn't get folder sizes" detail="Your Mac is connected but didn't send them." action="Try again" onAction={retry} busy={asking} /> : null}
+      {space === null && !signal ? (
+        report === null ? <Empty icon="hardDrives" title="Disk shows when your Mac is back" /> : null
+      ) : (
+        <>
+          <Txt variant="hero" tone={live ? "text" : "text3"} tabular style={{ marginTop: 16 }}>{space === null ? "--" : `${sizeText(space.free)} free`}</Txt>
+          {kept === null ? null : <Txt variant="footnote" tone="text3">{kept}</Txt>}
+          <View style={styles.bar}>
+            <Progress value={space === null || space.total <= 0 ? 0 : space.used / space.total} tone={live ? theme.text : theme.text3} />
+            <View style={styles.between}>
+              <Txt variant="footnote" tone={live ? "text2" : "text3"} tabular>{`${sizeText(space?.used ?? null)} used`}</Txt>
+              <Txt variant="footnote" tone={live ? "text2" : "text3"} tabular>{`of ${sizeText(space?.total ?? null)}`}</Txt>
+            </View>
+          </View>
+        </>
+      )}
+      {line === null ? null : (
         <View style={styles.between}>
-          <Txt variant="footnote" tone={liveSpace ? "text2" : "text3"} tabular>{`${sizeText(used)} used`}</Txt>
-          <Txt variant="footnote" tone={liveSpace ? "text2" : "text3"} tabular>{`of ${sizeText(shownTotal)}`}</Txt>
+          <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{line}</Txt>
+          {reachable ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
         </View>
-      </View>
+      )}
       {report === null ? null : (
         <Section title={sizing === null ? "Biggest first" : `Sizing ${String(sizing.done)} of ${String(sizing.total)}`} meta={listMeta}>
           {rows.map((row) => (

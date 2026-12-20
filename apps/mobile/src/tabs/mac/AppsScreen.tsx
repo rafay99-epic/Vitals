@@ -1,16 +1,12 @@
 import { type RouteProp, useFocusEffect, useRoute } from "@react-navigation/native";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { useStore } from "@vitals/app/state/useStore.ts";
 import { useSignal } from "@vitals/app/state/useVitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
 
 import type { IconName } from "../../kit/Icon.tsx";
-import { Banner, Empty, Row, SearchField, Section, Segmented } from "../../kit/parts.tsx";
+import { Banner, Empty, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
-import { useTheme } from "../../kit/theme.ts";
-import { pinnedHeight } from "../../kit/toast.tsx";
 import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
 import { GROUP } from "../alerts/groups.ts";
@@ -34,8 +30,6 @@ const SORTS: ReadonlyArray<{ readonly value: SortBy; readonly label: string }> =
 
 const COLLAPSED = 5;
 const APPS_EVERY_MS = 10_000;
-/** How long the first load may spin before it says the Mac hasn't answered. */
-const FIRST_LOAD_MS = 3_000;
 
 type Item =
   | { readonly kind: "app"; readonly key: string; readonly name: string; readonly app: RunningApp; readonly row: ProcessRow | null }
@@ -108,7 +102,7 @@ function ItemRow({ item, icon, disabled }: { readonly item: Item; readonly icon:
   ].filter((tag) => tag !== null);
   const detail = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : usage(row), ...tags].join(" · ");
   const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row) : item.kind === "emulator" ? emulatorSheet(item.emulator) : processSheet(item.row, item.emulator));
-  return <Row icon={icon} title={item.name} detail={detail} detailTone={row?.paused === true && !disabled ? "warning" : "text3"} onPress={open} disabled={disabled} />;
+  return <Row icon={icon} title={item.name} detail={detail} detailTone={row?.paused === true && !disabled ? "warning" : "text3"} trailing={{ kind: "more" }} onPress={open} disabled={disabled} />;
 }
 
 /**
@@ -117,8 +111,6 @@ function ItemRow({ item, icon, disabled }: { readonly item: Item; readonly icon:
  */
 export function AppsScreen() {
   const remote = useRemote();
-  const theme = useTheme();
-  const pinned = useStore(pinnedHeight);
   const params = useRoute<RouteProp<{ readonly Apps: AppsParams }, "Apps">>().params;
   const [sortBy, setSortBy] = useState<SortBy>(params?.sortBy ?? "cpu");
   const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
@@ -131,7 +123,6 @@ export function AppsScreen() {
   const [reload, setReload] = useState(0);
   const [round, setRound] = useState(0);
   const [kept, setKept] = useState<{ readonly round: number; readonly order: Order }>({ round: -1, order: new Map() });
-  const [slowAt, setSlowAt] = useState<number | null>(null);
   const signal = useSignal();
 
   // Opened again with new params (another alert, another program): take its sort and filter.
@@ -169,14 +160,8 @@ export function AppsScreen() {
   useFocusEffect(useCallback(() => setRound((last) => last + 1), []));
 
   const hasData = snapshot !== null || apps !== null;
-  // The first load spins only while the Mac answers, and only for a few seconds; Try again starts it over.
+  // The first load waits only while the Mac answers; Try again starts the wait over.
   const waiting = signal && !hasData;
-  const slow = slowAt === reload;
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => setSlowAt(reload), FIRST_LOAD_MS);
-    return () => clearTimeout(timer);
-  }, [waiting, reload]);
 
   const fresh = useMemo(() => itemsOf(snapshot, apps, sortBy), [snapshot, apps, sortBy]);
   // A re-sort takes the fresh order once; between re-sorts rows keep their places.
@@ -193,30 +178,25 @@ export function AppsScreen() {
     const collapse = needle === "" && !expanded.has(group.key);
     return [{ group, all, shown: collapse ? all.slice(0, COLLAPSED) : all }];
   });
+  const askApps = () =>
+    remote.connection.call((client) => client["apps.list"]({})).then((result) => {
+      if (result.ok) setApps(result.value);
+      setAppsFailed(!result.ok);
+    });
   const tryAgain = () => {
     remote.connection.wake("manual");
     setReload((last) => last + 1);
+    void askApps();
   };
   const refresh = () => {
     if (!signal) return;
     setRefreshing(true);
     setRound((last) => last + 1);
-    void remote.connection.call((client) => client["apps.list"]({})).then((result) => {
-      if (result.ok) setApps(result.value);
-      setAppsFailed(!result.ok);
-      setRefreshing(false);
-    });
+    void askApps().then(() => setRefreshing(false));
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.bg }}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} enabled={signal} tintColor={theme.text3} colors={[theme.text2]} progressBackgroundColor={theme.surface2} />}
-      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120 + pinned, gap: 8 }}
-    >
+    <Screen refresh={{ refreshing, onRefresh: refresh, enabled: signal }}>
       <Reach />
       <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" disabled={!signal} />
       <Segmented
@@ -229,12 +209,7 @@ export function AppsScreen() {
         }}
       />
       {signal && appsFailed ? <Banner icon="warningCircle" tone="warning" title="Open apps could not be read" detail="Trying again." /> : null}
-      {waiting && !slow ? (
-        <View style={{ paddingVertical: 40 }}>
-          <ActivityIndicator color={theme.text3} />
-        </View>
-      ) : null}
-      {waiting && slow ? <Empty icon="appWindow" title="Your Mac hasn't sent its apps yet" action="Try again" onAction={tryAgain} /> : null}
+      {waiting ? <Waiting key={reload} label="Loading apps" onRetry={tryAgain} /> : null}
       {!signal && !hasData ? <Empty icon="appWindow" title="Apps show when your Mac is back" /> : null}
       {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
       {sections.map(({ group, all, shown }) => (
@@ -249,6 +224,6 @@ export function AppsScreen() {
           ))}
         </Section>
       ))}
-    </ScrollView>
+    </Screen>
   );
 }

@@ -99,7 +99,7 @@ function Keys({ onKey, ctrl, onCtrl, onKeyboard }: { readonly onKey: (data: stri
           const on = key.data === null && ctrl;
           return (
             <Pressable key={key.label} onPress={() => (key.data === null ? onCtrl() : onKey(key.data))} accessibilityRole="button" accessibilityLabel={key.label} accessibilityState={key.data === null ? { selected: ctrl } : {}} style={[styles.key, on ? { backgroundColor: theme.brand } : keyStyle]}>
-              <Text style={[styles.keyText, { color: on ? "#000000" : key.label === "^C" ? theme.error : theme.text }]}>{key.label}</Text>
+              <Text style={[styles.keyText, { color: on ? theme.onBrand : key.label === "^C" ? theme.error : theme.text }]}>{key.label}</Text>
             </Pressable>
           );
         })}

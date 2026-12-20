@@ -35,12 +35,6 @@ const byteItem = (key: string, value: number | null | undefined, precision: Prec
   return { key, value: parts.value, unit: parts.unit === "" ? undefined : parts.unit };
 };
 
-/** A live rate, decimal held: "3.0 MB/s". */
-const rateItem = (key: string, value: number | null | undefined): Stat => {
-  const parts = bytes(value, 1, "fixed");
-  return { key, value: parts.value, unit: parts.unit === "" ? undefined : `${parts.unit}/s` };
-};
-
 const bytesText = (value: number): string => {
   const parts = bytes(value);
   return `${parts.value} ${parts.unit}`;
@@ -76,7 +70,6 @@ const thermalOf = (sample: LiveSample | null) => sample?.thermal ?? null;
 const fansOf = (sample: LiveSample | null) => sample?.fans ?? null;
 const batteryOf = (sample: LiveSample | null) => sample?.battery;
 const powerOf = (sample: LiveSample | null) => sample?.power ?? null;
-const systemWattsOf = (sample: LiveSample | null) => sample?.systemWatts ?? null;
 const networkOf = (sample: LiveSample | null) => sample?.network ?? null;
 const diskOf = (sample: LiveSample | null) => sample?.disk ?? null;
 
@@ -139,16 +132,9 @@ function PulseDetail() {
   const efficiency = (cpu?.perCore.length ?? 0) - performance;
   return (
     <>
-      <Stats
-        items={[
-          reading("Total", cpu?.overall, 0, "%"),
-          reading("Performance", cpu?.performance, 0, "%"),
-          reading("Efficiency", cpu?.efficiency, 0, "%"),
-          { key: "Cores", value: cpu === null ? "--" : String(cpu.perCore.length), unit: cpu === null ? undefined : `· ${String(efficiency)} E · ${String(performance)} P` },
-        ]}
-      />
+      <Stats items={[reading("Performance", cpu?.performance, 0, "%"), reading("Efficiency", cpu?.efficiency, 0, "%")]} />
       {cpu === null || cpu.perCore.length === 0 ? null : (
-        <Section title="Cores">
+        <Section title="Cores" meta={`${String(efficiency)} efficiency · ${String(performance)} performance`}>
           <Cores cores={cpu.perCore} />
         </Section>
       )}
@@ -168,7 +154,7 @@ function PressDetail() {
   const { live } = use(KeptReading);
   const hue = useHue("press");
   const memory = useReading(memoryOf);
-  if (memory === null) return <Stats items={[{ key: "Used", value: "--" }]} />;
+  if (memory === null) return <Stats items={[{ key: "Memory", value: "--" }, { key: "Swap", value: "--" }]} />;
   const parts: ReadonlyArray<Part> = [
     { key: "app", label: "App memory", value: memory.appBytes, color: hue, display: bytesText(memory.appBytes) },
     { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.6, display: bytesText(memory.wiredBytes) },
@@ -178,14 +164,7 @@ function PressDetail() {
   ];
   return (
     <>
-      <Stats
-        items={[
-          byteItem("Used", memory.usedBytes, "fixed"),
-          { key: "Memory", value: PRESSURE[memory.pressure].word, tone: PRESSURE[memory.pressure].tone },
-          byteItem("Swap", memory.swapUsedBytes, "fixed"),
-          byteItem("Total", memory.totalBytes),
-        ]}
-      />
+      <Stats items={[{ key: "Memory", value: PRESSURE[memory.pressure].word, tone: PRESSURE[memory.pressure].tone }, byteItem("Swap", memory.swapUsedBytes, "fixed")]} />
       <Section title="Composition">
         <StackBar parts={parts} total={memory.totalBytes} live={live} />
       </Section>
@@ -201,7 +180,6 @@ function TempDetail() {
     <>
       <Stats
         items={[
-          reading("CPU", thermal?.cpuC, 0, "°C"),
           reading("GPU", thermal?.gpuC, 0, "°C"),
           reading("SSD", thermal?.storageC, 0, "°C"),
           reading("Battery", thermal?.batteryC, 0, "°C"),
@@ -225,7 +203,7 @@ function RespDetail() {
   if (fans === null) return null;
   if (fans.length === 0) return <Empty icon="fan" title="This Mac is fanless" detail="Temperature still reports thermal pressure." />;
   return (
-    <Section title="Fans">
+    <Section>
       {fans.map((fan) => (
         <Row key={fan.id} icon="fan" title={`Fan ${String(fan.id + 1)}`} detail={`${String(Math.round(fan.minRpm))} to ${String(Math.round(fan.maxRpm))} rpm`} trailing={{ kind: "value", text: formatRpm(fan.rpm), tone: live ? "text" : "text3" }} />
       ))}
@@ -257,7 +235,6 @@ function OxyDetail() {
     <>
       <Stats
         items={[
-          reading("Charge", battery?.percent, 0, "%"),
           { key: "State", value: battery === undefined ? "--" : batteryState(battery.charging, battery.externalPower, battery.fullyCharged === true) },
           batteryFlow(battery?.watts),
           { key: battery?.charging === true ? "Full in" : "Time left", value: battery === undefined ? "--" : timeLeft(battery.timeRemainingMinutes) },
@@ -269,7 +246,7 @@ function OxyDetail() {
       <Section title="Health">
         <Stats
           items={[
-            reading("Health", battery?.healthPercent, 0, "%"),
+            reading("Capacity kept", battery?.healthPercent, 0, "%"),
             reading("Max capacity", battery?.maxCapacityMah, 0, "mAh"),
             reading("Design capacity", battery?.designCapacityMah, 0, "mAh"),
             { key: "Cycles", value: fixed(battery?.cycleCount), unit: battery === undefined || battery.cycleCount === null || battery.designCycleCount === undefined ? undefined : `of ${String(battery.designCycleCount)}` },
@@ -306,7 +283,6 @@ function EegDetail() {
     <>
       <Stats
         items={[
-          reading("Busy", gpu?.utilization, 0, "%"),
           reading("Renderer", gpu?.rendererUtilization, 0, "%"),
           reading("Tiler", gpu?.tilerUtilization, 0, "%"),
           reading("GPU cores", gpu?.coreCount),
@@ -335,14 +311,18 @@ function EegDetail() {
   );
 }
 
+const systemOf = (sample: LiveSample | null): number | undefined => sample?.systemWatts;
+
 function DripDetail() {
   const power = useReading(powerOf);
-  const system = useReading(systemWattsOf);
   const battery = useReading(batteryOf);
+  const system = useReading(systemOf);
+  // The big number is the chip when its rails are known; then the whole Mac is a separate figure worth showing.
+  const whole = power === undefined || power === null || system === undefined ? [] : [reading("Whole Mac", system, 1, "W")];
   return (
     <Stats
       items={[
-        reading("Whole Mac", system, 1, "W"),
+        ...whole,
         reading("CPU", power?.cpuWatts, 1, "W"),
         reading("GPU", power?.gpuWatts, 1, "W"),
         reading("Neural Engine", power?.aneWatts, 1, "W"),
@@ -362,7 +342,7 @@ function TeleDetail() {
   const using = primary === null ? "--" : (links.find((link) => link.name === primary)?.label ?? primary);
   return (
     <>
-      <Stats items={[rateItem("Down", network?.inBytesPerSec), rateItem("Up", network?.outBytesPerSec), { key: "Using", value: using }]} />
+      <Stats items={[{ key: "Using", value: using }]} />
       <Section title="Since the Mac started">
         <Stats items={[byteItem("Down", network?.totalInBytes), byteItem("Up", network?.totalOutBytes)]} />
       </Section>
@@ -381,12 +361,7 @@ function TeleDetail() {
       {links.length === 0 ? null : (
         <Section title="Connections">
           {links.map((link) => (
-            <Row
-              key={link.name}
-              title={link.label}
-              detail={link.active ? `Up ${rateText(link.outBytesPerSec)}` : undefined}
-              trailing={{ kind: "value", text: link.active ? `Down ${rateText(link.inBytesPerSec)}` : "Idle", tone: live && link.active ? "text" : "text3" }}
-            />
+            <Row key={link.name} title={link.label} trailing={{ kind: "value", text: link.active ? `↓ ${rateText(link.inBytesPerSec)} · ↑ ${rateText(link.outBytesPerSec)}` : "Idle", tone: live && link.active ? "text" : "text3" }} />
           ))}
         </Section>
       )}
@@ -404,7 +379,7 @@ function DiskDetail() {
   const total = disk?.totalBytes;
   return (
     <>
-      <Stats items={[rateItem("Read", disk?.readBytesPerSec), rateItem("Write", disk?.writeBytesPerSec), byteItem("Free", free), byteItem("Size", total)]} />
+      <Stats items={[byteItem("Free", free), byteItem("Size", total)]} />
       {free === undefined || total === undefined ? null : (
         <Section title={disk?.volume ?? "Startup disk"}>
           <StackBar

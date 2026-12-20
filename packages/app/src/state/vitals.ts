@@ -25,7 +25,7 @@ const ALARM_WORD: Record<AlertRuleKind, string> = {
   swapGrowth: "Swap climbing.",
   cpuSaturated: "Racing.",
   agentOverload: "Agents crowding.",
-  emulatorStack: "Emulators fighting.",
+  emulatorStack: "Emulators short on memory.",
   thermal: "Fever.",
   overheat: "Running hot.",
 };

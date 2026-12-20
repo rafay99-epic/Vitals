@@ -87,10 +87,10 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null) {
             />
           ) : null}
           {canEnd ? (
-            <Row icon="xCircle" iconTone={theme.error} title="Quit" titleTone="error" onPress={() => confirm(`Quit ${row.name}?`, "It gets the chance to save and close.", "Quit", () => fire(act(row, "terminate"), `Asked ${row.name} to quit`))} />
+            <Row icon="x" iconTone={theme.error} title="Quit" titleTone="error" onPress={() => confirm(`Quit ${row.name}?`, "It gets the chance to save and close.", "Quit", () => fire(act(row, "terminate"), `Asked ${row.name} to quit`))} />
           ) : null}
           {canEnd ? (
-            <Row icon="power" iconTone={theme.error} title="Force quit" titleTone="error" onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
+            <Row icon="xCircle" iconTone={theme.error} title="Force quit" titleTone="error" onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
           ) : null}
         </List>
         <SheetCancel label="Done" />
@@ -144,10 +144,10 @@ export function appSheet(app: RunningApp, row: ProcessRow | null) {
         <List>
           {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running out of sight" onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
           {access.destructive && !isProtected ? (
-            <Row icon="xCircle" iconTone={theme.error} title="Quit" titleTone="error" onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => void send(remote, { _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
+            <Row icon="x" iconTone={theme.error} title="Quit" titleTone="error" onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => void send(remote, { _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
           ) : null}
           {access.destructive && !isProtected ? (
-            <Row icon="power" iconTone={theme.error} title="Force quit" titleTone="error" onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => void send(remote, { _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
+            <Row icon="xCircle" iconTone={theme.error} title="Force quit" titleTone="error" onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force Quit", () => void send(remote, { _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
           ) : null}
         </List>
         <SheetCancel label="Done" />

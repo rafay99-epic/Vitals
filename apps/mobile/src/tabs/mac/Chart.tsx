@@ -93,17 +93,22 @@ function GridLines() {
 }
 
 /**
- * The space a history chart takes, with only its grid: while history loads, while the Mac is away, or with a
- * message and one action in the middle when loading failed. It keeps the chart's height so nothing jumps.
+ * The space a history chart takes, with only its grid: while history loads, or with a message (and at most one
+ * action) in the middle on the page background, so no grid line runs through it. It keeps the chart's height so nothing jumps.
  */
 export function ChartPlaceholder({ label, message, action, onAction }: { readonly label: string; readonly message?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+  const theme = useTheme();
   return (
     <View accessible={message === undefined} accessibilityLabel={label}>
       <View style={{ height: PEAK_HEIGHT }} />
-      <View style={{ height: CHART_HEIGHT, marginTop: 6, alignItems: "center", justifyContent: "center", gap: 4 }}>
+      <View style={{ height: CHART_HEIGHT, marginTop: 6, alignItems: "center", justifyContent: "center" }}>
         <GridLines />
-        {message === undefined ? null : <Txt variant="footnote" tone="text3" align="center">{message}</Txt>}
-        {action === undefined || onAction === undefined ? null : <TextAction label={action} onPress={onAction} />}
+        {message === undefined ? null : (
+          <View style={[styles.message, { backgroundColor: theme.bg }]}>
+            <Txt variant="footnote" tone="text3" align="center">{message}</Txt>
+            {action === undefined || onAction === undefined ? null : <TextAction label={action} onPress={onAction} />}
+          </View>
+        )}
       </View>
       <Txt variant="caption" tone="text3" style={{ marginTop: 4 }}>{" "}</Txt>
     </View>
@@ -257,4 +262,5 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
 
 const styles = StyleSheet.create({
   scale: { position: "absolute", right: 0, paddingLeft: 4, pointerEvents: "none" },
+  message: { alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 6 },
 });

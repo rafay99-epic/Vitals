@@ -17,9 +17,17 @@ export const diskFull = (sample: LiveSample | null): boolean => {
   return disk.freeBytes < Math.min(FULL_BYTES, disk.totalBytes * 0.05);
 };
 
-/** SoC rails when IOReport reports them, else the SMC's whole-Mac figure. */
-const socWatts = (sample: LiveSample | null): number | null =>
-  sample?.power === undefined || sample.power === null ? (sample?.systemWatts ?? null) : sample.power.cpuWatts + sample.power.gpuWatts + sample.power.aneWatts;
+/**
+ * The chip's rails (CPU, GPU and Neural Engine), else the SMC's whole-Mac figure: the same rule as the live trace
+ * and the logged history, so the number and its chart always measure the same thing.
+ */
+const powerWatts = (sample: LiveSample | null): number | null => {
+  if (sample?.power !== undefined && sample.power !== null) return sample.power.cpuWatts + sample.power.gpuWatts + sample.power.aneWatts;
+  return sample?.systemWatts ?? null;
+};
+
+/** Whether the Power reading is the whole Mac's draw (no chip rails reported) rather than the chip's alone. */
+export const wholeMac = (sample: LiveSample | null): boolean => (sample?.power === undefined || sample.power === null) && sample?.systemWatts !== undefined;
 
 export interface PairDef {
   readonly series: SeriesKey;
@@ -29,8 +37,10 @@ export interface PairDef {
 }
 
 export interface ChannelDef {
-  /** What the phone calls it: the tile on the Mac tab and the title of its screen. */
+  /** What the phone calls it: the tile on the Mac tab, and the title of its screen unless `screen` names it. */
   readonly label: string;
+  /** The screen's title when the tile's short word would say too little there. */
+  readonly screen?: string;
   readonly series: SeriesKey;
   readonly topics: ReadonlyArray<Topic>;
   readonly reading: (sample: LiveSample | null) => Reading;
@@ -81,7 +91,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     label: "Memory",
     series: "memoryUsed",
     topics: ["memory"],
-    reading: (sample) => ({ value: fixed(sample?.memory === undefined ? null : sample.memory.usedBytes / GB, 1), unit: sample?.memory === undefined ? "" : `/${String(Math.round(sample.memory.totalBytes / GB))} GB` }),
+    reading: (sample) => ({ value: fixed(sample?.memory === undefined ? null : sample.memory.usedBytes / GB, 1), unit: sample?.memory === undefined ? "" : `of ${String(Math.round(sample.memory.totalBytes / GB))} GB` }),
     min: 0,
     max: null,
     history: "memoryUsedGb",
@@ -90,7 +100,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: (sample) => sample?.memory?.pressure === "warning" || sample?.memory?.pressure === "critical",
     rules: ["memoryPressure", "swapGrowth", "emulatorStack"],
-    context: () => "Unified memory in use",
+    context: () => "Memory in use",
   },
   temp: {
     label: "Temperature",
@@ -150,13 +160,13 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: 100,
     elevated: () => false,
     rules: [],
-    context: () => "GPU and Neural Engine",
+    context: () => "GPU busy",
   },
   drip: {
     label: "Power",
     series: "socWatts",
     topics: ["power", "battery"],
-    reading: (sample) => ({ value: fixed(socWatts(sample), 1), unit: socWatts(sample) === null ? "" : "W" }),
+    reading: (sample) => ({ value: fixed(powerWatts(sample), 1), unit: powerWatts(sample) === null ? "" : "W" }),
     min: 0,
     max: null,
     history: "socWatts",
@@ -165,7 +175,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: () => false,
     rules: [],
-    context: () => "Package power",
+    context: (sample) => (wholeMac(sample) ? "Whole Mac" : "CPU, GPU and Neural Engine"),
   },
   tele: {
     label: "Network",
@@ -185,6 +195,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
   },
   disk: {
     label: "Disk",
+    screen: "Disk activity",
     series: "diskRead",
     topics: ["disk"],
     reading: (sample) => rate(sample?.disk?.readBytesPerSec),
