@@ -14,10 +14,10 @@ import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample } from "@vi
 import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
 import { useEffect, useState } from "react";
-import { Alert, Platform, Pressable, StyleSheet } from "react-native";
+import { Alert } from "react-native";
 
-import { Icon, type IconName } from "../../kit/Icon.tsx";
-import { Banner, Grid, List, Notice, Notices, Row, Screen, Section, Segmented, StatusLine, type StatusTone, Tile } from "../../kit/parts.tsx";
+import type { IconName } from "../../kit/Icon.tsx";
+import { Banner, Grid, HeaderIcon, List, Notice, Notices, Row, Screen, Section, Segmented, StatusLine, type StatusTone, Tile } from "../../kit/parts.tsx";
 import { type Theme, useTheme } from "../../kit/theme.ts";
 import { useMacReset } from "../../lib/macReset.ts";
 import { alertTitle, send, useAccess, useMac } from "../../lib/remote.ts";
@@ -127,9 +127,10 @@ const AWAKE: ReadonlyArray<{ readonly value: Awake; readonly label: string }> = 
   { value: "4h", label: "4 hours" },
 ];
 
-/** Which option matches what the Mac reports. A pick the Mac accepted holds; otherwise the nearest choice. */
-const awakeOf = (state: KeepAwakeState | null, chosen: Awake | null): Awake => {
-  if (state?.active !== true) return "off";
+/** Which option matches what the Mac reports, `null` until it reports. A pick the Mac accepted holds; otherwise the nearest choice. */
+const awakeOf = (state: KeepAwakeState | null, chosen: Awake | null): Awake | null => {
+  if (state === null) return null;
+  if (!state.active) return "off";
   if (state.until === null) return "4h";
   if (chosen !== null && chosen !== "off") return chosen;
   return state.until - Date.now() <= 2.5 * HOUR ? "1h" : "4h";
@@ -205,7 +206,7 @@ function PowerRows({ onSent }: { readonly onSent?: () => void }) {
   const busy = useStore(sending);
   const confirm = (ending: Ending) => {
     const spec = ENDINGS[ending];
-    Alert.alert(spec.title(who), `Open apps may ask to save first. You have ${String(GRACE_SECONDS)} seconds to cancel.`, [
+    Alert.alert(spec.title(who), `Open apps may ask to save first. It starts in ${String(GRACE_SECONDS)} seconds. You can cancel from the bar at the bottom.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: spec.action,
@@ -232,8 +233,9 @@ function PowerRows({ onSent }: { readonly onSent?: () => void }) {
 }
 
 function Power({ live }: { readonly live: boolean }) {
+  const access = useAccess();
   return (
-    <Section title="Power" meta={live ? undefined : OFFLINE}>
+    <Section title="Power" meta={!live ? OFFLINE : access.destructive ? undefined : "Off for this phone"}>
       <PowerRows />
     </Section>
   );
@@ -255,20 +257,10 @@ function PowerSheet() {
   );
 }
 
-/** The header's Power button: an icon in a 48 dp target that opens the Power sheet. */
+/** The header's Power button. Greyed while the Mac doesn't answer, it still opens the sheet, which says why. */
 function PowerButton() {
-  const theme = useTheme();
-  return (
-    <Pressable
-      onPress={() => sheet.open(PowerSheet)}
-      accessibilityRole="button"
-      accessibilityLabel="Power"
-      android_ripple={{ color: theme.selected, borderless: true }}
-      style={({ pressed }) => [styles.headerButton, { opacity: pressed && Platform.OS === "ios" ? 0.5 : 1 }]}
-    >
-      <Icon name="power" size={22} color={theme.text} />
-    </Pressable>
-  );
+  const live = useLive();
+  return <HeaderIcon icon="power" label="Power" dim={!live} onPress={() => sheet.open(PowerSheet)} />;
 }
 
 const withPower = () => <PowerButton />;
@@ -295,8 +287,8 @@ function Control({ live }: { readonly live: boolean }) {
         disabled={!live || !access.operate || unheard}
         trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }}
       />
-      <Row icon="broadcast" title="Find my Mac" detail="Plays a sound" disabled={!live || !access.operate} busy={locating} onPress={locate} />
-      <Row icon="link" title="Open a link" disabled={!live || !access.operate} trailing={{ kind: "chevron" }} onPress={() => sheet.open(LinkSheet)} />
+      <Row icon="broadcast" title="Play a sound on the Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
+      <Row icon="link" title="Open a link" disabled={!live || !access.operate} onPress={() => sheet.open(LinkSheet)} />
       <Row icon="appWindow" title="Apps" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
       <Row icon="terminalWindow" title="Terminal" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
     </Section>
@@ -457,7 +449,3 @@ export function MacScreen({ navigation }: Props) {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  headerButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
-});

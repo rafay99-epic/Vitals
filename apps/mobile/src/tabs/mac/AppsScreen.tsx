@@ -6,7 +6,6 @@ import { freshnessOf } from "@vitals/app/state/vitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
 import { useCallback, useMemo, useState } from "react";
 
-import type { IconName } from "../../kit/Icon.tsx";
 import { Away, Banner, Empty, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import type { AppsParams } from "../../navigation.ts";
@@ -20,10 +19,10 @@ type SortBy = "cpu" | "memory";
 
 const GROUP_ORDER: ReadonlyArray<ProcessGroupId> = ["agents", "emulators", "devServers", "browsers", "other", "protected"];
 
-/** Open apps first, then each process group under the one name and icon every screen uses for it. */
-const GROUPS: ReadonlyArray<{ readonly key: GroupKey; readonly label: string; readonly icon: IconName }> = [
-  { key: "apps", label: "Open apps", icon: "appWindow" },
-  ...GROUP_ORDER.map((key) => ({ key, label: GROUP[key].name, icon: GROUP[key].icon })),
+/** Open apps first, then each process group under the one name every screen uses for it. */
+const GROUPS: ReadonlyArray<{ readonly key: GroupKey; readonly label: string }> = [
+  { key: "apps", label: "Open apps" },
+  ...GROUP_ORDER.map((key) => ({ key, label: GROUP[key].name })),
 ];
 
 const SORTS: ReadonlyArray<{ readonly value: SortBy; readonly label: string }> = [
@@ -103,7 +102,8 @@ const repeatedNames = (list: ReadonlyArray<Item>): ReadonlySet<string> => {
   return repeated;
 };
 
-function ItemRow({ item, icon, disabled, started }: { readonly item: Item; readonly icon: IconName; readonly disabled: boolean; readonly started: string | null }) {
+/** One row of the table: the name, what it is or its state under it, and its usage on the right. It opens its sheet. */
+function ItemRow({ item, disabled, started }: { readonly item: Item; readonly disabled: boolean; readonly started: string | null }) {
   const row = item.row;
   const tags = [
     item.kind === "app" && row?.group === "protected" ? "System" : null,
@@ -111,9 +111,18 @@ function ItemRow({ item, icon, disabled, started }: { readonly item: Item; reado
     row?.throttled === true ? "Slowed" : null,
     item.kind === "app" && item.app.active ? "In front" : null,
   ].filter((tag) => tag !== null);
-  const detail = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : usage(row), started, ...tags].filter((part) => part !== null).join(" · ");
+  const parts = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : null, started, ...tags].filter((part) => part !== null);
   const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row, started) : item.kind === "emulator" ? emulatorSheet(item.emulator) : processSheet(item.row, item.emulator, started));
-  return <Row icon={icon} title={item.name} detail={detail} detailTone={row?.paused === true && !disabled ? "warning" : "text3"} trailing={{ kind: "more" }} onPress={open} disabled={disabled} />;
+  return (
+    <Row
+      title={item.name}
+      detail={parts.length === 0 ? undefined : parts.join(" · ")}
+      detailTone={row?.paused === true && !disabled ? "warning" : "text3"}
+      trailing={row === null ? { kind: "more" } : { kind: "value", text: usage(row), tone: disabled ? "text3" : "text2", more: true }}
+      onPress={open}
+      disabled={disabled}
+    />
+  );
 }
 
 /**
@@ -263,7 +272,7 @@ export function AppsScreen() {
             onAction={() => setExpanded(new Set([...expanded, group.key]))}
           >
             {rows.map((item) => (
-              <ItemRow key={item.key} item={item} icon={group.icon} disabled={!signal} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
+              <ItemRow key={item.key} item={item} disabled={!signal} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
             ))}
           </Section>
         );

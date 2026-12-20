@@ -16,7 +16,7 @@ import { callback } from "react-native-nitro-modules";
 import { type TerminalSurfaceHandle, TerminalSurface, type TerminalTheme } from "vitals-terminal";
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Empty, Screen } from "../../kit/parts.tsx";
+import { Empty, HeaderIcon, Screen } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useAccess } from "../../lib/remote.ts";
@@ -318,14 +318,9 @@ function Tabs({ sessions, current, onPick, onEnd }: { readonly sessions: Readonl
   );
 }
 
-/** Header options with a + that opens another terminal, shown only once Terminal is usable. */
-const newTerminalButton = (shown: boolean, onPress: () => void, color: string) => ({
-  headerRight: () =>
-    shown ? (
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="New terminal" hitSlop={12}>
-        <Icon name="plus" size={22} color={color} />
-      </Pressable>
-    ) : null,
+/** Header options with a + that opens another terminal, shown only while one is open: with none, the empty state's button does it. */
+const newTerminalButton = (shown: boolean, onPress: () => void) => ({
+  headerRight: () => (shown ? <HeaderIcon icon="plus" label="New terminal" onPress={onPress} /> : null),
 });
 
 export function TerminalScreen({ navigation }: Props) {
@@ -361,8 +356,8 @@ export function TerminalScreen({ navigation }: Props) {
     ]);
 
   useEffect(() => {
-    navigation.setOptions(newTerminalButton(open, start, theme.text));
-  }, [navigation, open, theme, start]);
+    navigation.setOptions(newTerminalButton(open && sessions.length > 0, start));
+  }, [navigation, open, sessions.length, start]);
 
   if (!supported) {
     return (
@@ -382,7 +377,7 @@ export function TerminalScreen({ navigation }: Props) {
   if (current === null) {
     return (
       <Screen>
-        <Empty icon="terminalWindow" title="No terminals open" action="New terminal" onAction={start} />
+        <Empty icon="terminalWindow" title="No terminals open" action="New terminal" onAction={start} primary />
       </Screen>
     );
   }

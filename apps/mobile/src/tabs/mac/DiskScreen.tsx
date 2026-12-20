@@ -11,7 +11,7 @@ import { formatClock } from "@vitals/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { Empty, MeterRow, Note, Notice, Progress, Screen, Section, TextAction, ValueUnit } from "../../kit/parts.tsx";
+import { Empty, MeterRow, Note, Notice, Progress, Row, Screen, Section, TextAction, ValueUnit } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
@@ -130,10 +130,10 @@ const useReachable = (): { readonly signal: boolean; readonly reachable: boolean
 
 /**
  * The line beside Size now: how current the folder sizes are. Nothing when the connected Mac didn't send them,
- * since the notice above says so.
+ * since the notice above says so, or when there are no sizes to keep, since the Folders row says so.
  */
 const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolean, now: number): string | null => {
-  if (!signal) return "Folder sizes come back with your Mac";
+  if (!signal) return report === null ? null : "Folder sizes come back with your Mac";
   if (!reachable) return null;
   if (report !== null && report.sizing !== null) return "Sizing your folders";
   if (report === null || report.sizedAt === null) return "Folder sizes show here after the first sizing.";
@@ -192,6 +192,11 @@ export function DiskScreen({ navigation }: Props) {
           {reachable ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
         </View>
       )}
+      {report === null && !reachable && (signal || space !== null) ? (
+        <Section>
+          <Row title="Folders" trailing={{ kind: "value", text: "Not available" }} />
+        </Section>
+      ) : null}
       {report === null ? null : (
         <Section title={sizing === null ? "Biggest first" : `Sizing ${String(sizing.done)} of ${String(sizing.total)}`} meta={listMeta}>
           {rows.map((row) => (

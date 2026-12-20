@@ -288,7 +288,7 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
       </View>
       {parts.map((part) => (
         <View key={part.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${part.label}, ${part.display}`}>
-          <View style={[styles.dot, { backgroundColor: part.color, opacity: part.shade ?? 1 }, part.track === true ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.line2 } : null]} />
+          <View style={[styles.dot, { backgroundColor: part.color, opacity: part.shade ?? 1 }, part.track === true ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.ring } : null]} />
           <Txt variant="callout" tone="text2" style={{ flex: 1 }}>{part.label}</Txt>
           <Txt variant="callout" tone={live ? "text" : "text3"} tabular>{part.display}</Txt>
         </View>

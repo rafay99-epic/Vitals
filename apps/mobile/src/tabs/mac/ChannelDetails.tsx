@@ -82,13 +82,14 @@ type Place = (event: LayoutChangeEvent) => void;
 
 /**
  * One core's label and value, with an empty slot where `Cores` draws its line. The cell takes a column of the stats
- * grid (half the width, 16 dp after it), so the second column starts where "Efficiency" does.
+ * grid (half the width, 16 dp after the left one), so the second column starts where "Efficiency" does and ends on
+ * the screen's gutter.
  */
-function CoreCell({ label, value, onLayout, onSpark }: { readonly label: string; readonly value: number; readonly onLayout: Place; readonly onSpark: Place | undefined }) {
+function CoreCell({ label, value, left, onLayout, onSpark }: { readonly label: string; readonly value: number; readonly left: boolean; readonly onLayout: Place; readonly onSpark: Place | undefined }) {
   const theme = useTheme();
   const { live } = use(KeptReading);
   return (
-    <View style={styles.coreColumn} onLayout={onLayout}>
+    <View style={[styles.coreColumn, left ? styles.coreLeft : null]} onLayout={onLayout}>
       <View style={[styles.core, { borderBottomColor: theme.line }]} accessible accessibilityLabel={`Core ${label}, ${formatPercent(value)}`}>
         <Txt variant="caption" tone="text3" style={{ width: 28 }}>{label}</Txt>
         <View style={SPARK} onLayout={onSpark} />
@@ -127,7 +128,7 @@ function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
       {cores.map((core, index) => (
-        <CoreCell key={core.id} label={coreLabel(cores, index)} value={core.percent} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
+        <CoreCell key={core.id} label={coreLabel(cores, index)} value={core.percent} left={index % 2 === 0} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
       ))}
       <SparkGrid source={remote.live.cores} count={cores.length} cells={cells} offset={offset} color={live ? channelColor(theme, "pulse") : theme.text3} width={SPARK.width} height={SPARK.height} max={100} />
     </View>
@@ -430,6 +431,7 @@ export const CHANNEL_DETAILS: Record<Channel, () => ReactNode> = {
 };
 
 const styles = StyleSheet.create({
-  coreColumn: { width: "50%", paddingRight: 16 },
+  coreColumn: { width: "50%" },
+  coreLeft: { paddingRight: 16 },
   core: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
 });
