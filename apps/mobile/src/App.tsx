@@ -151,6 +151,7 @@ function MacNavigator() {
       <MacStack.Screen name="Terminal" component={TerminalScreen} options={{ headerLargeTitle: false, title: "Terminal" }} />
       <MacStack.Screen name="Disk" component={DiskScreen} options={{ headerLargeTitle: false, title: "Disk" }} />
       <MacStack.Screen name="DiskCategory" component={DiskCategoryScreen} options={{ headerLargeTitle: false, title: "Disk" }} />
+      <MacStack.Screen name="Connection" component={ConnectionScreen} options={{ headerLargeTitle: false, title: "Connection" }} />
     </MacStack.Navigator>
   );
 }

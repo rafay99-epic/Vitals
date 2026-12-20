@@ -16,6 +16,8 @@ export type MacStackParams = {
   Terminal: undefined;
   Disk: undefined;
   DiskCategory: { readonly category: DiskCategoryId };
+  /** The same Connection screen Settings has, so the Mac tab's connection line keeps its own back path. */
+  Connection: undefined;
 };
 
 export type FilesStackParams = {
