@@ -4,14 +4,17 @@ import { Platform } from "react-native";
 
 import type { PermissionState } from "./permission.ts";
 import { clearFromShade, inShade, type ShadeMatch } from "./shade.ts";
-import { TRANSFER_CATEGORY, TRANSFER_CHANNEL, transferActions } from "./transfers.ts";
+import { alertTitle } from "./titles.ts";
+import { TRANSFER_CATEGORY, TRANSFER_CHANNEL, TRANSFER_QUIET_CHANNEL, transferActions } from "./transfers.ts";
 
 const CATEGORY = "pressure";
 const CHANNEL = "pressure";
+const QUIET_CHANNEL = "pressure-quiet";
 const CALM_ACTION = "calm";
 
 // A quiet alert goes to the shade only, with no banner or sound. The poster marks it quiet when the
-// app is on screen and already showing the alert.
+// app is on screen and already showing the alert. Android decides heads-up by channel, so quiet posts
+// there also go to a low-importance channel.
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
     const loud = notification.request.content.data?.["quiet"] !== true;
@@ -25,9 +28,17 @@ export const prepareNotifications = async (): Promise<boolean> => {
       name: "Mac pressure",
       importance: Notifications.AndroidImportance.HIGH,
     });
+    await Notifications.setNotificationChannelAsync(QUIET_CHANNEL, {
+      name: "Mac pressure while Vitals is open",
+      importance: Notifications.AndroidImportance.LOW,
+    });
     await Notifications.setNotificationChannelAsync(TRANSFER_CHANNEL, {
       name: "Transfers",
       importance: Notifications.AndroidImportance.HIGH,
+    });
+    await Notifications.setNotificationChannelAsync(TRANSFER_QUIET_CHANNEL, {
+      name: "Transfers while Vitals is open",
+      importance: Notifications.AndroidImportance.LOW,
     });
   }
   await Notifications.setNotificationCategoryAsync(CATEGORY, [
@@ -49,17 +60,19 @@ const isAlert =
   (identifier, data) =>
     identifier === id || data["alertId"] === id;
 
+/** Posts one open alert under its own name. Calm down shows only when the Mac has something to calm. */
 export const notifyAlert = async (alert: Alert, quiet: boolean): Promise<void> => {
   if (await inShade(isAlert(alert.id))) return;
+  const calmable = alert.plan.actions.length > 0;
   await Notifications.scheduleNotificationAsync({
     identifier: alert.id,
     content: {
-      title: alert.severity === "critical" ? "Mac under heavy pressure" : "Mac under pressure",
-      body: `${alert.summary}. ${alert.plan.summary}.`,
-      categoryIdentifier: CATEGORY,
+      title: alertTitle(alert),
+      body: calmable ? `${alert.summary}. ${alert.plan.summary}.` : `${alert.summary}.`,
+      ...(calmable ? { categoryIdentifier: CATEGORY } : {}),
       data: { alertId: alert.id, quiet },
     },
-    trigger: Platform.OS === "android" ? { channelId: CHANNEL } : null,
+    trigger: Platform.OS === "android" ? { channelId: quiet ? QUIET_CHANNEL : CHANNEL } : null,
   });
 };
 

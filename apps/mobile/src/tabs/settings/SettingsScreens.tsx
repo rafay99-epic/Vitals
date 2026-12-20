@@ -51,12 +51,15 @@ type Props<K extends keyof SettingsStackParams> = NativeStackScreenProps<Setting
 
 const GB = 1024 ** 3;
 
-const PERMISSION: Record<PermissionState, string> = {
-  granted: "On",
-  prompt: "Off",
-  denied: "Blocked",
-  unsupported: "Not here",
+/** How a permission reads in a row. Allowed stays quiet; only one that is off stands out. */
+const PERMISSION: Record<PermissionState, { readonly text: string; readonly tone: Tone }> = {
+  granted: { text: "Allowed", tone: "text2" },
+  prompt: { text: "Off", tone: "text" },
+  denied: { text: "Blocked", tone: "warning" },
+  unsupported: { text: "Not here", tone: "text3" },
 };
+
+const allowed = (on: boolean): { readonly kind: "value"; readonly text: string; readonly tone: Tone } => ({ kind: "value", ...(on ? PERMISSION.granted : PERMISSION.prompt) });
 
 const usePermission = (): [PermissionState | null, () => void] => {
   const [permission, setPermission] = useState<PermissionState | null>(null);
@@ -67,6 +70,7 @@ const usePermission = (): [PermissionState | null, () => void] => {
 
 export function SettingsScreen({ navigation }: Props<"Settings">) {
   const remote = useRemote();
+  const theme = useTheme();
   const mac = useMac();
   const link = useLink();
   const update = useUpdateStatus();
@@ -77,8 +81,8 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
       <Status icon="desktopTower" tone="neutral" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
       <Section>
         <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
-        <Row icon="bell" title="Notifications" trailing={{ kind: "value", text: permission === null ? "" : PERMISSION[permission] }} onPress={() => navigation.navigate("Notifications")} />
-        <Row icon="bellRinging" title="Alert rules" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("AlertRules")} />
+        <Row icon="bell" title="Notifications" trailing={permission === null ? { kind: "chevron" } : { kind: "value", ...PERMISSION[permission] }} onPress={() => navigation.navigate("Notifications")} />
+        <Row icon="slidersHorizontal" title="Alert rules" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("AlertRules")} />
         <Row icon="circleHalf" title="Appearance" trailing={{ kind: "value", text: APPEARANCE_WORD[look] }} onPress={() => navigation.navigate("Appearance")} />
         <Row icon="downloadSimple" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
       </Section>
@@ -87,7 +91,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
         <Row icon="question" title="Help" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
-        <Row icon="xCircle" title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} onPress={confirmUnpair} />
+        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} onPress={confirmUnpair} />
       </Section>
     </Screen>
   );
@@ -175,7 +179,7 @@ export function NotificationsScreen() {
   return (
     <Screen>
       <Section>
-        <Row icon="bell" title="Alerts from your Mac" detail="When memory, heat or agents need a hand" trailing={{ kind: "value", text: permission === null ? "" : PERMISSION[permission], tone: permission === "granted" ? "success" : permission === "denied" ? "warning" : "text3" }} />
+        <Row icon="bell" title="Alerts from your Mac" detail="When memory, heat or agents need a hand" trailing={permission === null ? { kind: "none" } : { kind: "value", ...PERMISSION[permission] }} />
         {permission === "denied" ? <Row icon="arrowSquareOut" title="Open phone settings" detail="Notifications are blocked for Vitals there" onPress={() => void Linking.openSettings()} /> : null}
       </Section>
       {permission === "prompt" ? <Button label="Turn on notifications" onPress={allow} /> : null}
@@ -211,7 +215,7 @@ export function PhoneScreen() {
       </Section>
       <Section title="What it can do">
         {SCOPES.map((item) => (
-          <Row key={item.scope} icon={item.icon} title={item.label} trailing={{ kind: "value", text: scopes.includes(item.scope) ? "Allowed" : "Off", tone: scopes.includes(item.scope) ? "success" : "text3" }} />
+          <Row key={item.scope} icon={item.icon} title={item.label} trailing={allowed(scopes.includes(item.scope))} />
         ))}
       </Section>
       <Note>Change this in Vitals on the Mac, under Remote.</Note>
@@ -236,7 +240,7 @@ function ShareSettings() {
     <>
       <Section title="What your Mac can see here">
         <Row icon="shareNetwork" title="Let your Mac and other phones browse" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
-        <Row icon="folderSimple" title="All files on this phone" trailing={{ kind: "value", text: full ? "Allowed" : "Off", tone: full ? "success" : "text3" }} onPress={() => void askFullStorage()} />
+        <Row icon="folderSimple" title="All files on this phone" trailing={allowed(full)} onPress={() => void askFullStorage()} />
       </Section>
       <Note>{sharing ? `Shared ${holdsInBackground ? "until you turn this off, even with Vitals closed" : "while Vitals is open"}: ${roots.map((root) => root.label).join(", ")}.` : "Nothing on this phone is shared."}</Note>
     </>

@@ -3,7 +3,7 @@ import type { Remote } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { macOf, useConnection } from "@vitals/app/state/useVitals.ts";
-import type { AlertRuleKind, Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
+import type { Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
 
 import { toast } from "../kit/toast.tsx";
 
@@ -58,16 +58,8 @@ export const send = async (remote: Remote, command: Command, done: string | null
   return true;
 };
 
-/** Plain-language names for alarm rules. */
-export const ALERT_TITLE: Record<AlertRuleKind, string> = {
-  memoryPressure: "Memory is full",
-  swapGrowth: "Swap keeps growing",
-  cpuSaturated: "CPU is maxed out",
-  agentOverload: "Too many agents",
-  emulatorStack: "Emulators fighting",
-  thermal: "Mac is throttling",
-  overheat: "Mac is running hot",
-};
+/** Plain-language names for alert rules, shared with the notification shade. `alertTitle` names one open alert. */
+export { ALERT_TITLE, alertTitle, MEMORY_TIGHT } from "@vitals/app/notifications/titles.ts";
 
 /** Plain-language names for one process of a group; the group names themselves live in tabs/alerts/groups.ts. */
 export const GROUP_NAME: Record<ProcessGroupId, string> = {

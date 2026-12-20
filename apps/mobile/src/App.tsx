@@ -145,6 +145,8 @@ function AlertsNavigator() {
       <AlertsStack.Screen name="Alerts" component={AlertsScreen} options={{ title: "Alerts" }} />
       <AlertsStack.Screen name="Calmed" component={CalmedScreen} options={{ title: "Calmed", headerLargeTitle: false }} />
       <AlertsStack.Screen name="Group" component={GroupScreen} options={{ title: "", headerLargeTitle: false }} />
+      <AlertsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ title: "Alert rules", headerLargeTitle: false }} />
+      <AlertsStack.Screen name="Apps" component={AppsScreen} options={{ title: "Apps", headerLargeTitle: false }} />
     </AlertsStack.Navigator>
   );
 }
@@ -191,13 +193,13 @@ function useRemoteToasts() {
 
 function ShellTabs() {
   const theme = useTheme();
-  const alerted = useStore(useRemote().events.alerts).length > 0;
+  const alerts = useStore(useRemote().events.alerts).length;
   const update = useUpdateStatus();
   return (
-    <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: theme.brandText, tabBarInactiveTintColor: theme.text2, tabBarStyle: { backgroundColor: theme.bg } }}>
+    <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: theme.brandText, tabBarInactiveTintColor: theme.text2, tabBarStyle: { backgroundColor: theme.bg }, tabBarLabelVisibilityMode: "labeled" }}>
       <Tabs.Screen name="MacTab" component={MacNavigator} options={{ title: "Mac", tabBarIcon: TAB_ICONS.MacTab }} />
       <Tabs.Screen name="FilesTab" component={FilesNavigator} options={{ title: "Files", tabBarIcon: TAB_ICONS.FilesTab }} />
-      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...(alerted ? { tabBarBadge: " " } : {}) }} />
+      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...(alerts > 0 ? { tabBarBadge: alerts } : {}) }} />
       <Tabs.Screen name="SettingsTab" component={SettingsNavigator} options={{ title: "Settings", tabBarIcon: TAB_ICONS.SettingsTab, ...(update.waiting ? { tabBarBadge: " " } : {}) }} />
     </Tabs.Navigator>
   );

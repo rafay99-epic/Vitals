@@ -23,6 +23,8 @@ export type FilesStackParams = {
 
 export type AlertsStackParams = {
   Alerts: undefined;
+  AlertRules: undefined;
+  Apps: undefined;
   Calmed: undefined;
   Group: { readonly group: ProcessGroupId };
 };

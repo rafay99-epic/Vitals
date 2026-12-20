@@ -57,7 +57,7 @@ export function WelcomeScreen() {
       <View style={[styles.icon, { backgroundColor: theme.surface }]} accessible accessibilityLabel="Vitals Remote">
         <Icon name="desktopTower" size={44} color={theme.brandText} />
       </View>
-      <Headline title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Nothing leaves your phone and your Mac." />
+      <Headline title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Everything stays between your phone and your Mac." />
       <View style={styles.features}>
         {FEATURES.map((feature) => (
           <Feature key={feature.title} {...feature} />

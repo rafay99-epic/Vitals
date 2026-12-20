@@ -8,6 +8,8 @@ import { clearFromShade, inShade, type ShadeMatch } from "./shade.ts";
 
 export const TRANSFER_CATEGORY = "transfer";
 export const TRANSFER_CHANNEL = "transfers";
+/** Android: where transfers go while Vitals is on screen and already shows them, so they skip the heads-up. */
+export const TRANSFER_QUIET_CHANNEL = "transfers-quiet";
 const ACCEPT = "accept";
 const DECLINE = "decline";
 
@@ -24,6 +26,8 @@ export const transferActions: ReadonlyArray<Notifications.NotificationAction> = 
 
 const idOf = (dropId: string): string => `transfer:${dropId}`;
 const ARRIVED = "arrived";
+
+const channelFor = (quiet: boolean) => (Platform.OS === "android" ? { channelId: quiet ? TRANSFER_QUIET_CHANNEL : TRANSFER_CHANNEL } : null);
 
 const isOffer =
   (dropId: string): ShadeMatch =>
@@ -46,7 +50,7 @@ export const notifyTransfer = async (drop: Drop, quiet: boolean): Promise<void> 
       categoryIdentifier: TRANSFER_CATEGORY,
       data: { dropId: drop.id, quiet },
     },
-    trigger: Platform.OS === "android" ? { channelId: TRANSFER_CHANNEL } : null,
+    trigger: channelFor(quiet),
   });
 };
 
@@ -61,7 +65,7 @@ export const notifyArrival = async (drop: Drop, where: string, quiet: boolean): 
       body: `In ${where}`,
       data: { dropId: drop.id, kind: ARRIVED, quiet },
     },
-    trigger: Platform.OS === "android" ? { channelId: TRANSFER_CHANNEL } : null,
+    trigger: channelFor(quiet),
   });
 };
 

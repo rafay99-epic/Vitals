@@ -1,10 +1,12 @@
+import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { GuardRule, GuardRuleKind } from "@vitals/contracts";
 import { useState } from "react";
 
 import { Choice, List, Note, Row, Screen, Section } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { ALERT_TITLE, useAccess } from "../../lib/remote.ts";
+import { ALERT_TITLE, MEMORY_TIGHT, useAccess } from "../../lib/remote.ts";
+import { Reach } from "../../Reach.tsx";
 import { type Edit, useGuard } from "../alerts/guard.ts";
 
 /** A setting's preset values and how each reads. A value the Mac holds that isn't a preset is shown as it is, never rounded to one. */
@@ -21,13 +23,17 @@ const duration = (seconds: number): string => {
   return plural(seconds, "second");
 };
 
-const LIMITS: Record<GuardRuleKind, { readonly question: string; readonly scale: Scale }> = {
-  memoryPressure: { question: "When memory is", scale: { values: [1, 2], label: named({ 1: "Tight", 2: "Full" }) } },
-  swapGrowth: { question: "When swap is above", scale: { values: [2, 4, 8, 16], label: (gb) => `${String(gb)} GB and growing` } },
-  cpuSaturated: { question: "When CPU is above", scale: { values: [80, 90, 95], label: (percent) => `${String(percent)}%` } },
-  agentOverload: { question: "When this many agents run", scale: { values: [4, 6, 8, 12, 16], label: orMore } },
-  emulatorStack: { question: "When this many emulators run under pressure", scale: { values: [2, 3, 4], label: orMore } },
-  thermal: { question: "When the Mac is", scale: { values: [2, 3], label: named({ 1: "Warm", 2: "Hot", 3: "Too hot" }) } },
+const memoryLevel = named({ 1: "Tight", 2: "Full" });
+const heatLevel = named({ 1: "Warm", 2: "Hot", 3: "Too hot" });
+
+/** Per rule: the sheet's question, its presets, and `limit`, the rule's limit as the start of a sentence ("Above 4 GB and growing"). */
+const LIMITS: Record<GuardRuleKind, { readonly question: string; readonly scale: Scale; readonly limit: (value: number) => string }> = {
+  memoryPressure: { question: "When memory is", scale: { values: [1, 2], label: memoryLevel }, limit: memoryLevel },
+  swapGrowth: { question: "When swap is above", scale: { values: [2, 4, 8, 16], label: (gb) => `${String(gb)} GB and growing` }, limit: (gb) => `Above ${String(gb)} GB and growing` },
+  cpuSaturated: { question: "When CPU is above", scale: { values: [80, 90, 95], label: (percent) => `${String(percent)}%` }, limit: (percent) => `Above ${String(percent)}%` },
+  agentOverload: { question: "When this many agents run", scale: { values: [4, 6, 8, 12, 16], label: orMore }, limit: orMore },
+  emulatorStack: { question: "When this many emulators run under pressure", scale: { values: [2, 3, 4], label: orMore }, limit: (count) => `${orMore(count)} under pressure` },
+  thermal: { question: "When the Mac is", scale: { values: [2, 3], label: heatLevel }, limit: heatLevel },
 };
 
 const HOLDS: Scale = { values: [0, 30, 60, 120, 300], label: duration };
@@ -37,11 +43,15 @@ const REMIND: Scale = { values: [900, 1800, 3600, 10800], label: duration };
 /** The presets, plus the current value in order when it isn't one. */
 const choices = (scale: Scale, current: number): ReadonlyArray<number> => (scale.values.includes(current) ? scale.values : [...scale.values, current].sort((a, b) => a - b));
 
-const summary = (rule: GuardRule): string => `${LIMITS[rule.kind].question.replace(/^When /, "")} ${LIMITS[rule.kind].scale.label(rule.threshold).toLowerCase()}, ${duration(rule.holdSeconds).toLowerCase()}`;
+/** One sentence per rule: "Tight for 30 seconds", "8 or more for 1 minute", "Above 90%, right away". */
+const summary = (rule: GuardRule): string => `${LIMITS[rule.kind].limit(rule.threshold)}${rule.holdSeconds === 0 ? ", right away" : ` for ${duration(rule.holdSeconds)}`}`;
+
+/** The memory rule set to fire at Tight is named for that; every other rule keeps its alert's name. */
+const ruleTitle = (rule: GuardRule): string => (rule.kind === "memoryPressure" && rule.threshold === 1 ? MEMORY_TIGHT : ALERT_TITLE[rule.kind]);
 
 const withRule = (kind: GuardRuleKind, change: Partial<GuardRule>): Edit => (settings) => ({ ...settings, rules: settings.rules.map((rule) => (rule.kind === kind ? { ...rule, ...change } : rule)) });
 
-/** Picks a rule's limit and how long it has to last. Saves on each tap; the sheet stays so both can be set. */
+/** Turns a rule on or off and picks its limit and how long it has to last. Saves on each tap; the sheet stays so all can be set. */
 const ruleSheet = (kind: GuardRuleKind, update: (edit: Edit) => void, initial: GuardRule) =>
   function RuleSheet() {
     const [rule, setRule] = useState(initial);
@@ -51,7 +61,8 @@ const ruleSheet = (kind: GuardRuleKind, update: (edit: Edit) => void, initial: G
     };
     return (
       <>
-        <SheetTitle title={ALERT_TITLE[kind]} />
+        <SheetTitle title={ruleTitle(rule)} detail={rule.enabled ? summary(rule) : "Off"} />
+        <Row title="Alert me" trailing={{ kind: "switch", on: rule.enabled, onChange: (enabled) => pick({ enabled }) }} />
         <Txt variant="label" tone="text2">{LIMITS[kind].question}</Txt>
         <List inset={0}>
           {choices(LIMITS[kind].scale, rule.threshold).map((value) => (
@@ -100,12 +111,16 @@ const remindSheet = (update: (edit: Edit) => void, current: number) =>
 export function AlertRulesScreen() {
   const access = useAccess();
   const { state, fresh, update } = useGuard();
+  const online = useConnection(isReady);
   if (state === null) {
     return (
       <Screen>
-        <Section>
-          <Row title="Reading the rules" detail="They load once the Mac is connected" titleTone="text3" />
-        </Section>
+        <Reach />
+        {online ? (
+          <Section>
+            <Row title="Reading the rules" titleTone="text3" />
+          </Section>
+        ) : null}
       </Screen>
     );
   }
@@ -122,14 +137,14 @@ export function AlertRulesScreen() {
           trailing={{ kind: "switch", on: settings.enabled, onChange: (enabled) => update((latest) => ({ ...latest, enabled })) }}
         />
       </Section>
-      <Section title="Tell me when">
+      <Section title="Tell me when" meta={access.operate ? "Tap a rule to change its limit" : undefined}>
         {settings.rules.map((rule) => (
           <Row
             key={rule.kind}
-            title={ALERT_TITLE[rule.kind]}
+            title={ruleTitle(rule)}
             detail={summary(rule)}
             disabled={locked || !settings.enabled}
-            trailing={{ kind: "switch", on: rule.enabled, onChange: (enabled) => update(withRule(rule.kind, { enabled })) }}
+            trailing={rule.enabled ? { kind: "chevron" } : { kind: "value", text: "Off" }}
             onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
           />
         ))}
@@ -138,7 +153,7 @@ export function AlertRulesScreen() {
       <Section>
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
       </Section>
-      {access.operate ? <Note>Tap a rule to change its limit. Rules are saved on the Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac to change rules.</Note>}
+      {access.operate ? <Note>Rules are saved on the Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac to change rules.</Note>}
     </Screen>
   );
 }

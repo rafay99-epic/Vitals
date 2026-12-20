@@ -12,6 +12,8 @@ import { Outcome, useHardwareBack } from "./Page.tsx";
 
 const FRAME = 260;
 
+const SCAN_STEP = "Step 2 of 3";
+
 const SAME_SCAN_MS = 3000;
 const CORNER = 48;
 
@@ -35,7 +37,8 @@ function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canA
   return (
     <Outcome
       icon="camera"
-      tone="warning"
+      tone="neutral"
+      step={SCAN_STEP}
       title="Allow the camera to scan"
       body={empty ? "There's no pairing link on the clipboard. Copy it on your Mac, or type the code instead." : "Vitals uses the camera only to read the pairing code. Or paste the pairing link from your Mac instead."}
       onBack={onBack}
@@ -94,11 +97,12 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
       ) : null}
       <Corners />
       {onBack === undefined ? null : (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
-          <Icon name="x" size={20} color={theme.text} />
+        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
+          <Icon name="arrowLeft" size={20} color={theme.text} />
         </Pressable>
       )}
       <View style={[styles.panel, { bottom: Math.max(insets.bottom, 16), backgroundColor: theme.surface }]} accessibilityLiveRegion="polite">
+        <Txt variant="caption" tone="brandText">{SCAN_STEP}</Txt>
         <Txt variant="headline">Point at the code on your Mac</Txt>
         <Txt variant="footnote" tone="text2">In Vitals on the Mac, open Remote, then Pair new device. The code works for a few minutes.</Txt>
         {busy ? (

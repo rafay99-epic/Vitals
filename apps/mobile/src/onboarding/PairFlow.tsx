@@ -59,7 +59,7 @@ function CantFind({ onScan, onBack }: { readonly onScan: () => void; readonly on
         </>
       }
     >
-      <Headline title="Can't find your Mac?" />
+      <Headline title="Can't see your Mac?" />
       <List>
         <Row icon="laptop" title="Open Vitals on the Mac" detail="Remote must be turned on" />
         <Row icon="wifiHigh" title="Use the same Wi-Fi" detail="Guest networks often block devices" />
@@ -107,7 +107,10 @@ export function PairFlow() {
     );
   }
 
-  if (failure.kind === "code") {
+  // A mistyped code keeps the form as it was and says so under Code; only a code that can't work again gets its own page.
+  const wrongCode = failure.kind === "code" && failure.reason === "invalid" ? `${CODE_PROBLEMS.invalid.title}. ${CODE_PROBLEMS.invalid.body}` : null;
+
+  if (failure.kind === "code" && failure.reason !== "invalid") {
     const problem = CODE_PROBLEMS[failure.reason];
     return (
       <Outcome
@@ -128,9 +131,9 @@ export function PairFlow() {
 
   switch (step) {
     case "scan":
-      return <ScanScreen busy={pairing.busy} error={message} onEnter={() => go("enter")} onBack={toFind} />;
+      return <ScanScreen busy={pairing.busy} error={message ?? wrongCode} onEnter={() => go("enter")} onBack={toFind} />;
     case "enter":
-      return <EnterCodeScreen busy={pairing.busy} error={message} onBack={() => go(discoverySupported ? "find" : "scan")} />;
+      return <EnterCodeScreen busy={pairing.busy} error={message} codeError={wrongCode} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":
       return <CantFind onScan={() => go("scan")} onBack={() => go("find")} />;
     case "find":
@@ -150,6 +153,6 @@ export function PairFlow() {
           />
         );
       }
-      return <FindScreen busy={pairing.busy} error={message} onScan={() => go("scan")} onHelp={() => go("help")} onWhy={openCheck} />;
+      return <FindScreen busy={pairing.busy} error={message ?? wrongCode} onScan={() => go("scan")} onHelp={() => go("help")} onWhy={openCheck} />;
   }
 }

@@ -1,12 +1,15 @@
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { ProcessesSnapshot, ProcessGroupId } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
 
 import { Empty, Note, Row, Screen, Section } from "../../kit/parts.tsx";
-import type { AlertsStackParams } from "../../navigation.ts";
+import { Reach } from "../../Reach.tsx";
+import { QuitAnApp } from "./AlertsScreen.tsx";
 import { GROUP, gb, LEFT_ALONE_REASON, percent } from "./groups.ts";
+import type { AlertsStackParams } from "../../navigation.ts";
 
 type Props = NativeStackScreenProps<AlertsStackParams, "Group">;
 
@@ -31,7 +34,7 @@ const programs = (snapshot: ProcessesSnapshot, group: string): ReadonlyArray<Pro
 
 const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
 
-/** What one process group is made of right now, biggest first. Read only: actions live on Alerts and in Apps. */
+/** What one process group is made of right now, biggest first. Read only: actions live on Alerts and in Apps, one row away. */
 export function GroupScreen({ route, navigation }: Props) {
   // A deep link carries any string here, whatever the param type says.
   const raw: string = route.params.group;
@@ -41,9 +44,11 @@ export function GroupScreen({ route, navigation }: Props) {
 
 function GroupList({ group, navigation }: { readonly group: ProcessGroupId; readonly navigation: Props["navigation"] }) {
   const remote = useRemote();
+  const online = useConnection(isReady);
   const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
   useEffect(() => navigation.setOptions({ title: GROUP[group].name }), [navigation, group]);
   useFocusEffect(useCallback(() => remote.connection.watch((client) => client["processes.watch"]({ sortBy: "memory", limit: 200 }), setSnapshot), [remote]));
+  if (!online) return <Screen><Reach /></Screen>;
   if (snapshot === null) return <Screen><Empty icon="clock" title="Asking your Mac" detail="The list shows once it answers." /></Screen>;
   const list = programs(snapshot, group);
   const totals = snapshot.groups.find((entry) => entry.group === group);
@@ -68,7 +73,11 @@ function GroupList({ group, navigation }: { readonly group: ProcessGroupId; read
           ))}
         </Section>
       )}
-      {list.length > 0 ? <Note>To free memory, quit one in Apps.</Note> : null}
+      {list.length > 0 ? (
+        <Section>
+          <QuitAnApp />
+        </Section>
+      ) : null}
     </Screen>
   );
 }

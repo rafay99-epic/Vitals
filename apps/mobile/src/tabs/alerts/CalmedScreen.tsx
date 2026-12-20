@@ -1,4 +1,5 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { CalmedProcess } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { Pressable } from "react-native";
@@ -6,6 +7,7 @@ import { Pressable } from "react-native";
 import { Txt } from "../../kit/Text.tsx";
 import { Button, Empty, Note, Row, Screen, Section } from "../../kit/parts.tsx";
 import { send, useAccess } from "../../lib/remote.ts";
+import { Reach } from "../../Reach.tsx";
 import { useGuard } from "./guard.ts";
 import { GROUP, gb, UNDO_WORD } from "./groups.ts";
 
@@ -35,6 +37,8 @@ export function CalmedScreen() {
   const remote = useRemote();
   const access = useAccess();
   const guard = useGuard().state;
+  const online = useConnection(isReady);
+  if (!online) return <Screen><Reach /></Screen>;
   if (guard === null) return <Screen><Empty icon="clock" title="Asking your Mac" detail="The list shows once it answers." /></Screen>;
   const calm = guard.calm ?? null;
   if (calm === null && guard.calmApplied) {

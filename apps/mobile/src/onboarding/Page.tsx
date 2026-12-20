@@ -37,7 +37,7 @@ export function Page({ children, footer, onBack, center = false }: { readonly ch
       <View style={styles.bar}>
         {onBack === undefined ? null : (
           <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={({ pressed }) => [styles.back, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
-            <Icon name="caretLeft" size={22} color={theme.text} />
+            <Icon name="arrowLeft" size={22} color={theme.text} />
           </Pressable>
         )}
       </View>
@@ -60,16 +60,19 @@ export function Headline({ step, title, detail }: { readonly step?: string | und
   );
 }
 
-const badgeColors = (theme: Theme, tone: Exclude<StatusTone, "info" | "neutral">): { readonly bg: string; readonly fg: string } => {
+type OutcomeTone = Exclude<StatusTone, "info">;
+
+const badgeColors = (theme: Theme, tone: OutcomeTone): { readonly bg: string; readonly fg: string } => {
   switch (tone) {
+    case "neutral": return { bg: theme.surface2, fg: theme.text2 };
     case "success": return { bg: theme.brandSubtle, fg: theme.brandText };
     case "warning": return { bg: theme.warningSubtle, fg: theme.warning };
     case "error": return { bg: theme.errorSubtle, fg: theme.error };
   }
 };
 
-/** A centered outcome: a round badge, a title, a few lines, and the page's actions. Success and every failure use it. */
-export function Outcome({ icon, tone, title, body, footer, onBack }: { readonly icon: IconName; readonly tone: "success" | "warning" | "error"; readonly title: string; readonly body: string; readonly footer: ReactNode; readonly onBack?: (() => void) | undefined }) {
+/** A centered outcome: a round badge, a title, a few lines, and the page's actions. Success, every failure and each ask use it; `step` shows where it sits in pairing. */
+export function Outcome({ icon, tone, step, title, body, footer, onBack }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly footer: ReactNode; readonly onBack?: (() => void) | undefined }) {
   const theme = useTheme();
   const colors = badgeColors(theme, tone);
   return (
@@ -78,6 +81,7 @@ export function Outcome({ icon, tone, title, body, footer, onBack }: { readonly 
         <View style={[styles.badge, { backgroundColor: colors.bg }]}>
           <Icon name={icon} size={36} color={colors.fg} />
         </View>
+        {step === undefined ? null : <Txt variant="caption" tone="brandText">{step}</Txt>}
         <Txt variant="title" align="center" accessibilityRole="header" style={styles.outcomeTitle}>{title}</Txt>
         <Txt variant="callout" tone="text2" align="center">{body}</Txt>
       </View>

@@ -2,18 +2,22 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
+import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
-import type { Alert, CalmPlanGroup, CalmState, GroupTotals, MemoryPressure, ProcessGroupId, ThermalState } from "@vitals/contracts";
+import type { Alert, AlertRuleKind, CalmPlanGroup, CalmState, GroupTotals, MemoryPressure, ProcessGroupId, ThermalState } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Button, Grid, Note, Row, Screen, Section, Status } from "../../kit/parts.tsx";
-import { ALERT_TITLE, send, useAccess } from "../../lib/remote.ts";
-import { type AlertsStackParams, navigationRef } from "../../navigation.ts";
+import { alertTitle, send, useAccess } from "../../lib/remote.ts";
+import { Reach } from "../../Reach.tsx";
+import type { AlertsStackParams } from "../../navigation.ts";
 import { useGuard } from "./guard.ts";
 import { GROUP, gb, LEFT_ALONE_REASON, percent, UNDO_WORD, WILL } from "./groups.ts";
+
+type AlertsNav = NativeStackNavigationProp<AlertsStackParams>;
 
 const PRESSURE: Record<MemoryPressure, { readonly word: string; readonly tone: Tone }> = {
   normal: { word: "Normal", tone: "text" },
@@ -28,7 +32,10 @@ const HEAT: Record<ThermalState, { readonly word: string; readonly tone: Tone }>
   critical: { word: "Too hot", tone: "error" },
 };
 
-type Nav = NativeStackNavigationProp<AlertsStackParams>;
+type Nav = AlertsNav;
+
+/** The process group an alert is about, so its row opens that group. Rules about the whole Mac have none. */
+const RULE_GROUP: Partial<Record<AlertRuleKind, ProcessGroupId>> = { agentOverload: "agents", emulatorStack: "emulators" };
 
 const UNDO_ALL = { command: { _tag: "UndoCalm" }, done: "Back to normal priority" } as const;
 
@@ -57,7 +64,7 @@ const planNote = (plan: ReadonlyArray<CalmPlanGroup>): string => {
 };
 
 /** Before calming: each group the plan touches, what will happen to it, and which uses the most. */
-function Plan({ alert, groups, refused, canAct }: { readonly alert: Alert; readonly groups: ReadonlyArray<GroupTotals>; readonly refused: number; readonly canAct: boolean }) {
+function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Alert; readonly groups: ReadonlyArray<GroupTotals>; readonly refused: number; readonly canAct: boolean; readonly online: boolean }) {
   const remote = useRemote();
   const navigation = useNavigation<Nav>();
   const [busy, setBusy] = useState(false);
@@ -71,7 +78,7 @@ function Plan({ alert, groups, refused, canAct }: { readonly alert: Alert; reado
   if (alert.plan.actions.length === 0) {
     return (
       <>
-        <Note>Nothing here Vitals can calm. Quit something on the Mac to free it up.</Note>
+        <Note>Vitals can&apos;t calm this one. Quit an app to free memory.</Note>
         <QuitAnApp />
       </>
     );
@@ -88,7 +95,7 @@ function Plan({ alert, groups, refused, canAct }: { readonly alert: Alert; reado
     <>
       <Section title="The plan" action={plan.length > 1 ? (memory ? "Sorted by memory" : "Sorted by CPU") : undefined}>
         {plan.length === 0 ? (
-          <Row icon="arrowDown" title={alert.plan.summary} />
+          <Row icon="arrowDown" title={alert.plan.summary} disabled={!online} />
         ) : (
           plan.map((entry, index) => {
             const totals = totalsOf(groups, entry.group);
@@ -102,6 +109,7 @@ function Plan({ alert, groups, refused, canAct }: { readonly alert: Alert; reado
                 detail={detail === "" ? undefined : detail}
                 detailTone={most ? "text" : "text3"}
                 trailing={{ kind: "value", text: WILL[entry.action] }}
+                disabled={!online}
                 onPress={() => navigation.navigate("Group", { group: entry.group })}
               />
             );
@@ -109,7 +117,7 @@ function Plan({ alert, groups, refused, canAct }: { readonly alert: Alert; reado
         )}
       </Section>
       {failed ? <Note>Didn&apos;t reach your Mac. Nothing changed.</Note> : refused > 0 ? <Note>{`macOS refused to change ${String(refused)} process${refused === 1 ? "" : "es"}, so nothing was calmed. Try again, or quit something on the Mac.`}</Note> : <Note>{planNote(plan)}</Note>}
-      {canAct ? <Button label={busy ? "Calming" : failed ? "Try again" : "Calm it down"} busy={busy} onPress={calm} /> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note>}
+      {canAct ? <Button label={busy ? "Calming" : failed ? "Try again" : "Calm it down"} busy={busy} disabled={!online} onPress={calm} /> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note>}
     </>
   );
 }
@@ -207,11 +215,10 @@ function Calmed({ calm, alert, groups, canAct }: { readonly calm: CalmState; rea
   );
 }
 
-function QuitAnApp() {
-  const open = () => {
-    if (navigationRef.isReady()) navigationRef.navigate("MacTab", { screen: "Apps", initial: false });
-  };
-  return <Row icon="xCircle" title="Quit an app" detail="Opens Apps, biggest first. Vitals never closes anything on its own." trailing={{ kind: "chevron" }} onPress={open} />;
+/** Opens Apps on the Alerts stack, so Back returns here. Alerts and a group's list both end with it. */
+export function QuitAnApp() {
+  const navigation = useNavigation<Nav>();
+  return <Row icon="xCircle" title="Quit an app" detail="Opens Apps, biggest first. Vitals never closes anything on its own." trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />;
 }
 
 /** Groups Calm it down doesn't touch, and why. */
@@ -266,14 +273,13 @@ function Earlier() {
   );
 }
 
-const openRules = () => {
-  if (navigationRef.isReady()) navigationRef.navigate("SettingsTab", { screen: "AlertRules", initial: false });
-};
-
-/** What's wrong on the Mac now, the plan or what was calmed, what is left alone, then what happened earlier. Rules live in Settings. */
+/** What's wrong on the Mac now, the plan or what was calmed, what is left alone, then what happened earlier, and the way to Alert rules. Offline it shows only what the Mac last said. */
 export function AlertsScreen() {
   const remote = useRemote();
+  const navigation = useNavigation<Nav>();
   const access = useAccess();
+  const online = useConnection(isReady);
+  const lastHeard = useStore(remote.live.readingAt);
   const events = useStore(remote.events.alerts);
   const guard = useGuard().state;
   const open = guard?.active ?? events;
@@ -289,17 +295,20 @@ export function AlertsScreen() {
   const swapText = swap.unit === "" ? swap.value : `${swap.value} ${swap.unit}`;
 
   const status = () => {
-    if (top === undefined && guard === null) return <Status icon="clock" tone="neutral" title="Waiting for your Mac" detail="Alerts show once it answers" />;
+    // Offline, an alert from before the drop is only what the Mac last said, never a live one.
+    if (!online) return top === undefined ? null : <Status icon="clock" tone="neutral" title={alertTitle(top)} detail={`Last known · as of ${formatClock(lastHeard ?? top.raisedAt)}`} />;
+    if (top === undefined && guard === null) return <Status icon="clock" tone="neutral" title="Checking for alerts" />;
     if (top === undefined) {
       const detail = guard === null ? undefined : `Swap ${swapText} · memory ${PRESSURE[guard.pressure].word.toLowerCase()}`;
-      return <Status icon="checkCircle" tone="success" title="All clear" detail={watching ? detail : "Alerts are off in Settings"} />;
+      return <Status icon="checkCircle" tone="success" title="All clear" detail={watching ? detail : "Alerts are off in Alert rules"} />;
     }
-    if (calm !== null) return <Status icon="warningCircle" tone="warning" title={`Calmed · ${ALERT_TITLE[top.rule]}`} detail={`${top.summary} · calmed ${formatClock(calm.at)}. It clears on its own once the Mac settles.`} />;
-    return <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} title={ALERT_TITLE[top.rule]} detail={`${top.summary} · since ${formatClock(top.raisedAt)}`} />;
+    if (calm !== null) return <Status icon="warningCircle" tone="warning" title={`Calmed · ${alertTitle(top)}`} detail={`${top.summary} · calmed ${formatClock(calm.at)}. It clears on its own once the Mac settles.`} />;
+    return <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} title={alertTitle(top)} detail={`${top.summary} · since ${formatClock(top.raisedAt)}`} />;
   };
 
   return (
     <Screen>
+      <Reach />
       {status()}
       {calm !== null ? (
         <Calmed calm={calm} alert={top} groups={groups} canAct={access.operate} />
@@ -311,16 +320,27 @@ export function AlertsScreen() {
           {access.operate ? <Button type="secondary" label="Undo all" onPress={() => void send(remote, UNDO_ALL.command, UNDO_ALL.done)} /> : null}
         </>
       ) : top === undefined ? null : (
-        <Plan alert={top} groups={groups} refused={refusedAll} canAct={access.operate} />
+        <Plan alert={top} groups={groups} refused={refusedAll} canAct={access.operate} online={online} />
       )}
       {others.length === 0 ? null : (
         <Section title="Also">
-          {others.map((alert) => (
-            <Row key={alert.id} icon="warningCircle" title={ALERT_TITLE[alert.rule]} detail={alert.summary} trailing={{ kind: "value", text: formatClock(alert.raisedAt) }} />
-          ))}
+          {others.map((alert) => {
+            const group = RULE_GROUP[alert.rule];
+            return (
+              <Row
+                key={alert.id}
+                icon="warningCircle"
+                title={alertTitle(alert)}
+                detail={alert.summary}
+                disabled={!online}
+                trailing={{ kind: "value", text: formatClock(alert.raisedAt) }}
+                onPress={group === undefined ? undefined : () => navigation.navigate("Group", { group })}
+              />
+            );
+          })}
         </Section>
       )}
-      {top === undefined || (calm === null && top.plan.groups === undefined) ? null : <LeftAlone groups={groups} touched={touched} />}
+      {!online || top === undefined || (calm === null && top.plan.groups === undefined) ? null : <LeftAlone groups={groups} touched={touched} />}
       {guard === null ? null : (
         <Section title="Right now">
           <Grid columns={3}>
@@ -332,8 +352,8 @@ export function AlertsScreen() {
       )}
       {top === undefined && calm === null && guard !== null ? <Usage groups={groups} /> : null}
       <Earlier />
-      <Section title="Rules">
-        <Row icon="slidersHorizontal" title="Alert rules" trailing={{ kind: "value", text: watching ? "On" : "Off" }} onPress={openRules} />
+      <Section>
+        <Row icon="slidersHorizontal" title="Alert rules" trailing={guard === null ? { kind: "chevron" } : { kind: "value", text: watching ? "On" : "Off" }} onPress={() => navigation.navigate("AlertRules")} />
       </Section>
     </Screen>
   );
