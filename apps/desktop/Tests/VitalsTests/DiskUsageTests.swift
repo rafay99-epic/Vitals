@@ -105,7 +105,7 @@ struct DiskUsageTests {
 
     @Test func hardLinkedFilesCountOnce() throws {
         let home = Home()
-        let original = try home.file("Documents/big.bin", bytes: 64_000)
+        let original = try home.file("Documents/folder/big.bin", bytes: 64_000)
         let link = home.url.appendingPathComponent("Downloads/big.bin")
         try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.linkItem(at: original, to: link)
@@ -167,20 +167,30 @@ struct DiskUsageTests {
         #expect(FolderSizer.isUnreadable(NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES)), at: home.url.appendingPathComponent("gone")))
     }
 
-    @Test func sizingWaitsForAnIdleMac() {
-        #expect(DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .nominal, lowPower: false))
-        #expect(!DiskUsageCenter.isIdle(cpuPercent: 45, thermal: .nominal, lowPower: false))
-        #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .serious, lowPower: false))
-        #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .fair, lowPower: true))
-        #expect(!DiskUsageCenter.isIdle(cpuPercent: nil, thermal: .nominal, lowPower: false))
+    @Test func sizingWaitsForAnIdleMacOnPower() {
+        #expect(DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .nominal, lowPower: false, onBattery: false))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: 45, thermal: .nominal, lowPower: false, onBattery: false))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .serious, lowPower: false, onBattery: false))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .fair, lowPower: true, onBattery: false))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: 8, thermal: .nominal, lowPower: false, onBattery: true))
+        #expect(!DiskUsageCenter.isIdle(cpuPercent: nil, thermal: .nominal, lowPower: false, onBattery: false))
     }
 
-    @Test func sizingRunsAboutOnceAnHour() {
+    @Test func aBusyMacIsOneUnderRealLoadNotOneWithoutAReading() {
+        #expect(DiskUsageCenter.isBusy(cpuPercent: 60, thermal: .nominal, lowPower: false, onBattery: false))
+        #expect(DiskUsageCenter.isBusy(cpuPercent: 5, thermal: .serious, lowPower: false, onBattery: false))
+        #expect(DiskUsageCenter.isBusy(cpuPercent: 5, thermal: .nominal, lowPower: true, onBattery: false))
+        #expect(DiskUsageCenter.isBusy(cpuPercent: 5, thermal: .nominal, lowPower: false, onBattery: true))
+        #expect(!DiskUsageCenter.isBusy(cpuPercent: 30, thermal: .fair, lowPower: false, onBattery: false))
+        #expect(!DiskUsageCenter.isBusy(cpuPercent: nil, thermal: .nominal, lowPower: false, onBattery: false))
+    }
+
+    @Test func sizingRunsAboutOnceADay() {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         let ms = { (date: Date) in Int64(date.timeIntervalSince1970 * 1000) }
         #expect(DiskUsageCenter.isDue(sizedAt: nil, lastStart: nil, now: now))
-        #expect(!DiskUsageCenter.isDue(sizedAt: ms(now.addingTimeInterval(-600)), lastStart: nil, now: now))
-        #expect(DiskUsageCenter.isDue(sizedAt: ms(now.addingTimeInterval(-3_700)), lastStart: nil, now: now))
+        #expect(!DiskUsageCenter.isDue(sizedAt: ms(now.addingTimeInterval(-3_700)), lastStart: nil, now: now))
+        #expect(DiskUsageCenter.isDue(sizedAt: ms(now.addingTimeInterval(-86_500)), lastStart: nil, now: now))
         #expect(!DiskUsageCenter.isDue(sizedAt: nil, lastStart: now.addingTimeInterval(-60), now: now))
     }
 
@@ -239,7 +249,7 @@ struct DiskUsageTests {
     }
 
     @MainActor
-    @Test func aCancelledSizingKeepsTheCooldownButNotTheHourlyWait() async throws {
+    @Test func aCancelledSizingKeepsTheCooldownButNotTheDailyWait() async throws {
         let home = Home()
         let slow = DiskLayout(home: home.url, applications: [URL(fileURLWithPath: "/System/Library")])
         let center = DiskUsageCenter(file: nil, layout: slow)
@@ -250,9 +260,72 @@ struct DiskUsageTests {
 
         center.requested(now: start.addingTimeInterval(60))
         #expect(!center.isSizing)
-        center.sampled(cpuPercent: nil, thermal: .nominal, lowPower: false, now: start.addingTimeInterval(60))
+        center.sampled(cpuPercent: nil, thermal: .nominal, lowPower: false, onBattery: false, now: start.addingTimeInterval(60))
         #expect(!center.isSizing)
-        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, now: start.addingTimeInterval(60))
+        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, onBattery: false, now: start.addingTimeInterval(60))
+        #expect(center.isSizing)
+        center.cancel()
+    }
+
+    @MainActor
+    @Test func aBackgroundSizingStopsWhenTheMacGetsBusyAndTriesAgainLater() async throws {
+        let home = Home()
+        let slow = DiskLayout(home: home.url, applications: [URL(fileURLWithPath: "/System/Library")])
+        let center = DiskUsageCenter(file: nil, layout: slow)
+        let before = center.report
+        let start = Date()
+        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, onBattery: false, now: start)
+        #expect(center.isSizing)
+
+        center.sampled(cpuPercent: 30, thermal: .nominal, lowPower: false, onBattery: false, now: start.addingTimeInterval(2))
+        #expect(center.isSizing)
+        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, onBattery: true, now: start.addingTimeInterval(4))
+        #expect(!center.isSizing)
+        #expect(center.report == before)
+
+        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, onBattery: false, now: start.addingTimeInterval(60))
+        #expect(!center.isSizing)
+        center.requested(now: start.addingTimeInterval(60))
+        #expect(center.isSizing)
+        center.cancel()
+
+        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, onBattery: false, now: start.addingTimeInterval(DiskUsageCenter.busyRetry + 5))
+        #expect(center.isSizing)
+        center.cancel()
+    }
+
+    @MainActor
+    @Test func askingFromThePhoneDuringABackgroundSizingKeepsItGoingWhenTheMacGetsBusy() {
+        let home = Home()
+        let slow = DiskLayout(home: home.url, applications: [URL(fileURLWithPath: "/System/Library")])
+        let center = DiskUsageCenter(file: nil, layout: slow)
+        let start = Date()
+        center.sampled(cpuPercent: 5, thermal: .nominal, lowPower: false, onBattery: false, now: start)
+        #expect(center.isSizing)
+        center.requested(now: start.addingTimeInterval(1))
+        center.sampled(cpuPercent: 90, thermal: .nominal, lowPower: false, onBattery: false, now: start.addingTimeInterval(2))
+        #expect(center.isSizing)
+        center.cancel()
+    }
+
+    @Test func aNodeModulesFolderThatCantBeReadStillCountsAsAProject() throws {
+        let home = Home()
+        try home.file("Code/app/src/main.ts", bytes: 4_096)
+        try home.lock("Code/app/node_modules")
+
+        let size = FolderSizer().measure(home.url.appendingPathComponent("Code"), carving: DiskSizing.carved)
+        #expect(size.carvedFolders == 1)
+        #expect(size.unreadable.map(\.lastPathComponent) == ["node_modules"])
+    }
+
+    @MainActor
+    @Test func aSizingThePhoneAskedForFinishesEvenWhenTheMacIsBusy() {
+        let home = Home()
+        let slow = DiskLayout(home: home.url, applications: [URL(fileURLWithPath: "/System/Library")])
+        let center = DiskUsageCenter(file: nil, layout: slow)
+        let start = Date()
+        center.requested(now: start)
+        center.sampled(cpuPercent: 90, thermal: .serious, lowPower: true, onBattery: true, now: start.addingTimeInterval(2))
         #expect(center.isSizing)
         center.cancel()
     }

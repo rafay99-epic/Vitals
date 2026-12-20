@@ -206,7 +206,7 @@ export function DiskScreen({ navigation }: Props) {
           ))}
         </Section>
       )}
-      {report === null ? null : <Note>{sizing === null ? "Everything else is listed last: Vitals can't say what it is yet. Your Mac sizes folders about once an hour when it's idle." : "Rows stay in this order while sizing, then sort once, biggest first."}</Note>}
+      {report === null ? null : <Note>{sizing === null ? "Everything else is listed last: Vitals can't say what it is yet. Your Mac sizes folders about once a day when it's idle and plugged in." : "Rows stay in this order while sizing, then sort once, biggest first."}</Note>}
     </Screen>
   );
 }
