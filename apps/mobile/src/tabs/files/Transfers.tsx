@@ -17,11 +17,11 @@ const visible = (moving: Moving, progress: TransferProgress): boolean => moving.
 const cancel = (moving: Moving) => {
   if (moving.transfer.stopped) return;
   moving.transfer.cancel();
-  toast.show(moving.direction === "up" ? "Cancelled. Nothing was left on the Mac." : "Cancelled. Nothing was saved.");
+  toast.show(moving.direction === "up" ? "Cancelled. Nothing was left on your Mac." : "Cancelled. Nothing was saved.");
 };
 
 /** Asks before cancelling, like every other transfer. */
-const confirmCancelClip = (moving: Moving) => askCancel(moving.transfer.label, moving.direction === "up" ? "Nothing is left on the Mac." : "Nothing is saved.", () => cancel(moving));
+const confirmCancelClip = (moving: Moving) => askCancel(moving.transfer.label, moving.direction === "up" ? "Nothing is left on your Mac." : "Nothing is saved.", () => cancel(moving));
 
 /** The Mac may clone or zip a file before the first chunk, which can take a while for big folders. */
 const preparing = (moving: Moving, progress: TransferProgress): boolean => moving.direction === "down" && progress.done === 0 && progress.phase === "running";

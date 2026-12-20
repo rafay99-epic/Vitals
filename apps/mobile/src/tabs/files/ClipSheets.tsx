@@ -98,7 +98,7 @@ const keepActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
 const historyActions = (remote: Remote, clip: Clip, mac: IconName): ReadonlyArray<ClipAction> => [
   ...(clip.deviceId === null
     ? []
-    : [{ icon: mac, label: "Put on the Mac clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
+    : [{ icon: mac, label: "Put on your Mac's clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
   {
     icon: "pushPin",
     label: clip.pinned ? "Unpin" : "Pin",
@@ -108,7 +108,7 @@ const historyActions = (remote: Remote, clip: Clip, mac: IconName): ReadonlyArra
   {
     icon: "trash",
     label: "Remove from history",
-    detail: "Deletes it from the Mac's history too",
+    detail: "Deletes it from your Mac's history too",
     danger: true,
     run: () => {
       sheet.close();
@@ -228,7 +228,7 @@ export const sendSheet = (batch: Batch, onDone?: () => void): ComponentType =>
           </View>
         ) : null}
         {fits ? null : <Note>{`Too big for the clipboard. It goes to ${macFolder} on your Mac.`}</Note>}
-        <Note>{access.operate ? foot : "This phone can only watch. Turn on control for it in Vitals on the Mac."}</Note>
+        <Note>{access.operate ? foot : "This phone can only watch. Turn on control for it in Vitals on your Mac."}</Note>
         <SheetActions>
           <Button label="Send to Mac" icon="paperPlaneTilt" disabled={!access.operate} onPress={go} />
           <SheetCancel />

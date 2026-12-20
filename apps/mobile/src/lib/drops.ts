@@ -68,7 +68,7 @@ export const useFilesBlock = (): FilesBlock => {
 export const BLOCK_NOTE: Readonly<Record<Exclude<FilesBlock, null>, string>> = {
   oldApp: "File transfer needs the latest app.",
   oldMac: "Update Vitals on your Mac to send files.",
-  off: "Files are off for this phone. Turn them on in Vitals on the Mac.",
+  off: "Files are off for this phone. Turn them on in Vitals on your Mac.",
 };
 
 export const sendDrop = (remote: Remote, batch: Batch, target: DropTarget = {}): Promise<SendResult | null> => remote.drops.send(batch.items.filter(isFile).map(outgoingOf), target);

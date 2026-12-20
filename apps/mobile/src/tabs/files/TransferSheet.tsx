@@ -153,7 +153,7 @@ export const dropSheet = (id: DropId): ComponentType =>
     const sections = sectionsOf(rows);
     const stopped = isStopped(drop, live, online);
     const hold = holdLine(drop, live, !incoming, online);
-    const lastChecked = !online && hold !== null && checkedAt !== null ? ` · Mac last checked ${formatClock(checkedAt)}` : "";
+    const lastChecked = !online && hold !== null && checkedAt !== null ? ` · Last heard from your Mac at ${formatClock(checkedAt)}` : "";
     const canPause = online && (drop.state === "running" || drop.state === "paused");
     return (
       <>

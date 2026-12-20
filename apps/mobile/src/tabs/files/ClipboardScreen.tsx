@@ -7,7 +7,7 @@ import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useState } from "react";
 import { Canvas, LinearGradient, Rect, Skia, vec } from "@shopify/react-native-skia";
-import { type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
+import { ActivityIndicator, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
@@ -207,12 +207,12 @@ function OldMac() {
   const [text, setText] = useState<string | null>(null);
   const read = () =>
     void remote.connection.call((client) => client["clipboard.get"]({})).then((result) => {
-      if (result.ok) setText(result.value.text ?? "The Mac clipboard is empty.");
+      if (result.ok) setText(result.value.text ?? "Your Mac's clipboard is empty.");
       else toast.show(result.error.message, { tone: "bad" });
     });
   return (
     <>
-      <Empty icon="clipboardText" title="History needs a newer Vitals on the Mac" detail="Update Vitals on the Mac to see what it copied and to send photos and files." action="Get the Mac's clipboard" onAction={read} />
+      <Empty icon="clipboardText" title="History needs a newer Vitals on your Mac" detail="Update Vitals on your Mac to see what it copied and to send photos and files." action="Get your Mac's clipboard" onAction={read} />
       {text === null ? null : (
         <View style={[styles.oldText, { backgroundColor: theme.surface }]}>
           <Txt variant="footnote" selectable style={{ fontFamily: MONO }}>{text}</Txt>
@@ -224,13 +224,13 @@ function OldMac() {
 
 const copyMacCopies = (on: boolean) => {
   setAutoCopy(on);
-  toast.show(on ? "New Mac copies land on this phone" : "Mac copies stay on the Mac");
+  toast.show(on ? "New Mac copies land on this phone" : "Mac copies stay on your Mac");
 };
 
 const sendPhoneCopies = (on: boolean) => {
   setSendCopies(on);
   if (!on) return toast.show("Phone copies stay on the phone");
-  toast.show(Platform.OS === "ios" ? "Vitals will offer your copies with one tap" : "Your copies go to your Mac when you open Vitals");
+  toast.show(Platform.OS === "ios" ? "Vitals offers your copies with one tap" : "Your copies go to your Mac when you open Vitals");
 };
 
 /** "Keep in sync": whether Mac copies come here, and whether phone copies go to the Mac. */
@@ -253,8 +253,9 @@ function PhoneSwitches({ readable, canSend }: { readonly readable: boolean; read
 const keptFor = (days: number | null): string | null => (days === null ? null : `Kept ${String(days)} ${days === 1 ? "day" : "days"}`);
 
 /**
- * Type a message for the Mac and send it with the round button. The text stays in the field until the Mac has it, so
- * a failed send loses nothing; one send at a time. The screen holds the draft, so Paste can fill it.
+ * Type a message for your Mac and send it with the round button, which keeps its fill and spins while it sends. The
+ * text stays in the field until your Mac has it, so a failed send loses nothing; one send at a time. The screen holds
+ * the draft, so Paste can fill it.
  */
 function Compose({ draft, setDraft, disabled, onSend }: { readonly draft: string; readonly setDraft: Dispatch<SetStateAction<string>>; readonly disabled: boolean; readonly onSend: (text: string) => Promise<boolean> }) {
   const theme = useTheme();
@@ -276,8 +277,8 @@ function Compose({ draft, setDraft, disabled, onSend }: { readonly draft: string
       <View style={styles.grow}>
         <TextField value={draft} onChangeText={setDraft} placeholder="Type something for your Mac" onSubmit={send} />
       </View>
-      <Pressable onPress={send} disabled={!ready} hitSlop={4} accessibilityRole="button" accessibilityLabel="Send to your Mac" accessibilityState={sending ? { disabled: true, busy: true } : { disabled: !ready }} android_ripple={{ color: theme.selected }} style={[styles.send, { backgroundColor: ready ? theme.brand : theme.surface2 }]}>
-        <Icon name="arrowUp" size={20} color={ready ? theme.onBrand : theme.textDisabled} />
+      <Pressable onPress={send} disabled={!ready} hitSlop={4} accessibilityRole="button" accessibilityLabel="Send to your Mac" accessibilityState={sending ? { disabled: true, busy: true } : { disabled: !ready }} android_ripple={{ color: theme.selected }} style={[styles.send, { backgroundColor: ready || sending ? theme.brand : theme.surface2 }]}>
+        {sending ? <ActivityIndicator size="small" color={theme.onBrand} /> : <Icon name="arrowUp" size={20} color={ready ? theme.onBrand : theme.textDisabled} />}
       </Pressable>
     </View>
   );
@@ -330,11 +331,11 @@ export function ClipboardScreen() {
 
   const history = (): ReactNode => {
     if (!online) return <Away what="History" one />;
-    if (clipboardOff) return <Note>Reading the Mac clipboard is off for this phone.</Note>;
+    if (clipboardOff) return <Note>Reading your Mac's clipboard is off for this phone.</Note>;
     if (!access.clipboard) return null;
     if (supported === false) return <OldMac />;
     if (enabled === null) return <Waiting key={round} label="Loading history" onRetry={retry} />;
-    if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on the Mac" detail="Turn it on in Vitals on the Mac, under Remote." />;
+    if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on your Mac" detail="Turn it on in Vitals on your Mac, under Remote." />;
     if (clips.length === 0) return null;
     return (
       <ChipRow>
@@ -360,7 +361,7 @@ export function ClipboardScreen() {
         <Row icon="image" title="Photos" disabled={!canFiles} onPress={() => pick(pickPhotos)} wide />
         <Row icon="fileText" title="Files" disabled={!canFiles} onPress={() => pick(pickFiles)} wide />
       </List>
-      {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note> : null}
+      {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on your Mac.</Note> : null}
       <TransferCard />
       <PhoneSwitches readable={!clipboardOff && supported !== false} canSend={!watchOnly} />
       {historyBody === null && !showHistory ? null : (

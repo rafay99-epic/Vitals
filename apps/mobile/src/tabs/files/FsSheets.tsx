@@ -74,7 +74,7 @@ export const fileSheet = (entry: FsEntry, source: FsSource, viewing?: Viewing): 
               }}
             />
           )}
-          {source.device === null && !inside ? <Row icon={mac} title="Open on your Mac" detail="Shows it on the Mac's screen" onPress={openOnMac} /> : null}
+          {source.device === null && !inside ? <Row icon={mac} title="Open on your Mac" detail="Shows it on your Mac's screen" onPress={openOnMac} /> : null}
         </List>
         <SheetActions>
           {inside ? null : <Button label="Save to phone" icon="downloadSimple" onPress={() => saveFiles(remote, [entry], source)} />}
@@ -204,7 +204,7 @@ export const sendToSheet = (batch: Batch, onDone?: () => void): ComponentType =>
             <DestinationRow key={keyOf(to)} to={to} disabled={blocked} onPress={() => go(to)} />
           ))}
         </List>
-        <Note>{block !== null ? BLOCK_NOTE[block] : access.operate ? keepsGoing : "This phone can only watch. Turn on control for it in Vitals on the Mac."}</Note>
+        <Note>{block !== null ? BLOCK_NOTE[block] : access.operate ? keepsGoing : "This phone can only watch. Turn on control for it in Vitals on your Mac."}</Note>
         <SheetActions>
           <SheetCancel />
         </SheetActions>

@@ -7,7 +7,7 @@ import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "reac
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
-import { Txt, type Tone } from "../../kit/Text.tsx";
+import { FOOTNOTE_LINE, Txt, type Tone } from "../../kit/Text.tsx";
 import { Progress, WIDE_LEAD } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
@@ -15,9 +15,6 @@ import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStoppe
 import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
 
 const ios = Platform.OS === "ios";
-
-/** The kit's footnote line height. */
-const FOOTNOTE_LINE = 18;
 
 /** Time left joining the docked line fades in once, this fast. */
 const JOIN_FADE_MS = 160;

@@ -37,7 +37,7 @@ export const whatOf = (entries: ReadonlyArray<FsEntry>): string => (entries.leng
 
 const EXTENSIONS: ReadonlyArray<readonly [RegExp, IconName]> = [
   [/\.(jpe?g|png|gif|heic|heif|webp|tiff?|bmp|svg|psd)$/i, "image"],
-  [/\.(mov|mp4|m4v|avi|mkv|webm)$/i, "play"],
+  [/\.(mov|mp4|m4v|avi|mkv|webm)$/i, "filmStrip"],
   [/\.(mp3|m4a|aac|wav|flac|aiff?)$/i, "speakerHigh"],
   [/\.apk$/i, "appWindow"],
   [/\.(zip|xip|dmg|tar|gz|7z|rar|pkg)$/i, "hardDrives"],

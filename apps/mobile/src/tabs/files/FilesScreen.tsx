@@ -234,7 +234,8 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
             keyExtractor={(entry) => entry.path}
             renderItem={({ item }) => <PhotoTile entry={item} device={source.device} size={THUMB} onPress={openFile} onMore={showSheet} />}
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
+            style={{ marginHorizontal: -16 }}
+            contentContainerStyle={{ gap: 8, paddingVertical: 8, paddingHorizontal: 16 }}
           />
         )}
       </Section>
@@ -250,7 +251,7 @@ const OPEN: TabView = { _tag: "Open" };
 /** `macFs` is null until the Mac connects. */
 const tabView = (phone: FsDevice | null, browse: boolean, macFs: boolean | null): TabView => {
   if (phone === null) {
-    if (!browse) return { _tag: "Blocked", title: "This phone can't browse your Mac", detail: "Allow it in Vitals on the Mac, under Remote." };
+    if (!browse) return { _tag: "Blocked", title: "This phone can't browse your Mac", detail: "Allow it in Vitals on your Mac, under Remote." };
     if (macFs === null) return { _tag: "Unreached" };
     return macFs ? OPEN : { _tag: "Blocked", title: "Update Vitals on your Mac to browse its files" };
   }
@@ -288,7 +289,7 @@ function SendButton() {
   const access = useAccess();
   const block = useFilesBlock();
   const online = useOnline();
-  const blocked = block !== null ? BLOCK_NOTE[block] : access.operate ? null : "This phone can only watch. Turn on control for it in Vitals on the Mac.";
+  const blocked = block !== null ? BLOCK_NOTE[block] : access.operate ? null : "This phone can only watch. Turn on control for it in Vitals on your Mac.";
   const note = blocked ?? (online ? null : "Sends when your Mac is back");
   return (
     <View style={{ gap: 8, paddingTop: 8 }}>
@@ -306,7 +307,7 @@ function ThisPhone() {
   const value = !sharing ? "Not shared" : limited ? "Downloads › Vitals" : "Shared";
   return (
     <Section>
-      <Row icon="deviceMobile" title="This phone" detail="Shows this phone's files to your Mac" trailing={{ kind: "value", text: value }} onPress={() => navigation.navigate("Phone")} wide />
+      <Row icon="deviceMobile" title="This phone" detail="What your Mac can see here" trailing={{ kind: "value", text: value, small: true }} onPress={() => navigation.navigate("Phone")} wide />
     </Section>
   );
 }

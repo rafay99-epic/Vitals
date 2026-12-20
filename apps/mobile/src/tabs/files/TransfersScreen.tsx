@@ -21,7 +21,7 @@ import { receivedSheet, sentSheet } from "./FileSheets.tsx";
 import { SendFromPhoneSheet } from "./FsSheets.tsx";
 import { Queued, Running } from "./TransferRows.tsx";
 
-const KIND_ICON: Readonly<Record<FileKind, IconName>> = { apk: "appWindow", video: "play", image: "image", doc: "fileText" };
+const KIND_ICON: Readonly<Record<FileKind, IconName>> = { apk: "appWindow", video: "filmStrip", image: "image", doc: "fileText" };
 
 /** A line on Transfers: under way (running or queued) in the group on top, or what already landed in Received or Sent. */
 type Item =
@@ -131,7 +131,7 @@ export function TransfersScreen() {
       renderSectionFooter={({ section }) => {
         if (section.key === "now") return counts.moving === 0 ? null : <View style={{ paddingTop: 8, paddingBottom: 16 }}><Txt variant="footnote" tone="text3">{transfersNote}</Txt></View>;
         if (section.data.length > 0) return null;
-        if (side === "in") return <Row title="On the Mac, right-click a file and choose Send to Phone" titleTone="text3" />;
+        if (side === "in") return <Row title="On your Mac, right-click a file and choose Send to Phone" titleTone="text3" />;
         return <Row title="Nothing sent yet" titleTone="text3" trailing={canSend ? { kind: "custom", node: <TextAction label="Send files" onPress={sendFiles} /> } : { kind: "none" }} />;
       }}
       ListHeaderComponent={<Reach />}
@@ -139,7 +139,7 @@ export function TransfersScreen() {
         <Empty
           icon="arrowsDownUp"
           title="No transfers yet"
-          detail="Send files from here, or on the Mac right-click a file and choose Send to Phone."
+          detail="Send files from here, or on your Mac right-click a file and choose Send to Phone."
           {...(canSend ? { action: "Send files", onAction: sendFiles } : {})}
         />
       }
