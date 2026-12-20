@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { useDerivedValue } from "react-native-reanimated";
 
-import { Button } from "../../kit/parts.tsx";
+import { TextAction } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { radius, type Theme, useTheme } from "../../kit/theme.ts";
 
@@ -20,7 +20,14 @@ const ACCENT: Record<Channel, keyof Theme["chart"] | "info"> = {
   disk: "info",
 };
 
-const PAIR: Partial<Record<Channel, keyof Theme["chart"]>> = { tele: "battery", disk: "temperature" };
+/** Channels that draw a second line (network up, disk write). */
+const PAIRED: ReadonlySet<Channel> = new Set(["tele", "disk"]);
+
+/** `#RRGGBB` at an opacity, for a line drawn fainter than its channel's own. */
+const faded = (hex: string, opacity: number): string => {
+  const channel = (at: number) => Number.parseInt(hex.slice(at, at + 2), 16);
+  return `rgba(${String(channel(1))}, ${String(channel(3))}, ${String(channel(5))}, ${String(opacity)})`;
+};
 
 /** A reading's color in the current theme, so charts read in light and dark. */
 export const channelColor = (theme: Theme, channel: Channel): string => {
@@ -28,11 +35,8 @@ export const channelColor = (theme: Theme, channel: Channel): string => {
   return accent === "info" ? theme.info : theme.chart[accent];
 };
 
-/** The second line's color for channels that draw two (network up, disk write). */
-export const pairColor = (theme: Theme, channel: Channel): string | undefined => {
-  const pair = PAIR[channel];
-  return pair === undefined ? undefined : theme.chart[pair];
-};
+/** The second line's color for channels that draw two (network up, disk write): the channel's own hue, fainter. */
+export const pairColor = (theme: Theme, channel: Channel): string | undefined => (PAIRED.has(channel) ? faded(channelColor(theme, channel), 0.55) : undefined);
 
 export interface Bucket {
   readonly t: number;
@@ -41,7 +45,8 @@ export interface Bucket {
   readonly max: number;
 }
 
-const GRID = [0.25, 0.5, 0.75];
+/** Hairlines across a history chart: its floor, its top and the quarters between. */
+const GRID = [0, 0.25, 0.5, 0.75, 1];
 const NO_BUCKETS: ReadonlyArray<Bucket> = [];
 
 const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, from: number, to: number, width: number, height: number, floor: number, top: number) => {
@@ -51,7 +56,11 @@ const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, f
   const line = Skia.PathBuilder.Make();
   const second = Skia.PathBuilder.Make();
   const grid = Skia.PathBuilder.Make();
-  for (const level of GRID) grid.moveTo(0, height * level).lineTo(width, height * level);
+  // The edge lines sit just inside the canvas so neither is clipped.
+  for (const level of GRID) {
+    const at = Math.min(Math.max(height * level, 0.5), height - 0.5);
+    grid.moveTo(0, at).lineTo(width, at);
+  }
   buckets.forEach((bucket, index) => {
     if (index === 0) {
       band.moveTo(x(bucket.t), y(bucket.max));
@@ -77,7 +86,7 @@ function GridLines() {
   return (
     <>
       {GRID.map((level) => (
-        <View key={level} style={{ position: "absolute", left: 0, right: 0, top: `${level * 100}%`, height: StyleSheet.hairlineWidth, backgroundColor: theme.line }} />
+        <View key={level} style={{ position: "absolute", left: 0, right: 0, top: `${level * 100}%`, marginTop: level === 1 ? -StyleSheet.hairlineWidth : 0, height: StyleSheet.hairlineWidth, backgroundColor: theme.line }} />
       ))}
     </>
   );
@@ -94,7 +103,7 @@ export function ChartPlaceholder({ label, message, action, onAction }: { readonl
       <View style={{ height: CHART_HEIGHT, marginTop: 6, alignItems: "center", justifyContent: "center", gap: 4 }}>
         <GridLines />
         {message === undefined ? null : <Txt variant="footnote" tone="text3" align="center">{message}</Txt>}
-        {action === undefined || onAction === undefined ? null : <Button type="tertiary" size="md" grow={false} label={action} onPress={onAction} />}
+        {action === undefined || onAction === undefined ? null : <TextAction label={action} onPress={onAction} />}
       </View>
       <Txt variant="caption" tone="text3" style={{ marginTop: 4 }}>{" "}</Txt>
     </View>
@@ -131,12 +140,14 @@ export function HistoryChart({
   const second = pairColor(theme, channel);
   const top = ceiling ?? Math.max(floor + 1e-6, ...buckets.map((bucket) => bucket.max), ...pair.map((bucket) => bucket.avg));
   const shapes = useMemo(() => geometry(buckets, pair, from, to, width, height, floor, top), [buckets, pair, from, to, width, height, floor, top]);
+  // A peak that reads the same as the top of the scale says nothing new.
+  const peak = shapes.peak === null || format(shapes.peak.max) === format(top) ? null : shapes.peak;
   return (
     <View>
       <View style={{ height: PEAK_HEIGHT }}>
-        {shapes.peak === null ? null : (
+        {peak === null ? null : (
           <View style={{ position: "absolute", left: Math.min(Math.max(shapes.peakX - 60, 0), Math.max(width - 120, 0)), width: 120 }}>
-            <Txt variant="caption" tone="text2" align="center" tabular>{`Peak ${format(shapes.peak.max)}`}</Txt>
+            <Txt variant="caption" tone="text2" align="center" tabular>{`Peak ${format(peak.max)}`}</Txt>
           </View>
         )}
       </View>
@@ -223,8 +234,8 @@ export interface Part {
   readonly display: string;
 }
 
-/** One bar split into parts, with a legend row per part under it: its swatch, its name, its size. */
-export function StackBar({ parts, total }: { readonly parts: ReadonlyArray<Part>; readonly total: number }) {
+/** One bar split into parts, with a legend row per part under it: its swatch, its name, its size. `live` false greys the sizes of a kept reading. */
+export function StackBar({ parts, total, live = true }: { readonly parts: ReadonlyArray<Part>; readonly total: number; readonly live?: boolean }) {
   const theme = useTheme();
   return (
     <View style={{ gap: 10, paddingVertical: 8 }}>
@@ -237,7 +248,7 @@ export function StackBar({ parts, total }: { readonly parts: ReadonlyArray<Part>
         <View key={part.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${part.label}, ${part.display}`}>
           <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: part.color, opacity: part.shade ?? 1 }} />
           <Txt variant="callout" tone="text2" style={{ flex: 1 }}>{part.label}</Txt>
-          <Txt variant="callout" tabular>{part.display}</Txt>
+          <Txt variant="callout" tone={live ? "text" : "text3"} tabular>{part.display}</Txt>
         </View>
       ))}
     </View>

@@ -28,7 +28,7 @@ export function History({ channel }: { readonly channel: Channel }) {
 function Body({ channel, status, range, onRetry }: { readonly channel: Channel; readonly status: Status; readonly range: Range; readonly onRetry: () => void }) {
   const def = CHANNELS[channel];
   if (status._tag === "loading") return <ChartPlaceholder label="Loading history" />;
-  if (status._tag === "offline") return <ChartPlaceholder label="History comes back with the Mac" />;
+  if (status._tag === "offline") return <ChartPlaceholder label="History comes back with your Mac" message="History comes back with your Mac" />;
   if (status._tag === "failed") return <ChartPlaceholder label="History didn't load" message="History didn't load" action="Try again" onAction={onRetry} />;
   if (status.data.buckets.length === 0) return <Empty icon="chartLine" title="Nothing logged yet" detail="Vitals on the Mac records history while it runs." />;
   return (

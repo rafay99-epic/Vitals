@@ -2,7 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useLastReading } from "@vitals/app/state/useVitals.ts";
 import { bytes, fixed } from "@vitals/app/state/vitals.ts";
 import type { CoreSample, LiveSample } from "@vitals/contracts";
-import { formatCelsius, formatPercent, formatRpm } from "@vitals/shared";
+import { formatCelsius, formatMinutes, formatPercent, formatRpm, type Precision } from "@vitals/shared";
 import type { Channel } from "@vitals/ui";
 import { createContext, type ReactNode, use, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
@@ -10,6 +10,7 @@ import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Empty, Grid, Row, Section } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
+import { HEAT, PRESSURE } from "../../lib/words.ts";
 import { channelColor, type Part, SparkGrid, type Spot, StackBar } from "./Chart.tsx";
 
 /** How current the numbers under a reading are: `shown` false shows `--`, `live` false shows kept ones in grey. */
@@ -28,13 +29,15 @@ type Stat = { readonly key: string; readonly value: string; readonly unit?: stri
 
 const reading = (key: string, value: number | null | undefined, digits = 0, unit = ""): Stat => ({ key, value: fixed(value, digits), unit: value === null || value === undefined ? undefined : unit });
 
-const byteItem = (key: string, value: number | null | undefined): Stat => {
-  const parts = bytes(value);
+/** A size; a live one (memory in use, swap) passes `fixed` so its decimal holds as it changes. */
+const byteItem = (key: string, value: number | null | undefined, precision: Precision = "trim"): Stat => {
+  const parts = bytes(value, 1, precision);
   return { key, value: parts.value, unit: parts.unit === "" ? undefined : parts.unit };
 };
 
+/** A live rate, decimal held: "3.0 MB/s". */
 const rateItem = (key: string, value: number | null | undefined): Stat => {
-  const parts = bytes(value);
+  const parts = bytes(value, 1, "fixed");
   return { key, value: parts.value, unit: parts.unit === "" ? undefined : `${parts.unit}/s` };
 };
 
@@ -43,12 +46,10 @@ const bytesText = (value: number): string => {
   return `${parts.value} ${parts.unit}`;
 };
 
-const rateText = (value: number): string => `${bytesText(value)}/s`;
-
-/** Watts with one decimal, and no ".0" on a whole number: "0 W", "4.2 W". */
-const wattsText = (watts: number): string => watts.toFixed(1).replace(/\.0$/, "");
-
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+const rateText = (value: number): string => {
+  const parts = bytes(value, 1, "fixed");
+  return `${parts.value} ${parts.unit}/s`;
+};
 
 /** Label over value, two to a row: the extra numbers for a reading. */
 function Stats({ items }: { readonly items: ReadonlyArray<Stat> }) {
@@ -86,11 +87,12 @@ type Place = (event: LayoutChangeEvent) => void;
 /** One core's label and value, with an empty slot where `Cores` draws its line. */
 function CoreCell({ label, value, onLayout, onSpark }: { readonly label: string; readonly value: number; readonly onLayout: Place; readonly onSpark: Place | undefined }) {
   const theme = useTheme();
+  const { live } = use(KeptReading);
   return (
     <View style={[styles.core, { borderBottomColor: theme.line }]} onLayout={onLayout} accessible accessibilityLabel={`Core ${label}, ${formatPercent(value)}`}>
       <Txt variant="caption" tone="text3" style={{ width: 28 }}>{label}</Txt>
       <View style={SPARK} onLayout={onSpark} />
-      <Txt variant="callout" tabular style={{ marginLeft: "auto" }}>{fixed(value)}</Txt>
+      <Txt variant="callout" tone={live ? "text" : "text3"} tabular style={{ marginLeft: "auto" }}>{fixed(value)}</Txt>
     </View>
   );
 }
@@ -108,6 +110,7 @@ const coreLabel = (cores: ReadonlyArray<CoreSample>, index: number): string => {
 function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
   const remote = useRemote();
   const theme = useTheme();
+  const { live } = use(KeptReading);
   const [cells, setCells] = useState<ReadonlyArray<Spot | undefined>>([]);
   const [offset, setOffset] = useState<Spot | null>(null);
   const place = (index: number) => (event: LayoutChangeEvent) => {
@@ -125,7 +128,7 @@ function Cores({ cores }: { readonly cores: ReadonlyArray<CoreSample> }) {
       {cores.map((core, index) => (
         <CoreCell key={core.id} label={coreLabel(cores, index)} value={core.percent} onLayout={place(index)} onSpark={index === 0 ? (event) => setOffset(spotOf(event)) : undefined} />
       ))}
-      <SparkGrid source={remote.live.cores} count={cores.length} cells={cells} offset={offset} color={channelColor(theme, "pulse")} width={SPARK.width} height={SPARK.height} max={100} />
+      <SparkGrid source={remote.live.cores} count={cores.length} cells={cells} offset={offset} color={live ? channelColor(theme, "pulse") : theme.text3} width={SPARK.width} height={SPARK.height} max={100} />
     </View>
   );
 }
@@ -153,14 +156,23 @@ function PulseDetail() {
   );
 }
 
+/** A vital's own hue while its reading is live, grey while it's kept. */
+const useHue = (channel: Channel): string => {
+  const theme = useTheme();
+  const { live } = use(KeptReading);
+  return live ? channelColor(theme, channel) : theme.text3;
+};
+
 function PressDetail() {
   const theme = useTheme();
+  const { live } = use(KeptReading);
+  const hue = useHue("press");
   const memory = useReading(memoryOf);
   if (memory === null) return <Stats items={[{ key: "Used", value: "--" }]} />;
   const parts: ReadonlyArray<Part> = [
-    { key: "app", label: "App memory", value: memory.appBytes, color: channelColor(theme, "press"), display: bytesText(memory.appBytes) },
-    { key: "wired", label: "Wired", value: memory.wiredBytes, color: channelColor(theme, "press"), shade: 0.6, display: bytesText(memory.wiredBytes) },
-    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: channelColor(theme, "press"), shade: 0.32, display: bytesText(memory.compressedBytes) },
+    { key: "app", label: "App memory", value: memory.appBytes, color: hue, display: bytesText(memory.appBytes) },
+    { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.6, display: bytesText(memory.wiredBytes) },
+    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: hue, shade: 0.32, display: bytesText(memory.compressedBytes) },
     { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: bytesText(memory.cachedBytes) },
     { key: "free", label: "Free", value: memory.freeBytes, color: theme.line2, display: bytesText(memory.freeBytes) },
   ];
@@ -168,37 +180,38 @@ function PressDetail() {
     <>
       <Stats
         items={[
-          byteItem("Used", memory.usedBytes),
-          { key: "Pressure", value: capital(memory.pressure), tone: memory.pressure === "normal" ? "text" : memory.pressure === "critical" ? "error" : "warning" },
-          byteItem("Swap", memory.swapUsedBytes),
+          byteItem("Used", memory.usedBytes, "fixed"),
+          { key: "Memory", value: PRESSURE[memory.pressure].word, tone: PRESSURE[memory.pressure].tone },
+          byteItem("Swap", memory.swapUsedBytes, "fixed"),
           byteItem("Total", memory.totalBytes),
         ]}
       />
       <Section title="Composition">
-        <StackBar parts={parts} total={memory.totalBytes} />
+        <StackBar parts={parts} total={memory.totalBytes} live={live} />
       </Section>
     </>
   );
 }
 
 function TempDetail() {
+  const { live } = use(KeptReading);
   const thermal = useReading(thermalOf);
   const sensors = thermal?.sensors ?? [];
   return (
     <>
       <Stats
         items={[
-          reading("CPU die", thermal?.cpuC, 0, "°C"),
+          reading("CPU", thermal?.cpuC, 0, "°C"),
           reading("GPU", thermal?.gpuC, 0, "°C"),
           reading("SSD", thermal?.storageC, 0, "°C"),
           reading("Battery", thermal?.batteryC, 0, "°C"),
-          { key: "Thermal pressure", value: thermal === null ? "--" : capital(thermal.state), tone: thermal?.state === "serious" ? "warning" : thermal?.state === "critical" ? "error" : "text" },
+          { key: "Heat", value: thermal === null ? "--" : HEAT[thermal.state].word, tone: thermal === null ? "text" : HEAT[thermal.state].tone },
         ]}
       />
       {sensors.length === 0 ? null : (
         <Section title="Sensors">
           {sensors.map((sensor) => (
-            <Row key={sensor.id} title={sensor.label} trailing={{ kind: "value", text: formatCelsius(sensor.celsius) }} />
+            <Row key={sensor.id} title={sensor.label} trailing={{ kind: "value", text: formatCelsius(sensor.celsius), tone: live ? "text" : "text3" }} />
           ))}
         </Section>
       )}
@@ -207,13 +220,14 @@ function TempDetail() {
 }
 
 function RespDetail() {
+  const { live } = use(KeptReading);
   const fans = useReading(fansOf);
   if (fans === null) return null;
   if (fans.length === 0) return <Empty icon="fan" title="This Mac is fanless" detail="Temperature still reports thermal pressure." />;
   return (
     <Section title="Fans">
       {fans.map((fan) => (
-        <Row key={fan.id} icon="fan" title={`Fan ${String(fan.id + 1)}`} detail={`${String(Math.round(fan.minRpm))} to ${String(Math.round(fan.maxRpm))} rpm`} trailing={{ kind: "value", text: formatRpm(fan.rpm) }} />
+        <Row key={fan.id} icon="fan" title={`Fan ${String(fan.id + 1)}`} detail={`${String(Math.round(fan.minRpm))} to ${String(Math.round(fan.maxRpm))} rpm`} trailing={{ kind: "value", text: formatRpm(fan.rpm), tone: live ? "text" : "text3" }} />
       ))}
     </Section>
   );
@@ -230,10 +244,10 @@ const batteryFlow = (watts: number | null | undefined, prefix = ""): Stat => {
   const word = watts !== null && watts !== undefined && watts > 0 ? "Charging" : "Draw";
   const key = prefix === "" ? word : `${prefix} ${word.toLowerCase()}`;
   if (watts === null || watts === undefined) return reading(key, watts);
-  return { key, value: wattsText(Math.abs(watts)), unit: "W" };
+  return { key, value: fixed(Math.abs(watts), 1), unit: "W" };
 };
 
-const timeLeft = (minutes: number | null): string => (minutes === null ? "--" : `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} m`);
+const timeLeft = (minutes: number | null): string => (minutes === null ? "--" : formatMinutes(minutes));
 
 function OxyDetail() {
   const battery = useReading(batteryOf);
@@ -282,6 +296,8 @@ function OxyDetail() {
 
 function EegDetail() {
   const theme = useTheme();
+  const { live } = use(KeptReading);
+  const hue = useHue("eeg");
   const gpu = useReading(gpuOf);
   const power = useReading(powerOf);
   const thermal = useReading(thermalOf);
@@ -302,14 +318,15 @@ function EegDetail() {
       {gpu === null || gpu.memoryUsedBytes === null ? null : (
         <Section title="GPU memory">
           {total === undefined ? (
-            <Row title="In use" trailing={{ kind: "value", text: bytesText(gpu.memoryUsedBytes) }} />
+            <Row title="In use" trailing={{ kind: "value", text: bytesText(gpu.memoryUsedBytes), tone: live ? "text" : "text3" }} />
           ) : (
             <StackBar
               parts={[
-                { key: "used", label: "In use", value: gpu.memoryUsedBytes, color: channelColor(theme, "eeg"), display: bytesText(gpu.memoryUsedBytes) },
+                { key: "used", label: "In use", value: gpu.memoryUsedBytes, color: hue, display: bytesText(gpu.memoryUsedBytes) },
                 { key: "free", label: "Available", value: Math.max(0, total - gpu.memoryUsedBytes), color: theme.line2, display: bytesText(Math.max(0, total - gpu.memoryUsedBytes)) },
               ]}
               total={total}
+              live={live}
             />
           )}
         </Section>
@@ -336,20 +353,19 @@ function DripDetail() {
 }
 
 function TeleDetail() {
+  const { live } = use(KeptReading);
   const network = useReading(networkOf);
   const wifi = network?.wifi;
   const links = network?.links ?? [];
+  const primary = network?.primaryInterface ?? null;
+  // The connection the Mac uses by its plain name ("Wi-Fi"), not its interface ("en0").
+  const using = primary === null ? "--" : (links.find((link) => link.name === primary)?.label ?? primary);
   return (
     <>
-      <Stats
-        items={[
-          rateItem("Down", network?.inBytesPerSec),
-          rateItem("Up", network?.outBytesPerSec),
-          { key: "Interface", value: network?.primaryInterface ?? "--" },
-          byteItem("Down since start", network?.totalInBytes),
-          byteItem("Up since start", network?.totalOutBytes),
-        ]}
-      />
+      <Stats items={[rateItem("Down", network?.inBytesPerSec), rateItem("Up", network?.outBytesPerSec), { key: "Using", value: using }]} />
+      <Section title="Since the Mac started">
+        <Stats items={[byteItem("Down", network?.totalInBytes), byteItem("Up", network?.totalOutBytes)]} />
+      </Section>
       {wifi === undefined ? null : (
         <Section title={wifi.ssid === undefined ? "Wi-Fi" : `Wi-Fi: ${wifi.ssid}`}>
           <Stats
@@ -363,13 +379,13 @@ function TeleDetail() {
         </Section>
       )}
       {links.length === 0 ? null : (
-        <Section title="Links">
+        <Section title="Connections">
           {links.map((link) => (
             <Row
               key={link.name}
               title={link.label}
-              detail={link.active ? `${link.name} · up ${rateText(link.outBytesPerSec)}` : link.name}
-              trailing={{ kind: "value", text: link.active ? `down ${rateText(link.inBytesPerSec)}` : "Idle" }}
+              detail={link.active ? `Up ${rateText(link.outBytesPerSec)}` : undefined}
+              trailing={{ kind: "value", text: link.active ? `Down ${rateText(link.inBytesPerSec)}` : "Idle", tone: live && link.active ? "text" : "text3" }}
             />
           ))}
         </Section>
@@ -380,6 +396,8 @@ function TeleDetail() {
 
 function DiskDetail() {
   const theme = useTheme();
+  const { live } = use(KeptReading);
+  const hue = useHue("disk");
   const disk = useReading(diskOf);
   const health = disk?.health;
   const free = disk?.freeBytes;
@@ -391,10 +409,11 @@ function DiskDetail() {
         <Section title={disk?.volume ?? "Startup disk"}>
           <StackBar
             parts={[
-              { key: "used", label: "Used", value: total - free, color: channelColor(theme, "disk"), display: bytesText(total - free) },
+              { key: "used", label: "Used", value: total - free, color: hue, display: bytesText(total - free) },
               { key: "free", label: "Free", value: free, color: theme.line2, display: bytesText(free) },
             ]}
             total={total}
+            live={live}
           />
         </Section>
       )}

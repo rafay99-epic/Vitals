@@ -20,10 +20,11 @@ const SPAN: Record<Range, number> = { "1h": 3_600_000, "24h": 86_400_000, "7d": 
 
 const QUARTERS = [0, 1, 2, 3];
 
+/** The words under a history chart's time axis, oldest first, ending at "Now". */
 export const LABELS: Record<Range, (from: number) => ReadonlyArray<string>> = {
-  "1h": () => ["-60m", "-45m", "-30m", "-15m", "now"],
-  "24h": (from) => [...QUARTERS.map((quarter) => new Date(from + (quarter * SPAN["24h"]) / 4).toLocaleTimeString([], { hour: "numeric" })), "now"],
-  "7d": (from) => [...QUARTERS.map((quarter) => new Date(from + (quarter * SPAN["7d"]) / 4).toLocaleDateString([], { weekday: "short" })), "now"],
+  "1h": () => ["60 min", "45 min", "30 min", "15 min", "Now"],
+  "24h": (from) => [...QUARTERS.map((quarter) => new Date(from + (quarter * SPAN["24h"]) / 4).toLocaleTimeString([], { hour: "numeric" })), "Now"],
+  "7d": (from) => [...QUARTERS.map((quarter) => new Date(from + (quarter * SPAN["7d"]) / 4).toLocaleDateString([], { weekday: "short" })), "Now"],
 };
 
 const LOADING: Status = { _tag: "loading" };

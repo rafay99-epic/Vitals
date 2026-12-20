@@ -53,7 +53,7 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null) {
     const canEnd = access.destructive && row.group !== "protected";
     return (
       <>
-        <SheetTitle title={row.name} detail={`${GROUP_NAME[row.group]} · ${usage(row)} · pid ${String(row.pid)}`} />
+        <SheetTitle title={row.name} detail={`${GROUP_NAME[row.group]} · ${usage(row)}`} />
         {row.group === "protected" ? <Note>macOS needs this one. Vitals does not pause, slow or quit it.</Note> : null}
         {row.group !== "protected" && !access.operate ? <Note>{WATCH_ONLY}</Note> : null}
         <List>
@@ -143,7 +143,7 @@ export function appSheet(app: RunningApp, row: ProcessRow | null) {
         {access.operate ? null : <Note>{WATCH_ONLY}</Note>}
         <List>
           {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running out of sight" onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
-          {access.operate && !isProtected ? (
+          {access.destructive && !isProtected ? (
             <Row icon="xCircle" iconTone={theme.error} title="Quit" titleTone="error" onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => void send(remote, { _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
           ) : null}
           {access.destructive && !isProtected ? (

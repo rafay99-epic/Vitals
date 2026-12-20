@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { formatBytes, formatPercent, newId, RingBuffer, uuidv7 } from "../src/index.ts";
+import { byteParts, formatBytes, formatCelsius, formatMinutes, formatPercent, formatWatts, newId, RingBuffer, uuidv7 } from "../src/index.ts";
 
 describe("format", () => {
   test("bytes scale through units and reject junk", () => {
@@ -21,6 +21,36 @@ describe("format", () => {
     expect(formatBytes(99.96 * 1024 ** 2)).toBe("100 MB");
     expect(formatBytes(150.4 * 1024 ** 3)).toBe("150 GB");
     expect(formatBytes(3.14 * 1024 ** 3, 0)).toBe("3 GB");
+  });
+
+  test("live byte readings keep one decimal so they never jump width", () => {
+    expect(byteParts(3 * 1024 ** 2, 1, "fixed")).toEqual({ value: "3.0", unit: "MB" });
+    expect(byteParts(5.1 * 1024 ** 2, 1, "fixed")).toEqual({ value: "5.1", unit: "MB" });
+    expect(byteParts(820 * 1024 ** 2, 1, "fixed")).toEqual({ value: "820", unit: "MB" });
+    expect(byteParts(512, 1, "fixed")).toEqual({ value: "512", unit: "B" });
+    expect(byteParts(3 * 1024 ** 2)).toEqual({ value: "3", unit: "MB" });
+  });
+
+  test("watts: a scale trims, a live value keeps one decimal", () => {
+    expect(formatWatts(0)).toBe("0 W");
+    expect(formatWatts(4.2)).toBe("4.2 W");
+    expect(formatWatts(4)).toBe("4 W");
+    expect(formatWatts(23.4)).toBe("23 W");
+    expect(formatWatts(4, "fixed")).toBe("4.0 W");
+    expect(formatWatts(12.46, "fixed")).toBe("12.5 W");
+    expect(formatWatts(null)).toBe("--");
+  });
+
+  test("temperature reads one way", () => {
+    expect(formatCelsius(68.6)).toBe("69 °C");
+    expect(formatCelsius(null)).toBe("--");
+  });
+
+  test("minutes read as hours and minutes", () => {
+    expect(formatMinutes(45)).toBe("45 min");
+    expect(formatMinutes(180)).toBe("3 h");
+    expect(formatMinutes(190)).toBe("3 h 10 min");
+    expect(formatMinutes(0)).toBe("0 min");
   });
 });
 

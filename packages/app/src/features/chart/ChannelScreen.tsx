@@ -28,7 +28,7 @@ function ChannelBody({ channel }: { readonly channel: Channel }) {
         <Serif size="state" italic tone={channel} accessibilityRole="header">
           {titleOf(channel)}
         </Serif>
-        <Mono className="mt-1">{`${spec.label} · ${def.context}`}</Mono>
+        <Mono className="mt-1">{`${spec.label} · ${def.context(null)}`}</Mono>
       </View>
       <View className="flex-row items-baseline gap-4 px-[22px] pb-2">
         <Serif size="xl2" tone={signal ? channel : "mute"}>

@@ -1,28 +1,30 @@
-import { useFocusEffect } from "@react-navigation/native";
+import { type RouteProp, useFocusEffect, useRoute } from "@react-navigation/native";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { useSignal } from "@vitals/app/state/useVitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActivityIndicator, RefreshControl, ScrollView, View } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
 import { Banner, Empty, Row, SearchField, Section, Segmented } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
+import { pinnedHeight } from "../../kit/toast.tsx";
+import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
+import { GROUP } from "../alerts/groups.ts";
 import { appSheet, EMULATOR_KIND, emulatorSheet, processSheet, usage } from "./ProcessSheets.tsx";
 
 type GroupKey = "apps" | ProcessGroupId;
 type SortBy = "cpu" | "memory";
 
+const GROUP_ORDER: ReadonlyArray<ProcessGroupId> = ["agents", "emulators", "devServers", "browsers", "other", "protected"];
+
+/** Open apps first, then each process group under the one name and icon every screen uses for it. */
 const GROUPS: ReadonlyArray<{ readonly key: GroupKey; readonly label: string; readonly icon: IconName }> = [
   { key: "apps", label: "Open apps", icon: "appWindow" },
-  { key: "agents", label: "Agents", icon: "sparkle" },
-  { key: "emulators", label: "Emulators", icon: "deviceMobile" },
-  { key: "devServers", label: "Dev servers", icon: "terminalWindow" },
-  { key: "browsers", label: "Browsers", icon: "globe" },
-  { key: "other", label: "Background", icon: "gearSix" },
-  { key: "protected", label: "System", icon: "shieldCheck" },
+  ...GROUP_ORDER.map((key) => ({ key, label: GROUP[key].name, icon: GROUP[key].icon })),
 ];
 
 const SORTS: ReadonlyArray<{ readonly value: SortBy; readonly label: string }> = [
@@ -32,8 +34,6 @@ const SORTS: ReadonlyArray<{ readonly value: SortBy; readonly label: string }> =
 
 const COLLAPSED = 5;
 const APPS_EVERY_MS = 10_000;
-/** Rows hold their places at most this long while values change under them. */
-const RESORT_MS = 10_000;
 /** How long the first load may spin before it says the Mac hasn't answered. */
 const FIRST_LOAD_MS = 3_000;
 
@@ -111,20 +111,36 @@ function ItemRow({ item, icon, disabled }: { readonly item: Item; readonly icon:
   return <Row icon={icon} title={item.name} detail={detail} detailTone={row?.paused === true && !disabled ? "warning" : "text3"} onPress={open} disabled={disabled} />;
 }
 
+/**
+ * Every open app and process by group. Opens sorted or filtered when a screen passes `sortBy` or `query`. Rows keep
+ * their places while values change; they re-sort on focus, on a sort change and on pull to refresh.
+ */
 export function AppsScreen() {
   const remote = useRemote();
   const theme = useTheme();
-  const [sortBy, setSortBy] = useState<SortBy>("cpu");
+  const pinned = useStore(pinnedHeight);
+  const params = useRoute<RouteProp<{ readonly Apps: AppsParams }, "Apps">>().params;
+  const [sortBy, setSortBy] = useState<SortBy>(params?.sortBy ?? "cpu");
   const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
   const [apps, setApps] = useState<AppsSnapshot | null>(null);
   const [appsFailed, setAppsFailed] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(params?.query ?? "");
+  const [opened, setOpened] = useState(params);
+  const [refreshing, setRefreshing] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<GroupKey>>(new Set());
   const [reload, setReload] = useState(0);
   const [round, setRound] = useState(0);
   const [kept, setKept] = useState<{ readonly round: number; readonly order: Order }>({ round: -1, order: new Map() });
   const [slowAt, setSlowAt] = useState<number | null>(null);
   const signal = useSignal();
+
+  // Opened again with new params (another alert, another program): take its sort and filter.
+  if (opened !== params) {
+    setOpened(params);
+    if (params?.sortBy !== undefined) setSortBy(params.sortBy);
+    if (params?.query !== undefined) setQuery(params.query);
+    setRound((last) => last + 1);
+  }
 
   useFocusEffect(useCallback(() => remote.connection.watch((client) => client["processes.watch"]({ sortBy, limit: 200 }), setSnapshot), [remote, sortBy]));
   useFocusEffect(
@@ -150,14 +166,7 @@ export function AppsScreen() {
       };
     }, [remote]),
   );
-  useFocusEffect(
-    useCallback(() => {
-      const next = () => setRound((last) => last + 1);
-      next();
-      const timer = setInterval(next, RESORT_MS);
-      return () => clearInterval(timer);
-    }, []),
-  );
+  useFocusEffect(useCallback(() => setRound((last) => last + 1), []));
 
   const hasData = snapshot !== null || apps !== null;
   // The first load spins only while the Mac answers, and only for a few seconds; Try again starts it over.
@@ -188,6 +197,16 @@ export function AppsScreen() {
     remote.connection.wake("manual");
     setReload((last) => last + 1);
   };
+  const refresh = () => {
+    if (!signal) return;
+    setRefreshing(true);
+    setRound((last) => last + 1);
+    void remote.connection.call((client) => client["apps.list"]({})).then((result) => {
+      if (result.ok) setApps(result.value);
+      setAppsFailed(!result.ok);
+      setRefreshing(false);
+    });
+  };
 
   return (
     <ScrollView
@@ -195,13 +214,15 @@ export function AppsScreen() {
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120, gap: 8 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} enabled={signal} tintColor={theme.text3} colors={[theme.text2]} progressBackgroundColor={theme.surface2} />}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120 + pinned, gap: 8 }}
     >
       <Reach />
-      <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" />
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" disabled={!signal} />
       <Segmented
         options={SORTS}
         value={sortBy}
+        disabled={!signal}
         onChange={(next) => {
           setSortBy(next);
           setRound((last) => last + 1);
@@ -214,6 +235,7 @@ export function AppsScreen() {
         </View>
       ) : null}
       {waiting && slow ? <Empty icon="appWindow" title="Your Mac hasn't sent its apps yet" action="Try again" onAction={tryAgain} /> : null}
+      {!signal && !hasData ? <Empty icon="appWindow" title="Apps show when your Mac is back" /> : null}
       {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
       {sections.map(({ group, all, shown }) => (
         <Section

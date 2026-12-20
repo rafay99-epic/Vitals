@@ -42,6 +42,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const freshness = useFreshness(now);
   const kept = useLastReading(def.reading);
   const keptPair = useLastReading(def.pair?.reading ?? NO_PAIR);
+  const context = useLastReading(def.context);
   const signal = useSignal();
   const memory = useConnection(memoryOf);
   const Details = CHANNEL_DETAILS[channel];
@@ -58,16 +59,16 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
     <Screen>
       <Reach />
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }} accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
-        <Txt variant="display" tabular style={{ color: live && shown ? channelColor(theme, channel) : theme.textDisabled }}>{shown ? reading.value : "--"}</Txt>
+        <Txt variant="display" tabular style={{ color: live && shown ? channelColor(theme, channel) : theme.text3 }}>{shown ? reading.value : "--"}</Txt>
         {shown && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
         {showPair && def.pair !== undefined ? (
           <View style={{ marginLeft: 14 }}>
-            <Txt variant="bodyStrong" tabular style={{ color: live ? (pairColor(theme, channel) ?? theme.text2) : theme.textDisabled }}>{`${pair.value} ${pair.unit}`}</Txt>
+            <Txt variant="bodyStrong" tabular style={{ color: live ? (pairColor(theme, channel) ?? theme.text2) : theme.text3 }}>{`${pair.value} ${pair.unit}`}</Txt>
             <Txt variant="caption" tone="text3">{def.pair.label}</Txt>
           </View>
         ) : null}
       </View>
-      <Txt variant="footnote" tone="text3">{line ?? def.context}</Txt>
+      <Txt variant="footnote" tone="text3">{line ?? context}</Txt>
       <View style={{ paddingVertical: 8 }}>
         <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={64} min={def.min} max={channel === "press" ? memory : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
       </View>

@@ -20,7 +20,7 @@ import { Banner, Grid, Notice, Row, Screen, Section, Segmented, StatusLine, type
 import { type Theme, useTheme } from "../../kit/theme.ts";
 import { useMacReset } from "../../lib/macReset.ts";
 import { alertTitle, send, useAccess, useMac } from "../../lib/remote.ts";
-import type { MacStackParams } from "../../navigation.ts";
+import { type MacStackParams, navigationRef } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
 import { LinkSheet } from "../files/SendSheets.tsx";
 import { sheet } from "../../kit/sheet.tsx";
@@ -28,7 +28,8 @@ import { ago, shows } from "./freshness.ts";
 
 type Props = NativeStackScreenProps<MacStackParams, "Mac">;
 
-type Accent = keyof Theme["chart"] | "info";
+/** A tile's icon color: its vital's hue, or plain grey for Disk, which has no vital hue of its own. */
+type Accent = keyof Theme["chart"] | "text2";
 
 type TileDef = { readonly channel: Channel; readonly icon: IconName; readonly accent: Accent };
 
@@ -38,7 +39,7 @@ const TILES: ReadonlyArray<TileDef> = [
   { channel: "press", icon: "memory", accent: "memory" },
   { channel: "temp", icon: "thermometerSimple", accent: "temperature" },
   { channel: "tele", icon: "wifiHigh", accent: "network" },
-  { channel: "disk", icon: "hardDrives", accent: "info" },
+  { channel: "disk", icon: "hardDrives", accent: "text2" },
   { channel: "resp", icon: "fan", accent: "fans" },
   { channel: "oxy", icon: "batteryHigh", accent: "battery" },
 ];
@@ -47,13 +48,13 @@ const TILES: ReadonlyArray<TileDef> = [
 type MiniDef = { readonly label: string; readonly reading: (sample: LiveSample | null) => Reading } & ({ readonly channel: Channel } | { readonly screen: "Disk" });
 
 const MINIS: ReadonlyArray<MiniDef> = [
-  { label: "Power", channel: "drip", reading: CHANNELS.drip.reading },
-  { label: "Swap", channel: "press", reading: (sample) => bytes(sample?.memory?.swapUsedBytes) },
+  { label: "Power draw", channel: "drip", reading: CHANNELS.drip.reading },
+  { label: "Swap", channel: "press", reading: (sample) => bytes(sample?.memory?.swapUsedBytes, 1, "fixed") },
   { label: "Wi-Fi", channel: "tele", reading: (sample) => ({ value: fixed(sample?.network?.wifiRssi), unit: typeof sample?.network?.wifiRssi === "number" ? "dBm" : "" }) },
   { label: "Free", screen: "Disk", reading: (sample) => bytes(sample?.disk?.freeBytes, 0) },
 ];
 
-const accentOf = (theme: Theme, accent: Accent): string => (accent === "info" ? theme.info : theme.chart[accent]);
+const accentOf = (theme: Theme, accent: Accent): string => (accent === "text2" ? theme.text2 : theme.chart[accent]);
 
 const fansOf = (sample: LiveSample | null): boolean | null => (sample?.fans === undefined ? null : sample.fans.length > 0);
 const batteryOf = (sample: LiveSample | null): boolean | null => (sample?.battery === undefined ? null : sample.battery !== null);
@@ -79,7 +80,7 @@ function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly 
       label={CHANNELS[def.channel].label}
       value={shown ? reading.value : "--"}
       unit={shown && reading.unit !== "" ? reading.unit : undefined}
-      accent={live ? accentOf(theme, def.accent) : theme.textDisabled}
+      accent={accentOf(theme, def.accent)}
       dim={!live}
       onPress={() => onOpen(def.channel)}
     />
@@ -90,7 +91,7 @@ function Mini({ def, freshness, onOpen }: { readonly def: MiniDef; readonly fres
   const reading = useLastReading(def.reading);
   const text = shows(freshness) && reading.value !== "--" ? `${reading.value}${reading.unit === "" ? "" : ` ${reading.unit}`}` : "--";
   const live = freshness.kind === "live";
-  return <Row title={def.label} titleTone={live ? "text" : "text3"} trailing={{ kind: "value", text, tone: live ? "text2" : "text3" }} accessibilityLabel={readingLabel(def.label, text)} onPress={() => onOpen(def)} />;
+  return <Row title={def.label} titleTone={live ? "text" : "text3"} trailing={{ kind: "value", text, tone: live ? "text" : "text3" }} accessibilityLabel={readingLabel(def.label, text)} onPress={() => onOpen(def)} />;
 }
 
 const HOUR = 3_600_000;
@@ -155,7 +156,7 @@ function Power({ live, who }: { readonly live: boolean; readonly who: string }) 
   const theme = useTheme();
   const confirm = (ending: Ending) => {
     const spec = ENDINGS[ending];
-    Alert.alert(spec.title(who), `Open apps may ask to save first. You have ${String(GRACE_SECONDS)} seconds to cancel.`, [
+    Alert.alert(spec.title(who), `Open apps may ask to save first. A Cancel bar shows for ${String(GRACE_SECONDS)} seconds.`, [
       { text: "Cancel", style: "cancel" },
       { text: spec.action, style: "destructive", onPress: () => void send(remote, spec.command, null) },
     ]);
@@ -176,10 +177,17 @@ function Control({ live }: { readonly live: boolean }) {
   const audio = useStore(remote.events.audio);
   const navigation = useNavigation<NativeStackNavigationProp<MacStackParams>>();
   const muted = audio?.muted === true;
+  const unheard = (audio?.muted ?? null) === null;
   return (
     <Section title="Control" meta={live ? undefined : OFFLINE}>
-      <Row icon={muted ? "speakerSlash" : "speakerHigh"} title="Mute" disabled={!live || !access.operate || (audio?.muted ?? null) === null} trailing={{ kind: "switch", on: muted && live, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }} />
-      <Row icon="speakerHigh" title="Find my Mac" detail="Plays a sound" disabled={!live || !access.operate} onPress={() => void send(remote, { _tag: "Locate" }, "Playing a sound on your Mac")} />
+      <Row
+        icon={muted ? "speakerSlash" : "speakerHigh"}
+        title="Mute"
+        detail={live && unheard ? "Your Mac hasn't reported its sound" : undefined}
+        disabled={!live || !access.operate || unheard}
+        trailing={{ kind: "switch", on: muted && live, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }}
+      />
+      <Row icon="broadcast" title="Find my Mac" detail="Plays a sound" disabled={!live || !access.operate} onPress={() => void send(remote, { _tag: "Locate" }, "Playing a sound on your Mac")} />
       <Row icon="link" title="Open a link" disabled={!live || !access.operate} trailing={{ kind: "chevron" }} onPress={() => sheet.open(LinkSheet)} />
       <Row icon="appWindow" title="Apps" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
       <Row icon="terminalWindow" title="Terminal" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
@@ -191,7 +199,12 @@ const UNDO = { command: { _tag: "UndoCalm" }, done: "Back to normal priority" } 
 
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-/** The Mac's open alert, calmed straight from here after a native confirm. */
+/** Opens the Alerts tab, where an alert's whole story is. */
+const openAlerts = (): void => {
+  if (navigationRef.isReady()) navigationRef.navigate("AlertsTab", { screen: "Alerts" });
+};
+
+/** The Mac's open alert, calmed straight from here after a native confirm. The row itself opens Alerts. */
 function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: number }) {
   const remote = useRemote();
   const access = useAccess();
@@ -202,7 +215,7 @@ function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: nu
   const extra = more > 0 ? ` · ${String(more)} more` : "";
   const title = alertTitle(alert);
   if (calmed) {
-    return <Notice icon="checkCircle" tone="success" title={`Calmed · ${title}`} detail={`Nothing was closed${extra}`} {...(access.operate ? { action: "Undo", onAction: () => void send(remote, UNDO.command, UNDO.done) } : {})} />;
+    return <Notice icon="checkCircle" tone="success" title={`Calmed · ${title}`} detail={`Nothing was closed${extra}`} onPress={openAlerts} {...(access.operate ? { action: "Undo", onAction: () => void send(remote, UNDO.command, UNDO.done) } : {})} />;
   }
   const calm = () =>
     Alert.alert("Calm it down?", `${sentence(alert.plan.summary)}. Nothing is closed, and Undo puts it all back.`, [
@@ -222,16 +235,25 @@ function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: nu
       tone={alert.severity === "critical" ? "error" : "warning"}
       title={title}
       detail={`${alert.summary}${extra}`}
+      onPress={openAlerts}
       {...(canCalm ? { action: busy ? "Calming" : "Calm it down", onAction: calm, busy } : {})}
     />
   );
 }
 
-/** What needs attention first: a Mac with a new key, the Mac's open alert, or why the Mac can't be reached. */
+/** While the Mac can't be reached, its last open alert stays, plainly marked as what it last said. */
+function KeptAlert({ alert, more }: { readonly alert: MacAlert; readonly more: number }) {
+  const remote = useRemote();
+  const heard = useStore(remote.live.readingAt);
+  const extra = more > 0 ? ` · ${String(more)} more` : "";
+  return <Notice icon="clock" tone="neutral" title={`Last known · ${alertTitle(alert)}`} detail={`As of ${formatClock(heard ?? alert.raisedAt)}${extra}`} onPress={openAlerts} />;
+}
+
+/** What needs attention first: a Mac with a new key, why the Mac can't be reached, then its open alert (or the last one it sent). */
 function Attention() {
   const remote = useRemote();
   const alerts = useStore(remote.events.alerts);
-  const ready = useStore(remote.connection.state)._tag === "Ready";
+  const signal = useSignal();
   const reset = useMacReset();
   if (reset !== null) {
     return (
@@ -251,8 +273,12 @@ function Attention() {
     );
   }
   const first = alerts.find((alert) => alert.severity === "critical") ?? alerts[0];
-  if (ready && first !== undefined) return <AlertRow alert={first} more={alerts.length - 1} />;
-  return <Reach />;
+  return (
+    <>
+      <Reach />
+      {first === undefined ? null : signal ? <AlertRow alert={first} more={alerts.length - 1} /> : <KeptAlert alert={first} more={alerts.length - 1} />}
+    </>
+  );
 }
 
 /**

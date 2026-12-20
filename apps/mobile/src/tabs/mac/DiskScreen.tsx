@@ -8,9 +8,9 @@ import { useLatest, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { DiskCategoryId, DiskReport, LiveSample } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import { Empty, MeterRow, Note, Notice, Progress, Screen, Section } from "../../kit/parts.tsx";
+import { Empty, MeterRow, Note, Notice, Progress, Screen, Section, TextAction } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
@@ -121,9 +121,11 @@ const useReachable = (): { readonly signal: boolean; readonly reachable: boolean
   return { signal, reachable: signal && !unanswered };
 };
 
-const sizedLine = (report: DiskReport | null, reachable: boolean, now: number): string => {
+/** The line under the free space: how current the folder sizes are, or that the connected Mac didn't send them. */
+const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolean, now: number): string => {
+  if (signal && !reachable) return "Folder sizes unknown";
   if (report !== null && report.sizing !== null) return "Sizing your folders";
-  if (report === null || report.sizedAt === null) return "Not sized yet";
+  if (report === null || report.sizedAt === null) return "Folder sizes show here after the first sizing.";
   return reachable ? `Sized ${sizedAgo(report.sizedAt, now)}` : `Sized at ${formatClock(report.sizedAt)}`;
 };
 
@@ -148,7 +150,6 @@ export function DiskScreen({ navigation }: Props) {
   const sizing = report?.sizing ?? null;
   const rows = report === null ? [] : diskRows(report);
   const biggest = biggestOf(rows.map((row) => row.bytes));
-  const canSize = reachable && sizing === null;
   const sizedAt = report?.sizedAt ?? null;
   const listMeta = !reachable && sizedAt !== null ? `From ${formatClock(sizedAt)}` : undefined;
 
@@ -158,18 +159,16 @@ export function DiskScreen({ navigation }: Props) {
     <Screen>
       <Reach />
       {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Couldn't get folder sizes" detail="Your Mac is connected but didn't send them." action="Try again" onAction={retry} /> : null}
-      <Txt variant="hero" tone={tone} tabular>{shownFree === null ? "--" : `${sizeText(shownFree)} free`}</Txt>
+      <Txt variant="hero" tone={tone} tabular style={{ marginTop: 16 }}>{shownFree === null ? "--" : `${sizeText(shownFree)} free`}</Txt>
       <View style={styles.between}>
-        <Txt variant="footnote" tone="text3">{sizedLine(report, reachable, now)}</Txt>
-        <Pressable onPress={sizeNow} disabled={!canSize} hitSlop={12} accessibilityRole="button" accessibilityState={{ disabled: !canSize }}>
-          <Txt variant="label" tone={canSize ? "brandText" : "textDisabled"}>Size now</Txt>
-        </Pressable>
+        <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{sizedLine(report, signal, reachable, now)}</Txt>
+        {reachable ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
       </View>
       <View style={styles.bar}>
         <Progress value={used === null || shownTotal === null || shownTotal <= 0 ? 0 : used / shownTotal} tone={liveSpace ? theme.text : theme.text3} />
         <View style={styles.between}>
-          <Txt variant="footnote" tone="text2" tabular>{`${sizeText(used)} used`}</Txt>
-          <Txt variant="footnote" tone="text2" tabular>{`${sizeText(shownFree)} free`}</Txt>
+          <Txt variant="footnote" tone={liveSpace ? "text2" : "text3"} tabular>{`${sizeText(used)} used`}</Txt>
+          <Txt variant="footnote" tone={liveSpace ? "text2" : "text3"} tabular>{`of ${sizeText(shownTotal)}`}</Txt>
         </View>
       </View>
       {report === null ? null : (

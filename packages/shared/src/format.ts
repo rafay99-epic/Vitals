@@ -2,16 +2,22 @@ const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 
 export type ByteUnit = (typeof BYTE_UNITS)[number];
 
-/** A number as sizes read: whole from 100 up, else up to `digits` decimals, never a trailing ".0" ("820", "3.1", "12"). */
-const scaled = (value: number, digits: number): string => {
+/**
+ * How a number keeps its decimals. `trim` (sizes, scale labels) drops a trailing ".0": "820", "3.1", "12".
+ * `fixed` (live readings) always shows them, so a number that changes every second never jumps width: "3.0", "5.1".
+ */
+export type Precision = "trim" | "fixed";
+
+/** A number as sizes read: whole from 100 up, else `digits` decimals, trimmed or fixed. */
+const scaled = (value: number, digits: number, precision: Precision): string => {
   const text = value.toFixed(value >= 100 ? 0 : digits);
-  return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
+  return precision === "fixed" || !text.includes(".") ? text : text.replace(/\.?0+$/, "");
 };
 
 /** A positive byte count in its unit: `{ value: "3.1", unit: "GB" }`. Callers handle zero and missing values. */
-export const byteParts = (bytes: number, digits = 1): { readonly value: string; readonly unit: ByteUnit } => {
+export const byteParts = (bytes: number, digits = 1, precision: Precision = "trim"): { readonly value: string; readonly unit: ByteUnit } => {
   const exponent = Math.max(0, Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), BYTE_UNITS.length - 1));
-  return { value: scaled(bytes / 1024 ** exponent, exponent === 0 ? 0 : digits), unit: BYTE_UNITS[exponent] ?? "B" };
+  return { value: scaled(bytes / 1024 ** exponent, exponent === 0 ? 0 : digits, precision), unit: BYTE_UNITS[exponent] ?? "B" };
 };
 
 /** "820 MB", "3.1 GB", "0 B" for nothing or junk. */
@@ -26,10 +32,14 @@ export const formatRate = (bytesPerSec: number): string => `${formatBytes(bytesP
 export const formatPercent = (value: number | null, digits = 0): string =>
   value === null ? "--" : `${value.toFixed(digits)}%`;
 
-export const formatCelsius = (value: number | null): string => (value === null ? "--" : `${Math.round(value)}°C`);
+/** "69 °C": the one way a temperature reads. */
+export const formatCelsius = (value: number | null): string => (value === null ? "--" : `${String(Math.round(value))} °C`);
 
-export const formatWatts = (value: number | null): string =>
-  value === null ? "--" : `${value.toFixed(value < 10 ? 1 : 0)} W`;
+/** "0 W", "4.2 W", "12 W" for a scale; `fixed` for a live value, one decimal always: "4.0 W", "12.5 W". */
+export const formatWatts = (value: number | null, precision: Precision = "trim"): string => {
+  if (value === null) return "--";
+  return `${precision === "fixed" ? value.toFixed(1) : scaled(value, value < 10 ? 1 : 0, "trim")} W`;
+};
 
 export const formatRpm = (value: number | null): string => (value === null ? "--" : `${Math.round(value)} rpm`);
 
@@ -38,3 +48,12 @@ export const formatClock = (epochMs: number): string =>
 
 export const formatDateTime = (epochMs: number): string =>
   new Date(epochMs).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** "45 min", "3 h", "3 h 10 min": a span of minutes as it reads. */
+export const formatMinutes = (minutes: number): string => {
+  const whole = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(whole / 60);
+  const rest = whole % 60;
+  if (hours === 0) return `${String(rest)} min`;
+  return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
+};

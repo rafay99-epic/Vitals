@@ -42,13 +42,21 @@ export interface ChannelDef {
   readonly ceiling: number | undefined;
   readonly elevated: (sample: LiveSample | null) => boolean;
   readonly rules: ReadonlyArray<AlertRuleKind>;
-  readonly context: string;
+  /** The grey line under the reading's big number, from the same sample. */
+  readonly context: (sample: LiveSample | null) => string;
   readonly pair?: PairDef;
 }
 
+/** A live rate keeps its decimal, so it never jumps between "3 MB/s" and "5.1 MB/s". */
 const rate = (value: number | null | undefined): Reading => {
-  const parts = bytes(value);
+  const parts = bytes(value, 1, "fixed");
   return { value: parts.value, unit: parts.unit === "" ? "" : `${parts.unit}/s` };
+};
+
+/** The fastest fan: what the Fans reading shows when the Mac has several. */
+const fastestRpm = (sample: LiveSample | null): number | null => {
+  const fans = sample?.fans ?? [];
+  return fans.length === 0 ? null : Math.max(...fans.map((fan) => fan.rpm));
 };
 
 const percent = (value: number | null | undefined): Reading => ({ value: fixed(value), unit: value === null || value === undefined ? "" : "%" });
@@ -67,7 +75,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: 100,
     elevated: (sample) => (sample?.cpu?.overall ?? 0) > 75,
     rules: ["cpuSaturated"],
-    context: "Load across every core",
+    context: () => "Load across every core",
   },
   press: {
     label: "Memory",
@@ -82,13 +90,13 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: (sample) => sample?.memory?.pressure === "warning" || sample?.memory?.pressure === "critical",
     rules: ["memoryPressure", "swapGrowth", "emulatorStack"],
-    context: "Unified memory in use",
+    context: () => "Unified memory in use",
   },
   temp: {
     label: "Temperature",
     series: "cpuTemp",
     topics: ["thermal"],
-    reading: (sample) => ({ value: sample?.thermal?.cpuC === null || sample?.thermal?.cpuC === undefined ? "--" : `${String(Math.round(sample.thermal.cpuC))}°`, unit: "" }),
+    reading: (sample) => ({ value: fixed(sample?.thermal?.cpuC), unit: typeof sample?.thermal?.cpuC === "number" ? "°C" : "" }),
     min: 20,
     max: 110,
     history: "cpuTemp",
@@ -97,13 +105,13 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: (sample) => sample?.thermal?.state === "serious" || sample?.thermal?.state === "critical",
     rules: ["thermal", "overheat"],
-    context: "CPU die temperature",
+    context: () => "CPU temperature",
   },
   resp: {
     label: "Fans",
     series: "fan",
     topics: ["fans"],
-    reading: (sample) => ({ value: fixed(sample?.fans?.[0]?.rpm), unit: sample?.fans?.[0] === undefined ? "" : "rpm" }),
+    reading: (sample) => ({ value: fixed(fastestRpm(sample)), unit: fastestRpm(sample) === null ? "" : "rpm" }),
     min: 0,
     max: null,
     history: "fanRpm",
@@ -112,7 +120,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: (sample) => fanLoad(sample) > 0.8,
     rules: [],
-    context: "Fan speed",
+    context: (sample) => ((sample?.fans?.length ?? 0) > 1 ? "Fastest fan" : "Fan speed"),
   },
   oxy: {
     label: "Battery",
@@ -127,7 +135,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: 100,
     elevated: () => false,
     rules: [],
-    context: "Battery charge",
+    context: () => "Battery charge",
   },
   eeg: {
     label: "GPU",
@@ -142,7 +150,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: 100,
     elevated: () => false,
     rules: [],
-    context: "GPU and Neural Engine",
+    context: () => "GPU and Neural Engine",
   },
   drip: {
     label: "Power",
@@ -157,7 +165,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: () => false,
     rules: [],
-    context: "Package power",
+    context: () => "Package power",
   },
   tele: {
     label: "Network",
@@ -172,7 +180,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: () => false,
     rules: [],
-    context: "Down and up",
+    context: () => "Down and up",
     pair: { series: "netOut", history: "networkOut", reading: (sample) => rate(sample?.network?.outBytesPerSec), label: "up" },
   },
   disk: {
@@ -188,7 +196,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: (sample) => diskFull(sample),
     rules: [],
-    context: "Read and write",
+    context: () => "Read and write",
     pair: { series: "diskWrite", history: "diskWrite", reading: (sample) => rate(sample?.disk?.writeBytesPerSec), label: "write" },
   },
 };

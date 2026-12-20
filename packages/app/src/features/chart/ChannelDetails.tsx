@@ -1,5 +1,5 @@
 import type { LiveSample } from "@vitals/contracts";
-import { formatCelsius, formatPercent, formatRpm } from "@vitals/shared";
+import { formatCelsius, formatMinutes, formatPercent, formatRpm } from "@vitals/shared";
 import { type Channel, channels, colors, EmptyState, type KeyValue, KeyValueGrid, Mono, Row, Section, Serif, Spark, StackBar, type StackPart } from "@vitals/ui";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -111,7 +111,7 @@ function TempDetail() {
     <>
       <KeyValueGrid
         items={[
-          reading("CPU die", thermal?.cpuC, 0, "°C"),
+          reading("CPU", thermal?.cpuC, 0, "°C"),
           reading("GPU", thermal?.gpuC, 0, "°C"),
           reading("SSD", thermal?.storageC, 0, "°C"),
           reading("Battery", thermal?.batteryC, 0, "°C"),
@@ -152,7 +152,7 @@ const batteryFlow = (watts: number | null | undefined): KeyValue => {
   return reading(watts > 0 ? "Charging" : "Draw", Math.abs(watts), 1, "W");
 };
 
-const timeLeft = (minutes: number | null): string => (minutes === null ? "--" : `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} m`);
+const timeLeft = (minutes: number | null): string => (minutes === null ? "--" : formatMinutes(minutes));
 
 function OxyDetail() {
   const battery = useLatest(batteryOf);

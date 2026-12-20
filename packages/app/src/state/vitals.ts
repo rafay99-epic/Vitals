@@ -1,6 +1,6 @@
 import type { ConnectionState } from "@vitals/client-runtime";
 import { type Alert, type AlertRuleKind, type LiveSample, type OutdatedSide, outdatedSide } from "@vitals/contracts";
-import { byteParts } from "@vitals/shared";
+import { byteParts, type Precision } from "@vitals/shared";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 export interface Word {
@@ -107,10 +107,11 @@ export interface Reading {
   readonly unit: string;
 }
 
-export const bytes = (value: number | null | undefined, digits = 1): Reading => {
+/** Bytes as value and unit, `--` when missing. A live reading passes `fixed` so it keeps its decimal as it changes. */
+export const bytes = (value: number | null | undefined, digits = 1, precision: Precision = "trim"): Reading => {
   if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return { value: "--", unit: "" };
   if (value === 0) return { value: "0", unit: "B" };
-  return byteParts(value, digits);
+  return byteParts(value, digits, precision);
 };
 
 export const fixed = (value: number | null | undefined, digits = 0): string =>

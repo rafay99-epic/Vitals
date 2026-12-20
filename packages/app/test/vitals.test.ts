@@ -61,4 +61,9 @@ describe("bytes", () => {
     expect(bytes(0)).toEqual({ value: "0", unit: "B" });
     expect(bytes(200 * 1024 ** 2)).toEqual({ value: "200", unit: "MB" });
   });
+
+  test("a live reading keeps its decimal", () => {
+    expect(bytes(3 * 1024 ** 2, 1, "fixed")).toEqual({ value: "3.0", unit: "MB" });
+    expect(bytes(0, 1, "fixed")).toEqual({ value: "0", unit: "B" });
+  });
 });
