@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 
 import { Banner, Button, List, Row } from "../kit/parts.tsx";
 import { useMac } from "../lib/remote.ts";
+import { isAwayRoute } from "./address.ts";
 import { Headline, Outcome, Page } from "./Page.tsx";
 
 const finish = () => sessions.finishWelcome();
@@ -54,13 +55,14 @@ function AllowAlerts() {
 /**
  * Right after pairing: which Mac this phone now watches, then the notifications ask when it's still open. With no
  * ask to follow, this page is the last step. The Mac's name shows once it is known, never its address. With no
- * Tailscale route saved yet, Set up away from home ends onboarding and `onAway` opens Settings, Connection; with one,
- * the page says so.
+ * Tailscale route saved yet (a typed Wi-Fi address isn't one), Set up away from home asks for notifications first
+ * when they are still open, and `onAway` opens Settings, Connection once onboarding ends; with one, the page says so.
  */
 export function PairedFlow({ onAway }: { readonly onAway: () => void }) {
   const mac = useMac();
   // The same saved route Settings, Connection reads as "Not set up".
-  const away = useStore(useRemote().link).baseUrl !== null;
+  const baseUrl = useStore(useRemote().link).baseUrl;
+  const away = baseUrl !== null && isAwayRoute(baseUrl);
   const [permission, setPermission] = useState<PermissionState | null>(null);
   const [step, setStep] = useState<"paired" | "alerts">("paired");
 
@@ -76,7 +78,8 @@ export function PairedFlow({ onAway }: { readonly onAway: () => void }) {
   const watches = `This phone now watches ${mac?.name ?? "your Mac"}.`;
   const setUpAway = () => {
     onAway();
-    finish();
+    if (permission === "prompt") setStep("alerts");
+    else finish();
   };
   return (
     <Outcome

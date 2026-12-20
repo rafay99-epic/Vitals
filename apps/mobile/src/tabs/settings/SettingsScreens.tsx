@@ -38,6 +38,7 @@ import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSha
 import type { SettingsStackParams } from "../../navigation.ts";
 import { useUpdateStatus } from "../../UpdateSync.tsx";
 import { useGuard } from "../alerts/guard.ts";
+import { isAwayRoute } from "../../onboarding/address.ts";
 import { DiagnosticsScreen } from "./DiagnosticsScreen.tsx";
 
 /** How the connection's word reads: either route in plain grey, only a slow or broken link stands out. */
@@ -154,6 +155,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const offline = useConnection(unreachable);
   const [unpairing, setUnpairing] = useState(false);
   const now = useNow(60_000);
+  const shared = useStore(shareFiles);
   const unpair = () => {
     setUnpairing(true);
     void sessions.forget().finally(() => setUnpairing(false));
@@ -169,7 +171,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
         <Row icon="downloadSimple" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
       </Section>
       <Section>
-        <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: deviceInfo().name }} onPress={() => navigation.navigate("Phone")} />
+        <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: shared ? "Shared" : "Not shared" }} onPress={() => navigation.navigate("Phone")} />
         <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Version ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
@@ -182,7 +184,8 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
 /** The innermost cause of a native error chain, without the Java wrapper text. */
 const causeOf = (reason: string): string => (reason.split(/Caused by:\s*/).at(-1) ?? reason).replace(/^[\w.$]+:\s*/, "").trim();
 
-function BuiltInTailscale() {
+/** The phone's own Tailscale engine. `tailscaleUp`: the Tailscale route is ready or in use, so this is only the fallback. */
+function BuiltInTailscale({ tailscaleUp }: { readonly tailscaleUp: boolean }) {
   const remote = useRemote();
   const state = useStore(tunnel);
   const link = useStore(remote.link);
@@ -191,7 +194,7 @@ function BuiltInTailscale() {
     remote.setBuiltInTailscale(true);
     void startTunnel({ ...link, builtInTailscale: true });
   };
-  const detail = state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : "No Tailscale app needed";
+  const detail = state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : tailscaleUp ? "Only if this phone has no Tailscale app" : "No Tailscale app needed";
   // What can be done next is a tappable word; a state that only reads (Starting, On) stays a plain value.
   const action = { Off: "Turn on", Starting: null, NeedsLogin: "Sign in", Ready: null, Failed: "Try again" }[state._tag];
   return <Row icon="deviceMobile" title="Built-in Tailscale" detail={detail} trailing={action === null ? { kind: "value", text: state._tag === "Ready" ? "On" : "Starting", tone: state._tag === "Ready" ? "text2" : "text3" } : { kind: "custom", node: <TextAction label={action} onPress={press} /> }} />;
@@ -203,7 +206,7 @@ interface RouteRow {
   readonly tone: Tone;
 }
 
-/** Plain-language status for each route, from the live connection and the saved pairing. */
+/** Plain-language status for each route, from the live connection and the saved pairing. A saved Wi-Fi address isn't an away route. */
 const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readonly latency: { readonly value: string; readonly tone: Tone } | null; readonly hasAway: boolean } => {
   const remote = useRemote();
   const link = useStore(remote.link);
@@ -216,12 +219,13 @@ const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readon
   const route = session?.route ?? null;
   const lan = nearbyEndpoints(link.macKey)[0] ?? (onLocal ? link.lan?.[0] : undefined);
   const wifiValue = route === "lan" ? "In use" : lan === undefined ? "Not on this Wi-Fi" : "Ready";
-  const awayValue = route === "tailnet" ? "In use" : link.baseUrl === null ? "Not set up" : "Ready as backup";
+  const away = link.baseUrl !== null && isAwayRoute(link.baseUrl) ? link.baseUrl : null;
+  const awayValue = route === "tailnet" ? "In use" : away === null ? "Not set up" : "Ready as backup";
   return {
     wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, tone: route === "lan" ? "text2" : "text3" },
-    away: { detail: link.baseUrl === null ? "Reach the Mac away from home" : hostOf(link.baseUrl), value: awayValue, tone: route === "tailnet" ? "text2" : "text3" },
+    away: { detail: away === null ? "Reach the Mac away from home" : hostOf(away), value: awayValue, tone: route === "tailnet" ? "text2" : "text3" },
     latency: session === null || session.latencyMs === null ? null : { value: `${formatLatency(session.latencyMs)}${slow ? " · slow" : ""}`, tone: slow ? "warning" : "text3" },
-    hasAway: link.baseUrl !== null,
+    hasAway: away !== null,
   };
 };
 
@@ -233,8 +237,8 @@ export function ConnectionScreen() {
         <List inset={36}>
           <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
           <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
+          {tailnetSupported && hasAway ? <BuiltInTailscale tailscaleUp={away.value !== "Not set up"} /> : null}
           {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
-          {tailnetSupported && hasAway ? <BuiltInTailscale /> : null}
         </List>
       </Section>
       <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it uses Tailscale." : "At home Vitals uses Wi-Fi. To reach the Mac away from home, open Vitals on the Mac, then Remote, then Tailscale."}</Note>
@@ -257,11 +261,13 @@ const SCOPES: ReadonlyArray<{ readonly scope: Scope; readonly label: string; rea
   { scope: "terminal", label: "Terminal", icon: "terminalWindow" },
 ];
 
+/** This phone: its name and when it paired, what it shares, how files from the Mac start, then what the Mac lets it do (only what is off, or one line when nothing is). */
 export function PhoneScreen() {
   const remote = useRemote();
   const scopes = useScopes();
   const autoAccept = useStore(remote.drops.autoAccept);
   const now = useNow(60_000);
+  const off = SCOPES.filter((item) => !scopes.includes(item.scope));
   const startWithoutAsking = (on: boolean) => {
     remote.drops.setAutoAccept(on);
     toast.show(on ? "Files from your Mac start right away" : "Vitals asks before each transfer");
@@ -269,19 +275,16 @@ export function PhoneScreen() {
   return (
     <Screen>
       <Section>
-        <Row icon="deviceMobile" title="Name" trailing={{ kind: "value", text: deviceInfo().name }} />
-        <Row icon="qrCode" title={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} />
+        <Row icon="deviceMobile" title="Name" detail={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} trailing={{ kind: "value", text: deviceInfo().name }} />
       </Section>
-      <Section title="What it can do" meta={SCOPES.every((item) => scopes.includes(item.scope)) ? "Everything is allowed" : undefined}>
-        {SCOPES.map((item) => (
-          <Row key={item.scope} icon={item.icon} title={item.label} trailing={scopes.includes(item.scope) ? { kind: "none" } : allowed(false)} />
-        ))}
-      </Section>
-      <Note>Change this in Vitals on the Mac, under Remote.</Note>
+      <ShareSettings />
       <Section title="Files from your Mac">
         <Row icon="downloadSimple" title="Start without asking" detail={autoAccept ? "On: files start right away" : "Off: you accept each transfer"} trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
       </Section>
-      <ShareSettings />
+      <Section title="What it can do">
+        {off.length === 0 ? <Row icon="shieldCheck" title="Everything is allowed" /> : off.map((item) => <Row key={item.scope} icon={item.icon} title={item.label} trailing={allowed(false)} />)}
+      </Section>
+      <Note>Change this in Vitals on the Mac, under Remote.</Note>
     </Screen>
   );
 }
@@ -298,7 +301,7 @@ function ShareSettings() {
   return (
     <>
       <Section title="What your Mac can see here">
-        <Row icon="shareNetwork" title="Share this phone" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+        <Row icon="broadcast" title="Share this phone" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
         <Row icon="folderSimple" title="All files on this phone" trailing={allowed(full)} onPress={() => void askFullStorage()} />
       </Section>
       <Note>{sharing ? `Shared ${holdsInBackground ? "until you turn this off, even with Vitals closed" : "while Vitals is open"}: ${roots.map((root) => root.label).join(", ")}.` : "Nothing on this phone is shared."}</Note>
@@ -324,7 +327,7 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
   return (
     <>
       <Section title="What your Mac can see here">
-        <Row icon="shareNetwork" title="Share this phone" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+        <Row icon="broadcast" title="Share this phone" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
         <Row icon="image" title="Photos and screenshots" trailing={{ kind: "switch", on: photos, onChange: showPhotos }} />
         <Row icon="downloadSimple" title="Downloads folder" trailing={{ kind: "value", text: downloads?.name ?? "Pick" }} onPress={() => pick("downloads")} />
         <Row icon="fileText" title="Documents folder" trailing={{ kind: "value", text: documents?.name ?? "Pick" }} onPress={() => pick("documents")} />

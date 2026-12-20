@@ -26,7 +26,7 @@ const pairable = (macs: ReadonlyArray<FoundMac>): ReadonlyArray<FoundMac> => mac
 /** How many seconds the search shows as running before it settles into "No Macs found yet". */
 const SEARCH_SECONDS = 8;
 
-/** The one hint the searching and the stuck rows share, so the row doesn't change height when the search settles. */
+/** The hint under the searching row; the stuck row says it again after "Still looking", as the search goes on. */
 const SAME_WIFI = "Both need to be on the same Wi-Fi";
 
 /**
@@ -58,8 +58,8 @@ const pick = (mac: FoundMac) => {
 /**
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. After 8 s with none
- * found, "Looking for Macs" and its countdown ("8 s" to "1 s") become "No Macs found yet" with Search again; both say
- * the two need the same Wi-Fi.
+ * found, "Looking for Macs" and its countdown ("8 s left" to "1 s left") become "No Macs found yet" with Search
+ * again, which says it is still looking; both say the two need the same Wi-Fi.
  * Each new row fades in once (180 ms), and the first Mac found taps the phone. Scanning is the primary button from
  * the start, and the buttons never move.
  */
@@ -91,7 +91,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
         ))}
         {stuck || searching ? (
           <Animated.View key={stuck ? "stuck" : "searching"} entering={FadeIn.duration(180)}>
-            {stuck ? <Row icon="wifiHigh" title="No Macs found yet" detail={SAME_WIFI} trailing={{ kind: "custom", node: <TextAction label="Search again" onPress={again} /> }} /> : <Row icon="wifiHigh" title="Looking for Macs" detail={SAME_WIFI} trailing={{ kind: "value", text: `${String(left)} s` }} />}
+            {stuck ? <Row icon="wifiHigh" title="No Macs found yet" detail={`Still looking. ${SAME_WIFI}`} trailing={{ kind: "custom", node: <TextAction label="Search again" onPress={again} /> }} /> : <Row icon="wifiHigh" title="Looking for Macs" detail={SAME_WIFI} trailing={{ kind: "value", text: `${String(left)} s left` }} />}
           </Animated.View>
         ) : null}
       </List>

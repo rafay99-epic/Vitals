@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { withScheme } from "../src/onboarding/address.ts";
+import { isAwayRoute, withScheme } from "../src/onboarding/address.ts";
 
 describe("typed Mac address", () => {
   test("a private IPv4 address or a .local name gets http", () => {
@@ -14,5 +14,18 @@ describe("typed Mac address", () => {
     expect(withScheme("mac.tail1234.ts.net:7443")).toBe("https://mac.tail1234.ts.net:7443");
     expect(withScheme("172.32.0.1")).toBe("https://172.32.0.1");
     expect(withScheme("http://mac.tail1234.ts.net:7443")).toBe("http://mac.tail1234.ts.net:7443");
+  });
+});
+
+describe("away route", () => {
+  test("https to a public host is Tailscale", () => {
+    expect(isAwayRoute("https://mac.tail1234.ts.net:7443")).toBe(true);
+  });
+
+  test("a typed Wi-Fi address is not", () => {
+    expect(isAwayRoute("http://192.168.1.20:47810")).toBe(false);
+    expect(isAwayRoute("https://192.168.1.20:47810")).toBe(false);
+    expect(isAwayRoute("https://Studio.local:47810")).toBe(false);
+    expect(isAwayRoute("http://mac.tail1234.ts.net:7443")).toBe(false);
   });
 });

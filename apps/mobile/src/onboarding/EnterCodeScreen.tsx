@@ -49,7 +49,7 @@ function FieldError({ text }: { readonly text: string | null }) {
 }
 
 /** A typed code the Mac turned down, said under Code; the footer then offers Scan the QR code. */
-const CODE_WRONG = "That code didn't work. Check it against your Mac and type it again.";
+const CODE_WRONG = "That code didn't work. Check it on your Mac.";
 
 /**
  * The Code error's place, kept whether or not it shows: an unseen copy of the words holds their height at any width,
@@ -76,7 +76,7 @@ const NOTHING_TO_PASTE = "Nothing to paste. Copy the pairing link on your Mac fi
  * The code shows in groups of four; spaces typed or pasted are dropped, so it's kept and sent without them. Pair is on
  * once the code is whole; pressed with no address, it focuses Address and says so there. An address that can't be one,
  * or `addressError` (a typed Wi-Fi address no Mac answered at), shows under Address. `codeWrong` is a code the Mac
- * turned down; it shows under Code in a line kept for it, the Code field takes focus again, Pair stays off until the
+ * turned down; it shows under Code in a line kept for it, the Code field takes focus again with the code selected, Pair stays off until the
  * code changes, and the footer's second button becomes Scan the QR code (`onScan`). Otherwise that button is Paste
  * pairing link; an empty clipboard is a toast that goes once either field changes. Anything else wrong (`error`) shows under the form. While Pair is busy (at least
  * 400 ms) it reads "Pairing with your Mac", the fields don't change, errors wait, and the back arrow is greyed.
@@ -153,14 +153,14 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
       title="Type the code"
       onBack={onBack}
       busy={pairing.shown}
-      primary={<Button label={pairing.shown ? "Pairing with your Mac" : "Pair"} busy={pairing.shown} disabled={!ready} onPress={submit} />}
+      primary={<Button label={pairing.shown ? "Pairing with your Mac" : "Pair"} busy={pairing.shown} disabled={!ready} hint={codeWrong ? "Change the code to try again" : undefined} onPress={submit} />}
       secondary={wrongCode ? <Button type="tertiary" size="md" label="Scan the QR code" onPress={onScan} /> : <Button type="tertiary" size="md" label="Paste pairing link" disabled={pairing.shown} onPress={paste} />}
     >
       <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on the Mac, open Remote, then Pair new device." />
       <View style={styles.fields}>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>
-          <TextField key={refocus} autoFocus={refocus > 0} value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters and numbers`} label="Code" onSubmit={submit} oneTimeCode error={wrongCode ? CODE_WRONG : null} editable={!pairing.shown} />
+          <TextField key={refocus} autoFocus={refocus > 0} value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters and numbers`} label="Code" onSubmit={submit} oneTimeCode error={wrongCode ? CODE_WRONG : null} editable={!pairing.shown} selectOnFocus={wrongCode} />
           <CodeError shown={wrongCode} />
         </View>
         <View style={styles.field}>

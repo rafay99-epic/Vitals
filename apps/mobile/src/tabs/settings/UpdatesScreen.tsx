@@ -32,7 +32,7 @@ const copyOf = (view: UpdateView): Copy => {
     case "checking":
       return { title: "Checking for updates", detail: playSupported ? "Quick updates and Google Play" : "Quick updates", icon: "arrowClockwise", tone: "neutral" };
     case "found":
-      return { title: "Quick update ready", detail: view.notes === "" ? "You asked to be asked first." : view.notes, icon: "downloadSimple", tone: "info" };
+      return { title: "Quick update ready", detail: view.notes === "" ? "Vitals asks before installing a quick update." : view.notes, icon: "downloadSimple", tone: "info" };
     case "downloading":
       return { title: "Downloading a quick update", detail: "Keep using the app, it carries on.", icon: "downloadSimple", tone: "info" };
     case "ready":

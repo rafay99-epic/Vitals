@@ -42,9 +42,12 @@ export const usage = ({ cpuPercent, memoryBytes }: { readonly cpuPercent: number
 /** The most actions one `Processes` command may carry (`packages/contracts` commands). */
 const MAX_ACTIONS = 64;
 
+/** The one command that acts on processes, so its actions can be counted. */
+export type ProcessesCommand = Extract<Command, { readonly _tag: "Processes" }>;
+
 /** One action (quit, force quit, pause, slow down, or their undo) for every process of one program: one command, or one per 64 processes. */
-export const forAll = (targets: ReadonlyArray<ProcessRef>, action: ProcessActionKind): ReadonlyArray<Command> => {
-  const commands: Array<Command> = [];
+export const forAll = (targets: ReadonlyArray<ProcessRef>, action: ProcessActionKind): ReadonlyArray<ProcessesCommand> => {
+  const commands: Array<ProcessesCommand> = [];
   for (let start = 0; start < targets.length; start += MAX_ACTIONS) {
     commands.push({ _tag: "Processes", actions: targets.slice(start, start + MAX_ACTIONS).map((target) => ({ target, action })) });
   }

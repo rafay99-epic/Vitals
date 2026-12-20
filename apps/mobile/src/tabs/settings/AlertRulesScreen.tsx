@@ -1,6 +1,7 @@
 import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { GuardRule, GuardRuleKind } from "@vitals/contracts";
 import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { Choice, Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
@@ -108,6 +109,16 @@ const remindSheet = (update: (edit: Edit) => void, current: number) =>
     );
   };
 
+/** The overheat rule's value, with the empty width of the other rules' dots after it, so the right edges line up. */
+function SetOnMac() {
+  return (
+    <View style={styles.setOnMac}>
+      <Txt tone="text3" lines={1}>Set on the Mac</Txt>
+      <View style={styles.markSlot} />
+    </View>
+  );
+}
+
 /** Which problems raise an alert, at what limit, and how often. Saved on the Mac, so every paired phone shares them. */
 export function AlertRulesScreen() {
   const access = useAccess();
@@ -117,7 +128,7 @@ export function AlertRulesScreen() {
     return (
       <Screen>
         <Reach />
-        {online ? <Waiting key={attempt} label="Reading the rules" onRetry={() => void retry()} /> : <Empty icon="slidersHorizontal" title="Alert rules come back with your Mac" />}
+        {online ? <Waiting key={attempt} label="Loading rules" onRetry={() => void retry()} /> : <Empty icon="slidersHorizontal" title="Alert rules come back with your Mac" />}
       </Screen>
     );
   }
@@ -151,7 +162,7 @@ export function AlertRulesScreen() {
       </Section>
       <Section title="Tell me when">
         {settings.rules.map(row)}
-        <Row title={ALERT_TITLE.overheat} detail="Change it in Vitals on the Mac, Settings" trailing={{ kind: "value", text: "Set on the Mac" }} />
+        <Row title={ALERT_TITLE.overheat} detail="Change it in Vitals on the Mac, under Settings." trailing={{ kind: "custom", node: <SetOnMac /> }} />
       </Section>
       <Section title="Reminders">
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds), more: true }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
@@ -160,3 +171,9 @@ export function AlertRulesScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  // The kit Row's gap between a value and its mark, and the width of its dots.
+  setOnMac: { flexDirection: "row", alignItems: "center", gap: 14 },
+  markSlot: { width: 22 },
+});

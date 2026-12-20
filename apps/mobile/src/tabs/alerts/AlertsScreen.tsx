@@ -72,16 +72,13 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
   const sortBy = sortOf(alert);
   if (alert.plan.actions.length === 0) {
     const group = RULE_GROUP[alert.rule];
-    const used = group === undefined ? "" : usageLine(totalsOf(groups, group), cores);
     // The note points at the rows under it, and those need the Mac, so offline neither shows.
     if (!online) return null;
     return (
       <>
         <Txt variant="footnote" tone="text2">{CANT_CALM[alert.rule]}</Txt>
         <Section>
-          {group === undefined ? null : (
-            <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={used === "" ? undefined : used} detailTone="text" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group, sortBy })} />
-          )}
+          {group === undefined ? null : <GroupRow group={group} totals={totalsOf(groups, group)} sortBy={sortBy} />}
           <QuitAnApp sortBy={sortBy} />
         </Section>
       </>
@@ -148,9 +145,9 @@ function Calmed({ calm, alert, groups, canAct, online, orders }: { readonly calm
   const since = formatClock(calm.at);
   const pending = notCalmedYet(calm, alert);
   const retry = alert === undefined ? [] : calm.groups.filter((group) => group.refused > 0);
-  const calmThese = (done: string, label = "Calm these") =>
+  const calmThese = (done: string, group: string | null, label = "Calm these") =>
     canAct && alert !== undefined
-      ? { kind: "custom" as const, node: <TextAction label={label} busy={orders.busy(CALM_KEY)} onPress={() => orders.run(CALM_KEY, () => send(remote, { _tag: "CalmDown", alertId: alert.id }, done))} /> }
+      ? { kind: "custom" as const, node: <TextAction label={label} spoken={group === null ? undefined : `${group}, ${label.toLowerCase()}`} busy={orders.busy(CALM_KEY)} onPress={() => orders.run(CALM_KEY, () => send(remote, { _tag: "CalmDown", alertId: alert.id }, done))} /> }
       : { kind: "none" as const };
   const total = calm.groups.reduce((sum, group) => sum + group.count, 0);
   const undoGroup = (group: ProcessGroupId, word: string) => orders.run(`undo:${group}`, () => send(remote, { _tag: "UndoCalm", target: { _tag: "Group", group } }, `${GROUP[group].name}: ${word === "Resume" ? "resumed" : "back to normal priority"}`));
@@ -164,7 +161,7 @@ function Calmed({ calm, alert, groups, canAct, online, orders }: { readonly calm
               icon={GROUP[fresh.group].icon}
               title={GROUP[fresh.group].name}
               detail={`${String(fresh.count)} started after ${since} · ${gb(fresh.memoryBytes)}`}
-              trailing={calmThese("Calmed the new ones too")}
+              trailing={calmThese("Calmed the new ones too", GROUP[fresh.group].name)}
             />
           ))}
         </Section>
@@ -179,7 +176,7 @@ function Calmed({ calm, alert, groups, canAct, online, orders }: { readonly calm
                 icon={GROUP[entry.group].icon}
                 title={GROUP[entry.group].name}
                 detail={detail === "" ? undefined : detail}
-                trailing={calmThese(`${GROUP[entry.group].name}: calmed`)}
+                trailing={calmThese(`${GROUP[entry.group].name}: calmed`, GROUP[entry.group].name)}
                 onPress={() => navigation.navigate("Group", { group: entry.group, sortBy: sortOf(alert) })}
               />
             );
@@ -214,7 +211,7 @@ function Calmed({ calm, alert, groups, canAct, online, orders }: { readonly calm
               icon="shieldCheck"
               title={GROUP[group.group].name}
               detail={`${String(group.refused)} not ${group.action === "pause" ? "paused" : "slowed"}`}
-              trailing={calmThese(`${GROUP[group.group].name}: tried again`, "Try again")}
+              trailing={calmThese(`${GROUP[group.group].name}: tried again`, GROUP[group.group].name, "Try again")}
             />
           ))}
         </Section>
@@ -242,10 +239,23 @@ export function QuitAnApp({ sortBy }: { readonly sortBy: SortBy }) {
   return <Row icon="appWindow" title="Quit an app" detail="Pick what to close" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps", { sortBy })} />;
 }
 
-/** Groups Calm it down doesn't touch, and why. */
-function LeftAlone({ groups, touched, sortBy }: { readonly groups: ReadonlyArray<GroupTotals>; readonly touched: ReadonlySet<ProcessGroupId>; readonly sortBy: SortBy }) {
+/** A process group as every group row reads: "25 running" under its name, its usage on the right, opening the group. */
+function GroupRow({ group, totals, sortBy }: { readonly group: ProcessGroupId; readonly totals: GroupTotals | undefined; readonly sortBy: SortBy }) {
   const navigation = useNavigation<Nav>();
   const cores = useCores();
+  return (
+    <Row
+      icon={GROUP[group].icon}
+      title={GROUP[group].name}
+      detail={totals === undefined ? undefined : `${String(totals.count)} running`}
+      trailing={totals === undefined ? { kind: "chevron" } : { kind: "value", text: usage(totals, cores) }}
+      onPress={() => navigation.navigate("Group", { group, sortBy })}
+    />
+  );
+}
+
+/** Groups Calm it down doesn't touch, and why. */
+function LeftAlone({ groups, touched, sortBy }: { readonly groups: ReadonlyArray<GroupTotals>; readonly touched: ReadonlySet<ProcessGroupId>; readonly sortBy: SortBy }) {
   const shown = groups.filter((group) => group.count > 0 && !touched.has(group.group)).sort((a, b) => b.memoryBytes - a.memoryBytes);
   if (shown.length === 0) return null;
   const reasons = [...new Set(shown.map((group) => LEFT_ALONE_REASON[group.group]).filter((reason) => reason !== undefined))];
@@ -253,7 +263,7 @@ function LeftAlone({ groups, touched, sortBy }: { readonly groups: ReadonlyArray
     <>
       <Section title="Left alone">
         {shown.map((group) => (
-          <Row key={group.group} icon={GROUP[group.group].icon} title={GROUP[group.group].name} detail={usageLine(group, cores)} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group: group.group, sortBy })} />
+          <GroupRow key={group.group} group={group.group} totals={group} sortBy={sortBy} />
         ))}
       </Section>
       {reasons.length === 0 ? null : <Note>{reasons.join(" ")}</Note>}
@@ -272,14 +282,12 @@ function Stat({ label, value, tone }: { readonly label: string; readonly value: 
 }
 
 function Usage({ groups }: { readonly groups: ReadonlyArray<GroupTotals> }) {
-  const navigation = useNavigation<Nav>();
-  const cores = useCores();
   const shown = groups.filter((group) => group.count > 0).sort((a, b) => b.cpuPercent - a.cpuPercent);
   if (shown.length === 0) return null;
   return (
     <Section title="Using the Mac">
       {shown.map((group) => (
-        <Row key={group.group} icon={GROUP[group.group].icon} title={GROUP[group.group].name} detail={`${String(group.count)} running`} trailing={{ kind: "value", text: usage(group, cores) }} onPress={() => navigation.navigate("Group", { group: group.group, sortBy: "cpu" })} />
+        <GroupRow key={group.group} group={group.group} totals={group} sortBy="cpu" />
       ))}
     </Section>
   );
@@ -365,7 +373,7 @@ export function AlertsScreen() {
     // Offline, an alert from before the drop is only what the Mac last said, never a live one. The Reach notice above
     // already says when the Mac was last seen, so the alert repeats it only when that notice isn't showing.
     if (!online) return top === undefined ? null : <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} dim title={alertTitle(top)} detail={reach === null ? `${top.summary} · last seen ${ago(lastHeard ?? top.raisedAt, now)}` : top.summary} />;
-    if (top === undefined && guard === null) return <Waiting key={watch.attempt} label="Checking for alerts" onRetry={() => void watch.retry()} />;
+    if (top === undefined && guard === null) return <Waiting key={watch.attempt} label="Loading alerts" onRetry={() => void watch.retry()} />;
     if (top === undefined) {
       const detail = guard === null ? undefined : `Memory ${PRESSURE[guard.pressure].word.toLowerCase()} · ${swapText} on disk`;
       return <Status icon="checkCircle" tone="success" title="All clear" detail={watching ? detail : "Alerts are off in Alert rules"} />;
