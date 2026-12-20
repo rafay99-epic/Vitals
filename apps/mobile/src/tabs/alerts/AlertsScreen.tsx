@@ -408,10 +408,10 @@ export function AlertsScreen() {
       {!online || top === undefined || (calm === null && (top.plan.groups === undefined || top.plan.actions.length === 0)) ? null : <LeftAlone groups={groups} touched={touched} sortBy={sortOf(top)} />}
       {guard === null ? null : (
         <Section title="Right now">
-          <Grid columns={3}>
+          <Grid>
             <Stat label="Pressure" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
-            <Stat label="Memory on disk" value={swap.value} unit={swap.unit} />
             <Stat label="Heat" value={HEAT[guard.thermal].word} tone={HEAT[guard.thermal].tone} />
+            <Stat label="Memory on disk" value={swap.value} unit={swap.unit} />
           </Grid>
         </Section>
       )}

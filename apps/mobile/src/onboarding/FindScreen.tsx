@@ -50,8 +50,8 @@ const pick = (mac: FoundMac) => {
 /**
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. After 8 s with none
- * found, "Looking for Macs" becomes "No Macs found yet" with Search again, and scanning becomes the primary
- * button. The buttons never move.
+ * found, "Looking for Macs" becomes "No Macs found yet" with Search again, and the Tailscale footnote steps aside.
+ * Scanning is the primary button from the start, and the buttons never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
   const theme = useTheme();
@@ -60,7 +60,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
   const stuck = !searching && macs.length === 0;
   return (
     <Page
-      primary={<Button type={stuck ? "primary" : "secondary"} label="Scan the QR code" onPress={onScan} />}
+      primary={<Button label="Scan the QR code" onPress={onScan} />}
       secondary={<Button type="tertiary" size="md" label="Can't see your Mac?" onPress={onHelp} />}
     >
       <Headline step="Step 1 of 3" title="Find your Mac" detail="On your Mac, open Vitals, choose Remote and turn it on. Macs on this Wi-Fi show up here." />
@@ -76,7 +76,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
           <Row icon="wifiHigh" title="Looking for Macs" detail="Make sure both are on the same network" />
         ) : null}
       </List>
-      <Txt variant="footnote" tone="text3">Pair once at home. After that, Vitals reaches your Mac over Tailscale when you&apos;re away.</Txt>
+      {stuck ? null : <Txt variant="footnote" tone="text3">Pair once at home. Away from home it uses Tailscale, set up in Settings, Connection.</Txt>}
     </Page>
   );
 }

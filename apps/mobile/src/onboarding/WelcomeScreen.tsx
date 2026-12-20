@@ -21,7 +21,7 @@ function Feature({ icon, title, detail }: { readonly icon: IconName; readonly ti
   const theme = useTheme();
   return (
     <View style={styles.feature}>
-      <Icon name={icon} size={22} color={theme.brandText} />
+      <Icon name={icon} size={22} color={theme.text2} />
       <View style={styles.featureText}>
         <Txt>{title}</Txt>
         <Txt variant="footnote" tone="text3">{detail}</Txt>
@@ -50,7 +50,7 @@ export function WelcomeScreen() {
         </Pressable>
       }
     >
-      <Headline icon={{ name: "desktopTower", color: theme.brandText }} title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Everything stays between your phone and your Mac." />
+      <Headline icon={{ name: "desktopTower", color: theme.brandText }} title={"Your Mac\nin your pocket"} detail="Live temperatures, memory and alerts from your Mac, files both ways, and power and apps in reach. Readings, files and commands stay between your phone and your Mac." />
       <View style={styles.features}>
         {FEATURES.map((feature) => (
           <Feature key={feature.title} {...feature} />

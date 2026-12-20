@@ -10,7 +10,7 @@ export const GROUP: Record<ProcessGroupId, { readonly name: string; readonly ico
   devServers: { name: "Dev servers", icon: "terminalWindow" },
   emulators: { name: "Emulators", icon: "deviceMobile" },
   browsers: { name: "Browsers", icon: "globe" },
-  other: { name: "Other apps", icon: "gridFour" },
+  other: { name: "Background", icon: "gridFour" },
   protected: { name: "System", icon: "desktopTower" },
 };
 

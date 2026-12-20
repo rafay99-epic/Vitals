@@ -133,7 +133,7 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
     return (
       <Screen>
         <Reach />
-        <Empty icon={GROUP[group].icon} title={`${GROUP[group].name} ${group === "protected" ? "comes" : "come"} back with your Mac`} />
+        <Empty icon={GROUP[group].icon} title={`${GROUP[group].name} ${group === "protected" || group === "other" ? "comes" : "come"} back with your Mac`} />
       </Screen>
     );
   }
@@ -212,7 +212,7 @@ function programSheet(program: Program, group: ProcessGroupId, onEnd: (action: E
           ) : null}
           {canEnd ? (
             <Row
-              icon="xCircle"
+              icon="lightning"
               iconTone={theme.error}
               title={one ? "Force quit" : `Force quit all ${String(program.count)}`}
               titleTone="error"

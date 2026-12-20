@@ -738,12 +738,13 @@ export function Empty({ icon, title, detail, action, onAction, primary = false }
 }
 
 /** Text input on the theme. Multiline grows to a few lines. `label` is what screen readers call it when a visible label sits above; the placeholder otherwise. */
-export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit, oneTimeCode = false, error }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined; readonly oneTimeCode?: boolean; /** What is wrong with the value: a red edge, and screen readers hear it with the field. */ readonly error?: string | null | undefined }) {
+export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit, oneTimeCode = false, error, editable = true }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined; readonly oneTimeCode?: boolean; /** What is wrong with the value: a red edge, and screen readers hear it with the field. */ readonly error?: string | null | undefined; /** False while what was typed is being used (pairing): the text stays, typing is ignored. */ readonly editable?: boolean }) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   return (
     <TextInput
       value={value}
+      editable={editable}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onChangeText={onChangeText}

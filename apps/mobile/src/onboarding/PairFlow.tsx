@@ -25,6 +25,9 @@ const CODE_PROBLEMS: Record<"expired" | "used" | "invalid", { readonly icon: Ico
   invalid: { icon: "warningCircle", title: "That code didn't work", body: "Check the letters, or scan the code on your Mac again." },
 };
 
+/** A typed code the Mac turned down, said under Code with Scan the QR code right below it. */
+const TYPED_CODE_WRONG = "That code didn't work. Edit the code to try again, or scan the code on your Mac.";
+
 /**
  * iPhone only: whether Vitals may see devices on this Wi-Fi. Asked once, and again on coming back
  * to the app, since that's when the user may have changed it in Settings. Android has no such
@@ -100,7 +103,8 @@ export function PairFlow() {
   }
 
   // A mistyped code keeps the form as it was and says so under Code; only a code that can't work again gets its own page.
-  const wrongCode = failure.kind === "code" && failure.reason === "invalid" ? `${CODE_PROBLEMS.invalid.title}. ${CODE_PROBLEMS.invalid.body}` : null;
+  const invalid = failure.kind === "code" && failure.reason === "invalid";
+  const wrongCode = invalid ? `${CODE_PROBLEMS.invalid.title}. ${CODE_PROBLEMS.invalid.body}` : null;
 
   if (failure.kind === "code" && failure.reason !== "invalid") {
     const problem = CODE_PROBLEMS[failure.reason];
@@ -122,7 +126,7 @@ export function PairFlow() {
     case "scan":
       return <ScanScreen busy={pairing.busy} error={message ?? wrongCode} onEnter={() => go("enter")} onBack={toFind} />;
     case "enter":
-      return <EnterCodeScreen busy={pairing.busy} error={message} codeError={wrongCode} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
+      return <EnterCodeScreen busy={pairing.busy} error={message} codeError={invalid ? TYPED_CODE_WRONG : null} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":
       return <CantFind onScan={() => go("scan")} onBack={() => go("find")} />;
     case "find":

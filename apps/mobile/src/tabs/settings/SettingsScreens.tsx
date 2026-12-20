@@ -239,9 +239,9 @@ export function PhoneScreen() {
         <Row icon="deviceMobile" title="Name" trailing={{ kind: "value", text: deviceInfo().name }} />
         <Row icon="qrCode" title="Paired" trailing={{ kind: "value", text: formatDateTime(remote.credentials.pairedAt) }} />
       </Section>
-      <Section title="What it can do">
+      <Section title="What it can do" meta={SCOPES.every((item) => scopes.includes(item.scope)) ? "Everything is allowed" : undefined}>
         {SCOPES.map((item) => (
-          <Row key={item.scope} icon={item.icon} title={item.label} trailing={allowed(scopes.includes(item.scope))} />
+          <Row key={item.scope} icon={item.icon} title={item.label} trailing={scopes.includes(item.scope) ? { kind: "none" } : allowed(false)} />
         ))}
       </Section>
       <Note>Change this in Vitals on the Mac, under Remote.</Note>
