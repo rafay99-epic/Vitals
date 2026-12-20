@@ -19,10 +19,13 @@ describe("clipAge", () => {
 describe("formatAmount", () => {
   const MB = 1024 * 1024;
   test("done keeps one decimal in the total's unit, then the share done", () => {
-    expect(formatAmount(84.8 * MB, 400 * MB)).toBe("84.8 of 400 MB · 21%");
-    expect(formatAmount(0, 400 * MB)).toBe("0.0 of 400 MB · 0%");
     expect(formatAmount(3 * MB, 7.9 * MB)).toBe("3.0 of 7.9 MB · 37%");
-    expect(formatAmount(400 * MB, 400 * MB)).toBe("400.0 of 400 MB · 100%");
+    expect(formatAmount(0, 7.9 * MB)).toBe("0.0 of 7.9 MB · 0%");
+  });
+  test("from 100 of a unit up, both sides are whole", () => {
+    expect(formatAmount(342.4 * MB, 400 * MB)).toBe("342 of 400 MB · 85%");
+    expect(formatAmount(0, 400 * MB, false)).toBe("0 of 400 MB");
+    expect(formatAmount(400 * MB, 400 * MB)).toBe("400 of 400 MB · 100%");
   });
   test("plain bytes have no decimals, and an unknown total shows just what's done", () => {
     expect(formatAmount(300, 800)).toBe("300 of 800 B · 37%");

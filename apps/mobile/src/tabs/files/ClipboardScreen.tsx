@@ -52,7 +52,7 @@ function ClipIcon({ clip }: { readonly clip: Clip }) {
   );
 }
 
-/** One clip: icon, title (commands in monospace), meta with "Sent" for phone-sent clips, and a pin mark. */
+/** One clip: icon, title (commands in monospace), meta with "Sent" for phone-sent clips, a pin mark, and the more mark for its sheet. */
 function ClipRow({ clip, meta, onPress }: { readonly clip: Clip; readonly meta: string; readonly onPress: () => void }) {
   const theme = useTheme();
   const title = clipTitle(clip);
@@ -65,6 +65,7 @@ function ClipRow({ clip, meta, onPress }: { readonly clip: Clip; readonly meta: 
         <Txt variant="footnote" tone="text3" lines={1}>{line}</Txt>
       </View>
       {clip.pinned ? <Icon name="mapPin" size={16} color={theme.brandText} /> : null}
+      <Icon name="dotsThree" size={20} color={theme.text3} />
     </Pressable>
   );
 }

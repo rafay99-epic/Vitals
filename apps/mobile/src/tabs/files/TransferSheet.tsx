@@ -1,4 +1,5 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import { type FileStatus, type QueuedSend, dropLabel, isEnded, isIncoming } from "@vitals/app/state/drops.ts";
 import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
 import type { Drop, DropId } from "@vitals/contracts";
@@ -10,7 +11,7 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Button, List, TextAction } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { confirmCancel, holdLine, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
+import { confirmCancel, confirmUnqueue, holdLine, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
 
 interface FileRow {
   readonly key: string;
@@ -94,11 +95,17 @@ function Split({ sections }: { readonly sections: Sections }) {
   );
 }
 
-function Files({ sections, incoming, stopped }: { readonly sections: Sections; readonly incoming: boolean; readonly stopped: boolean }) {
+/** How far one file got: its share and size, "Paused" in front while paused, and no share while the Mac is away. */
+const fileLine = (row: FileRow, paused: boolean, online: boolean): string => {
+  if (!online) return formatAmount(row.done, row.size, false);
+  return `${paused ? "Paused " : ""}${percentOf(row)} · ${formatBytes(row.size)}`;
+};
+
+function Files({ sections, incoming, paused, online }: { readonly sections: Sections; readonly incoming: boolean; readonly paused: boolean; readonly online: boolean }) {
   return (
     <>
       <Split sections={sections} />
-      <Group title={incoming ? "Getting" : "Sending"} rows={sections.sending} render={(row) => `${stopped ? "Paused " : ""}${percentOf(row)} · ${formatBytes(row.size)}`} />
+      <Group title={incoming ? "Getting" : "Sending"} rows={sections.sending} render={(row) => fileLine(row, paused, online)} />
       <Group title="Failed" tone="error" rows={sections.failed} render={() => "Failed"} />
       <Group title="Waiting" rows={sections.waiting} render={(row) => formatBytes(row.size)} />
       <Group title={whereLanded(incoming, "label")} tone="success" rows={sections.landed} render={(row) => formatBytes(row.size)} />
@@ -140,7 +147,7 @@ export const dropSheet = (id: DropId): ComponentType =>
         <SheetTitle title={title} detail={countsLine(sections, incoming)} />
         <Txt variant="footnote" tone={lineTone(live?.failed === true, stopped, online)} tabular>{`${liveLine(live, hold, online)}${lastChecked}`}</Txt>
         {!online && sections.landed.length > 0 ? <View style={styles.note}><Txt variant="footnote" tone="text2">{offlineNote(sections.landed.length, sections.failed.length, incoming)}</Txt></View> : null}
-        <Files sections={sections} incoming={incoming} stopped={stopped} />
+        <Files sections={sections} incoming={incoming} paused={drop.state === "paused"} online={online} />
         <SheetActions>
           {sections.failed.length > 0 ? <Button label="Try again" icon="arrowClockwise" onPress={() => remote.drops.retry(drop.id)} /> : null}
           {canPause ? <Button type="secondary" label={drop.state === "paused" ? "Resume" : "Pause"} icon={drop.state === "paused" ? "play" : "pause"} onPress={() => void remote.drops.pause(drop.id, drop.state !== "paused")} /> : null}
@@ -186,15 +193,17 @@ export const queuedSheet = (sent: QueuedSend): ComponentType =>
       <>
         <SheetTitle title={queuedLabel(queued)} detail={`${formatBytes(queued.files.reduce((sum, file) => sum + file.size, 0))} · saved ${formatClock(queued.at)}`} />
         <Txt variant="footnote" tone="warning">{queuedLine(queued)}</Txt>
-        <Files sections={sectionsOf(rows)} incoming={false} stopped />
+        <Files sections={sectionsOf(rows)} incoming={false} paused={false} online />
         <SheetActions>
           <Button
             type="error"
             label="Remove from queue"
-            onPress={() => {
-              sheet.close();
-              remote.drops.unqueue(queued.id);
-            }}
+            onPress={() =>
+              confirmUnqueue(queued, () => {
+                sheet.close();
+                remote.drops.unqueue(queued.id);
+              })
+            }
           />
           <SheetCancel label="Done" />
         </SheetActions>

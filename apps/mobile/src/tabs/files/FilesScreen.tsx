@@ -5,14 +5,14 @@ import { type FsSource, type KindPage, mergeNewest, type Outcome, type RecentPag
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { helloOf, useConnection, useNow } from "@vitals/app/state/useVitals.ts";
 import type { DeviceId, FsDevice, FsEntry, FsRecentKind, FsPlace, FsRoot } from "@vitals/contracts";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
 
 import { TransferRows } from "./TransferRows.tsx";
 import { EntryRow, isFolder, KIND_TITLE, LEAD_INSET, PhotoTile, whereOf } from "./FsRows.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Button, List, Row, Screen, SearchField, Section, Segmented, Status, Waiting } from "../../kit/parts.tsx";
+import { Button, List, Row, Screen, SearchField, Section, Segmented, Status, TextAction, Waiting } from "../../kit/parts.tsx";
 import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
 import { BLOCK_NOTE, type DropCounts, isOffer, useDropCounts, useFilesBlock, useMyDrops, useOnline } from "../../lib/drops.ts";
 import { Reach } from "../../Reach.tsx";
@@ -38,13 +38,16 @@ const SEARCH_DELAY_MS = 250;
 
 const MAC: FsSource = { device: null, name: "Mac" };
 
-const KIND_ICON: Readonly<Record<FsRecentKind, IconName>> = { screenshots: "image", photos: "camera", downloads: "downloadSimple", documents: "fileText" };
-
 function Quiet({ children }: { readonly children: string }) {
   return <Row title={children} titleTone="text3" />;
 }
 
 const pageOf = (recents: Loaded<RecentPage>): RecentPage => (recents._tag === "loaded" ? recents.value : { entries: [], more: false });
+
+/** Where a search stands: asked and waiting, answered, or never reached the Mac (never "Nothing found" for that). */
+type Found = { readonly _tag: "searching" } | { readonly _tag: "failed" } | { readonly _tag: "found"; readonly entries: ReadonlyArray<FsEntry> };
+
+const SEARCHING: Found = { _tag: "searching" };
 
 /**
  * "Search your Mac", with what it finds right under the field. `onSearching` tells Files to make room for the
@@ -55,32 +58,40 @@ function MacSearch({ disabled, onSearching }: { readonly disabled: boolean; read
   const navigation = useNavigation<Nav>();
   const now = useNow(60_000);
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<ReadonlyArray<FsEntry> | null>(null);
+  const [found, setFound] = useState<Found>(SEARCHING);
+  // The text typed last: an answer to anything older is dropped.
+  const latest = useRef("");
+
+  const ask = useCallback(
+    (text: string) =>
+      void remote.files.search(text).then((outcome) => {
+        if (latest.current !== text) return;
+        setFound(outcome.ok ? { _tag: "found", entries: outcome.value.entries } : { _tag: "failed" });
+        if (outcome.ok) remote.files.want(outcome.value.entries);
+      }),
+    [remote],
+  );
 
   useEffect(() => {
     const text = query.trim();
     if (text.length < 2) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void remote.files.search(text).then((outcome) => {
-        if (cancelled) return;
-        setFound(outcome.ok ? outcome.value.entries : []);
-        if (outcome.ok) remote.files.want(outcome.value.entries);
-      });
-    }, SEARCH_DELAY_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [remote, query]);
+    const timer = setTimeout(() => ask(text), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [ask, query]);
 
   const type = (text: string) => {
     setQuery(text);
+    latest.current = text.trim();
     const searching = text.trim().length >= 2;
-    if (!searching) setFound(null);
+    if (!searching) setFound(SEARCHING);
     onSearching(searching);
   };
-  const open = (entry: FsEntry) => (isFolder(entry) ? navigation.push("Folder", { path: entry.path, source: MAC, trail: [entry.name] }) : navigation.push("Preview", { entry, source: MAC, parent: "Files", siblings: found?.filter((item) => !isFolder(item)) }));
+  const retry = () => {
+    setFound(SEARCHING);
+    ask(query.trim());
+  };
+  const entries = found._tag === "found" ? found.entries : [];
+  const open = (entry: FsEntry) => (isFolder(entry) ? navigation.push("Folder", { path: entry.path, source: MAC, trail: [entry.name] }) : navigation.push("Preview", { entry, source: MAC, parent: "Files", siblings: entries.filter((item) => !isFolder(item)) }));
   const showSheet = (entry: FsEntry) => sheet.open(fileSheet(entry, MAC));
   const searching = query.trim().length >= 2;
 
@@ -89,25 +100,28 @@ function MacSearch({ disabled, onSearching }: { readonly disabled: boolean; read
       <View style={{ paddingVertical: 12 }}>
         <SearchField placeholder="Search your Mac" value={query} onChangeText={type} disabled={disabled} />
       </View>
-      {!searching ? null : found === null ? (
+      {!searching ? null : found._tag === "searching" ? (
         <Quiet>Searching</Quiet>
-      ) : found.length === 0 ? (
+      ) : found._tag === "failed" ? (
+        <Row title="Search didn't reach your Mac" titleTone="text3" trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={retry} /> }} />
+      ) : entries.length === 0 ? (
         <Quiet>Nothing found</Quiet>
       ) : (
-        <List inset={LEAD_INSET}>{found.map((entry) => <EntryRow key={entry.path} entry={entry} device={null} now={now} onPress={open} onMore={showSheet} />)}</List>
+        <List inset={LEAD_INSET}>{entries.map((entry) => <EntryRow key={entry.path} entry={entry} device={null} now={now} onPress={open} onMore={showSheet} />)}</List>
       )}
     </View>
   );
 }
 
-const PLACE_ICON: Readonly<Record<FsPlace, IconName>> = { home: "folderSimple", desktop: "folderSimple", documents: "fileText", downloads: "downloadSimple", movies: "monitorPlay", music: "speakerHigh", pictures: "image", disk: "hardDrives", volume: "hardDrives", photos: "camera", storage: "deviceMobile", folder: "folderSimple" };
+/** A shared root: a drive shows as one, everything else as a folder. */
+const rootIcon = (place: FsPlace): IconName => (place === "disk" || place === "volume" ? "hardDrives" : "folderSimple");
 
 /** A device's shared folders, in their own list so each gets its hairline. */
 function Roots({ roots, onRoot, onRetry }: { readonly roots: Loaded<ReadonlyArray<FsRoot>>; readonly onRoot: (root: FsRoot) => void; readonly onRetry: () => void }) {
   if (roots._tag === "loading") return <Waiting onRetry={onRetry} />;
   if (roots._tag === "failed") return <Quiet>{roots.message}</Quiet>;
   if (roots.value.length === 0) return <Quiet>Nothing shared</Quiet>;
-  return <List>{roots.value.map((root) => <Row key={root.path} icon={PLACE_ICON[root.place]} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} />)}</List>;
+  return <List>{roots.value.map((root) => <Row key={root.path} icon={rootIcon(root.place)} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} />)}</List>;
 }
 
 /**
@@ -194,7 +208,7 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
       <Section title="Newest">
         {KINDS.map((kind) => {
           const newest = pageOf(recents[kind]).entries[0];
-          return <Row key={kind} icon={KIND_ICON[kind]} title={KIND_TITLE[kind]} trailing={{ kind: "value", text: lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now)) }} onPress={() => navigation.push("Recent", { kind, source })} />;
+          return <Row key={kind} icon="clock" title={KIND_TITLE[kind]} trailing={{ kind: "value", text: lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now)) }} onPress={() => navigation.push("Recent", { kind, source })} />;
         })}
       </Section>
       <Section title="Newest images" {...(seeAll === undefined ? {} : { action: "See all", onAction: seeAll })}>
@@ -230,20 +244,20 @@ const tabView = (phone: FsDevice | null, browse: boolean, macFs: boolean | null)
   return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on This phone is shared, in Files." };
 };
 
-/** Parts of a count line that aren't zero, joined: "Getting 1 · 2 paused", or null when every part is zero. */
+/** Parts of a count line that aren't zero, joined: "1 coming in · 2 paused", or null when every part is zero. */
 const countLine = (parts: ReadonlyArray<readonly [number, (count: string) => string]>): string | null => {
   const shown = parts.filter(([count]) => count > 0).map(([count, say]) => say(String(count)));
   return shown.length === 0 ? null : shown.join(" · ");
 };
 
 /**
- * The Transfers row's value: what's under way ("Getting 1 · 1 paused · 2 queued"), else the history ("3 received",
- * "3 received · 2 sent"), else nothing. Drops held while the Mac can't be reached count as paused, not as getting.
+ * The Transfers row's value, number first: what's under way ("1 coming in · 1 paused · 2 queued"), else the history
+ * ("3 received · 2 sent"), else nothing. Drops held while the Mac can't be reached count as paused, not as coming in.
  */
 const transfersValue = (counts: DropCounts, queued: number, received: number, sent: number): string | null =>
   countLine([
-    [counts.getting, (count) => `Getting ${count}`],
-    [counts.sending, (count) => `Sending ${count}`],
+    [counts.incoming, (count) => `${count} coming in`],
+    [counts.outgoing, (count) => `${count} going out`],
     [counts.paused, (count) => `${count} paused`],
     [queued, (count) => `${count} queued`],
   ]) ??

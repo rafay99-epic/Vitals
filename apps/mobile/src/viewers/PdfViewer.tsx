@@ -55,7 +55,8 @@ export function PdfViewer({ path, bottom }: { readonly path: string; readonly bo
   const [pages, setPages] = useState<Pages>(() =>
     nativeFiles === null ? { _tag: "failed", message: "This phone can't draw PDFs. Open with another app." } : { _tag: "loading" },
   );
-  const width = screen - 16;
+  // A 16 dp gutter each side, like every other screen.
+  const width = screen - 32;
   const pixels = Math.min(MAX_PIXELS, PixelRatio.getPixelSizeForLayoutSize(width));
 
   useEffect(() => {

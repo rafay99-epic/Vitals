@@ -167,8 +167,11 @@ export const confirmCancel = (drop: Drop, cancel: () => void): void =>
     { text: "Stop", style: "destructive", onPress: cancel },
   ]);
 
-/** Paused, or the connection is down and the engine says nothing moves. Bytes still moving on another route don't count. */
-export const isStopped = (drop: Drop, live: DropLive | null, online: boolean): boolean => drop.state === "paused" || (!online && drop.state === "running" && live?.stalled !== false);
+/**
+ * Paused, or held: the connection is down and the drop has no confirmed route still moving its bytes. A drop the
+ * engine can't vouch for counts as held, so nothing offline looks like it moves when it might not.
+ */
+export const isStopped = (drop: Drop, live: DropLive | null, online: boolean): boolean => drop.state === "paused" || (!online && drop.state === "running" && (live === null || live.stalled || live.route === null));
 
 /** Why a drop isn't moving. `still` is a drop that got under way and sits still, so its amount stays in front of the reason. */
 interface Hold {
@@ -177,7 +180,7 @@ interface Hold {
 }
 
 /** A drop held while the Mac can't be reached: it carries on by itself, nothing to do. */
-export const HELD = "Paused, resumes when your Mac is back";
+export const HELD = "Waiting for your Mac";
 
 /** Why a drop isn't moving, or null while it moves. The card, the strip and the sheet all say it this way. */
 export const holdLine = (drop: Drop, live: DropLive | null, outgoing: boolean, online: boolean): Hold | null => {
@@ -188,11 +191,15 @@ export const holdLine = (drop: Drop, live: DropLive | null, outgoing: boolean, o
   return null;
 };
 
-/** What the Transfers row counts: drops moving each way, and drops sitting still (paused or held). */
+/**
+ * What the Transfers row counts: drops under way each way, drops sitting still (paused or held), and how many of
+ * those under way actually move bytes right now (running, not waiting to be accepted).
+ */
 export interface DropCounts {
-  readonly getting: number;
-  readonly sending: number;
+  readonly incoming: number;
+  readonly outgoing: number;
   readonly paused: number;
+  readonly moving: number;
 }
 
 /** Counts `drops` by whether they move, waking only when a count changes rather than on every progress tick. */
@@ -201,9 +208,9 @@ export const useDropCounts = (drops: ReadonlyArray<Drop>, me: DeviceId): DropCou
   const online = useOnline();
   const count = useCallback(
     (live: ReadonlyMap<DropId, DropLive>): DropCounts => {
-      const moving = drops.filter((drop) => !isStopped(drop, live.get(drop.id) ?? null, online));
-      const getting = moving.filter((drop) => !isOutgoing(drop, me)).length;
-      return { getting, sending: moving.length - getting, paused: drops.length - moving.length };
+      const going = drops.filter((drop) => !isStopped(drop, live.get(drop.id) ?? null, online));
+      const incoming = going.filter((drop) => !isOutgoing(drop, me)).length;
+      return { incoming, outgoing: going.length - incoming, paused: drops.length - going.length, moving: going.filter((drop) => drop.state === "running").length };
     },
     [drops, me, online],
   );
@@ -217,16 +224,24 @@ export const queuedLine = (queued: QueuedSend): string => (queued.refused === un
 
 export const queuedLabel = (queued: QueuedSend): string => (queued.files.length === 1 ? (queued.files[0]?.name ?? "1 file") : `${String(queued.files.length)} files`);
 
+/** Asks before taking a send off the queue, like Stop does: a removed send is gone. */
+export const confirmUnqueue = (queued: QueuedSend, remove: () => void): void =>
+  Alert.alert(`Remove ${queuedLabel(queued)} from the queue?`, "It won't be sent.", [
+    { text: "Keep It", style: "cancel" },
+    { text: "Remove", style: "destructive", onPress: remove },
+  ]);
+
 /**
- * How far a drop got, with the route it moves on while the Mac answers; no route word while it can't be reached.
- * A drop sitting still keeps its amount: "92.9 of 400 MB · Paused".
+ * How far a drop got, with the route it moves on while the Mac answers. While it can't be reached there is no
+ * route word and no percent, since a frozen percent reads as progress. A drop sitting still keeps its amount:
+ * "342 of 400 MB · Paused".
  */
 export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean): string => {
   if (hold !== null) return hold.still && live !== null && live.total > 0 ? `${formatAmount(live.done, live.total, false)} · ${hold.text}` : hold.text;
   if (live === null) return "Starting";
   if (live.failed) return "Stopped";
-  if (live.stalled) return "Waiting for your Mac";
-  const amount = formatAmount(live.done, live.total);
+  if (live.stalled) return HELD;
+  const amount = formatAmount(live.done, live.total, online);
   return live.route === null || !online ? amount : `${amount} · ${live.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
 };
 

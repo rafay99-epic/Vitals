@@ -2,28 +2,93 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { type QueuedSend, dropLabel, isOutgoing } from "@vitals/app/state/drops.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, Drop } from "@vitals/contracts";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
-import { Txt } from "../../kit/Text.tsx";
-import { Progress } from "../../kit/parts.tsx";
-import { useTheme } from "../../kit/theme.ts";
-import { confirmCancel, holdLine, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
-import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
+import { Txt, type Tone } from "../../kit/Text.tsx";
+import { Progress, WIDE_LEAD } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
+import { useTheme } from "../../kit/theme.ts";
+import { confirmCancel, confirmUnqueue, holdLine, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline } from "../../lib/drops.ts";
+import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
+
+const ios = Platform.OS === "ios";
+
+/** A round control on a transfer row: Try again, Pause or Resume, Stop. */
+export interface TransferControl {
+  readonly icon: IconName;
+  readonly label: string;
+  readonly onPress: () => void;
+}
 
 /** A 40 dp round control; hit slop takes it to 48 dp without reaching the one beside it. */
-function Round({ icon, label, onPress }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void }) {
+function Round({ control }: { readonly control: TransferControl }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }} style={[styles.round, { backgroundColor: theme.surface2 }]}>
-      <Icon name={icon} size={16} color={theme.text} />
+    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }} style={[styles.round, { backgroundColor: theme.surface2 }]}>
+      <Icon name={control.icon} size={16} color={theme.text} />
     </Pressable>
   );
 }
 
-/** One drop under way: its name (the arrow says which way), how far, Try again or Pause/Resume, and Stop. Tapping opens its sheet. */
-export function Running({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
+/**
+ * The one transfer row, for drops, queued sends and clipboard transfers alike, in the lists and in the dock above
+ * the tabs: the arrow says which way, then the name, how far (up to two lines), its controls and a bar.
+ * `progress` null leaves the bar off. `wide` lines the arrow up with thumbnail rows; `docked` lets the Dock pad it.
+ */
+export function TransferRow({
+  outgoing,
+  tint,
+  title,
+  line,
+  tone,
+  progress,
+  controls,
+  onPress,
+  wide = false,
+  docked = false,
+}: {
+  readonly outgoing: boolean;
+  readonly tint: string;
+  readonly title: string;
+  readonly line: string;
+  readonly tone: Tone;
+  readonly progress: number | null;
+  readonly controls: ReadonlyArray<TransferControl>;
+  readonly onPress?: (() => void) | undefined;
+  readonly wide?: boolean;
+  readonly docked?: boolean;
+}) {
+  const theme = useTheme();
+  const body = (
+    <>
+      <View style={styles.top}>
+        <View style={wide ? styles.lead : null}>
+          <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={22} color={tint} />
+        </View>
+        <View style={styles.grow}>
+          <Txt variant="label" lines={1} middle>{title}</Txt>
+          <Txt variant="footnote" tone={tone} lines={2} tabular>{line}</Txt>
+        </View>
+        {controls.length === 0 ? null : <View style={styles.controls}>{controls.map((control) => <Round key={control.label} control={control} />)}</View>}
+      </View>
+      {progress === null ? null : <Progress value={progress} tone={tint} />}
+    </>
+  );
+  const pad = docked ? styles.docked : styles.listed;
+  if (onPress === undefined) return <View style={[styles.item, pad]} accessibilityRole={docked ? "alert" : undefined}>{body}</View>;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityHint="Shows every file" android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.item, styles.press, pad, { backgroundColor: pressed && ios ? theme.surface : "transparent" }]}>
+      {body}
+    </Pressable>
+  );
+}
+
+/**
+ * One drop under way: its name, how far, Try again or Pause/Resume, and Stop. Tapping opens its sheet. `more`
+ * names how many others run beside it, for the dock that shows only the newest.
+ */
+export function Running({ drop, me, more = 0, docked = false }: { readonly drop: Drop; readonly me: DeviceId; readonly more?: number; readonly docked?: boolean }) {
   const remote = useRemote();
   const theme = useTheme();
   const live = useDropLive(drop.id);
@@ -34,43 +99,45 @@ export function Running({ drop, me }: { readonly drop: Drop; readonly me: Device
   const stopped = isStopped(drop, live, online);
   const failed = live?.failed === true;
   const tint = failed ? theme.error : !online ? theme.text3 : stopped ? theme.warning : theme.brand;
+  const first: ReadonlyArray<TransferControl> = failed
+    ? [{ icon: "arrowClockwise", label: "Try again", onPress: () => remote.drops.retry(drop.id) }]
+    : canPause
+      ? [{ icon: paused ? "play" : "pause", label: paused ? "Resume" : "Pause", onPress: () => void remote.drops.pause(drop.id, !paused) }]
+      : [];
   return (
-    <Pressable onPress={() => sheet.open(dropSheet(drop.id))} accessibilityRole="button" accessibilityHint="Shows every file" style={styles.item}>
-      <View style={styles.top}>
-        <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={22} color={tint} />
-        <View style={styles.grow}>
-          <Txt variant="label" lines={1} middle>{dropLabel(drop)}</Txt>
-          <Txt variant="footnote" tone={lineTone(failed, stopped, online)} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online), online)}</Txt>
-        </View>
-        <View style={styles.controls}>
-          {failed ? <Round icon="arrowClockwise" label="Try again" onPress={() => remote.drops.retry(drop.id)} /> : canPause ? <Round icon={paused ? "play" : "pause"} label={paused ? "Resume" : "Pause"} onPress={() => void remote.drops.pause(drop.id, !paused)} /> : null}
-          <Round icon="x" label="Stop" onPress={() => confirmCancel(drop, () => void remote.drops.cancel(drop.id))} />
-        </View>
-      </View>
-      <Progress value={live === null || live.total === 0 ? 0 : live.done / live.total} tone={tint} />
-    </Pressable>
+    <TransferRow
+      outgoing={outgoing}
+      tint={tint}
+      title={`${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`}
+      line={liveLine(live, holdLine(drop, live, outgoing, online), online)}
+      tone={lineTone(failed, stopped, online)}
+      progress={live === null || live.total === 0 ? 0 : live.done / live.total}
+      controls={[...first, { icon: "x", label: "Stop", onPress: () => confirmCancel(drop, () => void remote.drops.cancel(drop.id)) }]}
+      onPress={() => sheet.open(dropSheet(drop.id))}
+      docked={docked}
+    />
   );
 }
 
-/** A send kept on this phone until the Mac is back. Tapping opens its sheet. */
+/** A send kept on this phone until the Mac is back. Tapping opens its sheet; removing it asks first. */
 export function Queued({ queued }: { readonly queued: QueuedSend }) {
   const remote = useRemote();
   const theme = useTheme();
   return (
-    <Pressable onPress={() => sheet.open(queuedSheet(queued))} accessibilityRole="button" accessibilityHint="Shows every file" style={styles.item}>
-      <View style={styles.top}>
-        <Icon name="arrowUp" size={22} color={theme.warning} />
-        <View style={styles.grow}>
-          <Txt variant="label" lines={1} middle>{queuedLabel(queued)}</Txt>
-          <Txt variant="footnote" tone="warning" lines={2}>{queuedLine(queued)}</Txt>
-        </View>
-        <Round icon="x" label="Remove from queue" onPress={() => remote.drops.unqueue(queued.id)} />
-      </View>
-    </Pressable>
+    <TransferRow
+      outgoing
+      tint={theme.warning}
+      title={queuedLabel(queued)}
+      line={queuedLine(queued)}
+      tone="warning"
+      progress={null}
+      controls={[{ icon: "x", label: "Remove from queue", onPress: () => confirmUnqueue(queued, () => remote.drops.unqueue(queued.id)) }]}
+      onPress={() => sheet.open(queuedSheet(queued))}
+    />
   );
 }
 
-/** Everything under way: sends waiting for the Mac, then running transfers. Offers live in the TransferBar. */
+/** Everything under way: running transfers, then sends waiting for the Mac. Offers wait in the TransferBar. */
 export function TransferRows() {
   const remote = useRemote();
   const me = remote.credentials.deviceId;
@@ -78,16 +145,20 @@ export function TransferRows() {
   const drops = useMyDrops();
   return (
     <>
-      {queued.map((item) => <Queued key={item.id} queued={item} />)}
       {drops.filter((drop) => !isOffer(drop, me)).map((drop) => <Running key={drop.id} drop={drop} me={me} />)}
+      {queued.map((item) => <Queued key={item.id} queued={item} />)}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  item: { paddingVertical: 12, gap: 10 },
+  item: { gap: 10 },
+  listed: { paddingVertical: 12 },
+  docked: { paddingVertical: 2 },
+  press: { marginHorizontal: -16, paddingHorizontal: 16 },
   top: { flexDirection: "row", alignItems: "center", gap: 14 },
-  grow: { flex: 1 },
+  lead: { width: WIDE_LEAD, alignItems: "center" },
+  grow: { flex: 1, gap: 2 },
   controls: { flexDirection: "row", alignItems: "center", gap: 12 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
 });

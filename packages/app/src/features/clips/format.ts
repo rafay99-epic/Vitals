@@ -61,15 +61,17 @@ export const isLink = (text: string): boolean => /^https?:\/\/\S+$/.test(text.tr
 const EXPONENT: Readonly<Record<ByteUnit, number>> = { B: 0, KB: 1, MB: 2, GB: 3, TB: 4 };
 
 /**
- * "84.8 of 400 MB · 21%": the total as sizes read, what's done in the same unit with one fixed decimal so it
- * never jumps in width, and the share done. Just what's done while the total is unknown. `percent: false` leaves
- * the share off ("84.8 of 400 MB"), for a transfer that sits still and says why after it.
+ * "3.1 of 7.9 MB · 39%": the total as sizes read, what's done in the same unit with one fixed decimal so it never
+ * jumps in width, and the share done. From 100 of a unit up both are whole: "342 of 400 MB". Just what's done while
+ * the total is unknown. `percent: false` leaves the share off ("342 of 400 MB"), for a transfer that sits still or
+ * can't be confirmed while the Mac is away.
  */
 export const formatAmount = (done: number, total: number, percent = true): string => {
   if (!Number.isFinite(total) || total <= 0) return formatBytes(done);
   const whole = byteParts(total);
   const exponent = EXPONENT[whole.unit];
+  const unit = 1024 ** exponent;
   const part = Math.max(0, Math.min(done, total));
-  const amount = `${(part / 1024 ** exponent).toFixed(exponent === 0 ? 0 : 1)} of ${whole.value} ${whole.unit}`;
+  const amount = `${(part / unit).toFixed(exponent === 0 || total / unit >= 100 ? 0 : 1)} of ${whole.value} ${whole.unit}`;
   return percent ? `${amount} · ${String(Math.floor((part / total) * 100))}%` : amount;
 };
