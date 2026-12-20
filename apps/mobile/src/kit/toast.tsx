@@ -118,7 +118,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
       {message === null ? null : (
         <Animated.View pointerEvents="box-none" style={[styles.stack, lift]}>
           {/* Arrival and leaving animate the outer view, the swipe the inner one, so neither overwrites the other's opacity. */}
-          <Animated.View key={message.id} entering={FadeInDown.duration(200).easing(ease)} exiting={FadeOut.duration(160)} layout={LinearTransition.duration(200)}>
+          <Animated.View key={message.id} entering={FadeInDown.duration(200).easing(ease)} exiting={FadeOut.duration(160)} layout={LinearTransition.duration(200)} style={styles.full}>
           <GestureDetector gesture={pan}>
           <Animated.View
             accessibilityRole="alert"
@@ -202,6 +202,8 @@ export function Strip({ text, action, onAction, tone = "ink", busy = false }: { 
 
 const styles = StyleSheet.create({
   stack: { position: "absolute", left: 0, right: 0, alignItems: "center" },
+  // The band spans the screen: the animated wrapper has no width of its own inside the centred stack.
+  full: { alignSelf: "stretch" },
   toast: { flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch", borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10, minHeight: 48 },
   body: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   action: { paddingHorizontal: 8, minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" },
