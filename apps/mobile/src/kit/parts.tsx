@@ -440,10 +440,10 @@ const styles = StyleSheet.create({
   radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
 });
 
-export function SearchField({ value, onChangeText, placeholder }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string }) {
+export function SearchField({ value, onChangeText, placeholder, disabled = false }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly disabled?: boolean }) {
   const theme = useTheme();
   return (
-    <View style={[searchStyles.field, { backgroundColor: theme.surface2 }]}>
+    <View style={[searchStyles.field, { backgroundColor: theme.surface2, opacity: disabled ? 0.4 : 1 }]} pointerEvents={disabled ? "none" : "auto"}>
       <Icon name="magnifyingGlass" size={18} color={theme.text3} />
       <TextInput
         value={value}
@@ -451,6 +451,8 @@ export function SearchField({ value, onChangeText, placeholder }: { readonly val
         placeholder={placeholder}
         placeholderTextColor={theme.text3}
         accessibilityLabel={placeholder}
+        accessibilityState={{ disabled }}
+        editable={!disabled}
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
@@ -490,7 +492,7 @@ export function Empty({ icon, title, detail, action, onAction }: { readonly icon
 }
 
 /** Text input on the theme. Multiline grows to a few lines. `label` is what screen readers call it when a visible label sits above; the placeholder otherwise. */
-export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined }) {
+export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit, oneTimeCode = false }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined; readonly oneTimeCode?: boolean }) {
   const theme = useTheme();
   return (
     <TextInput
@@ -502,7 +504,9 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       multiline={multiline}
       autoFocus={autoFocus}
       keyboardType={keyboardType}
-      autoCapitalize="none"
+      textContentType={oneTimeCode ? "oneTimeCode" : undefined}
+      autoComplete={oneTimeCode ? "one-time-code" : undefined}
+      autoCapitalize={oneTimeCode ? "characters" : "none"}
       autoCorrect={false}
       selectionColor={theme.brand}
       onSubmitEditing={onSubmit}
