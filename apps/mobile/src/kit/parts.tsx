@@ -492,6 +492,7 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={busy ? { disabled: true, busy: true } : { disabled }}
+      android_ripple={type === "tertiary" ? { color: theme.selected, borderless: false } : { color: theme.selected }}
       style={({ pressed }) => {
         const colors = buttonColors(theme, type, pressed);
         const base: ViewStyle = {
@@ -499,8 +500,10 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
           // A disabled filled button keeps a visible edge, so it reads as "not ready", never as "not a button".
           borderWidth: disabled && type !== "tertiary" ? 1 : 0,
           borderColor: theme.ring,
-          opacity: pressed && type !== "tertiary" ? 0.82 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          // Android answers a press with its ripple; iOS with a slight fade and press-in.
+          opacity: pressed && ios && type !== "tertiary" ? 0.82 : 1,
+          transform: [{ scale: pressed && ios ? 0.98 : 1 }],
+          overflow: "hidden",
           minHeight: size === "lg" ? 50 : 48,
           paddingHorizontal: size === "lg" ? 24 : 16,
           borderRadius: radius.full,
@@ -736,7 +739,7 @@ export function Empty({ icon, title, detail, action, onAction, primary = false }
       <Icon name={icon} size={32} color={theme.text3} />
       <Txt variant="title" align="center" style={{ alignSelf: "stretch" }}>{title}</Txt>
       {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center" style={{ alignSelf: "stretch" }}>{detail}</Txt>}
-      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8, alignSelf: primary ? "stretch" : "center" }}><Button type={primary ? "primary" : "secondary"} size="md" grow={primary} label={action} onPress={onAction} /></View>}
+      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8, alignSelf: primary ? "stretch" : "center", marginHorizontal: primary ? -24 : 0 }}><Button type={primary ? "primary" : "secondary"} size="md" grow={primary} label={action} onPress={onAction} /></View>}
     </View>
   );
 }

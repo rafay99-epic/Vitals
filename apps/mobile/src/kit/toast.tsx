@@ -54,10 +54,17 @@ export const toast = {
     const showing = current.get();
     if (showing !== null && weighty(showing) && !weighty(message)) return;
     current.set(message);
-    if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (current.get() === message) current.set(null);
-    }, weighty(message) ? LONG_HOLD_MS : HOLD_MS);
+    const hold = weighty(message) ? LONG_HOLD_MS : HOLD_MS;
+    const schedule = (ms: number) => {
+      if (current.get() !== message) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (current.get() === message) current.set(null);
+      }, ms);
+    };
+    schedule(hold);
+    // Android lets people ask for longer timeouts in its accessibility settings; honor that.
+    if (Platform.OS === "android") void AccessibilityInfo.getRecommendedTimeoutMillis(hold).then(schedule);
   },
   hide(): void {
     current.set(null);

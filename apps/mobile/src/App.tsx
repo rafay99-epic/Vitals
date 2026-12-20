@@ -90,7 +90,11 @@ const linking: LinkingOptions<TabParams> = {
   filter: (url) => !/:\/\/(pair\b|clipboard\/send\b)/.test(url),
   getInitialURL: async () => shareLanding((await Linking.getInitialURL()) ?? null),
   subscribe: (listener) => {
-    const subscription = Linking.addEventListener("url", ({ url }) => listener(shareLanding(url) ?? url));
+    // Screens exist only while paired: before that no navigator is mounted, so a link that arrives then (a
+    // notification left from before an unpair) is dropped instead of reaching a navigator that isn't there.
+    const subscription = Linking.addEventListener("url", ({ url }) => {
+      if (sessions.session.get().status === "paired") listener(shareLanding(url) ?? url);
+    });
     return () => subscription.remove();
   },
   config: {

@@ -56,7 +56,8 @@ const useAfter = (ms: number): boolean => {
 function Connecting({ who }: { readonly who: string }) {
   const shown = useAfter(500);
   if (!shown) return null;
-  return <Notice icon="clock" tone="neutral" title={`Connecting to ${who}`} detail="Trying Wi-Fi first, then Tailscale" />;
+  // The same shape as Can't reach (two lines, a Try now in place), so a failed connect doesn't push the page down.
+  return <Notice icon="clock" tone="neutral" title={`Connecting to ${who}`} detail={"Wi-Fi first, then Tailscale\nTrying now"} action="Try now" />;
 }
 
 /**
