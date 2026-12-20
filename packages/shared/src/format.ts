@@ -32,6 +32,15 @@ export const formatRate = (bytesPerSec: number): string => `${formatBytes(bytesP
 export const formatPercent = (value: number | null, digits = 0): string =>
   value === null ? "--" : `${value.toFixed(digits)}%`;
 
+/**
+ * A process's CPU as a share of the whole Mac, the scale the CPU reading uses. macOS counts 100% per core, so 219%
+ * on 10 cores reads "22%". Busy but under half a percent reads "<1%", never a misleading "0%".
+ */
+export const formatCpuShare = (perCorePercent: number, cores: number): string => {
+  const share = cores > 0 ? perCorePercent / cores : perCorePercent;
+  return share > 0 && share < 0.5 ? "<1%" : `${String(Math.round(share))}%`;
+};
+
 /** "69 °C": the one way a temperature reads. */
 export const formatCelsius = (value: number | null): string => (value === null ? "--" : `${String(Math.round(value))} °C`);
 

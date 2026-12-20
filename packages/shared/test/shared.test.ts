@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { byteParts, formatBytes, formatCelsius, formatLatency, formatMinutes, formatPercent, formatWatts, newId, RingBuffer, uuidv7 } from "../src/index.ts";
+import { byteParts, formatBytes, formatCelsius, formatCpuShare, formatLatency, formatMinutes, formatPercent, formatWatts, newId, RingBuffer, uuidv7 } from "../src/index.ts";
 
 describe("format", () => {
   test("bytes scale through units and reject junk", () => {
@@ -87,5 +87,19 @@ describe("formatLatency", () => {
     expect(formatLatency(17)).toBe("17 ms");
     expect(formatLatency(722)).toBe("722 ms");
     expect(formatLatency(7778)).toBe("7.8 s");
+  });
+});
+
+describe("formatCpuShare", () => {
+  test("rescales per-core percent to the whole Mac", () => {
+    expect(formatCpuShare(219, 10)).toBe("22%");
+    expect(formatCpuShare(1000, 10)).toBe("100%");
+  });
+  test("a busy process never reads 0%", () => {
+    expect(formatCpuShare(3, 10)).toBe("<1%");
+    expect(formatCpuShare(0, 10)).toBe("0%");
+  });
+  test("an unknown core count keeps the raw reading", () => {
+    expect(formatCpuShare(47, 0)).toBe("47%");
   });
 });
