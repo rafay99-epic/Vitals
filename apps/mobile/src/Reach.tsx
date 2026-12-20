@@ -1,3 +1,4 @@
+import type { ConnectionState } from "@vitals/client-runtime";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { secondsLeft } from "@vitals/app/state/countdown.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
@@ -70,30 +71,41 @@ export function Reach() {
   return useReach();
 }
 
+type Trouble = Extract<ConnectionState, { readonly _tag: "Backoff" | "Connecting" }>;
+
 /** The reach notice as an element, or null while the Mac answers, for screens that stack it with other notices. */
 export function useReach(): ReactElement | null {
   const remote = useRemote();
   const state = useStore(remote.connection.state);
+  const who = useMac()?.name ?? null;
+  // A retry after a failed try keeps the same notice in place, busy, instead of collapsing and coming back.
+  const retrying = state._tag === "Connecting" && state.attempt > 1;
+  if (!retrying && (state._tag === "Connecting" || state._tag === "Idle" || (state._tag === "Ready" && state.hello.mac === null))) return <Connecting who={who ?? "your Mac"} />;
+  if (state._tag === "Backoff" || (retrying && state._tag === "Connecting")) return <Unreachable state={state} name={who} />;
+  return null;
+}
+
+/** Can't reach, away, asleep or shut down: the only branch that ticks every second, for its countdown and "last seen". */
+function Unreachable({ state, name }: { readonly state: Trouble; readonly name: string | null }) {
+  const remote = useRemote();
   const asleep = useStore(remote.events.asleepSince);
   const receipts = useStore(remote.events.receipts);
   const at = useStore(remote.live.readingAt);
-  const name = useMac()?.name ?? null;
+  const now = useNow(1000);
   const who = name ?? "your Mac";
   const Who = name ?? "Your Mac";
-  const now = useNow(1000);
   const tryNow = () => remote.connection.wake("manual");
-  // A retry after a failed try keeps the same notice in place, busy, instead of collapsing and coming back.
-  const retrying = state._tag === "Connecting" && state.attempt > 1;
-  if (!retrying && (state._tag === "Connecting" || state._tag === "Idle" || (state._tag === "Ready" && state.hello.mac === null))) return <Connecting who={who} />;
-  if (state._tag !== "Backoff" && !retrying) return null;
-  const failed = state._tag === "Backoff" ? state.attempt : state._tag === "Connecting" ? state.attempt - 1 : 0;
-  const action = retrying ? { action: "Trying", busy: true } : { action: "Try now", onAction: tryNow };
+  const failed = state._tag === "Backoff" ? state.attempt : state.attempt - 1;
+  const action = state._tag === "Connecting" ? { action: "Trying", busy: true } : { action: "Try now", onAction: tryNow };
   const seen = at === null ? "" : ` · last seen ${seenAgo(at, now)}`;
   const ended = endingOf(receipts, now);
   if (ended !== null) return <Notice icon={ended.ending.icon} tone="neutral" title={ended.ending.title(Who)} detail={`${ended.deviceId === remote.credentials.deviceId ? "From this phone" : "From another device"} at ${formatClock(ended.at)} · ${ended.ending.detail.toLowerCase()}`} {...action} />;
   if (asleep !== null) return <Notice icon="moonStars" tone="neutral" title={`${Who} is asleep`} detail={`Since ${formatClock(asleep)} · reconnects when it wakes`} {...action} />;
-  if (failed >= AWAY_AFTER) return <Notice icon="wifiSlash" tone="neutral" title={`${Who} is away`} detail={`Reconnects on its own${seen}`} {...action} />;
+  if (failed >= AWAY_AFTER) return <Notice icon="wifiSlash" tone="warning" title={`${Who} is away`} detail={`Reconnects on its own${seen}`} {...action} />;
   const routes = state._tag === "Backoff" ? triedRoutes(state.failures) : "";
-  const next = state._tag === "Backoff" ? `Next try in ${secondsLeft(state.retryAt, now)}` : "Trying again now";
+  const next = state._tag === "Backoff" && state.retryAt - now >= SOON_MS ? `Next try in ${secondsLeft(state.retryAt, now)}` : "Trying again now";
   return <Notice icon="wifiSlash" tone="warning" title={`Can't reach ${who}`} detail={`${next}${routes === "" ? "" : ` · tried ${routes}`}`} {...action} />;
 }
+
+/** A retry closer than this reads as "now" rather than a countdown that flickers through 2 s, 1 s, 0 s. */
+const SOON_MS = 3000;
