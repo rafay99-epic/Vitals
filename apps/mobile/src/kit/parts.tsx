@@ -129,6 +129,7 @@ export function Row({
   fileName = false,
   wide = false,
   busy = false,
+  detailFileName = false,
 }: {
   readonly icon?: IconName | undefined;
   readonly iconTone?: string | undefined;
@@ -146,6 +147,8 @@ export function Row({
   readonly wide?: boolean;
   /** While the order it sent runs: a small spinner in place of the trailing mark, and no second tap. */
   readonly busy?: boolean;
+  /** The detail is a file name: one line, cut in the middle so the extension stays. */
+  readonly detailFileName?: boolean;
 }) {
   const theme = useTheme();
   // A switch shows the value the user asked for at once and keeps it until the Mac reports (its `on` changes) or
@@ -175,7 +178,7 @@ export function Row({
       )}
       <View style={{ flex: 1, gap: 2 }}>
         <Txt tone={disabled ? "text3" : titleTone} lines={fileName ? 1 : 2} middle={fileName}>{title}</Txt>
-        {detail === undefined ? null : <Txt variant="footnote" tone={detailTone} lines={2}>{detail}</Txt>}
+        {detail === undefined ? null : <Txt variant="footnote" tone={detailTone} lines={detailFileName ? 1 : 2} middle={detailFileName}>{detail}</Txt>}
       </View>
       {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
       {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
@@ -417,11 +420,11 @@ export function Waiting({ label = "Loading", onRetry }: { readonly label?: strin
   );
 }
 
-/** One quiet line where a list that needs the Mac would be: "Folders come back with your Mac". */
-export function Away({ what }: { readonly what: string }) {
+/** One quiet line where a list that needs the Mac would be: "Folders come back with your Mac", "History comes back…". */
+export function Away({ what, one = false }: { readonly what: string; readonly one?: boolean }) {
   return (
     <View style={styles.away}>
-      <Txt variant="footnote" tone="text3">{`${what} come back with your Mac`}</Txt>
+      <Txt variant="footnote" tone="text3">{`${what} ${one ? "comes" : "come"} back with your Mac`}</Txt>
     </View>
   );
 }

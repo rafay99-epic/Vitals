@@ -59,6 +59,11 @@ export type TabParams = {
 
 export const navigationRef = createNavigationContainerRef<TabParams>();
 
+/** Alerts at its root: a notification tap and the Mac tab's alert row both land here. */
+export const openAlerts = (): void => {
+  if (navigationRef.isReady()) navigationRef.navigate("AlertsTab", { screen: "Alerts", pop: true });
+};
+
 export const openClipboard = (): void => {
   if (navigationRef.isReady()) navigationRef.navigate("FilesTab", { screen: "Clipboard", initial: false });
 };

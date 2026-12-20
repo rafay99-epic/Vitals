@@ -10,6 +10,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import type { Alert } from "@vitals/contracts";
 import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
+import { onAlertOpen } from "@vitals/app/notifications/alerts.ts";
 import { useEffect } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -24,7 +25,7 @@ import { useLiveSnapshot } from "./lib/liveSnapshot.ts";
 import { clearSavedDisk, loadSavedDisk } from "./lib/diskReport.ts";
 import { checkPlay } from "./lib/play.ts";
 import { checkForUpdate } from "./lib/updates.ts";
-import { type AlertsStackParams, type FilesStackParams, type MacStackParams, navigationRef, type SettingsStackParams, type TabParams } from "./navigation.ts";
+import { type AlertsStackParams, type FilesStackParams, type MacStackParams, navigationRef, openAlerts, type SettingsStackParams, type TabParams } from "./navigation.ts";
 import { type Theme as KitTheme, useTheme } from "./kit/theme.ts";
 import { AlertRulesScreen } from "./tabs/settings/AlertRulesScreen.tsx";
 import { AppearanceScreen } from "./tabs/settings/AppearanceScreen.tsx";
@@ -231,6 +232,7 @@ function Shell() {
   useRemoteToasts();
   useLiveSnapshot();
   useBrowseCache();
+  useEffect(() => onAlertOpen(openAlerts), []);
   return (
     <View style={styles.fill}>
       <ShellTabs />

@@ -55,7 +55,7 @@ export const toast = {
 const HEADER = Platform.OS === "ios" ? 44 : 64;
 
 /** Height the native tab bar takes above the bottom safe-area inset. */
-const TAB_BAR = Platform.OS === "ios" ? 74 : 80;
+export const TAB_BAR = Platform.OS === "ios" ? 74 : 80;
 
 /**
  * Transient toasts at the top, where they never cover the tab bar or the transfer bar;
