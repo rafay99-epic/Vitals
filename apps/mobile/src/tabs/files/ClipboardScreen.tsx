@@ -230,7 +230,7 @@ const copyMacCopies = (on: boolean) => {
 const sendPhoneCopies = (on: boolean) => {
   setSendCopies(on);
   if (!on) return toast.show("Phone copies stay on the phone");
-  toast.show(Platform.OS === "ios" ? "Vitals will offer your copies with one tap" : "Your copies go to the Mac when you open Vitals");
+  toast.show(Platform.OS === "ios" ? "Vitals will offer your copies with one tap" : "Your copies go to your Mac when you open Vitals");
 };
 
 /** "Keep in sync": whether Mac copies come here, and whether phone copies go to the Mac. */
@@ -242,7 +242,7 @@ function PhoneSwitches({ readable, canSend }: { readonly readable: boolean; read
     <>
       <Section title="Keep in sync">
         {readable ? <Row icon="arrowDown" title="Mac copies come here" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} wide /> : null}
-        {canSend ? <Row icon="arrowUp" title="Phone copies go to the Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} wide /> : null}
+        {canSend ? <Row icon="arrowUp" title="Phone copies go to your Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} wide /> : null}
       </Section>
       <Note>Copies move only while Vitals is open.</Note>
     </>
@@ -274,16 +274,16 @@ function Compose({ draft, setDraft, disabled, onSend }: { readonly draft: string
   return (
     <View style={styles.compose}>
       <View style={styles.grow}>
-        <TextField value={draft} onChangeText={setDraft} placeholder="Type something for the Mac" onSubmit={send} />
+        <TextField value={draft} onChangeText={setDraft} placeholder="Type something for your Mac" onSubmit={send} />
       </View>
-      <Pressable onPress={send} disabled={!ready} hitSlop={4} accessibilityRole="button" accessibilityLabel="Send to Mac" accessibilityState={sending ? { disabled: true, busy: true } : { disabled: !ready }} android_ripple={{ color: theme.selected }} style={[styles.send, { backgroundColor: ready ? theme.brand : theme.surface2 }]}>
+      <Pressable onPress={send} disabled={!ready} hitSlop={4} accessibilityRole="button" accessibilityLabel="Send to your Mac" accessibilityState={sending ? { disabled: true, busy: true } : { disabled: !ready }} android_ripple={{ color: theme.selected }} style={[styles.send, { backgroundColor: ready ? theme.brand : theme.surface2 }]}>
         <Icon name="arrowUp" size={20} color={ready ? theme.onBrand : theme.textDisabled} />
       </Pressable>
     </View>
   );
 }
 
-/** Files > Clipboard: send to the Mac, whether copies move between the two, then what the Mac copied. */
+/** Files > Clipboard: send to your Mac, whether copies move between the two, then what the Mac copied. */
 export function ClipboardScreen() {
   const remote = useRemote();
   const access = useAccess();
@@ -333,7 +333,7 @@ export function ClipboardScreen() {
     if (clipboardOff) return <Note>Reading the Mac clipboard is off for this phone.</Note>;
     if (!access.clipboard) return null;
     if (supported === false) return <OldMac />;
-    if (enabled === null) return <Waiting key={round} label="Reading the Mac" onRetry={retry} />;
+    if (enabled === null) return <Waiting key={round} label="Loading history" onRetry={retry} />;
     if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on the Mac" detail="Turn it on in Vitals on the Mac, under Remote." />;
     if (clips.length === 0) return null;
     return (
@@ -351,7 +351,7 @@ export function ClipboardScreen() {
   const header = (
     <View>
       <Reach />
-      <Section title="Send to the Mac's clipboard">
+      <Section title="Send to your Mac's clipboard">
         <Compose draft={draft} setDraft={setDraft} disabled={!canSend} onSend={sendText} />
       </Section>
       {online || !canSend ? null : <Note>Sends when your Mac is back</Note>}
@@ -380,7 +380,7 @@ export function ClipboardScreen() {
       keyExtractor={(clip) => clip.id}
       renderItem={({ item }) => <ClipRow clip={item} me={me} now={now} onPress={() => sheet.open(clipSheet(item))} />}
       ItemSeparatorComponent={ClipLine}
-      renderSectionHeader={({ section }) => <Section title={section.title}>{null}</Section>}
+      renderSectionHeader={({ section }) => <Txt variant="label" tone="text2" accessibilityRole="header" style={styles.day}>{section.title}</Txt>}
       ListHeaderComponent={header}
       ListEmptyComponent={
         !showHistory ? undefined : clips.length === 0 || filter === "all" ? (
@@ -406,6 +406,7 @@ function ClipLine() {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8 },
+  day: { paddingTop: 8, paddingBottom: 4 },
   grow: { flex: 1, gap: 2 },
   lead: { width: LEAD, height: LEAD, borderRadius: radius.s },
   center: { alignItems: "center", justifyContent: "center" },

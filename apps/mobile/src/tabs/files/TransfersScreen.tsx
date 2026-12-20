@@ -21,7 +21,7 @@ import { receivedSheet, sentSheet } from "./FileSheets.tsx";
 import { SendFromPhoneSheet } from "./FsSheets.tsx";
 import { Queued, Running } from "./TransferRows.tsx";
 
-const KIND_ICON: Readonly<Record<FileKind, IconName>> = { apk: "appWindow", video: "monitorPlay", image: "image", doc: "fileText" };
+const KIND_ICON: Readonly<Record<FileKind, IconName>> = { apk: "appWindow", video: "play", image: "image", doc: "fileText" };
 
 /** A line on Transfers: under way (running or queued) in the group on top, or what already landed in Received or Sent. */
 type Item =

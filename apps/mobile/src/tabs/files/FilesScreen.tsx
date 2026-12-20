@@ -17,8 +17,8 @@ import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseC
 import { BLOCK_NOTE, type DropCounts, isOffer, useDropCounts, useFilesBlock, useMyDrops, useOnline } from "../../lib/drops.ts";
 import { Reach } from "../../Reach.tsx";
 import { useAccess } from "../../lib/remote.ts";
-import { shareFiles } from "../../lib/share.ts";
-import { type FilesStackParams, navigationRef } from "../../navigation.ts";
+import { shareFiles, useLimitedStorage } from "../../lib/share.ts";
+import type { FilesStackParams } from "../../navigation.ts";
 import { fileSheet, SendFromPhoneSheet } from "./FsSheets.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { clipAge } from "@vitals/app/features/clips/format.ts";
@@ -118,7 +118,7 @@ const rootIcon = (place: FsPlace): IconName => (place === "disk" || place === "v
 
 /** A device's shared folders, in their own list so each gets its hairline. A failed list says so with Try again, like search. */
 function Roots({ roots, onRoot, onRetry }: { readonly roots: Loaded<ReadonlyArray<FsRoot>>; readonly onRoot: (root: FsRoot) => void; readonly onRetry: () => void }) {
-  if (roots._tag === "loading") return <Waiting onRetry={onRetry} />;
+  if (roots._tag === "loading") return <Waiting label="Loading folders" onRetry={onRetry} />;
   if (roots._tag === "failed") return <Row title="Folders didn't load" titleTone="text3" trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={onRetry} /> }} />;
   if (roots.value.length === 0) return <Quiet>Nothing shared</Quiet>;
   return <List>{roots.value.map((root) => <Row key={root.path} icon={rootIcon(root.place)} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} wide />)}</List>;
@@ -223,7 +223,7 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
         {KINDS.map((kind) => {
           const newest = pageOf(recents[kind]).entries[0];
           const value = lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now));
-          return <Row key={kind} icon={KIND_ICON[kind]} title={KIND_TITLE[kind]} detail={newest?.name} detailFileName trailing={{ kind: "value", text: value }} onPress={() => navigation.push("Recent", { kind, source })} wide />;
+          return <Row key={kind} icon={KIND_ICON[kind]} title={KIND_TITLE[kind]} detail={newest?.name} detailFileName trailing={{ kind: "value", text: value, small: true }} onPress={() => navigation.push("Recent", { kind, source })} wide />;
         })}
       </Section>
       <Section title="Latest images"{...(seeAll === undefined ? {} : { action: "See all", onAction: seeAll })}>
@@ -298,24 +298,22 @@ function SendButton() {
   );
 }
 
-/** Settings, This phone, over Settings so Back lands there: where this phone's sharing is turned on and off. */
-const openPhone = (): void => {
-  if (navigationRef.isReady()) navigationRef.navigate("SettingsTab", { screen: "Phone", initial: false });
-};
-
-/** Whether this phone shares its files, opening the settings that change it. */
+/** Whether this phone shares its files ("Downloads › Vitals" when Android allows only that folder), opening This phone inside Files. */
 function ThisPhone() {
+  const navigation = useNavigation<Nav>();
   const sharing = useStore(shareFiles);
+  const limited = useLimitedStorage();
+  const value = !sharing ? "Not shared" : limited ? "Downloads › Vitals" : "Shared";
   return (
     <Section>
-      <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: sharing ? "Shared" : "Not shared" }} onPress={openPhone} wide />
+      <Row icon="deviceMobile" title="This phone" detail="Shows this phone's files to your Mac" trailing={{ kind: "value", text: value }} onPress={() => navigation.navigate("Phone")} wide />
     </Section>
   );
 }
 
 /**
  * Files: send and search the Mac on top, transfers under way, Transfers and Clipboard, then a tab per other device
- * (the Mac, then each phone) and a row for whether this phone shares, which opens its settings. A search makes room for its results by hiding the tabs.
+ * (the Mac, then each phone) and a row for whether this phone shares, which opens This phone. A search makes room for its results by hiding the tabs.
  */
 export function FilesScreen() {
   const remote = useRemote();
@@ -369,7 +367,7 @@ export function FilesScreen() {
       {canSearch ? <MacSearch disabled={!ready} onSearching={setSearching} /> : null}
       <TransferRows />
       <Section>
-        <Row icon="arrowsDownUp" title="Transfers" trailing={transfers === null ? { kind: "chevron" } : { kind: "value", text: transfers }} onPress={() => navigation.navigate("Transfers")} wide />
+        <Row icon="arrowsDownUp" title="Transfers" trailing={transfers === null ? { kind: "chevron" } : { kind: "value", text: transfers, small: true }} onPress={() => navigation.navigate("Transfers")} wide />
         <Row icon="clipboardText" title="Clipboard" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Clipboard")} wide />
       </Section>
       {searching ? null : (

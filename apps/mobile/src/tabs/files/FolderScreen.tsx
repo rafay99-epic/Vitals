@@ -70,7 +70,7 @@ const keyOf = (line: Line): string => (line._tag === "entry" ? line.entry.path :
 
 const typeOf = (line: Line): Line["_tag"] => line._tag;
 
-/** The path above a deep folder. Each part goes back to that folder; the first goes back to the device's page. */
+/** The path above a deep folder, hidden while selecting. Each part goes back to that folder; the first goes back to the device's page. */
 function Crumbs({ parts, onPick }: { readonly parts: ReadonlyArray<string>; readonly onPick: (index: number) => void }) {
   const theme = useTheme();
   return (
@@ -198,7 +198,7 @@ export function FolderScreen({ navigation, route }: Props) {
   const header = (
     <View>
       <Reach />
-      {trail.length > 1 ? <Crumbs parts={crumbs} onPick={(index) => navigation.pop(crumbs.length - 1 - index)} /> : null}
+      {trail.length > 1 && !selection.selecting ? <Crumbs parts={crumbs} onPick={(index) => navigation.pop(crumbs.length - 1 - index)} /> : null}
       <SeenLine since={since} now={now} onRetry={retry} />
     </View>
   );

@@ -13,7 +13,7 @@ import { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming 
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Hairline, TextAction, WIDE_INSET, WIDE_LEAD } from "../../kit/parts.tsx";
+import { Hairline, HeaderIcon, TextAction, WIDE_INSET, WIDE_LEAD } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { fileKind } from "../../lib/drops.ts";
 
@@ -37,7 +37,7 @@ export const whatOf = (entries: ReadonlyArray<FsEntry>): string => (entries.leng
 
 const EXTENSIONS: ReadonlyArray<readonly [RegExp, IconName]> = [
   [/\.(jpe?g|png|gif|heic|heif|webp|tiff?|bmp|svg|psd)$/i, "image"],
-  [/\.(mov|mp4|m4v|avi|mkv|webm)$/i, "monitorPlay"],
+  [/\.(mov|mp4|m4v|avi|mkv|webm)$/i, "play"],
   [/\.(mp3|m4a|aac|wav|flac|aiff?)$/i, "speakerHigh"],
   [/\.apk$/i, "appWindow"],
   [/\.(zip|xip|dmg|tar|gz|7z|rar|pkg)$/i, "hardDrives"],
@@ -228,20 +228,18 @@ export const useSelection = () => {
 type Selection = ReturnType<typeof useSelection>;
 
 /**
- * The native header while a list can select: its title and Select, or while selecting, how many are picked,
- * Save and Done. Folder and Recent share it, so selecting looks the same in both.
+ * The native header while a list can select: its title and Select, or while selecting, an X on the left that stops
+ * selecting, how many are picked, and Save. Folder and Recent share it, so selecting looks the same in both.
  */
 export const selectHeader = ({ title, canSelect, selection, onSave }: { readonly title: string; readonly canSelect: boolean; readonly selection: Selection; readonly onSave: () => void }): NativeStackNavigationOptions => {
   const count = selection.picked.size;
-  if (!selection.selecting) return { title, headerRight: () => (canSelect ? <TextAction label="Select" onPress={selection.start} /> : null) };
+  // setOptions merges, so each state sets both left-side options: an empty left keeps the system back button.
+  if (!selection.selecting) return { title, headerBackVisible: true, headerLeft: () => null, headerRight: () => (canSelect ? <TextAction label="Select" onPress={selection.start} /> : null) };
   return {
     title: count === 0 ? "Select files" : `${String(count)} selected`,
-    headerRight: () => (
-      <View style={styles.headerButtons}>
-        <TextAction label="Save" disabled={count === 0} onPress={onSave} />
-        <TextAction label="Done" onPress={selection.stop} />
-      </View>
-    ),
+    headerBackVisible: false,
+    headerLeft: () => <HeaderIcon icon="x" label="Stop selecting" onPress={selection.stop} />,
+    headerRight: () => <TextAction label="Save" disabled={count === 0} onPress={onSave} />,
   };
 };
 
@@ -290,7 +288,6 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.6 },
   squareCheck: { position: "absolute", top: 6, right: 6 },
   check: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  headerButtons: { flexDirection: "row", alignItems: "center", gap: 16 },
   seen: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 },
   more: { width: 40, height: 40, marginRight: -10, alignItems: "center", justifyContent: "center" },
 });
