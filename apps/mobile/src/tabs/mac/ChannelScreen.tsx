@@ -24,6 +24,8 @@ const isChannel = (value: string): value is Channel => Object.keys(CHANNELS).inc
 
 const NO_PAIR = (): Reading => ({ value: "", unit: "" });
 
+const TRACE_HEIGHT = 64;
+
 /** Detail for one reading, keyed by channel so a new reading never inherits scroll or range. A deep link can name an unknown one, which says so. */
 export function ChannelScreen({ route, navigation }: Props) {
   const channel: string = route.params.channel;
@@ -66,7 +68,13 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
       </View>
       {line === null && showPair ? null : <Txt variant="footnote" tone="text3">{line ?? context}</Txt>}
       <View style={{ paddingVertical: 8 }}>
-        <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={64} min={def.min} max={channel === "press" ? memory : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
+        {signal ? (
+          <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={TRACE_HEIGHT} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
+        ) : (
+          <View style={{ height: TRACE_HEIGHT, justifyContent: "center" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={{ height: 1, backgroundColor: theme.textDisabled }} />
+          </View>
+        )}
       </View>
       <History channel={channel} />
       <View style={{ paddingTop: 12 }}>

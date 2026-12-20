@@ -1,10 +1,10 @@
 import type { Freshness } from "@vitals/app/state/useVitals.ts";
 import { formatClock } from "@vitals/shared";
 
-/** "Just now", "2 min ago", or the clock time once it's an hour old. */
+/** "just now", "2 min ago", or the clock time once it's an hour old: an age as it reads after a "·". */
 export const ago = (at: number, now: number): string => {
   const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return "Just now";
+  if (minutes < 1) return "just now";
   return minutes < 60 ? `${String(minutes)} min ago` : formatClock(at);
 };
 

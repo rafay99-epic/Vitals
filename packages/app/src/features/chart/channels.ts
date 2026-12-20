@@ -26,14 +26,14 @@ const powerWatts = (sample: LiveSample | null): number | null => {
   return sample?.systemWatts ?? null;
 };
 
-/** Whether the Power reading is the whole Mac's draw (no chip rails reported) rather than the chip's alone. */
-const wholeMac = (sample: LiveSample | null): boolean => (sample?.power === undefined || sample.power === null) && sample?.systemWatts !== undefined;
+/** Whether the Mac reports its chip rails, so the Power reading is the chip's draw rather than the whole Mac's. */
+export const hasRails = (sample: LiveSample | null): boolean => sample?.power !== undefined && sample.power !== null;
 
 /** Under the Power reading: what it measures, and the whole Mac's draw beside the chip's when the Mac reports both. */
 const powerContext = (sample: LiveSample | null): string => {
-  if (wholeMac(sample)) return "Whole Mac";
+  if (!hasRails(sample)) return "Whole Mac";
   const system = sample?.systemWatts;
-  return system === undefined ? "CPU, GPU and Neural Engine" : `Whole Mac ${formatWatts(system, "fixed")}`;
+  return system === undefined ? "Chip power" : `Chip power · whole Mac ${formatWatts(system, "fixed")}`;
 };
 
 export interface PairDef {
@@ -169,7 +169,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: 100,
     elevated: () => false,
     rules: [],
-    context: () => "GPU busy",
+    context: () => "GPU in use",
   },
   drip: {
     label: "Power",

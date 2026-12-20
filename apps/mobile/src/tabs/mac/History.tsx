@@ -13,13 +13,13 @@ const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> =
   { value: "7d", label: "7 days" },
 ];
 
-/** The logged history of one reading, for a range picked above it. The range waits for the Mac. */
+/** The logged history of one reading, for a range picked above it. While the Mac is away only one quiet line shows. */
 export function History({ channel }: { readonly channel: Channel }) {
   const [range, setRange] = useState<Range>("1h");
   const { status, retry } = useHistory(channel, range);
   return (
     <View style={{ gap: 12 }}>
-      <Segmented options={RANGES} value={range} onChange={setRange} disabled={status._tag === "offline"} />
+      {status._tag === "offline" ? null : <Segmented options={RANGES} value={range} onChange={setRange} />}
       <Body channel={channel} status={status} range={range} onRetry={retry} />
     </View>
   );

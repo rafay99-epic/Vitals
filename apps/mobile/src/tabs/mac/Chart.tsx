@@ -239,15 +239,22 @@ export interface Part {
   readonly display: string;
 }
 
-/** One bar split into parts, with a legend row per part under it: its swatch, its name, its size. `live` false greys the sizes of a kept reading. */
+/**
+ * One bar split into parts, with a legend row per part under it: its swatch, its name, its size. Parts sit on the page
+ * with a 1 dp gap between them, so neighbouring shades of one hue stay apart; any size the parts don't cover ends the
+ * bar as an empty track. `live` false greys the sizes of a kept reading.
+ */
 export function StackBar({ parts, total, live = true }: { readonly parts: ReadonlyArray<Part>; readonly total: number; readonly live?: boolean }) {
   const theme = useTheme();
+  const shown = parts.filter((part) => part.value > 0);
+  const rest = total - shown.reduce((sum, part) => sum + part.value, 0);
   return (
     <View style={{ gap: 10, paddingVertical: 8 }}>
-      <View style={{ flexDirection: "row", height: 8, borderRadius: radius.full, overflow: "hidden", backgroundColor: theme.surface2 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {parts.map((part) => (
-          <View key={part.key} style={{ width: `${(Math.max(0, part.value) / Math.max(total, 1)) * 100}%`, backgroundColor: part.color, opacity: part.shade ?? 1 }} />
+      <View style={{ flexDirection: "row", columnGap: 1, height: 8, borderRadius: radius.full, overflow: "hidden", backgroundColor: theme.bg }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {shown.map((part) => (
+          <View key={part.key} style={{ flexGrow: part.value, flexBasis: 0, backgroundColor: part.color, opacity: part.shade ?? 1 }} />
         ))}
+        {rest > 0 ? <View style={{ flexGrow: rest, flexBasis: 0, backgroundColor: theme.surface2 }} /> : null}
       </View>
       {parts.map((part) => (
         <View key={part.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${part.label}, ${part.display}`}>

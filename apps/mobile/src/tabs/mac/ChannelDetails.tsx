@@ -161,8 +161,8 @@ function PressDetail() {
   const [app = "--", wired = "--", compressed = "--", cached = "--", free = "--"] = sizesText([memory.appBytes, memory.wiredBytes, memory.compressedBytes, memory.cachedBytes, memory.freeBytes]);
   const parts: ReadonlyArray<Part> = [
     { key: "app", label: "App memory", value: memory.appBytes, color: hue, display: app },
-    { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.6, display: wired },
-    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: hue, shade: 0.32, display: compressed },
+    { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.7, display: wired },
+    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: hue, shade: 0.45, display: compressed },
     { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: cached },
     { key: "free", label: "Free", value: memory.freeBytes, color: theme.line2, display: free },
   ];
@@ -361,7 +361,7 @@ function TeleDetail() {
               reading("Signal", wifi.rssi, 0, "dBm"),
               reading("Noise", wifi.noise, 0, "dBm"),
               reading("Link speed", wifi.txRateMbps, 0, "Mbps"),
-              { key: "Band", value: wifi.band === undefined ? "--" : wifi.channel === undefined ? wifi.band : `${wifi.band} · ch ${String(wifi.channel)}` },
+              { key: "Band", value: wifi.band === undefined ? "--" : wifi.channel === undefined ? wifi.band : `${wifi.band} · channel ${String(wifi.channel)}` },
             ]}
           />
         </Section>

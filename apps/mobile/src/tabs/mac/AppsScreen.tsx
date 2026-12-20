@@ -1,6 +1,7 @@
 import { type RouteProp, useFocusEffect, useRoute } from "@react-navigation/native";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { useSignal } from "@vitals/app/state/useVitals.ts";
+import { sizedAgo } from "@vitals/app/state/disk.ts";
+import { useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
 import { useCallback, useMemo, useState } from "react";
 
@@ -92,7 +93,15 @@ const arrange = (items: ReadonlyMap<GroupKey, ReadonlyArray<Item>>, order: Order
     }),
   );
 
-function ItemRow({ item, icon, disabled }: { readonly item: Item; readonly icon: IconName; readonly disabled: boolean }) {
+/** Names listed more than once in a group (several "claude"): those rows also say when each one started. */
+const repeatedNames = (list: ReadonlyArray<Item>): ReadonlySet<string> => {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const item of list) (seen.has(item.name) ? repeated : seen).add(item.name);
+  return repeated;
+};
+
+function ItemRow({ item, icon, disabled, started }: { readonly item: Item; readonly icon: IconName; readonly disabled: boolean; readonly started: string | null }) {
   const row = item.row;
   const tags = [
     item.kind === "app" && row?.group === "protected" ? "System" : null,
@@ -100,8 +109,8 @@ function ItemRow({ item, icon, disabled }: { readonly item: Item; readonly icon:
     row?.throttled === true ? "Slowed" : null,
     item.kind === "app" && item.app.active ? "In front" : null,
   ].filter((tag) => tag !== null);
-  const detail = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : usage(row), ...tags].join(" · ");
-  const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row) : item.kind === "emulator" ? emulatorSheet(item.emulator) : processSheet(item.row, item.emulator));
+  const detail = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : usage(row), started, ...tags].filter((part) => part !== null).join(" · ");
+  const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row, started) : item.kind === "emulator" ? emulatorSheet(item.emulator) : processSheet(item.row, item.emulator, started));
   return <Row icon={icon} title={item.name} detail={detail} detailTone={row?.paused === true && !disabled ? "warning" : "text3"} trailing={{ kind: "more" }} onPress={open} disabled={disabled} />;
 }
 
@@ -124,6 +133,7 @@ export function AppsScreen() {
   const [round, setRound] = useState(0);
   const [kept, setKept] = useState<{ readonly round: number; readonly order: Order }>({ round: -1, order: new Map() });
   const signal = useSignal();
+  const now = useNow(60_000);
 
   // Opened again with new params (another alert, another program): take its sort and filter.
   if (opened !== params) {
@@ -176,7 +186,7 @@ export function AppsScreen() {
     const all = (items.get(group.key) ?? []).filter((item) => needle === "" || item.name.toLowerCase().includes(needle));
     if (all.length === 0) return [];
     const collapse = needle === "" && !expanded.has(group.key);
-    return [{ group, all, shown: collapse ? all.slice(0, COLLAPSED) : all }];
+    return [{ group, all, shown: collapse ? all.slice(0, COLLAPSED) : all, repeated: repeatedNames(items.get(group.key) ?? []) }];
   });
   const askApps = () =>
     remote.connection.call((client) => client["apps.list"]({})).then((result) => {
@@ -198,21 +208,25 @@ export function AppsScreen() {
   return (
     <Screen refresh={{ refreshing, onRefresh: refresh, enabled: signal }}>
       <Reach />
-      <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" disabled={!signal} />
-      <Segmented
-        options={SORTS}
-        value={sortBy}
-        disabled={!signal}
-        onChange={(next) => {
-          setSortBy(next);
-          setRound((last) => last + 1);
-        }}
-      />
-      {signal && appsFailed ? <Banner icon="warningCircle" tone="warning" title="Open apps could not be read" detail="Trying again." /> : null}
+      {signal || hasData ? (
+        <>
+          <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" disabled={!signal} />
+          <Segmented
+            options={SORTS}
+            value={sortBy}
+            disabled={!signal}
+            onChange={(next) => {
+              setSortBy(next);
+              setRound((last) => last + 1);
+            }}
+          />
+        </>
+      ) : null}
+      {signal && appsFailed ? <Banner icon="warningCircle" tone="warning" title="Couldn't read open apps" detail="Trying again." /> : null}
       {waiting ? <Waiting key={reload} label="Loading apps" onRetry={tryAgain} /> : null}
       {!signal && !hasData ? <Empty icon="appWindow" title="Apps show when your Mac is back" /> : null}
       {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
-      {sections.map(({ group, all, shown }) => (
+      {sections.map(({ group, all, shown, repeated }) => (
         <Section
           key={group.key}
           title={group.label}
@@ -220,7 +234,7 @@ export function AppsScreen() {
           onAction={() => setExpanded(new Set([...expanded, group.key]))}
         >
           {shown.map((item) => (
-            <ItemRow key={item.key} item={item} icon={group.icon} disabled={!signal} />
+            <ItemRow key={item.key} item={item} icon={group.icon} disabled={!signal} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
           ))}
         </Section>
       ))}

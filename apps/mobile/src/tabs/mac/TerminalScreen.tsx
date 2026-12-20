@@ -16,7 +16,7 @@ import { callback } from "react-native-nitro-modules";
 import { type TerminalSurfaceHandle, TerminalSurface, type TerminalTheme } from "vitals-terminal";
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Empty } from "../../kit/parts.tsx";
+import { Empty, Screen } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useAccess } from "../../lib/remote.ts";
@@ -274,11 +274,6 @@ function TextSession({ info }: { readonly info: TerminalInfo }) {
 
 const Session = TerminalSurface === null ? TextSession : NativeSession;
 
-/** A centered empty state with one primary action under it. */
-function Center({ children }: { readonly children: ReactNode }) {
-  return <View style={styles.center}>{children}</View>;
-}
-
 function Locked({ onUnlock }: { readonly onUnlock: () => void }) {
   const unlock = () =>
     void authenticate().then((ok) => {
@@ -288,9 +283,9 @@ function Locked({ onUnlock }: { readonly onUnlock: () => void }) {
     });
   useEffect(unlock, []);
   return (
-    <Center>
+    <Screen>
       <Empty icon="lockSimple" title="Terminal is locked" detail="Unlock with your phone's screen lock. Asked again after 5 minutes away." action="Unlock" onAction={unlock} />
-    </Center>
+    </Screen>
   );
 }
 
@@ -371,24 +366,24 @@ export function TerminalScreen({ navigation }: Props) {
 
   if (!supported) {
     return (
-      <Center>
+      <Screen>
         <Empty icon="downloadSimple" title="Update Vitals on your Mac" detail="This Mac doesn't have Terminal yet." />
-      </Center>
+      </Screen>
     );
   }
   if (!access.terminal) {
     return (
-      <Center>
+      <Screen>
         <Empty icon="terminalWindow" title="Terminal is off for this phone" detail="It runs commands on your Mac as you. Turn it on in Vitals on the Mac, under Remote, this phone, Terminal." />
-      </Center>
+      </Screen>
     );
   }
   if (!unlocked) return <Locked onUnlock={() => setUnlocked(true)} />;
   if (current === null) {
     return (
-      <Center>
-        <Empty icon="terminalWindow" title="No terminals open" action="Open a terminal" onAction={start} />
-      </Center>
+      <Screen>
+        <Empty icon="terminalWindow" title="No terminals open" action="New terminal" onAction={start} />
+      </Screen>
     );
   }
   return (
@@ -415,5 +410,4 @@ const styles = StyleSheet.create({
   key: { minWidth: 44, height: 44, borderRadius: 8, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
   keyboardKey: { marginHorizontal: 8 },
   keyText: { fontFamily: MONO, fontSize: 13 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 80 },
 });

@@ -175,9 +175,7 @@ export function DiskScreen({ navigation }: Props) {
         report === null ? <Empty icon="hardDrives" title="Disk shows when your Mac is back" /> : null
       ) : (
         <>
-          <View style={{ marginTop: 16 }}>
-            <ValueUnit variant="display" unitVariant="headline" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "text3"} />
-          </View>
+          <ValueUnit variant="display" unitVariant="headline" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "text3"} />
           {kept === null ? null : <Txt variant="footnote" tone="text3">{kept}</Txt>}
           <View style={styles.bar}>
             <Progress value={space === null || space.total <= 0 ? 0 : space.used / space.total} tone={live ? theme.text : theme.text3} />
@@ -194,7 +192,6 @@ export function DiskScreen({ navigation }: Props) {
           {reachable ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
         </View>
       )}
-      {signal && !reachable && report === null ? <Empty icon="hardDrives" title="No folder sizes yet" /> : null}
       {report === null ? null : (
         <Section title={sizing === null ? "Biggest first" : `Sizing ${String(sizing.done)} of ${String(sizing.total)}`} meta={listMeta}>
           {rows.map((row) => (
