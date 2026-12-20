@@ -82,6 +82,19 @@ const launchPairingLink = async (): Promise<PairingLink | null> => {
 const sameMac = (link: PairingLink, credentials: Credentials | null): boolean =>
   credentials !== null && ((link.macKey !== null && link.macKey === credentials.macKey) || link.baseUrl === credentials.baseUrl);
 
+/**
+ * One local cleanup step of an unpair. A failure (the keychain refusing a delete) is noted and the unpair goes on,
+ * so the phone never stays half unpaired with its connection already closed.
+ */
+const tidy = async <T>(what: string, step: () => Promise<T>, fallback: T): Promise<T> => {
+  try {
+    return await step();
+  } catch {
+    note("pair", `${what} could not be cleared on this phone`);
+    return fallback;
+  }
+};
+
 class SessionManager {
   readonly session = new Store<Session>({ status: "loading" });
   readonly pairing = new Store<PairingState>({ busy: false, error: null });
@@ -289,11 +302,11 @@ class SessionManager {
     if (current.status === "paired") current.remote.discardQueued();
     const forgotten = current.status === "paired" && (await current.remote.connection.call((client) => client["device.forget"]({}))).ok;
     // Built-in Tailscale signs out too, so pairing a Mac on another tailnet never reuses this login.
-    await signOutTunnel();
+    await tidy("Tailscale sign out", signOutTunnel, undefined);
     this.close();
-    await stopAlertWatch();
-    await forgetCalmAction();
-    const revoked = (await clearCredentials(forgotten)) || forgotten;
+    await tidy("Alert watch", stopAlertWatch, undefined);
+    await tidy("Notification tap", forgetCalmAction, undefined);
+    const revoked = (await tidy("Saved pairing", () => clearCredentials(forgotten), false)) || forgotten;
     note("pair", revoked ? "unpaired" : "unpaired here; the Mac could not be told");
     this.pairing.set({
       busy: false,
