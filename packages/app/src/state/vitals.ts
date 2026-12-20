@@ -69,28 +69,28 @@ export interface Link {
   readonly tone: LinkTone;
 }
 
-const OUT_OF_STEP_LABEL: Record<OutdatedSide, string> = { phone: "update this app", mac: "update the Mac", unknown: "update both apps" };
+const OUT_OF_STEP_LABEL: Record<OutdatedSide, string> = { phone: "Update this app", mac: "Update the Mac", unknown: "Update both apps" };
 
 export const linkOf = (state: ConnectionState): Link => {
   switch (state._tag) {
     case "Ready": {
-      if (state.hello.mac === null) return { label: "no signal", tone: "off" };
+      if (state.hello.mac === null) return { label: "No signal", tone: "off" };
       const route = state.route === "lan" ? "Wi-Fi" : "Tailscale";
       const latency = state.latencyMs === null ? "" : ` · ${String(state.latencyMs)} ms`;
       return { label: `${route}${latency}`, tone: state.route === "lan" ? "live" : "away" };
     }
     case "Connecting":
-      return { label: "connecting", tone: "quiet" };
+      return { label: "Connecting", tone: "quiet" };
     case "Backoff":
-      return { label: "reconnecting", tone: "warn" };
+      return { label: "Reconnecting", tone: "warn" };
     case "Suspended":
-      return { label: "paused", tone: "quiet" };
+      return { label: "Paused", tone: "quiet" };
     case "Revoked":
-      return { label: "removed", tone: "off" };
+      return { label: "Removed", tone: "off" };
     case "Incompatible":
       return { label: OUT_OF_STEP_LABEL[outdatedSide(state.serverProtocol)], tone: "off" };
     case "Idle":
-      return { label: "starting", tone: "quiet" };
+      return { label: "Starting", tone: "quiet" };
   }
 };
 

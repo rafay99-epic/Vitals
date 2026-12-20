@@ -32,6 +32,10 @@ const dark = {
   infoSubtle: "#1D2842",
   inverted: "#FFFFFF",
   knob: "#FFFFFF",
+  ring: "#6B6B6B",
+  switchOn: "#3DDC97",
+  switchOff: "#4A4A4A",
+  toast: "#272727",
   scrim: "rgba(0,0,0,0.6)",
   chart: { cpu: "#5CF2A6", gpu: "#F2EC6B", memory: "#FF6B8B", temperature: "#FFB45C", fans: "#74D4FF", battery: "#C8A8FF", power: "#6F9BFF", network: "#B9C4D0" },
 } as const;
@@ -55,7 +59,7 @@ const light: Palette = {
   brandSubtle: "#C5F4E0",
   success: "#238754",
   successSubtle: "#D6F4E5",
-  warning: "#7A601F",
+  warning: "#8F5A00",
   warningSubtle: "#FFF4D9",
   warningBorder: "#AD892C",
   error: "#AD344A",
@@ -66,6 +70,10 @@ const light: Palette = {
   infoSubtle: "#E2EBFF",
   inverted: "#000000",
   knob: "#FFFFFF",
+  ring: "#8A8A8A",
+  switchOn: "#238754",
+  switchOff: "#C9C9C9",
+  toast: "#1F1F1F",
   scrim: "rgba(0,0,0,0.35)",
   chart: { cpu: "#0E8F57", gpu: "#8A7F00", memory: "#C2244B", temperature: "#B05E00", fans: "#0577AD", battery: "#6A3FC2", power: "#2453C7", network: "#4D5866" },
 };
@@ -91,7 +99,7 @@ export const setAppearance = (next: Appearance): void => {
   void SecureStore.setItemAsync(KEY, next, KEYCHAIN_OPTIONS).catch(() => undefined);
 };
 
-const themes = { dark: { ...dark, scheme: "dark" }, light: { ...light, scheme: "light" } } as const satisfies Record<"dark" | "light", Theme>;
+export const themes = { dark: { ...dark, scheme: "dark" }, light: { ...light, scheme: "light" } } as const satisfies Record<"dark" | "light", Theme>;
 
 const schemeOf = (choice: Appearance, system: ColorSchemeName | null | undefined): "dark" | "light" => (choice === "system" ? (system === "light" ? "light" : "dark") : choice);
 

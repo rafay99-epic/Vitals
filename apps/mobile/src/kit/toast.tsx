@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "./Icon.tsx";
 import { Txt } from "./Text.tsx";
-import { radius, useTheme } from "./theme.ts";
+import { radius, themes, useTheme } from "./theme.ts";
 
 export type ToastTone = "ok" | "bad";
 
@@ -25,7 +25,7 @@ export type ToastOptions = {
 };
 
 const HOLD_MS = 3200;
-const ACTION_HOLD_MS = 5000;
+const ACTION_HOLD_MS = 8000;
 const ease = Easing.bezier(0.2, 0.9, 0.3, 1);
 
 const current = new Store<Message | null>(null);
@@ -67,6 +67,10 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
     [],
   );
   const bad = message?.tone === "bad";
+  // A toast is always a dark surface: raised grey on the black page, black on the white one.
+  const dark = theme.scheme === "dark";
+  const tone = themes.dark;
+  const surface = dark ? tone.toast : tone.bg;
   return (
     <>
       {message === null ? null : (
@@ -77,15 +81,15 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
             exiting={FadeOut.duration(160)}
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            style={[styles.toast, { backgroundColor: theme.inverted }]}
+            style={[styles.toast, { backgroundColor: surface, borderColor: dark ? tone.line2 : surface }]}
           >
             <Pressable onPress={toast.hide} accessibilityRole="button" accessibilityLabel={message.text} style={styles.body}>
-              <Icon name={bad ? "warningCircle" : "checkCircle"} size={20} color={bad ? theme.errorAction : theme.brand} />
-              <Txt variant="label" lines={3} style={{ color: theme.textInverted, flex: 1 }}>{message.text}</Txt>
+              <Icon name={bad ? "warningCircle" : "checkCircle"} size={20} color={bad ? tone.error : tone.brand} />
+              <Txt variant="label" lines={3} style={{ color: tone.text, flex: 1 }}>{message.text}</Txt>
             </Pressable>
             {message.action === null ? null : (
               <Pressable
-                hitSlop={12}
+                hitSlop={14}
                 accessibilityRole="button"
                 onPress={() => {
                   const run = message.action?.run;
@@ -94,7 +98,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
                 }}
                 style={styles.action}
               >
-                <Txt variant="label" style={{ color: theme.scheme === "dark" ? theme.brandSubtle : theme.brand }}>{message.action.label}</Txt>
+                <Txt variant="label" style={{ color: tone.brandText }}>{message.action.label}</Txt>
               </Pressable>
             )}
           </Animated.View>
@@ -131,10 +135,10 @@ export function Strip({ text, action, onAction, tone = "ink" }: { readonly text:
 
 const styles = StyleSheet.create({
   top: { position: "absolute", left: 12, right: 12, alignItems: "center" },
-  toast: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: 520, alignSelf: "stretch", borderRadius: radius.l, paddingHorizontal: 14, paddingVertical: 12, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  toast: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: 520, alignSelf: "stretch", borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 12, minHeight: 48, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   body: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  action: { paddingLeft: 4 },
+  action: { paddingLeft: 4, minHeight: 44, justifyContent: "center" },
   bottom: { position: "absolute", left: 0, right: 0, gap: 8 },
   strip: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 12, padding: 12, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
-  pill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  pill: { minHeight: 36, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
 });

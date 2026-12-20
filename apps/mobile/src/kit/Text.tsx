@@ -36,13 +36,18 @@ type Props = {
 
 const toneColor = (theme: Theme, tone: Tone): string => theme[tone];
 
+const BIG: ReadonlySet<Variant> = new Set(["hero", "display", "value"]);
+
+/** Big numbers stop growing early so a tile still fits; reading text follows the phone's text size much further. */
+const maxScale = (variant: Variant): number => (BIG.has(variant) ? 1.3 : 2);
+
 export function Txt({ children, variant = "body", tone = "text", lines, middle = false, align, tabular = false, style, accessibilityRole, selectable }: Props) {
   const theme = useTheme();
   return (
     <Text
       numberOfLines={lines}
       ellipsizeMode={middle ? "middle" : "tail"}
-      maxFontSizeMultiplier={1.4}
+      maxFontSizeMultiplier={maxScale(variant)}
       accessibilityRole={accessibilityRole}
       selectable={selectable}
       style={[variants[variant], { color: toneColor(theme, tone), textAlign: align, fontVariant: tabular ? ["tabular-nums"] : undefined }, style]}

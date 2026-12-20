@@ -1,5 +1,7 @@
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import { haptics } from "@vitals/app/lib/haptics.ts";
+import { Children, Fragment, isValidElement, type ReactNode, useEffect } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Icon, type IconName } from "./Icon.tsx";
 import { Txt, type Tone } from "./Text.tsx";
@@ -29,14 +31,14 @@ export function Hairline({ inset = 36 }: { readonly inset?: number }) {
 /** A titled group of rows. `action` is a tappable word on the right; `meta` is plain grey text there instead. */
 export function Section({ title, action, onAction, meta, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; readonly children: ReactNode }) {
   return (
-    <View style={{ marginTop: title === undefined ? 0 : 16 }}>
+    <Animated.View entering={FadeIn.duration(180)} style={{ marginTop: title === undefined ? 0 : 16 }}>
       {title === undefined ? null : (
         <View style={styles.sectionHead}>
-          <Txt variant="title">{title}</Txt>
+          <Txt variant="title" accessibilityRole="header">{title}</Txt>
           {action === undefined ? null : onAction === undefined ? (
             <Txt variant="label" tone="text3">{action}</Txt>
           ) : (
-            <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button">
+            <Pressable onPress={onAction} hitSlop={14} accessibilityRole="button">
               <Txt variant="label" tone="brandText">{action}</Txt>
             </Pressable>
           )}
@@ -44,7 +46,7 @@ export function Section({ title, action, onAction, meta, children }: { readonly 
         </View>
       )}
       <List>{children}</List>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -93,42 +95,43 @@ export function Row({
   readonly accessibilityLabel?: string | undefined;
 }) {
   const theme = useTheme();
-  const dim = { opacity: disabled ? 0.4 : 1 };
+  // A disabled row greys its icon, title and controls but keeps its detail readable: the detail says why.
   const main = (
     <>
-      {icon === undefined ? null : <Icon name={icon} size={22} color={iconTone ?? theme.text2} />}
+      {icon === undefined ? null : <Icon name={icon} size={22} color={disabled ? theme.textDisabled : (iconTone ?? theme.text2)} />}
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt tone={titleTone} lines={1} middle>{title}</Txt>
+        <Txt tone={disabled ? "text3" : titleTone} lines={1} middle>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone={detailTone} lines={2}>{detail}</Txt>}
       </View>
-      {trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
+      {trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
       {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular>{trailing.text}</Txt> : null}
       {trailing.kind === "value" && onPress !== undefined && !disabled ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
-      {trailing.kind === "custom" ? trailing.node : null}
+      {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
     </>
   );
   // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
   const control =
     trailing.kind === "switch" ? (
-      <Switch value={trailing.on} onValueChange={trailing.onChange} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.brand, false: theme.surface2 }} thumbColor={ios ? theme.knob : trailing.on ? theme.textInverted : theme.text3} ios_backgroundColor={theme.surface2} />
+      <Switch value={trailing.on} onValueChange={(next) => { haptics.light(); trailing.onChange(next); }} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={ios || trailing.on ? theme.knob : theme.text3} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
     ) : null;
   if (onPress === undefined) {
     return (
-      <View style={[styles.row, dim]}>
+      <View style={styles.row}>
         {main}
         {control}
       </View>
     );
   }
   return (
-    <View style={[styles.pressRow, dim, control === null ? null : { paddingRight: 16 }]}>
+    <View style={[styles.pressRow, control === null ? null : { paddingRight: 16 }]}>
       <Pressable
         onPress={onPress}
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ disabled }}
-        style={({ pressed }) => [styles.row, { flex: 1, paddingHorizontal: 16, backgroundColor: pressed ? theme.surface : "transparent" }]}
+        android_ripple={{ color: theme.selected }}
+        style={({ pressed }) => [styles.row, { flex: 1, paddingHorizontal: 16, backgroundColor: pressed && ios ? theme.surface : "transparent" }]}
       >
         {main}
       </Pressable>
@@ -202,7 +205,7 @@ export function Banner({ icon, tone, title, detail, action, onAction }: { readon
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
       {action === undefined ? null : (
-        <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button"><Txt variant="label" tone="brandText">{action}</Txt></Pressable>
+        <Pressable onPress={onAction} hitSlop={14} accessibilityRole="button"><Txt variant="label" tone="brandText">{action}</Txt></Pressable>
       )}
     </View>
   );
@@ -234,7 +237,7 @@ export function Notice({ icon, tone, title, detail, action, onAction, busy = fal
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
       {action === undefined ? null : (
-        <Pressable onPress={onAction} disabled={busy || onAction === undefined} hitSlop={12} accessibilityRole="button" accessibilityState={{ busy, disabled: busy || onAction === undefined }}>
+        <Pressable onPress={onAction} disabled={busy || onAction === undefined} hitSlop={14} accessibilityRole="button" accessibilityState={{ busy, disabled: busy || onAction === undefined }}>
           <Txt variant="label" tone={busy ? "text3" : "brandText"}>{action}</Txt>
         </Pressable>
       )}
@@ -246,13 +249,16 @@ export type ButtonType = "primary" | "secondary" | "tertiary" | "error" | "warni
 
 const buttonColors = (theme: Theme, type: ButtonType, pressed: boolean): { readonly bg: string; readonly fg: string } => {
   switch (type) {
-    case "primary": return { bg: pressed ? theme.brandSubtle : theme.brand, fg: "#000000" };
+    case "primary": return { bg: theme.brand, fg: "#000000" };
     case "secondary": return { bg: pressed ? theme.selected : theme.surface2, fg: theme.text };
     case "tertiary": return { bg: pressed ? theme.surface : "transparent", fg: theme.brandText };
-    case "error": return { bg: pressed ? theme.errorSubtle : theme.errorSubtle, fg: theme.error };
+    case "error": return { bg: theme.errorSubtle, fg: theme.error };
     case "warning": return { bg: theme.warningSubtle, fg: theme.warning };
   }
 };
+
+/** What a disabled button sits on: a text button stays bare, a filled one turns grey. */
+const disabledFill = (theme: Theme, type: ButtonType): string => (type === "tertiary" ? "transparent" : theme.surface2);
 
 export function Button({ label, onPress, type = "primary", size = "lg", icon, disabled = false, busy = false, grow = true }: { readonly label: string; readonly onPress: () => void; readonly type?: ButtonType; readonly size?: "lg" | "md"; readonly icon?: IconName | undefined; readonly disabled?: boolean; readonly busy?: boolean; readonly grow?: boolean }) {
   const theme = useTheme();
@@ -264,7 +270,19 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
       accessibilityState={{ disabled: disabled || busy, busy }}
       style={({ pressed }) => {
         const colors = buttonColors(theme, type, pressed);
-        const base: ViewStyle = { backgroundColor: disabled ? theme.surface2 : colors.bg, minHeight: size === "lg" ? 50 : 40, paddingHorizontal: size === "lg" ? 24 : 16, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, alignSelf: grow ? "stretch" : "flex-start" };
+        const base: ViewStyle = {
+          backgroundColor: disabled ? disabledFill(theme, type) : colors.bg,
+          opacity: pressed && type !== "tertiary" ? 0.82 : 1,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+          minHeight: size === "lg" ? 50 : 44,
+          paddingHorizontal: size === "lg" ? 24 : 16,
+          borderRadius: radius.full,
+          alignItems: "center",
+          justifyContent: "center",
+          flexDirection: "row",
+          gap: 8,
+          alignSelf: grow ? "stretch" : "center",
+        };
         return base;
       }}
     >
@@ -282,12 +300,18 @@ export function Button({ label, onPress, type = "primary", size = "lg", icon, di
   );
 }
 
+/** A thin bar for real progress. It glides to each new value instead of stepping, and never loops. */
 export function Progress({ value, tone }: { readonly value: number; readonly tone?: string | undefined }) {
   const theme = useTheme();
   const clamped = Math.max(0, Math.min(1, value));
+  const fill = useSharedValue(clamped);
+  useEffect(() => {
+    fill.set(withTiming(clamped, { duration: 220, easing: Easing.out(Easing.quad) }));
+  }, [fill, clamped]);
+  const bar = useAnimatedStyle(() => ({ width: `${fill.get() * 100}%` }));
   return (
     <View style={{ height: 4, borderRadius: radius.full, backgroundColor: theme.surface2, overflow: "hidden" }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}>
-      <View style={{ width: `${clamped * 100}%`, height: 4, borderRadius: radius.full, backgroundColor: tone ?? theme.brand }} />
+      <Animated.View style={[{ height: 4, borderRadius: radius.full, backgroundColor: tone ?? theme.brand }, bar]} />
     </View>
   );
 }
@@ -328,13 +352,18 @@ export function MeterRow({ title, value, detail, fraction, dim = false, onPress 
 export function Segmented<T extends string>({ options, value, onChange, disabled = false }: { readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>; readonly value: T; readonly onChange: (next: T) => void; readonly disabled?: boolean }) {
   const theme = useTheme();
   return (
-    <View style={[styles.segmented, ios ? { backgroundColor: theme.surface2, padding: 2 } : { borderWidth: 1, borderColor: theme.line2 }]} accessibilityRole="tablist">
+    <View style={[styles.segmented, ios ? { backgroundColor: theme.surface2, padding: 2 } : { borderWidth: 1, borderColor: theme.ring }]} accessibilityRole="tablist">
       {options.map((option) => {
         const on = option.value === value;
+        const pick = () => {
+          if (on) return;
+          haptics.select();
+          onChange(option.value);
+        };
         return (
-          <Pressable key={option.value} onPress={() => onChange(option.value)} disabled={disabled} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.selected } : null, disabled ? { opacity: 0.35 } : null]}>
-            {!ios && on ? <Icon name="check" size={16} color={theme.brandText} /> : null}
-            <Txt variant="label" style={{ color: ios && on ? theme.textInverted : theme.text }}>{option.label}</Txt>
+          <Pressable key={option.value} onPress={pick} disabled={disabled} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="tab" accessibilityState={{ selected: on, disabled }} style={[styles.segment, on ? { backgroundColor: ios ? theme.inverted : theme.brandSubtle } : null, disabled ? { opacity: 0.35 } : null]}>
+            {!ios && on ? <Icon name="check" size={16} color={theme.text} /> : null}
+            <Txt variant="label" style={{ color: ios && on ? theme.textInverted : on ? theme.text : theme.text2 }}>{option.label}</Txt>
           </Pressable>
         );
       })}
@@ -345,12 +374,20 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
 export function Choice({ label, detail, on, onPress }: { readonly label: string; readonly detail?: string | undefined; readonly on: boolean; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} style={({ pressed }) => [styles.choice, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
+    <Pressable
+      onPress={() => {
+        if (!on) haptics.select();
+        onPress();
+      }}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on }}
+      style={({ pressed }) => [styles.choice, { backgroundColor: pressed ? theme.surface : "transparent" }]}
+    >
       <View style={{ flex: 1, gap: 2 }}>
         <Txt>{label}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
-      <View style={[styles.radio, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: theme.line2 }]}>{on ? <Icon name="check" size={14} color={theme.textInverted} /> : null}</View>
+      <View style={[styles.radio, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: theme.ring }]}>{on ? <Icon name="check" size={14} color={theme.textInverted} /> : null}</View>
     </Pressable>
   );
 }
@@ -366,12 +403,12 @@ const styles = StyleSheet.create({
   badge: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   banner: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
   statusLine: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 2, paddingBottom: 8 },
-  notice: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  notice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   segmented: { flexDirection: "row", borderRadius: radius.full },
   meterRow: { gap: 6, paddingVertical: 12 },
   meterHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   meterPress: { marginHorizontal: -16, paddingHorizontal: 16 },
-  segment: { flex: 1, minHeight: 36, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
+  segment: { flex: 1, minHeight: 40, borderRadius: radius.full, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 12 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   radio: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
 });
