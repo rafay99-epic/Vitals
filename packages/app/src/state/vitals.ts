@@ -1,6 +1,6 @@
 import type { ConnectionState } from "@vitals/client-runtime";
 import { type Alert, type AlertRuleKind, type LiveSample, type OutdatedSide, outdatedSide } from "@vitals/contracts";
-import { byteParts, type Precision } from "@vitals/shared";
+import { byteParts, formatLatency, type Precision } from "@vitals/shared";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 export interface Word {
@@ -80,7 +80,7 @@ export const linkOf = (state: ConnectionState): Link => {
     case "Ready": {
       if (state.hello.mac === null) return { label: "No signal", tone: "off" };
       const route = state.route === "lan" ? "Wi-Fi" : "Tailscale";
-      const latency = state.latencyMs === null ? "" : ` · ${String(state.latencyMs)} ms`;
+      const latency = state.latencyMs === null ? "" : ` · ${formatLatency(state.latencyMs)}`;
       // A slow round trip is a warning whatever the route; otherwise the route keeps its own quiet tone.
       if (state.latencyMs !== null && state.latencyMs > SLOW_MS) return { label: `${route}${latency} · slow`, tone: "warn" };
       return { label: `${route}${latency}`, tone: state.route === "lan" ? "live" : "away" };
@@ -114,8 +114,9 @@ export const bytes = (value: number | null | undefined, digits = 1, precision: P
   return byteParts(value, digits, precision);
 };
 
+/** A number with `digits` decimals, `--` when missing. Negatives use a real minus sign, not a hyphen. */
 export const fixed = (value: number | null | undefined, digits = 0): string =>
-  value === null || value === undefined || !Number.isFinite(value) ? "--" : value.toFixed(digits);
+  value === null || value === undefined || !Number.isFinite(value) ? "--" : value.toFixed(digits).replace(/^-/, "\u2212");
 
 /** A live reading this quiet is shown as old. */
 const QUIET_MS = 10_000;

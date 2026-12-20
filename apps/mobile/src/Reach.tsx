@@ -2,9 +2,11 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { secondsLeft } from "@vitals/app/state/countdown.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
+import type { CommandReceipt } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useEffect, useState } from "react";
 
+import type { IconName } from "./kit/Icon.tsx";
 import { Notice } from "./kit/parts.tsx";
 import { useMac } from "./lib/remote.ts";
 
@@ -18,6 +20,25 @@ const seenAgo = (at: number, now: number): string => {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return "just now";
   return minutes < 60 ? `${String(minutes)} min ago` : formatClock(at);
+};
+
+type Ending = { readonly icon: IconName; readonly title: (who: string) => string; readonly detail: string };
+
+/** What the Mac is doing after this phone told it to stop: said plainly instead of "can't reach". */
+const ENDINGS: Readonly<Record<string, Ending>> = {
+  ShutDown: { icon: "power", title: (who) => `${who} was shut down`, detail: "Reconnects when it's back on" },
+  Restart: { icon: "arrowClockwise", title: (who) => `${who} is restarting`, detail: "Reconnects when it's back" },
+  LogOut: { icon: "signOut", title: (who) => `${who} logged out`, detail: "Reconnects when you log back in" },
+};
+
+/** An ending counts for half an hour after its countdown ran out, unless it was cancelled or refused. */
+const ENDING_MS = 30 * 60_000;
+const STOPPED: ReadonlySet<string> = new Set(["cancelled", "failed", "rejected"]);
+
+const endingOf = (receipts: ReadonlyArray<CommandReceipt>, now: number): { readonly ending: Ending; readonly at: number; readonly deviceId: string } | null => {
+  const last = receipts.filter((receipt) => ENDINGS[receipt.kind] !== undefined && receipt.deadlineAt !== null && receipt.deadlineAt <= now && now - receipt.deadlineAt < ENDING_MS && !STOPPED.has(receipt.status)).at(-1);
+  const ending = last === undefined ? undefined : ENDINGS[last.kind];
+  return last === undefined || ending === undefined || last.deadlineAt === null ? null : { ending, at: last.deadlineAt, deviceId: last.deviceId };
 };
 
 /** After this many failed tries the notice stops counting down and says the Mac is away. */
@@ -47,6 +68,7 @@ export function Reach() {
   const remote = useRemote();
   const state = useStore(remote.connection.state);
   const asleep = useStore(remote.events.asleepSince);
+  const receipts = useStore(remote.events.receipts);
   const at = useStore(remote.live.readingAt);
   const name = useMac()?.name ?? null;
   const who = name ?? "your Mac";
@@ -60,6 +82,8 @@ export function Reach() {
   const failed = state._tag === "Backoff" ? state.attempt : state._tag === "Connecting" ? state.attempt - 1 : 0;
   const action = retrying ? { action: "Trying", busy: true } : { action: "Try now", onAction: tryNow };
   const seen = at === null ? "" : ` · last seen ${seenAgo(at, now)}`;
+  const ended = endingOf(receipts, now);
+  if (ended !== null) return <Notice icon={ended.ending.icon} tone="neutral" title={ended.ending.title(Who)} detail={`${ended.deviceId === remote.credentials.deviceId ? "From this phone" : "From another device"} at ${formatClock(ended.at)} · ${ended.ending.detail.toLowerCase()}`} {...action} />;
   if (asleep !== null) return <Notice icon="moonStars" tone="neutral" title={`${Who} is asleep`} detail={`Since ${formatClock(asleep)} · reconnects when it wakes`} {...action} />;
   if (failed >= AWAY_AFTER) return <Notice icon="wifiSlash" tone="neutral" title={`${Who} is away`} detail={`Reconnects on its own${seen}`} {...action} />;
   const routes = state._tag === "Backoff" ? triedRoutes(state.failures) : "";

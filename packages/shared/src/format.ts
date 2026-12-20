@@ -41,6 +41,9 @@ export const formatWatts = (value: number | null, precision: Precision = "trim")
   return `${precision === "fixed" ? value.toFixed(1) : scaled(value, value < 10 ? 1 : 0, "trim")} W`;
 };
 
+/** A round trip: "17 ms" under a second, "7.8 s" from there. */
+export const formatLatency = (ms: number): string => (ms < 1000 ? `${String(Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`);
+
 export const formatRpm = (value: number | null): string => (value === null ? "--" : `${Math.round(value)} rpm`);
 
 export const formatClock = (epochMs: number): string =>

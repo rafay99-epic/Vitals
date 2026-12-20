@@ -5,17 +5,17 @@ import { type Theme, useTheme } from "./theme.ts";
 
 const variants = {
   hero: { fontSize: 36, lineHeight: 40, fontWeight: "700" },
-  display: { fontSize: 48, lineHeight: 52, fontWeight: "600" },
+  display: { fontSize: 48, lineHeight: 52, fontWeight: "700" },
   value: { fontSize: 30, lineHeight: 36, fontWeight: "700" },
   large: { fontSize: 24, lineHeight: 30, fontWeight: "700" },
-  title: { fontSize: 20, lineHeight: 26, fontWeight: "600" },
+  title: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
   headline: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
   body: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "400" },
   bodyStrong: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "600" },
   callout: { fontSize: 15, lineHeight: 20, fontWeight: "400" },
   label: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
   footnote: { fontSize: 13, lineHeight: 18, fontWeight: "400" },
-  caption: { fontSize: 12, lineHeight: 16, fontWeight: "500" },
+  caption: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
 } as const satisfies Record<string, TextStyle>;
 
 export type Variant = keyof typeof variants;

@@ -51,6 +51,9 @@ export const toast = {
   },
 };
 
+/** The native header's height under the status bar: toasts drop in below it so they never cover Back or a title. */
+const HEADER = Platform.OS === "ios" ? 44 : 64;
+
 /** Height the native tab bar takes above the bottom safe-area inset. */
 const TAB_BAR = Platform.OS === "ios" ? 74 : 80;
 
@@ -77,7 +80,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
   return (
     <>
       {message === null ? null : (
-        <View pointerEvents="box-none" style={[styles.top, { top: insets.top + 6 }]}>
+        <View pointerEvents="box-none" style={[styles.top, { top: insets.top + HEADER + 6 }]}>
           <Animated.View
             key={message.id}
             entering={SlideInUp.duration(260).easing(ease)}
@@ -129,7 +132,7 @@ export function Strip({ text, action, onAction, tone = "ink" }: { readonly text:
       <Txt variant="label" lines={2} style={{ flex: 1 }}>{text}</Txt>
       {action === undefined || onAction === undefined ? null : (
         <Pressable onPress={onAction} accessibilityRole="button" hitSlop={12} style={[styles.pill, { backgroundColor: warn ? theme.warning : theme.surface2 }]}>
-          <Txt variant="label" style={{ color: warn ? "#000000" : theme.text }}>{action}</Txt>
+          <Txt variant="label" style={{ color: warn ? theme.onBrand : theme.text }}>{action}</Txt>
         </Pressable>
       )}
     </Animated.View>

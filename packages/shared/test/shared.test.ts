@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { byteParts, formatBytes, formatCelsius, formatMinutes, formatPercent, formatWatts, newId, RingBuffer, uuidv7 } from "../src/index.ts";
+import { byteParts, formatBytes, formatCelsius, formatLatency, formatMinutes, formatPercent, formatWatts, newId, RingBuffer, uuidv7 } from "../src/index.ts";
 
 describe("format", () => {
   test("bytes scale through units and reject junk", () => {
@@ -79,5 +79,13 @@ describe("ids", () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.every((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id))).toBe(true);
     expect(newId().slice(0, 8) >= (ids[0] ?? "").slice(0, 8)).toBe(true);
+  });
+});
+
+describe("formatLatency", () => {
+  test("milliseconds under a second, seconds from there", () => {
+    expect(formatLatency(17)).toBe("17 ms");
+    expect(formatLatency(722)).toBe("722 ms");
+    expect(formatLatency(7778)).toBe("7.8 s");
   });
 });

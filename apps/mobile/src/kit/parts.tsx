@@ -1,6 +1,6 @@
 import { haptics } from "@vitals/app/lib/haptics.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { Children, Fragment, isValidElement, type ReactNode, useEffect } from "react";
+import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
@@ -34,7 +34,7 @@ export function Hairline({ inset = 36 }: { readonly inset?: number }) {
 /** A titled group of rows. `action` is a tappable word on the right; `meta` is plain grey text there instead. */
 export function Section({ title, action, onAction, meta, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; readonly children: ReactNode }) {
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={{ marginTop: 16 }}>
+    <Animated.View entering={FadeIn.duration(180)} layout={LinearTransition.duration(220)} style={{ marginTop: 16 }}>
       {title === undefined ? null : (
         <View style={styles.sectionHead}>
           <Txt variant="title" accessibilityRole="header">{title}</Txt>
@@ -54,7 +54,23 @@ export function Section({ title, action, onAction, meta, children }: { readonly 
 /** Controls that sit in a list without being rows: no hairline touches them. */
 const isBare = (child: ReactNode): boolean => isValidElement(child) && (child.type === Segmented || child.type === SearchField || child.type === TextField);
 
-const hasIcon = (child: ReactNode): boolean => isValidElement(child) && typeof child.props === "object" && child.props !== null && "icon" in child.props && child.props.icon !== undefined;
+const propsOf = (child: ReactNode): object | null => (isValidElement(child) && typeof child.props === "object" && child.props !== null ? child.props : null);
+
+const hasIcon = (child: ReactNode): boolean => {
+  const props = propsOf(child);
+  return props !== null && "icon" in props && props.icon !== undefined;
+};
+
+/** Where a hairline above this row starts: past a wide (36 dp) leading slot, past a plain icon, or full width. */
+const insetOf = (child: ReactNode): number => {
+  const props = propsOf(child);
+  if (props !== null && "wide" in props && props.wide === true) return WIDE_INSET;
+  return hasIcon(child) ? 36 : 0;
+};
+
+/** A leading slot wide enough for a thumbnail; rows with one start their text here. */
+export const WIDE_LEAD = 36;
+export const WIDE_INSET = WIDE_LEAD + 14;
 
 /** Hairlines between children: indented past the icon when the row below has one, full width when it doesn't. */
 export function List({ children, inset }: { readonly children: ReactNode; readonly inset?: number }) {
@@ -63,7 +79,7 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
     <View>
       {items.map((child, index) => (
         <Fragment key={isValidElement(child) && child.key !== null ? child.key : index}>
-          {index > 0 && !isBare(child) && !isBare(items[index - 1]) ? <Hairline inset={inset ?? (hasIcon(child) ? 36 : 0)} /> : null}
+          {index > 0 && !isBare(child) && !isBare(items[index - 1]) ? <Hairline inset={inset ?? insetOf(child)} /> : null}
           {child}
         </Fragment>
       ))}
@@ -71,7 +87,7 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
   );
 }
 
-type Trailing = { readonly kind: "chevron" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined } | { readonly kind: "switch"; readonly on: boolean; readonly onChange: (next: boolean) => void } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
+type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined } | { readonly kind: "switch"; readonly on: boolean; readonly onChange: (next: boolean) => void } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
 
 const NO_TRAILING: Trailing = { kind: "none" };
 
@@ -87,6 +103,7 @@ export function Row({
   disabled = false,
   accessibilityLabel,
   fileName = false,
+  wide = false,
 }: {
   readonly icon?: IconName | undefined;
   readonly iconTone?: string | undefined;
@@ -100,17 +117,24 @@ export function Row({
   readonly accessibilityLabel?: string | undefined;
   /** A file name keeps one line and loses its middle, so the extension stays; other titles wrap to two lines. */
   readonly fileName?: boolean;
+  /** Centers the icon in a 36 dp slot, so the row lines up with file and clip rows that show thumbnails. */
+  readonly wide?: boolean;
 }) {
   const theme = useTheme();
   // A disabled row greys its icon, title and controls but keeps its detail readable: the detail says why.
   const main = (
     <>
-      {icon === undefined ? null : <Icon name={icon} size={22} color={disabled ? theme.textDisabled : (iconTone ?? theme.text2)} />}
+      {icon === undefined ? null : (
+        <View style={wide ? styles.wideLead : null}>
+          <Icon name={icon} size={22} color={disabled ? theme.textDisabled : (iconTone ?? theme.text2)} />
+        </View>
+      )}
       <View style={{ flex: 1, gap: 2 }}>
         <Txt tone={disabled ? "text3" : titleTone} lines={fileName ? 1 : 2} middle={fileName}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone={detailTone} lines={2}>{detail}</Txt>}
       </View>
       {trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
+      {trailing.kind === "more" ? <Icon name="dotsThree" size={20} color={disabled ? theme.textDisabled : theme.text3} /> : null}
       {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular>{trailing.text}</Txt> : null}
       {trailing.kind === "value" && onPress !== undefined && !disabled ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
@@ -156,7 +180,7 @@ export function Tile({ icon, label, value, unit, note, noteTone = "text3", accen
         <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
         <Txt variant="caption" tone="text2">{label}</Txt>
       </View>
-      <View style={styles.valueRow}>
+      <View style={[styles.valueRow, { gap: unit === "%" ? 1 : 4 }]}>
         <Txt variant="value" tabular tone={dim ? "text3" : "text"}>{value}</Txt>
         {unit === undefined ? null : <Txt variant="label" tone="text3">{unit}</Txt>}
       </View>
@@ -258,8 +282,9 @@ export function Notice({ icon, tone, title, detail, action, onAction, busy = fal
       {action === undefined && onPress !== undefined ? <Icon name="caretRight" size={16} color={theme.text3} /> : null}
     </>
   );
+  const grouped = useContext(InNotices);
   return (
-    <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} layout={LinearTransition.duration(220)} style={[styles.notice, { borderColor: theme.line }]} accessibilityRole="alert">
+    <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} layout={LinearTransition.duration(220)} style={grouped ? null : [styles.notice, { borderColor: theme.line }]} accessibilityRole="alert">
       {onPress === undefined ? (
         <View style={styles.noticeBody}>{body}</View>
       ) : (
@@ -271,11 +296,45 @@ export function Notice({ icon, tone, title, detail, action, onAction, busy = fal
   );
 }
 
+const InNotices = createContext(false);
+
+/** Notices stacked together share one rule above, one below and a hairline between, never a double line. */
+export function Notices({ children }: { readonly children: ReactNode }) {
+  const theme = useTheme();
+  const items = Children.toArray(children).filter((child) => isValidElement(child));
+  if (items.length === 0) return null;
+  return (
+    <InNotices.Provider value>
+      <Animated.View layout={LinearTransition.duration(220)} style={[styles.notice, { borderColor: theme.line }]}>
+        <List inset={36}>{items}</List>
+      </Animated.View>
+    </InNotices.Provider>
+  );
+}
+
+/**
+ * Waiting for the Mac to answer: a quiet "Loading" line first, and after 3 s an honest "hasn't answered" with
+ * Try again, so no screen waits forever without a way out.
+ */
+export function Waiting({ label = "Loading", onRetry }: { readonly label?: string; readonly onRetry: () => void }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+  if (late) return <Empty icon="hourglassMedium" title="Your Mac hasn't answered" detail="It may be busy. Try again in a moment." action="Try again" onAction={onRetry} />;
+  return (
+    <View style={styles.waiting} accessibilityRole="progressbar" accessibilityLabel={label}>
+      <Txt variant="footnote" tone="text3">{label}</Txt>
+    </View>
+  );
+}
+
 export type ButtonType = "primary" | "secondary" | "tertiary" | "error" | "warning";
 
 const buttonColors = (theme: Theme, type: ButtonType, pressed: boolean): { readonly bg: string; readonly fg: string } => {
   switch (type) {
-    case "primary": return { bg: theme.brand, fg: "#000000" };
+    case "primary": return { bg: theme.brand, fg: theme.onBrand };
     case "secondary": return { bg: pressed ? theme.selected : theme.surface2, fg: theme.text };
     case "tertiary": return { bg: pressed ? theme.surface : "transparent", fg: theme.brandText };
     case "error": return { bg: theme.errorSubtle, fg: theme.error };
@@ -414,7 +473,7 @@ export function Choice({ label, detail, on, onPress }: { readonly label: string;
         <Txt>{label}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
-      <View style={[styles.radio, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: theme.ring }]}>{on ? <Icon name="check" size={14} color={theme.textInverted} /> : null}</View>
+      <View style={[styles.radio, on ? { backgroundColor: theme.brand } : { borderWidth: 2, borderColor: theme.ring }]}>{on ? <Icon name="check" size={14} color={theme.onBrand} /> : null}</View>
     </Pressable>
   );
 }
@@ -431,6 +490,8 @@ const styles = StyleSheet.create({
   notice: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   noticeBody: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingVertical: 12 },
   noticePress: { marginHorizontal: -16, paddingHorizontal: 16 },
+  wideLead: { width: WIDE_LEAD, alignItems: "center" },
+  waiting: { minHeight: 56, justifyContent: "center" },
   segmented: { flexDirection: "row", borderRadius: radius.full, marginTop: 8, marginBottom: 12 },
   meterRow: { gap: 6, paddingVertical: 12 },
   meterHead: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -484,8 +545,8 @@ export function Empty({ icon, title, detail, action, onAction }: { readonly icon
   return (
     <View style={{ alignItems: "center", gap: 8, paddingVertical: 40, paddingHorizontal: 24 }}>
       <Icon name={icon} size={32} color={theme.text3} />
-      <Txt variant="headline" align="center">{title}</Txt>
-      {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center">{detail}</Txt>}
+      <Txt variant="headline" align="center" style={{ alignSelf: "stretch" }}>{title}</Txt>
+      {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center" style={{ alignSelf: "stretch" }}>{detail}</Txt>}
       {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type="secondary" size="md" grow={false} label={action} onPress={onAction} /></View>}
     </View>
   );
