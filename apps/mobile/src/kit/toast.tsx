@@ -157,5 +157,5 @@ const styles = StyleSheet.create({
   bottom: { position: "absolute", left: 0, right: 0 },
   dock: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
   strip: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
-  pill: { minHeight: 40, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  pill: { minHeight: 48, paddingHorizontal: 16, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
 });

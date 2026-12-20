@@ -9,7 +9,7 @@ const variants = {
   value: { fontSize: 30, lineHeight: 36, fontWeight: "700" },
   large: { fontSize: 24, lineHeight: 30, fontWeight: "700" },
   title: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
-  headline: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
+  headline: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
   body: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "400" },
   bodyStrong: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "600" },
   callout: { fontSize: 15, lineHeight: 20, fontWeight: "400" },

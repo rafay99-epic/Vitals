@@ -1,5 +1,5 @@
 import { createNativeBottomTabNavigator, type NativeBottomTabIcon, type NativeBottomTabNavigationOptions } from "@react-navigation/bottom-tabs/unstable";
-import { DarkTheme, DefaultTheme, type LinkingOptions, NavigationContainer, type Theme } from "@react-navigation/native";
+import { DarkTheme, DefaultTheme, getActionFromState, type LinkingOptions, NavigationContainer, type Theme } from "@react-navigation/native";
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { sessions } from "@vitals/app/connection/session.ts";
 import { useRemote, useSession } from "@vitals/app/connection/useRemote.ts";
@@ -66,7 +66,20 @@ const prefix = typeof scheme === "string" ? `${scheme}://` : null;
 
 const shareLanding = (url: string | null): string | null => (url !== null && prefix !== null && url.startsWith(`${prefix}expo-sharing`) ? `${prefix}files` : url);
 
+/**
+ * A link that opens a tab pops back to the screen it names when that screen is already in the tab's stack, so a
+ * share or a link never stacks a second Files or Alerts with a Back arrow on a tab root.
+ */
+const popToNamed: NonNullable<LinkingOptions<TabParams>["getActionFromState"]> = (state, options) => {
+  const action = getActionFromState(state, options);
+  if (action === undefined || action.type !== "NAVIGATE" || action.payload === undefined) return action;
+  const nested = action.payload.params;
+  if (typeof nested !== "object" || nested === null || !("screen" in nested)) return action;
+  return { ...action, payload: { ...action.payload, params: { ...nested, pop: true } } };
+};
+
 const linking: LinkingOptions<TabParams> = {
+  getActionFromState: popToNamed,
   enabled: prefix !== null,
   prefixes: prefix === null ? [] : [prefix],
   filter: (url) => !/:\/\/(pair\b|clipboard\/send\b)/.test(url),
