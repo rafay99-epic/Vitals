@@ -61,12 +61,15 @@ const freeSpace = (sample: LiveSample | null): Reading => {
   return free.value === "--" ? free : { value: free.value, unit: `${free.unit} free` };
 };
 
-/** The power row is the Power reading itself, so the row and the Power screen's number always agree; its name says which draw it is. */
+/**
+ * Disk space leads, the row people look for most. The power row is the Power reading itself, so the row and the
+ * Power screen's number always agree; its name says which draw it is.
+ */
 const MINIS: ReadonlyArray<MiniDef> = [
+  { id: "disk", label: () => "Disk space", screen: "Disk", reading: freeSpace },
   { id: "power", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading },
   { id: "swap", label: () => "Memory on disk", channel: "press", reading: (sample) => bytes(sample?.memory?.swapUsedBytes, 1, "fixed") },
   { id: "wifi", label: () => "Wi-Fi signal", channel: "tele", reading: (sample) => signalWord(sample?.network?.wifiRssi) },
-  { id: "disk", label: () => "Disk space", screen: "Disk", reading: freeSpace },
 ];
 
 const accentOf = (theme: Theme, accent: Accent): string => (accent === "text2" ? theme.text2 : theme.chart[accent]);
@@ -234,7 +237,7 @@ function Control({ live }: { readonly live: boolean }) {
         title="Mute"
         detail={live && unheard ? "Your Mac hasn't reported its sound" : undefined}
         disabled={!live || !access.operate || unheard}
-        trailing={{ kind: "switch", on: muted && live, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }}
+        trailing={{ kind: "switch", on: muted, onChange: (next) => void send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted") }}
       />
       <Row icon="broadcast" title="Find my Mac" detail="Plays a sound" disabled={!live || !access.operate} busy={locating} onPress={locate} />
       <Row icon="link" title="Open a link" disabled={!live || !access.operate} trailing={{ kind: "chevron" }} onPress={() => sheet.open(LinkSheet)} />

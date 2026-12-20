@@ -2,15 +2,17 @@ import { type RouteProp, useFocusEffect, useRoute } from "@react-navigation/nati
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { sizedAgo } from "@vitals/app/state/disk.ts";
 import { useNow, useSignal } from "@vitals/app/state/useVitals.ts";
+import { freshnessOf } from "@vitals/app/state/vitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
 import { useCallback, useMemo, useState } from "react";
 
 import type { IconName } from "../../kit/Icon.tsx";
-import { Banner, Empty, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
+import { Away, Banner, Empty, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
 import { GROUP } from "../alerts/groups.ts";
+import { keptLine } from "./freshness.ts";
 import { appSheet, EMULATOR_KIND, emulatorSheet, processSheet, usage } from "./ProcessSheets.tsx";
 
 type GroupKey = "apps" | ProcessGroupId;
@@ -125,6 +127,8 @@ export function AppsScreen() {
   const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
   const [apps, setApps] = useState<AppsSnapshot | null>(null);
   const [appsFailed, setAppsFailed] = useState(false);
+  // When the Mac last sent either list, so a kept list says how old it is.
+  const [heardAt, setHeardAt] = useState<number | null>(null);
   const [query, setQuery] = useState(params?.query ?? "");
   const [opened, setOpened] = useState(params);
   const [refreshing, setRefreshing] = useState(false);
@@ -143,7 +147,19 @@ export function AppsScreen() {
     setRound((last) => last + 1);
   }
 
-  useFocusEffect(useCallback(() => remote.connection.watch((client) => client["processes.watch"]({ sortBy, limit: 200 }), setSnapshot), [remote, sortBy]));
+  useFocusEffect(
+    useCallback(
+      () =>
+        remote.connection.watch(
+          (client) => client["processes.watch"]({ sortBy, limit: 200 }),
+          (next) => {
+            setSnapshot(next);
+            setHeardAt(Date.now());
+          },
+        ),
+      [remote, sortBy],
+    ),
+  );
   useFocusEffect(
     useCallback(() => {
       let live = true;
@@ -155,7 +171,10 @@ export function AppsScreen() {
         void remote.connection.call((client) => client["apps.list"]({})).then((result) => {
           loading = false;
           if (!live) return;
-          if (result.ok) setApps(result.value);
+          if (result.ok) {
+            setApps(result.value);
+            setHeardAt(Date.now());
+          }
           setAppsFailed(!result.ok);
         });
       };
@@ -190,7 +209,10 @@ export function AppsScreen() {
   });
   const askApps = () =>
     remote.connection.call((client) => client["apps.list"]({})).then((result) => {
-      if (result.ok) setApps(result.value);
+      if (result.ok) {
+        setApps(result.value);
+        setHeardAt(Date.now());
+      }
       setAppsFailed(!result.ok);
     });
   const tryAgain = () => {
@@ -198,6 +220,8 @@ export function AppsScreen() {
     setReload((last) => last + 1);
     void askApps();
   };
+  // Away with a kept list: the first section says how old it is, as the reading screens do.
+  const age = signal ? null : keptLine(freshnessOf(false, heardAt, now), now);
   const refresh = () => {
     if (!signal) return;
     setRefreshing(true);
@@ -224,20 +248,26 @@ export function AppsScreen() {
       ) : null}
       {signal && appsFailed ? <Banner icon="warningCircle" tone="warning" title="Couldn't read open apps" detail="Trying again." /> : null}
       {waiting ? <Waiting key={reload} label="Loading apps" onRetry={tryAgain} /> : null}
-      {!signal && !hasData ? <Empty icon="appWindow" title="Apps show when your Mac is back" /> : null}
+      {!signal && !hasData ? <Away what="Apps" /> : null}
       {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
-      {sections.map(({ group, all, shown, repeated }) => (
-        <Section
-          key={group.key}
-          title={group.label}
-          action={shown.length < all.length ? `Show all ${String(all.length)}` : undefined}
-          onAction={() => setExpanded(new Set([...expanded, group.key]))}
-        >
-          {shown.map((item) => (
-            <ItemRow key={item.key} item={item} icon={group.icon} disabled={!signal} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
-          ))}
-        </Section>
-      ))}
+      {sections.map(({ group, all, shown, repeated }, index) => {
+        // The first section's corner carries the kept list's age, so that section lists everything instead of a Show all.
+        const dated = index === 0 && age !== null;
+        const rows = dated ? all : shown;
+        return (
+          <Section
+            key={group.key}
+            title={group.label}
+            meta={dated ? age : undefined}
+            action={rows.length < all.length ? `Show all ${String(all.length)}` : undefined}
+            onAction={() => setExpanded(new Set([...expanded, group.key]))}
+          >
+            {rows.map((item) => (
+              <ItemRow key={item.key} item={item} icon={group.icon} disabled={!signal} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
+            ))}
+          </Section>
+        );
+      })}
     </Screen>
   );
 }

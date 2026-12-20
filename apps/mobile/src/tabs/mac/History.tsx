@@ -13,22 +13,22 @@ const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> =
   { value: "7d", label: "7 days" },
 ];
 
-/** The logged history of one reading, for a range picked above it. While the Mac is away only one quiet line shows. */
+/** The logged history of one reading, for a range picked above it. While the Mac is away it shows nothing: the reading screen says history comes back. */
 export function History({ channel }: { readonly channel: Channel }) {
   const [range, setRange] = useState<Range>("1h");
   const { status, retry } = useHistory(channel, range);
+  if (status._tag === "offline") return null;
   return (
     <View style={{ gap: 12 }}>
-      {status._tag === "offline" ? null : <Segmented options={RANGES} value={range} onChange={setRange} />}
+      <Segmented options={RANGES} value={range} onChange={setRange} />
       <Body channel={channel} status={status} range={range} onRetry={retry} />
     </View>
   );
 }
 
-function Body({ channel, status, range, onRetry }: { readonly channel: Channel; readonly status: Status; readonly range: Range; readonly onRetry: () => void }) {
+function Body({ channel, status, range, onRetry }: { readonly channel: Channel; readonly status: Exclude<Status, { readonly _tag: "offline" }>; readonly range: Range; readonly onRetry: () => void }) {
   const def = CHANNELS[channel];
   if (status._tag === "loading") return <ChartPlaceholder label="Loading history" />;
-  if (status._tag === "offline") return <ChartLine message="History comes back with your Mac" />;
   if (status._tag === "failed") return <ChartLine message="History didn't load" action="Try again" onAction={onRetry} />;
   if (status.data.buckets.length === 0) return <Empty icon="chartLine" title="Nothing logged yet" detail="Vitals on the Mac records history while it runs." />;
   return (

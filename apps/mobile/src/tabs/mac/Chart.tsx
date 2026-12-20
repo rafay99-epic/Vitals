@@ -105,7 +105,7 @@ export function ChartPlaceholder({ label }: { readonly label: string }) {
   );
 }
 
-/** History that can't show (the Mac is away, or the call failed): one short grey line with at most one action, not a chart-sized gap. */
+/** History that can't show (the call failed): one short grey line with at most one action, not a chart-sized gap. */
 export function ChartLine({ message, action, onAction }: { readonly message: string; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
   return (
     <View style={styles.line}>

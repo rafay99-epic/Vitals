@@ -203,7 +203,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     pair: { series: "netOut", history: "networkOut", reading: (sample) => rate(sample?.network?.outBytesPerSec), label: "up", main: "down" },
   },
   disk: {
-    label: "Disk",
+    label: "Disk speed",
     screen: "Disk activity",
     series: "diskRead",
     topics: ["disk"],

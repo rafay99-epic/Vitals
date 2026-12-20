@@ -73,9 +73,9 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
           {row.group !== "protected" && access.operate ? (
             <Row
               icon="coffee"
-              title="Keep Mac awake until it ends"
-              detail="Until it quits"
-              onPress={() => run({ _tag: "KeepAwake", until: null, display: false, whileProcess: { pid: row.pid, startTimeMs: row.startTimeMs } }, `Keeping awake until ${row.name} ends`)}
+              title="Keep Mac awake"
+              detail={`Until ${row.name} quits`}
+              onPress={() => run({ _tag: "KeepAwake", until: null, display: false, whileProcess: { pid: row.pid, startTimeMs: row.startTimeMs } }, `Keeping your Mac awake until ${row.name} quits`)}
             />
           ) : null}
           {canEnd && emulator !== null ? (

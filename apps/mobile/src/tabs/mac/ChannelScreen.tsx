@@ -59,6 +59,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const unit = def.pair === undefined || reading.unit === "" ? reading.unit : `${reading.unit} ${def.pair.main}`;
   const spoken = shown ? `${label}, ${reading.value} ${unit}${showPair && def.pair !== undefined ? `, ${def.pair.label} ${pair.value} ${pair.unit}` : ""}` : `${label}, no signal`;
   const line = keptLine(freshness, now);
+  const caption = line === null && showPair ? null : <Txt variant="footnote" tone="text3">{line ?? context}</Txt>;
   return (
     <Screen>
       <Reach />
@@ -66,18 +67,22 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
         <ValueUnit variant="display" unitVariant="headline" value={shown ? reading.value : "--"} unit={unit} tone={live ? "text" : "text3"} color={live && shown ? channelColor(theme, channel) : undefined} />
         {showPair && def.pair !== undefined ? <Txt variant="callout" tone={live ? "text2" : "text3"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
       </View>
-      {line === null && showPair ? null : <Txt variant="footnote" tone="text3">{line ?? context}</Txt>}
-      <View style={{ paddingVertical: 8 }}>
-        {signal ? (
-          <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={TRACE_HEIGHT} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
-        ) : (
-          <View style={{ height: TRACE_HEIGHT, justifyContent: "center" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <View style={{ height: 1, backgroundColor: theme.textDisabled }} />
+      {signal ? (
+        <>
+          {caption}
+          <View style={{ paddingVertical: 8 }}>
+            <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={TRACE_HEIGHT} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
           </View>
-        )}
-      </View>
+        </>
+      ) : (
+        // Away: no trace and no chart, only the caption and one quiet history line, so the kept numbers sit close.
+        <View style={{ gap: 2 }}>
+          {caption}
+          <Txt variant="footnote" tone="text3">History comes back with your Mac</Txt>
+        </View>
+      )}
       <History channel={channel} />
-      <View style={{ paddingTop: 12 }}>
+      <View style={{ paddingTop: signal ? 12 : 0 }}>
         <KeptReading value={{ shown: visible, live }}>
           <Details />
         </KeptReading>
