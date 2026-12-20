@@ -1,5 +1,5 @@
 import type { AlertRuleKind, HistorySeries, LiveSample, Topic } from "@vitals/contracts";
-import { formatBytes, formatCelsius, formatPercent, formatRate, formatRpm, formatWatts } from "@vitals/shared";
+import { formatBytes, formatCelsius, formatPercent, formatRate, formatRpm, formatWatts, groupDigits } from "@vitals/shared";
 import { type Channel, type ChannelState, channels } from "@vitals/ui";
 
 import type { SeriesKey } from "../../state/live.ts";
@@ -130,7 +130,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     label: "Fans",
     series: "fan",
     topics: ["fans"],
-    reading: (sample) => ({ value: fixed(fastestRpm(sample)), unit: fastestRpm(sample) === null ? "" : "rpm" }),
+    reading: (sample) => ({ value: groupDigits(fixed(fastestRpm(sample))), unit: fastestRpm(sample) === null ? "" : "rpm" }),
     min: 0,
     max: null,
     history: "fanRpm",

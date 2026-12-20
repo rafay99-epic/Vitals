@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { byteParts, formatBytes, formatCelsius, formatCpuShare, formatLatency, formatMinutes, formatPercent, formatWatts, newId, RingBuffer, uuidv7 } from "../src/index.ts";
+import { byteParts, formatBytes, formatCelsius, formatCpuShare, formatLatency, formatMinutes, formatPercent, formatRpm, formatWatts, groupDigits, newId, RingBuffer, uuidv7 } from "../src/index.ts";
 
 describe("format", () => {
   test("bytes scale through units and reject junk", () => {
@@ -44,6 +44,15 @@ describe("format", () => {
   test("temperature reads one way", () => {
     expect(formatCelsius(68.6)).toBe("69 °C");
     expect(formatCelsius(null)).toBe("--");
+  });
+
+  test("whole numbers from 1000 up group their digits", () => {
+    expect(formatRpm(2413.4)).toBe("2,413 rpm");
+    expect(formatRpm(980)).toBe("980 rpm");
+    expect(groupDigits("7139")).toBe("7,139");
+    expect(groupDigits("1234567")).toBe("1,234,567");
+    expect(groupDigits("\u22121234.5678")).toBe("\u22121,234.5678");
+    expect(groupDigits("--")).toBe("--");
   });
 
   test("minutes read as hours and minutes", () => {

@@ -1,5 +1,5 @@
 import type { LiveSample } from "@vitals/contracts";
-import { formatCelsius, formatMinutes, formatPercent, formatRpm } from "@vitals/shared";
+import { formatCelsius, formatMinutes, formatPercent, formatRpm, groupDigits } from "@vitals/shared";
 import { type Channel, channels, colors, EmptyState, type KeyValue, KeyValueGrid, Mono, Row, Section, Serif, Spark, StackBar, type StackPart } from "@vitals/ui";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -8,7 +8,7 @@ import { useRemote } from "../../connection/useRemote.ts";
 import { useLatest } from "../../state/useVitals.ts";
 import { bytes, fixed } from "../../state/vitals.ts";
 
-const reading = (key: string, value: number | null | undefined, digits = 0, unit = ""): KeyValue => ({ key, value: fixed(value, digits), unit: value === null || value === undefined ? undefined : unit });
+const reading = (key: string, value: number | null | undefined, digits = 0, unit = ""): KeyValue => ({ key, value: groupDigits(fixed(value, digits)), unit: value === null || value === undefined ? undefined : unit });
 
 const byteItem = (key: string, value: number | null | undefined): KeyValue => {
   const parts = bytes(value);

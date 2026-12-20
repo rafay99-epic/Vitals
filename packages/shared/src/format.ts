@@ -53,7 +53,14 @@ export const formatWatts = (value: number | null, precision: Precision = "trim")
 /** A round trip: "17 ms" under a second, "7.8 s" from there. */
 export const formatLatency = (ms: number): string => (ms < 1000 ? `${String(Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`);
 
-export const formatRpm = (value: number | null): string => (value === null ? "--" : `${Math.round(value)} rpm`);
+/**
+ * A number's whole part in groups of three: "2413" reads "2,413", "−1234.5" reads "−1,234.5". Numbers under 1000,
+ * the decimal part, and text that isn't a number ("--") stay as they are. Set by hand, not by locale, so every
+ * engine reads it alike.
+ */
+export const groupDigits = (text: string): string => text.replace(/\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ","));
+
+export const formatRpm = (value: number | null): string => (value === null ? "--" : `${groupDigits(String(Math.round(value)))} rpm`);
 
 export const formatClock = (epochMs: number): string =>
   new Date(epochMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });

@@ -2,7 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useLastReading } from "@vitals/app/state/useVitals.ts";
 import { bytes, fixed } from "@vitals/app/state/vitals.ts";
 import type { CoreSample, LiveSample } from "@vitals/contracts";
-import { formatCelsius, formatMinutes, formatPercent, formatRpm, type Precision } from "@vitals/shared";
+import { formatCelsius, formatMinutes, formatPercent, formatRpm, groupDigits, type Precision } from "@vitals/shared";
 import type { Channel } from "@vitals/ui";
 import { createContext, type ReactNode, use, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
@@ -27,7 +27,8 @@ const useReading = <S,>(select: (sample: LiveSample | null) => S): S => {
 
 type Stat = { readonly key: string; readonly value: string; readonly unit?: string | undefined; readonly tone?: Tone };
 
-const reading = (key: string, value: number | null | undefined, digits = 0, unit = ""): Stat => ({ key, value: fixed(value, digits), unit: value === null || value === undefined ? undefined : unit });
+/** A number with `digits` decimals and its unit; from 1000 up its digits group ("7,139 mAh"). */
+const reading = (key: string, value: number | null | undefined, digits = 0, unit = ""): Stat => ({ key, value: groupDigits(fixed(value, digits)), unit: value === null || value === undefined ? undefined : unit });
 
 /** A size; a live one (memory in use, swap) passes `fixed` so its decimal holds as it changes. */
 const byteItem = (key: string, value: number | null | undefined, precision: Precision = "trim"): Stat => {
@@ -93,7 +94,9 @@ function CoreCell({ label, value, left, onLayout, onSpark }: { readonly label: s
       <View style={[styles.core, { borderBottomColor: theme.line }]} accessible accessibilityLabel={`Core ${label}, ${formatPercent(value)}`}>
         <Txt variant="caption" tone="text3" style={{ width: 28 }}>{label}</Txt>
         <View style={SPARK} onLayout={onSpark} />
-        <Txt variant="callout" tone={live ? "text" : "text3"} tabular style={{ marginLeft: "auto" }}>{fixed(value)}</Txt>
+        <View style={styles.coreValue}>
+          <ValueUnit variant="bodyStrong" unitVariant="footnote" value={fixed(value)} unit="%" tone={live ? "text" : "text3"} />
+        </View>
       </View>
     </View>
   );
@@ -215,7 +218,7 @@ function RespDetail() {
   return (
     <Section>
       {fans.map((fan) => (
-        <Row key={fan.id} icon="fan" title={`Fan ${String(fan.id + 1)}`} detail={`${String(Math.round(fan.minRpm))} to ${String(Math.round(fan.maxRpm))} rpm`} trailing={{ kind: "value", text: formatRpm(fan.rpm), tone: live ? "text" : "text3" }} />
+        <Row key={fan.id} icon="fan" title={`Fan ${String(fan.id + 1)}`} detail={`${groupDigits(String(Math.round(fan.minRpm)))} to ${formatRpm(fan.maxRpm)}`} trailing={{ kind: "value", text: formatRpm(fan.rpm), tone: live ? "text" : "text3" }} />
       ))}
     </Section>
   );
@@ -227,11 +230,15 @@ const batteryState = (charging: boolean, externalPower: boolean, full: boolean):
   return externalPower ? "On power" : "On battery";
 };
 
-/** Battery power as its direction: "Charging" in, "Draw" out, `--` when the Mac doesn't say. `prefix` names it among other rails. */
-const batteryFlow = (watts: number | null | undefined, prefix = ""): Stat => {
+/**
+ * Battery power as its direction: "Charging" in, "Draw" out. `--` when the Mac doesn't say, or says 0 W while a
+ * current flows (a "0.0 W" beside "1.25 A" can't both be true). `prefix` names it among other rails.
+ */
+const batteryFlow = (watts: number | null | undefined, amperage: number | null | undefined, prefix = ""): Stat => {
   const word = watts !== null && watts !== undefined && watts > 0 ? "Charging" : "Draw";
   const key = prefix === "" ? word : `${prefix} ${word.toLowerCase()}`;
-  if (watts === null || watts === undefined) return reading(key, watts);
+  const flowing = amperage !== null && amperage !== undefined && fixed(Math.abs(amperage), 2) !== "0.00";
+  if (watts === null || watts === undefined || (flowing && fixed(Math.abs(watts), 1) === "0.0")) return { key, value: "--" };
   return { key, value: fixed(Math.abs(watts), 1), unit: "W" };
 };
 
@@ -246,7 +253,7 @@ function OxyDetail() {
       <Stats
         items={[
           { key: "State", value: battery === undefined ? "--" : batteryState(battery.charging, battery.externalPower, battery.fullyCharged === true) },
-          batteryFlow(battery?.watts),
+          batteryFlow(battery?.watts, battery?.amperage),
           { key: battery?.charging === true ? "Full in" : "Time left", value: battery === undefined ? "--" : timeLeft(battery.timeRemainingMinutes) },
           reading("Voltage", battery?.voltage, 2, "V"),
           reading("Current", battery?.amperage, 2, "A"),
@@ -259,7 +266,7 @@ function OxyDetail() {
             reading("Capacity kept", battery?.healthPercent, 0, "%"),
             reading("Max capacity", battery?.maxCapacityMah, 0, "mAh"),
             reading("Design capacity", battery?.designCapacityMah, 0, "mAh"),
-            { key: "Cycles", value: fixed(battery?.cycleCount), unit: battery === undefined || battery.cycleCount === null || battery.designCycleCount === undefined ? undefined : `of ${String(battery.designCycleCount)}` },
+            { key: "Cycles", value: groupDigits(fixed(battery?.cycleCount)), unit: battery === undefined || battery.cycleCount === null || battery.designCycleCount === undefined ? undefined : `of ${groupDigits(String(battery.designCycleCount))}` },
             reading("Charge left", battery?.remainingCapacityMah, 0, "mAh"),
             { key: "Condition", value: battery?.condition ?? "--", tone: battery === undefined || battery.condition === "Normal" ? "text" : "warning" },
           ]}
@@ -340,7 +347,7 @@ function DripDetail() {
         reading("CPU", power?.cpuWatts, 1, "W"),
         reading("GPU", power?.gpuWatts, 1, "W"),
         reading("Neural Engine", power?.aneWatts, 1, "W"),
-        batteryFlow(battery?.watts, "Battery"),
+        batteryFlow(battery?.watts, battery?.amperage, "Battery"),
       ]}
     />
   );
@@ -434,4 +441,5 @@ const styles = StyleSheet.create({
   coreColumn: { width: "50%" },
   coreLeft: { paddingRight: 16 },
   core: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  coreValue: { marginLeft: "auto", minWidth: 48, alignItems: "flex-end" },
 });

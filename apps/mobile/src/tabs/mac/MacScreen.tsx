@@ -39,17 +39,18 @@ const TILES: ReadonlyArray<TileDef> = [
   { channel: "eeg", icon: "monitorPlay", accent: "gpu" },
   { channel: "press", icon: "memory", accent: "memory" },
   { channel: "temp", icon: "thermometerSimple", accent: "temperature" },
-  { channel: "tele", icon: "wifiHigh", accent: "network" },
+  { channel: "tele", icon: "globe", accent: "network" },
   { channel: "disk", icon: "hardDrives", accent: "text2" },
   { channel: "resp", icon: "fan", accent: "fans" },
   { channel: "oxy", icon: "batteryHigh", accent: "battery" },
 ];
 
 /**
- * A small reading row, named for people rather than for the sensor. Its name can follow the sample (the power row
- * says what it measures). It opens its channel's screen, or `screen` when it has a page of its own.
+ * A small reading row, named for people rather than for the sensor, with its vital's icon so it lines up with Apps
+ * and Terminal above it. Its name can follow the sample (the power row says what it measures). It opens its
+ * channel's screen, or `screen` when it has a page of its own.
  */
-type MiniDef = { readonly id: string; readonly label: (sample: LiveSample | null) => string; readonly reading: (sample: LiveSample | null) => Reading } & ({ readonly channel: Channel } | { readonly screen: "Disk" });
+type MiniDef = { readonly id: string; readonly icon: IconName; readonly label: (sample: LiveSample | null) => string; readonly reading: (sample: LiveSample | null) => Reading } & ({ readonly channel: Channel } | { readonly screen: "Disk" });
 
 /** Wi-Fi strength in words; the dBm stays on the Network screen. */
 const signalWord = (rssi: number | null | undefined): Reading => {
@@ -68,10 +69,10 @@ const freeSpace = (sample: LiveSample | null): Reading => {
  * which draw it is.
  */
 const MINIS: ReadonlyArray<MiniDef> = [
-  { id: "disk", label: () => "Disk space", screen: "Disk", reading: freeSpace },
-  { id: "power", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading },
-  { id: "swap", label: () => "Memory on disk", channel: "press", reading: (sample) => bytes(sample?.memory?.swapUsedBytes, 1, "fixed") },
-  { id: "wifi", label: () => "Wi-Fi signal", channel: "tele", reading: (sample) => signalWord(sample?.network?.wifiRssi) },
+  { id: "disk", icon: "hardDrives", label: () => "Disk space", screen: "Disk", reading: freeSpace },
+  { id: "power", icon: "lightning", label: (sample) => (hasRails(sample) ? "Chip power" : "Power draw"), channel: "drip", reading: CHANNELS.drip.reading },
+  { id: "swap", icon: "memory", label: () => "Memory on disk", channel: "press", reading: (sample) => bytes(sample?.memory?.swapUsedBytes, 1, "fixed") },
+  { id: "wifi", icon: "wifiHigh", label: () => "Wi-Fi signal", channel: "tele", reading: (sample) => signalWord(sample?.network?.wifiRssi) },
 ];
 
 const accentOf = (theme: Theme, accent: Accent): string => (accent === "text2" ? theme.text2 : theme.chart[accent]);
@@ -111,11 +112,12 @@ function LiveTile({ def, freshness, onOpen }: { readonly def: TileDef; readonly 
 }
 
 function Mini({ def, freshness, onOpen }: { readonly def: MiniDef; readonly freshness: Freshness; readonly onOpen: (def: MiniDef) => void }) {
+  const theme = useTheme();
   const reading = useLastReading(def.reading);
   const label = useLastReading(def.label);
   const text = shows(freshness) && reading.value !== "--" ? `${reading.value}${reading.unit === "" ? "" : ` ${reading.unit}`}` : "--";
   const live = freshness.kind === "live";
-  return <Row title={label} titleTone={live ? "text" : "text3"} trailing={{ kind: "value", text, tone: live ? "text" : "text3" }} accessibilityLabel={readingLabel(label, text)} onPress={() => onOpen(def)} />;
+  return <Row icon={def.icon} iconTone={live ? undefined : theme.text3} title={label} titleTone={live ? "text" : "text3"} trailing={{ kind: "value", text, tone: live ? "text" : "text3" }} accessibilityLabel={readingLabel(label, text)} onPress={() => onOpen(def)} />;
 }
 
 const HOUR = 3_600_000;
@@ -175,7 +177,7 @@ function KeepAwake({ live }: { readonly live: boolean }) {
   const awake = state?.active === true;
   return (
     <Section title="Keep awake" meta={meta}>
-      <Segmented options={AWAKE} value={pending ? asked.value : awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
+      <Segmented options={AWAKE} value={!live ? null : pending ? asked.value : awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
       <Row icon="sun" title="Keep the screen on" detail={live && !awake ? "Pick 1 hour or 4 hours first" : undefined} disabled={!live || !access.operate || !awake} trailing={{ kind: "switch", on: screen, onChange: keepScreen }} />
     </Section>
   );
@@ -198,7 +200,7 @@ const OFFLINE = "Needs your Mac";
  */
 const sending = new Store<Ending | null>(null);
 
-/** Shut down, Restart and Log out, each asking first. `onSent` runs once the Mac took the order. */
+/** Shut down, Restart and Log out in one list, each asking first. `onSent` runs once the Mac took the order. */
 function PowerRows({ onSent }: { readonly onSent?: () => void }) {
   const remote = useRemote();
   const access = useAccess();
@@ -226,11 +228,11 @@ function PowerRows({ onSent }: { readonly onSent?: () => void }) {
   };
   const off = !live || !access.destructive;
   return (
-    <>
+    <List>
       <Row icon="power" iconTone={theme.error} title="Shut down" titleTone="error" disabled={off} busy={busy === "ShutDown"} onPress={() => confirm("ShutDown")} />
       <Row icon="arrowClockwise" title="Restart" disabled={off} busy={busy === "Restart"} onPress={() => confirm("Restart")} />
       <Row icon="signOut" title="Log out of Mac" disabled={off} busy={busy === "LogOut"} onPress={() => confirm("LogOut")} />
-    </>
+    </List>
   );
 }
 
@@ -251,9 +253,7 @@ function PowerSheet() {
   return (
     <>
       <SheetTitle title="Power" detail={detail} />
-      <List>
-        <PowerRows onSent={sheet.close} />
-      </List>
+      <PowerRows onSent={sheet.close} />
       <SheetCancel />
     </>
   );
@@ -326,12 +326,17 @@ function AlertRow({ alert, more }: { readonly alert: MacAlert; readonly more: nu
   );
 }
 
-/** While the Mac can't be reached, its last open alert stays, plainly marked as what it last said. */
-function KeptAlert({ alert, more }: { readonly alert: MacAlert; readonly more: number }) {
+/**
+ * While the Mac can't be reached, its last open alert stays, greyed as what it last said. Under a Reach notice,
+ * which already says when the Mac was last seen, it gives no time; alone it says "last seen 3 min ago" itself.
+ */
+function KeptAlert({ alert, more, underReach }: { readonly alert: MacAlert; readonly more: number; readonly underReach: boolean }) {
   const remote = useRemote();
   const heard = useStore(remote.live.readingAt);
+  const now = useNow(5000);
   const extra = more > 0 ? ` · ${String(more)} more` : "";
-  return <Notice dim icon="warningCircle" tone={alert.severity === "critical" ? "error" : "warning"} title={alertTitle(alert)} detail={`${alert.summary} · last known ${formatClock(heard ?? alert.raisedAt)}${extra}`} onPress={openAlerts} />;
+  const seen = underReach ? "" : ` · last seen ${ago(heard ?? alert.raisedAt, now)}`;
+  return <Notice dim icon="warningCircle" tone={alert.severity === "critical" ? "error" : "warning"} title={alertTitle(alert)} detail={`${alert.summary}${seen}${extra}`} onPress={openAlerts} />;
 }
 
 /**
@@ -368,7 +373,7 @@ function Attention() {
   return (
     <Notices>
       {reach}
-      <KeptAlert alert={first} more={alerts.length - 1} />
+      <KeptAlert alert={first} more={alerts.length - 1} underReach={reach !== null} />
     </Notices>
   );
 }
@@ -437,8 +442,8 @@ export function MacScreen({ navigation }: Props) {
         </Grid>
       </Section>
       <Section>
-        <Row icon="appWindow" title="Apps" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
-        <Row icon="terminalWindow" title="Terminal" disabled={!live} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
+        <Row icon="appWindow" title="Apps" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Apps")} />
+        <Row icon="terminalWindow" title="Terminal" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Terminal")} />
         {MINIS.map((mini) => (
           <Mini key={mini.id} def={mini} freshness={freshness} onOpen={openMini} />
         ))}
