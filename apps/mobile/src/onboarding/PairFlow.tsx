@@ -8,6 +8,7 @@ import type { IconName } from "../kit/Icon.tsx";
 import { Button, List, Row } from "../kit/parts.tsx";
 import { openCheck } from "../ConnectionCheck.tsx";
 import { macIcon } from "../lib/remote.ts";
+import { withScheme } from "./address.ts";
 import { CheckCodeScreen } from "./CheckCodeScreen.tsx";
 import { EnterCodeScreen } from "./EnterCodeScreen.tsx";
 import { failureOf } from "./failure.ts";
@@ -28,6 +29,12 @@ const CODE_PROBLEMS: Record<"expired" | "used", { readonly icon: IconName; reado
 
 /** A typed code the Mac turned down, said under Code with Scan the QR code right below it. */
 const TYPED_CODE_WRONG = "That code didn't work. Check it against your Mac.";
+
+/** What pairing says when nothing answered at the link's address; its advice is about Tailscale. */
+const NOTHING_ANSWERED = /^Could not reach the Mac\b/;
+
+/** The same miss for a typed Wi-Fi address (`http://`), said under Address in Wi-Fi terms instead. */
+const WIFI_UNANSWERED = "No Mac answered at that address. Check it, and that both are on the same Wi-Fi.";
 
 /** A scanned code the Mac turned down, said in the scanner's panel. */
 const SCANNED_CODE_WRONG = "That code didn't work. On your Mac, choose Pair new device and scan the new code.";
@@ -84,6 +91,7 @@ export function PairFlow() {
   const wait = pairing.nearby ?? null;
   const failure = failureOf(pairing.error);
   const message = failure.kind === "other" ? failure.message : null;
+  const wifiMiss = message !== null && NOTHING_ANSWERED.test(message) && withScheme(address).startsWith("http://") ? WIFI_UNANSWERED : null;
   const go = (next: Step) => {
     clearPairingError();
     setStep(next);
@@ -130,7 +138,7 @@ export function PairFlow() {
     case "scan":
       return <ScanScreen busy={pairing.busy} error={message ?? (invalid ? SCANNED_CODE_WRONG : null)} onEnter={() => go("enter")} onBack={toFind} />;
     case "enter":
-      return <EnterCodeScreen busy={pairing.busy} error={message} codeError={invalid ? TYPED_CODE_WRONG : null} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
+      return <EnterCodeScreen busy={pairing.busy} error={message} addressError={wifiMiss} codeError={invalid ? TYPED_CODE_WRONG : null} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":
       return <CantFind onScan={() => go("scan")} onEnter={() => go("enter")} onBack={() => go("find")} />;
     case "find":

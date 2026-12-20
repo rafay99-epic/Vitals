@@ -10,7 +10,7 @@ import { type Theme, useTheme } from "../kit/theme.ts";
 
 const ios = Platform.OS === "ios";
 
-/** Android back while a pairing is busy: taken, and nothing happens, as there is no back arrow then. */
+/** Android back while a pairing is busy: taken, and nothing happens, as the back arrow is greyed then. */
 export const ignoreBack = () => {};
 
 /** Android's back button runs `onBack` while the page is up. */
@@ -25,24 +25,28 @@ export const useHardwareBack = (onBack: (() => void) | undefined) => {
   }, [onBack]);
 };
 
+/** How tall the footer is above its bottom padding: 12 dp on top, the 50 dp primary, an 8 dp gap and the 48 dp secondary. */
+export const FOOTER_HEIGHT = 118;
+
 /**
  * One full-screen onboarding page: an optional back button, scrolling content, and the actions pinned at the bottom
- * above the home indicator. The footer has the same two slots on every page, a 50 dp primary and a 48 dp secondary
+ * above the home indicator. While `busy` (a pairing runs) the back arrow stays in place, greyed, and neither it nor
+ * Android back does anything. The footer has the same two slots on every page, a 50 dp primary and a 48 dp secondary
  * (empty when a page has none), so the primary button sits at the same height on every step. The content fades in
  * once (180 ms) whenever `title`, the page's title, changes; the footer stays put.
  */
-export function Page({ title, children, primary, secondary, onBack }: { readonly title: string; readonly children: ReactNode; readonly primary?: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined }) {
+export function Page({ title, children, primary, secondary, onBack, busy = false }: { readonly title: string; readonly children: ReactNode; readonly primary?: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; readonly busy?: boolean }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  useHardwareBack(onBack);
+  useHardwareBack(busy ? ignoreBack : onBack);
   // On the footer, not the outer view: KeyboardAvoidingView sets its own bottom padding and would drop this one.
   const bottom = { paddingBottom: Math.max(insets.bottom, 16) };
   return (
     <KeyboardAvoidingView behavior={ios ? "padding" : undefined} style={[styles.fill, { backgroundColor: theme.bg, paddingTop: insets.top }]}>
       <View style={styles.bar}>
         {onBack === undefined ? null : (
-          <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={({ pressed }) => [styles.back, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
-            <Icon name="arrowLeft" size={22} color={theme.text} />
+          <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{ disabled: busy }} hitSlop={8} style={({ pressed }) => [styles.back, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
+            <Icon name="arrowLeft" size={22} color={busy ? theme.textDisabled : theme.text} />
           </Pressable>
         )}
       </View>
@@ -95,10 +99,10 @@ const toneColor = (theme: Theme, tone: OutcomeTone): string => {
  * It is a `Headline` with its icon, so nothing moves between pages. Success, every failure and each ask use it.
  * `children` sits under the text, for a way out that doesn't fit the two footer slots.
  */
-export function Outcome({ icon, tone, step, title, body, primary, secondary, onBack, children }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly primary: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; readonly children?: ReactNode }) {
+export function Outcome({ icon, tone, step, title, body, primary, secondary, onBack, busy = false, children }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly primary: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; readonly busy?: boolean; readonly children?: ReactNode }) {
   const theme = useTheme();
   return (
-    <Page title={title} primary={primary} secondary={secondary} onBack={onBack}>
+    <Page title={title} primary={primary} secondary={secondary} onBack={onBack} busy={busy}>
       <View accessibilityLiveRegion="polite">
         <Headline step={step} icon={{ name: icon, color: toneColor(theme, tone) }} title={title} detail={body} />
       </View>
@@ -109,10 +113,12 @@ export function Outcome({ icon, tone, step, title, body, primary, secondary, onB
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  bar: { height: 48, paddingHorizontal: 8, flexDirection: "row", alignItems: "center" },
+  // 4 dp plus the arrow's 48 dp target puts the glyph where the native header draws its back arrow.
+  bar: { height: 48, paddingHorizontal: 4, flexDirection: "row", alignItems: "center" },
   back: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 },
   stack: { gap: 24 },
+  // FOOTER_HEIGHT follows these numbers.
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   primary: { minHeight: 50, justifyContent: "center" },
   secondary: { minHeight: 48, justifyContent: "center" },

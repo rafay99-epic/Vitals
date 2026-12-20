@@ -30,7 +30,7 @@ function Corners() {
   );
 }
 
-/** Camera permission was refused: allow it, or type the code. `onBack` is undefined while a pairing runs. */
+/** Camera permission was refused: allow it, or type the code. While a pairing runs the back arrow is greyed. */
 function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canAsk: boolean; readonly busy: boolean; readonly onAsk: () => void; readonly onEnter: () => void; readonly onBack: (() => void) | undefined }) {
   return (
     <Outcome
@@ -40,6 +40,7 @@ function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canA
       title="Camera access is off"
       body="Vitals uses the camera only to read the pairing code."
       onBack={onBack}
+      busy={busy}
       primary={<Button label={canAsk ? "Allow camera" : "Open Settings"} onPress={canAsk ? onAsk : () => void Linking.openSettings()} />}
       secondary={<Button type="tertiary" size="md" label="Type the code" disabled={busy} onPress={onEnter} />}
     />
@@ -48,8 +49,8 @@ function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canA
 
 /**
  * Step 2 with the camera: reads the QR code Vitals shows on the Mac under Remote, Pair new device.
- * `busy` and `error` come from the pairing that a scan starts. While it is busy there is no way back: no arrow, and
- * Android back does nothing.
+ * `busy` and `error` come from the pairing that a scan starts. While it is busy there is no way back: the arrow stays,
+ * greyed, and Android back does nothing.
  */
 export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: boolean; readonly error: string | null; readonly onEnter: () => void; readonly onBack: (() => void) | undefined }) {
   const theme = useTheme();
@@ -58,7 +59,6 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
   const [notOurs, setNotOurs] = useState(false);
   const last = useRef<{ readonly value: string; readonly at: number } | null>(null);
   const undetermined = permission?.status === "undetermined";
-  const back = busy ? undefined : onBack;
   useHardwareBack(busy ? ignoreBack : onBack);
 
   useEffect(() => {
@@ -74,7 +74,7 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
   }, [refresh]);
 
   if (permission !== null && !permission.granted && !undetermined) {
-    return <CameraBlocked canAsk={permission.canAskAgain} busy={busy} onAsk={() => void request()} onEnter={onEnter} onBack={back} />;
+    return <CameraBlocked canAsk={permission.canAskAgain} busy={busy} onAsk={() => void request()} onEnter={onEnter} onBack={onBack} />;
   }
 
   const scanned = (value: string) => {
@@ -91,9 +91,9 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={({ data }) => scanned(data)} />
       ) : null}
       <Corners />
-      {back === undefined ? null : (
-        <Pressable onPress={back} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
-          <Icon name="arrowLeft" size={20} color={theme.text} />
+      {onBack === undefined ? null : (
+        <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{ disabled: busy }} hitSlop={8} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
+          <Icon name="arrowLeft" size={20} color={busy ? theme.textDisabled : theme.text} />
         </Pressable>
       )}
       <View style={[styles.panel, { bottom: Math.max(insets.bottom, 16), backgroundColor: theme.surface }]} accessibilityLiveRegion="polite">

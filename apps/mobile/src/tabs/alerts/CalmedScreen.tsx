@@ -60,7 +60,7 @@ export function CalmedScreen() {
       </Screen>
     );
   }
-  if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is calmed" detail="What Calm it down slows or pauses shows here, with Undo." /></Screen>;
+  if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is calmed" detail="Apps you slow or pause with Calm it down show here." /></Screen>;
   const refusedCount = calm.groups.reduce((sum, group) => sum + group.refused, 0);
   const paused = bunch(calm.processes.filter((process) => process.action === "pause"));
   const slowed = bunch(calm.processes.filter((process) => process.action === "throttle"));

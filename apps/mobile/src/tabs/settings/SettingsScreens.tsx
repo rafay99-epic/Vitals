@@ -13,7 +13,8 @@ import type { PermissionState } from "@vitals/app/notifications/permission.ts";
 import { CLIENT_VERSION } from "@vitals/app/state/remote.ts";
 import { useScopes } from "@vitals/app/state/useScopes.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { isReady, sessionOf, useConnection, useLink } from "@vitals/app/state/useVitals.ts";
+import { sessionOf, useConnection, useLink } from "@vitals/app/state/useVitals.ts";
+import type { ConnectionState } from "@vitals/client-runtime";
 import type { Scope } from "@vitals/contracts";
 import { formatDateTime, formatLatency } from "@vitals/shared";
 import Constants from "expo-constants";
@@ -48,11 +49,18 @@ const APPEARANCE_WORD = { system: "Match phone", light: "Light", dark: "Dark" } 
 const APP_VERSION = Constants.expoConfig?.version ?? CLIENT_VERSION;
 
 /**
- * `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. `online`: the Mac answers, so it
- * hears about the unpairing; otherwise the phone stays listed there until removed on the Mac. `onUnpair` runs once confirmed.
+ * Can't reach the Mac, by the test the reach notice uses: waiting between tries, retrying after a failed try (which
+ * covers away), or removed on the Mac. A first connect isn't counted, so a phone that just woke isn't warned.
  */
-const confirmUnpair = (busy: boolean, online: boolean, onUnpair: () => void) =>
-  Alert.alert("Unpair this phone?", `You will need a new code from the Mac to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}${online ? "" : " Your Mac can't be reached right now, so remove this phone in Vitals on the Mac too."}`, [
+const unreachable = (state: ConnectionState): boolean => state._tag === "Backoff" || state._tag === "Revoked" || (state._tag === "Connecting" && state.attempt > 1);
+
+/**
+ * `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. `offline`: the Mac can't be
+ * reached, so it won't hear about the unpairing and the phone stays listed there until removed on the Mac. `onUnpair`
+ * runs once confirmed.
+ */
+const confirmUnpair = (busy: boolean, offline: boolean, onUnpair: () => void) =>
+  Alert.alert("Unpair this phone?", `You will need a new code from the Mac to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}${offline ? " Your Mac can't be reached right now, so remove this phone in Vitals on the Mac too." : ""}`, [
     { text: "Cancel", style: "cancel" },
     { text: "Unpair", style: "destructive", onPress: onUnpair },
   ]);
@@ -140,7 +148,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const me = remote.credentials.deviceId;
   const underway = useMyDrops().some((drop) => !isOffer(drop, me));
   const queued = useStore(remote.drops.outbox).length > 0;
-  const online = useConnection(isReady);
+  const offline = useConnection(unreachable);
   const [unpairing, setUnpairing] = useState(false);
   const unpair = () => {
     setUnpairing(true);
@@ -154,14 +162,14 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
         <NotificationsRow />
         <Row icon="slidersHorizontal" title="Alert rules" trailing={guard === null ? { kind: "chevron" } : { kind: "value", text: guard.settings.enabled ? "On" : "Off" }} onPress={() => navigation.navigate("AlertRules")} />
         <Row icon="circleHalf" title="Appearance" trailing={{ kind: "value", text: APPEARANCE_WORD[look] }} onPress={() => navigation.navigate("Appearance")} />
-        <Row icon="cloudArrowUp" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
+        <Row icon="downloadSimple" title="Updates" trailing={{ kind: "value", text: update.word, tone: update.waiting ? "warning" : "text3" }} onPress={() => navigation.navigate("Updates")} />
       </Section>
       <Section>
         <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: deviceInfo().name }} onPress={() => navigation.navigate("Phone")} />
         <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Version ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
-        <Row icon="signOut" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, online, unpair)} />
+        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, offline, unpair)} />
       </Section>
     </Screen>
   );
@@ -328,12 +336,11 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
 /** The privacy policy on the website, the same page the site links. */
 const PRIVACY_URL = `${SITE_URL}/privacy`;
 
-/** About and privacy: the version, the privacy policy, Diagnostics outside store builds, what Vitals Remote needs, and error reports. */
+/** About and privacy: the privacy policy, Diagnostics outside store builds, what Vitals Remote needs, and error reports. */
 export function HelpScreen({ navigation }: Props<"Help">) {
   return (
     <Screen>
       <Section title="About">
-        <Row icon="info" title="Version" trailing={{ kind: "value", text: APP_VERSION }} />
         <Row icon="fileText" title="Privacy policy" trailing={{ kind: "custom", node: <OutsideValue /> }} onPress={() => void Linking.openURL(PRIVACY_URL)} />
         {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
       </Section>

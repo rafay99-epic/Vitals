@@ -16,7 +16,7 @@ import { onAlertOpen } from "@vitals/app/notifications/alerts.ts";
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ClipboardSync } from "./ClipboardSync.tsx";
 import { LinkSync } from "./LinkSync.tsx";
@@ -33,6 +33,7 @@ import { AlertRulesScreen } from "./tabs/settings/AlertRulesScreen.tsx";
 import { AppearanceScreen } from "./tabs/settings/AppearanceScreen.tsx";
 import { MacScreen } from "./tabs/mac/MacScreen.tsx";
 import { ConnectionCheck } from "./ConnectionCheck.tsx";
+import { FOOTER_HEIGHT } from "./onboarding/Page.tsx";
 import { PairedFlow } from "./onboarding/PairedFlow.tsx";
 import { PairFlow } from "./onboarding/PairFlow.tsx";
 import { WelcomeScreen } from "./onboarding/WelcomeScreen.tsx";
@@ -59,7 +60,7 @@ import { UpdatesScreen } from "./tabs/settings/UpdatesScreen.tsx";
 import { TransferStrip } from "./tabs/files/Transfers.tsx";
 import { UpdateSync, useUpdateStatus } from "./UpdateSync.tsx";
 import { sheet, SheetHost } from "./kit/sheet.tsx";
-import { toast, ToastHost } from "./kit/toast.tsx";
+import { TAB_BAR, toast, ToastHost } from "./kit/toast.tsx";
 
 const navTheme = (kit: KitTheme): Theme => {
   const base = kit.scheme === "dark" ? DarkTheme : DefaultTheme;
@@ -288,10 +289,25 @@ function Shell() {
   );
 }
 
+/**
+ * Onboarding has no tabs, so toasts would sit over the page's footer buttons. Pinned in the tab bar's place, this
+ * lifts them to just above the footer instead. It takes no touches, so the buttons under it still work.
+ */
+function FooterClearance() {
+  const insets = useSafeAreaInsets();
+  return <View pointerEvents="none" style={{ height: Math.max(insets.bottom, 16) - insets.bottom + FOOTER_HEIGHT - TAB_BAR }} />;
+}
+
 function Unpaired() {
   const ready = useStore(onboarded);
   if (ready === null) return <View style={styles.fill} />;
-  return ready ? <PairFlow /> : <WelcomeScreen />;
+  if (!ready) return <WelcomeScreen />;
+  return (
+    <View style={styles.fill}>
+      <PairFlow />
+      <ToastHost pinned={<FooterClearance />} />
+    </View>
+  );
 }
 
 function Root() {

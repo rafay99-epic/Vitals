@@ -1,13 +1,14 @@
 import { normalizeCode, parsePairingUrl } from "@vitals/client-runtime";
 import { PAIRING_CODE_LENGTH } from "@vitals/contracts";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet, View } from "react-native";
 
 import { Txt } from "../kit/Text.tsx";
 import { Button, TextAction, TextField } from "../kit/parts.tsx";
+import { toast } from "../kit/toast.tsx";
 import { withScheme } from "./address.ts";
 import { clearPairingError, pairWith, pastePairingLink } from "./link.ts";
-import { Headline, ignoreBack, Page, useHardwareBack } from "./Page.tsx";
+import { Headline, Page } from "./Page.tsx";
 
 /** "AAAABBBBCCCC" shown as "AAAA BBBB CCCC", so it reads and checks in groups. */
 const grouped = (code: string): string => code.replace(/(.{4})(?=.)/g, "$1 ");
@@ -47,23 +48,31 @@ function FieldError({ text }: { readonly text: string | null }) {
   );
 }
 
+/** The clipboard held no pairing link: said as a toast, as it answers the footer's Paste pairing link. */
+const NOTHING_TO_PASTE = "Nothing to paste. Copy the pairing link on your Mac first.";
+
 /**
- * Step 2 without the camera: the Mac's address and the 12-letter code it shows, typed or pasted as one link.
- * The code shows in groups of four; spaces typed or pasted are dropped, so it's kept and sent without them.
- * An address that can't be one shows under Address, and a whole code with no address gets a hint there. `codeError` is a code the Mac turned down; it shows under Code
- * with Scan the QR code (`onScan`) under it, the Code field takes focus again, and Pair stays off until the code
- * changes. Paste pairing link stays in the footer. Anything else wrong (`error`, an empty clipboard) shows under the
- * form. While Pair is busy (at least 400 ms) it reads "Pairing", the fields don't change, errors wait, and there is
- * no way back: no arrow, and Android back does nothing.
+ * Step 2 without the camera: the 12-letter code the Mac shows, then its address, typed or pasted as one link.
+ * The code shows in groups of four; spaces typed or pasted are dropped, so it's kept and sent without them. Pair is on
+ * once the code is whole; pressed with no address, it focuses Address and says so there. An address that can't be one,
+ * or `addressError` (a typed Wi-Fi address no Mac answered at), shows under Address. `codeError` is a code the Mac
+ * turned down; it shows under Code with Scan the QR code (`onScan`) under it, the Code field takes focus again, and
+ * Pair stays off until the code changes. Paste pairing link stays in the footer; an empty clipboard is a toast that
+ * goes once either field changes. Anything else wrong (`error`) shows under the form. While Pair is busy (at least
+ * 400 ms) it reads "Pairing with your Mac", the fields don't change, errors wait, and the back arrow is greyed.
  * The address lives with the flow (`address`, `onAddress`), so it survives a trip through the expired-code page.
  */
-export function EnterCodeScreen({ busy, error, codeError, address, onAddress, onScan, onBack }: { readonly busy: boolean; readonly error: string | null; readonly codeError: string | null; readonly address: string; readonly onAddress: (next: string) => void; readonly onScan: () => void; readonly onBack: () => void }) {
+export function EnterCodeScreen({ busy, error, addressError: unanswered, codeError, address, onAddress, onScan, onBack }: { readonly busy: boolean; readonly error: string | null; readonly addressError: string | null; readonly codeError: string | null; readonly address: string; readonly onAddress: (next: string) => void; readonly onScan: () => void; readonly onBack: () => void }) {
   const [code, setCode] = useState("");
   const [addressError, setAddressError] = useState<string | null>(null);
-  const [pasteError, setPasteError] = useState<string | null>(null);
+  const [pasteFailed, setPasteFailed] = useState(false);
+  // How the last pairing started: only a typed address can be the one no Mac answered at.
+  const [typed, setTyped] = useState(false);
   const pairing = useShownBusy(busy);
-  const shown = pairing.shown ? null : (pasteError ?? error);
+  const missed = typed ? unanswered : null;
+  const shown = pairing.shown || missed !== null ? null : error;
   const wrongCode = pairing.shown ? null : codeError;
+  const wrongAddress = addressError ?? (pairing.shown ? null : missed);
   // Each turned-down code remounts the Code field focused, so the keyboard is back on it for the fix.
   const [seenWrong, setSeenWrong] = useState(wrongCode);
   const [refocus, setRefocus] = useState(0);
@@ -71,15 +80,25 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
     setSeenWrong(wrongCode);
     if (wrongCode !== null) setRefocus(refocus + 1);
   }
-  const ready = code.length === PAIRING_CODE_LENGTH && address.trim().length > 0 && codeError === null;
-  // A whole code with no address yet: the one thing keeping Pair off, said under Address.
-  const needsAddress = code.length === PAIRING_CODE_LENGTH && address.trim().length === 0;
-  useHardwareBack(pairing.shown ? ignoreBack : undefined);
+  // Pair pressed with no address remounts the Address field focused, the same way.
+  const [addressFocus, setAddressFocus] = useState(0);
+  const ready = code.length === PAIRING_CODE_LENGTH && codeError === null;
 
+  const forgetPaste = () => {
+    if (!pasteFailed) return;
+    setPasteFailed(false);
+    toast.hide();
+  };
   const submit = () => {
     if (!ready || pairing.shown) return;
+    if (address.trim().length === 0) {
+      setAddressError("Type the Mac's address");
+      setAddressFocus(addressFocus + 1);
+      return;
+    }
     clearPairingError();
-    setPasteError(null);
+    forgetPaste();
+    setTyped(true);
     const started = pairWith(parsePairingUrl(`${withScheme(address)}/pair#code=${normalizeCode(code)}`));
     if (started) pairing.hold();
     setAddressError(started ? null : "Check the Mac's address. It's shown under the code on your Mac.");
@@ -87,41 +106,53 @@ export function EnterCodeScreen({ busy, error, codeError, address, onAddress, on
   const changeAddress = (value: string) => {
     onAddress(bare(value));
     setAddressError(null);
+    forgetPaste();
+    if (missed !== null) clearPairingError();
   };
   const changeCode = (value: string) => {
     setCode(normalizeCode(value).slice(0, PAIRING_CODE_LENGTH));
+    forgetPaste();
     if (codeError !== null) clearPairingError();
   };
   const paste = () =>
     void pastePairingLink().then((started) => {
-      if (started) pairing.hold();
-      setPasteError(started ? null : "There's no pairing link on the clipboard. Copy it on your Mac first.");
+      setTyped(false);
+      if (started) {
+        pairing.hold();
+        forgetPaste();
+        return;
+      }
+      // Out of the way first, so the toast sits above the footer instead of over it.
+      Keyboard.dismiss();
+      setPasteFailed(true);
+      toast.show(NOTHING_TO_PASTE, { tone: "bad" });
     });
 
   return (
     <Page
       title="Type the code"
-      onBack={pairing.shown ? undefined : onBack}
-      primary={<Button label={pairing.shown ? "Pairing" : "Pair"} busy={pairing.shown} disabled={!ready} onPress={submit} />}
+      onBack={onBack}
+      busy={pairing.shown}
+      primary={<Button label={pairing.shown ? "Pairing with your Mac" : "Pair"} busy={pairing.shown} disabled={!ready} onPress={submit} />}
       secondary={<Button type="tertiary" size="md" label="Paste pairing link" disabled={pairing.shown} onPress={paste} />}
     >
-      <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on the Mac, open Remote, then Pair new device. Type the address and code shown there." />
+      <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on the Mac, open Remote, then Pair new device." />
       <View style={styles.fields}>
         <View style={styles.field}>
-          <Txt variant="label" tone="text2">Address shown on your Mac</Txt>
-          <TextField value={bare(address)} onChangeText={changeAddress} placeholder="Like 192.168.1.20:47810" label="Address shown on your Mac" keyboardType="url" error={addressError} editable={!pairing.shown} />
-          <FieldError text={addressError} />
-          {addressError === null && needsAddress ? <Txt variant="footnote" tone="text3">Type the address shown under the code on your Mac.</Txt> : null}
-        </View>
-        <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>
-          <TextField key={refocus} autoFocus={refocus > 0} value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} label="Code" onSubmit={submit} oneTimeCode error={wrongCode} editable={!pairing.shown} />
+          <TextField key={refocus} autoFocus={refocus > 0} value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters and numbers`} label="Code" onSubmit={submit} oneTimeCode error={wrongCode} editable={!pairing.shown} />
           <FieldError text={wrongCode} />
           {wrongCode === null ? null : (
             <View style={styles.scan}>
               <TextAction label="Scan the QR code" onPress={onScan} />
             </View>
           )}
+        </View>
+        <View style={styles.field}>
+          <Txt variant="label" tone="text2">Address</Txt>
+          <TextField key={addressFocus} autoFocus={addressFocus > 0} value={bare(address)} onChangeText={changeAddress} placeholder="Like 192.168.1.20:47810" label="Address" keyboardType="url" onSubmit={submit} error={wrongAddress} editable={!pairing.shown} />
+          <FieldError text={wrongAddress} />
+          <Txt variant="footnote" tone="text3">Shown under the code on your Mac</Txt>
         </View>
         <FieldError text={shown} />
       </View>

@@ -35,8 +35,8 @@ const sortOf = (alert: Alert | undefined): SortBy => (alert !== undefined && byM
 
 /** What to do about an alert Calm it down can't act on, in the rule's own terms: the action first, then the other way out or why it is yours to do. */
 const CANT_CALM: Record<AlertRuleKind, string> = {
-  agentOverload: "Quit agents you don't need, or slow one from its row.",
-  emulatorStack: "Quit emulators you don't need, or slow one from its row.",
+  agentOverload: `Quit agents you don't need, or open ${GROUP.agents.name} and slow one down.`,
+  emulatorStack: `Quit emulators you don't need, or open ${GROUP.emulators.name} and slow one down.`,
   memoryPressure: "Quit an app to free memory. Vitals can't calm this one.",
   swapGrowth: "Quit an app to free memory. Vitals can't calm this one.",
   cpuSaturated: "Quit an app to free the CPU. Vitals can't calm this one.",
@@ -267,7 +267,7 @@ function Stat({ label, value, tone }: { readonly label: string; readonly value: 
   return (
     <View style={{ paddingVertical: 8, gap: 2 }} accessible accessibilityLabel={`${label}, ${value}`}>
       <Txt variant="caption" tone="text3">{label}</Txt>
-      <ValueUnit value={value} variant="bodyStrong" tone={tone} />
+      <ValueUnit value={value} variant="title" tone={tone} />
     </View>
   );
 }
@@ -413,7 +413,7 @@ export function AlertsScreen() {
       {guard === null ? null : (
         <Section title="Right now">
           <Grid>
-            <Stat label="Memory" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
+            <Stat label="Memory pressure" value={PRESSURE[guard.pressure].word} tone={PRESSURE[guard.pressure].tone} />
             <Stat label="Heat" value={HEAT[guard.thermal].word} tone={HEAT[guard.thermal].tone} />
           </Grid>
           <Row icon="memory" title="Memory on disk" trailing={{ kind: "value", text: swapText }} />
