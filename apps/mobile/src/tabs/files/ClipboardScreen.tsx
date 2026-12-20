@@ -19,7 +19,7 @@ import { batchOf, imageUri, pastedImage, pickFiles, pickPhotos, sendBatch, textI
 import { sendCopies, setSendCopies } from "../../lib/phoneCopies.ts";
 import { useOnline } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
-import { toast } from "../../kit/toast.tsx";
+import { pinnedHeight, toast } from "../../kit/toast.tsx";
 import { clipSheet, MONO, sendSheet } from "./ClipSheets.tsx";
 import { LEAD, LEAD_INSET } from "./FsRows.tsx";
 import { TransferCard } from "./Transfers.tsx";
@@ -40,6 +40,9 @@ const FILTERS: ReadonlyArray<{ readonly key: Filter; readonly label: string; rea
   { key: "image", label: "Images", match: (clip) => clip.kind === "image" },
   { key: "file", label: "Files", match: (clip) => clip.kind === "file" || clip.kind === "folder" },
 ];
+
+/** What an empty filter says, named by what it holds. */
+const NONE: Readonly<Record<Filter, string>> = { all: "Nothing copied yet", pinned: "Nothing pinned yet", text: "No text yet", link: "No links yet", image: "No images yet", file: "No files yet" };
 
 const thumbOf = (clip: Clip): string | null => (clip.kind === "image" ? imageUri(clip) : null);
 
@@ -283,6 +286,7 @@ export function ClipboardScreen() {
   const access = useAccess();
   const theme = useTheme();
   const now = useNow(30_000);
+  const pinned = useStore(pinnedHeight);
   const clips = useStore(remote.clips.clips);
   const enabled = useStore(remote.clips.enabled);
   const keepDays = useStore(remote.clips.keepDays);
@@ -357,12 +361,10 @@ export function ClipboardScreen() {
       <TransferCard />
       <PhoneSwitches readable={!clipboardOff && supported !== false} canSend={!watchOnly} />
       {historyBody === null && !showHistory ? null : (
-        <View style={styles.historyHead}>
-          <Txt variant="title" accessibilityRole="header">History</Txt>
-          {kept === null ? null : <Txt variant="footnote" tone="text3">{kept}</Txt>}
-        </View>
+        <Section title="History" meta={kept ?? undefined}>
+          {historyBody}
+        </Section>
       )}
-      {historyBody}
     </View>
   );
 
@@ -370,19 +372,20 @@ export function ClipboardScreen() {
     <SectionList
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: 160 + pinned }]}
       sections={sections}
       keyExtractor={(clip) => clip.id}
       renderItem={({ item }) => <ClipRow clip={item} me={me} now={now} onPress={() => sheet.open(clipSheet(item))} />}
       ItemSeparatorComponent={ClipLine}
-      renderSectionHeader={({ section }) => (
-        <View style={styles.sectionHead}>
-          <Txt variant="label">{section.title}</Txt>
-          <Txt variant="callout" tone="text3" tabular>{String(section.data.length)}</Txt>
-        </View>
-      )}
+      renderSectionHeader={({ section }) => <Section title={section.title} meta={String(section.data.length)}>{null}</Section>}
       ListHeaderComponent={header}
-      ListEmptyComponent={showHistory ? <Empty icon="clipboardText" title={clips.length === 0 ? "Nothing copied yet" : "Nothing here"} /> : undefined}
+      ListEmptyComponent={
+        !showHistory ? undefined : clips.length === 0 || filter === "all" ? (
+          <Empty icon="clipboardText" title={NONE.all} detail="Copy something on your Mac and it shows here." />
+        ) : (
+          <Empty icon={filter === "pinned" ? "pushPin" : KIND_ICON[filter]} title={NONE[filter]} action="Show all" onAction={() => setFilter("all")} />
+        )
+      }
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -399,7 +402,7 @@ function ClipLine() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 160 },
+  content: { paddingHorizontal: 16, paddingTop: 8 },
   grow: { flex: 1, gap: 2 },
   lead: { width: LEAD, height: LEAD, borderRadius: radius.s },
   center: { alignItems: "center", justifyContent: "center" },
@@ -407,7 +410,6 @@ const styles = StyleSheet.create({
   compose: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
   send: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   paste: { width: 96, height: 40 },
-  historyHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 24, paddingBottom: 8 },
   chipsScroll: { marginHorizontal: -16 },
   chipsContent: { paddingLeft: 16, paddingRight: 16 },
   chips: { flexDirection: "row", paddingVertical: 6 },
@@ -416,6 +418,5 @@ const styles = StyleSheet.create({
   fadeRight: { right: 0 },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, paddingHorizontal: 8, borderRadius: radius.full, borderWidth: 1, overflow: "hidden" },
   chipOff: { backgroundColor: "transparent", borderColor: "transparent" },
-  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 16, paddingBottom: 4 },
   oldText: { borderRadius: radius.m, padding: 12 },
 });

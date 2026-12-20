@@ -2,7 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { type QueuedSend, dropLabel, isOutgoing } from "@vitals/app/state/drops.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, Drop } from "@vitals/contracts";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt, type Tone } from "../../kit/Text.tsx";
@@ -13,6 +13,9 @@ import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStoppe
 import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
 
 const ios = Platform.OS === "ios";
+
+/** The kit's footnote line height. */
+const FOOTNOTE_LINE = 18;
 
 /** A round control on a transfer row: Try again, Pause or Resume, Cancel. */
 export interface TransferControl {
@@ -35,7 +38,8 @@ function Round({ control }: { readonly control: TransferControl }) {
  * The one transfer row, for drops, queued sends and clipboard transfers alike, in the lists and in the dock above
  * the tabs: the arrow says which way, then the name, how far (up to two lines), its controls and a bar.
  * `progress` null leaves the bar off. `bar` colors it when it differs from the arrow's `tint`. `wide` lines the arrow
- * up with thumbnail rows; `docked` lets the Dock pad it.
+ * up with thumbnail rows; `docked` lets the Dock pad it. `reserve` keeps room for two lines of progress, so a line
+ * that grows (time left arriving) never moves the rows below.
  */
 export function TransferRow({
   outgoing,
@@ -49,6 +53,7 @@ export function TransferRow({
   onPress,
   wide = false,
   docked = false,
+  reserve = false,
 }: {
   readonly outgoing: boolean;
   readonly tint: string;
@@ -61,8 +66,12 @@ export function TransferRow({
   readonly onPress?: (() => void) | undefined;
   readonly wide?: boolean;
   readonly docked?: boolean;
+  readonly reserve?: boolean;
 }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // Two footnote lines at the phone's text size, as far as the kit lets footnotes grow (2x).
+  const room = reserve ? { minHeight: 2 * FOOTNOTE_LINE * Math.min(fontScale, 2) } : undefined;
   const body = (
     <>
       <View style={styles.top}>
@@ -71,7 +80,7 @@ export function TransferRow({
         </View>
         <View style={styles.grow}>
           <Txt variant="label" lines={1} middle>{title}</Txt>
-          <Txt variant="footnote" tone={tone} lines={2} tabular>{line}</Txt>
+          <Txt variant="footnote" tone={tone} lines={2} tabular {...(room === undefined ? {} : { style: room })}>{line}</Txt>
         </View>
         {controls.length === 0 ? null : <View style={styles.controls}>{controls.map((control) => <Round key={control.label} control={control} />)}</View>}
       </View>
@@ -89,7 +98,8 @@ export function TransferRow({
 
 /**
  * One drop under way: its name, how far, Try again or Pause/Resume, and Cancel. Tapping opens its sheet. `more`
- * names how many others run beside it, for the dock that shows only the newest.
+ * names how many others run beside it, for the dock that shows only the newest. In a list it lines up with the
+ * other rows and keeps two lines for its progress.
  */
 export function Running({ drop, me, more = 0, docked = false }: { readonly drop: Drop; readonly me: DeviceId; readonly more?: number; readonly docked?: boolean }) {
   const remote = useRemote();
@@ -119,6 +129,8 @@ export function Running({ drop, me, more = 0, docked = false }: { readonly drop:
       progress={live === null || live.total === 0 ? 0 : live.done / live.total}
       controls={[...first, { icon: "x", label: "Cancel transfer", onPress: () => confirmCancel(drop, live, outgoing, () => void remote.drops.cancel(drop.id)) }]}
       onPress={() => sheet.open(dropSheet(drop.id))}
+      wide={!docked}
+      reserve={!docked}
       docked={docked}
     />
   );
@@ -138,6 +150,7 @@ export function Queued({ queued }: { readonly queued: QueuedSend }) {
       progress={null}
       controls={[{ icon: "x", label: "Remove from queue", onPress: () => confirmUnqueue(queued, () => remote.drops.unqueue(queued.id)) }]}
       onPress={() => sheet.open(queuedSheet(queued))}
+      wide
     />
   );
 }

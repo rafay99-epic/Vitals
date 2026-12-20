@@ -5,14 +5,15 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { Drop } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { SectionList, View } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Empty, Hairline, Row, TextAction } from "../../kit/parts.tsx";
+import { Empty, Hairline, Row, Section, Segmented, TextAction, WIDE_INSET } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
+import { pinnedHeight } from "../../kit/toast.tsx";
 import { type FileKind, fileKind, isOffer, KIND_NAME, transfersNote, useDropCounts, useFilesBlock, useMyDrops } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
@@ -50,7 +51,7 @@ function DoneRow({ item, now }: { readonly item: Extract<Item, { readonly _tag: 
   const what = item._tag === "out" && item.drop.files > 1 ? `${String(item.drop.files)} files` : KIND_NAME[kind];
   const bytes = item._tag === "in" ? item.file.size : item.drop.bytes;
   const at = item._tag === "in" ? item.file.at : item.drop.at;
-  return <Row icon={KIND_ICON[kind]} title={title} fileName detail={metaLine([what, formatBytes(bytes)], at, now)} trailing={MORE} onPress={() => sheet.open(item._tag === "in" ? receivedSheet(item.file) : sentSheet(item.drop))} />;
+  return <Row icon={KIND_ICON[kind]} title={title} fileName detail={metaLine([what, formatBytes(bytes)], at, now)} trailing={MORE} onPress={() => sheet.open(item._tag === "in" ? receivedSheet(item.file) : sentSheet(item.drop))} wide />;
 }
 
 function ItemRow({ item, now }: { readonly item: Item; readonly now: number }) {
@@ -65,23 +66,28 @@ function ItemRow({ item, now }: { readonly item: Item; readonly now: number }) {
   }
 }
 
-/** A group of rows: the untitled one under way on top, then Received and Sent. */
+/** A hairline between rows, starting where their text does. */
+function Line() {
+  return <Hairline inset={WIDE_INSET} />;
+}
+
+type Side = "in" | "out";
+
+/** What's under way, then one history list at a time under the Received / Sent switch. */
 interface Group {
-  readonly key: "now" | "in" | "out";
-  readonly title: string | null;
-  readonly empty: string | null;
-  readonly done: number;
+  readonly key: "now" | "history";
   readonly data: ReadonlyArray<Item>;
 }
 
 /**
- * Transfers under way (running, then queued) in an untitled group on top, then Received and Sent, newest first.
- * Received and Sent count what finished, with no count while that is 0. The note on leaving Vitals shows only while
- * bytes actually move. Offers wait in the TransferBar.
+ * Transfers under way (running, then queued) under "Moving" with their count, then a Received / Sent switch showing
+ * one history list, newest first, Received first. The note on leaving Vitals shows only while bytes actually move.
+ * Offers wait in the TransferBar. With nothing under way and no history at all, one empty state.
  */
 export function TransfersScreen() {
   const remote = useRemote();
   const theme = useTheme();
+  const pinned = useStore(pinnedHeight);
   const access = useAccess();
   const block = useFilesBlock();
   const now = useNow(30_000);
@@ -92,37 +98,35 @@ export function TransfersScreen() {
   const mine = useMyDrops();
   const running = useMemo(() => mine.filter((drop) => !isOffer(drop, me)), [mine, me]);
   const counts = useDropCounts(running, me);
+  const [side, setSide] = useState<Side>("in");
   const underWay: ReadonlyArray<Item> = [...running.map((drop): Item => ({ _tag: "running", drop })), ...queued.map((item): Item => ({ _tag: "queued", queued: item }))];
-  const groups: ReadonlyArray<Group> = [
-    { key: "now", title: null, empty: null, done: 0, data: underWay },
-    { key: "in", title: "Received", empty: "On the Mac, right-click a file and choose Send to Phone", done: received.length, data: received.map((file): Item => ({ _tag: "in", file })) },
-    { key: "out", title: "Sent", empty: "Nothing sent yet", done: sent.length, data: sent.map((drop): Item => ({ _tag: "out", drop })) },
+  const history: ReadonlyArray<Item> = side === "in" ? received.map((file): Item => ({ _tag: "in", file })) : sent.map((drop): Item => ({ _tag: "out", drop }));
+  const nothing = underWay.length === 0 && received.length === 0 && sent.length === 0;
+  const moving: ReadonlyArray<Group> = underWay.length === 0 ? [] : [{ key: "now", data: underWay }];
+  const sections: ReadonlyArray<Group> = nothing ? [] : [...moving, { key: "history", data: history }];
+  const sides: ReadonlyArray<{ readonly value: Side; readonly label: string }> = [
+    { value: "in", label: `Received ${String(received.length)}` },
+    { value: "out", label: `Sent ${String(sent.length)}` },
   ];
-  const nothing = groups.every((group) => group.data.length === 0);
-  const sections = nothing ? [] : groups.filter((group) => group.key !== "now" || group.data.length > 0);
   const canSend = block === null && access.operate;
   const sendFiles = () => sheet.open(SendFromPhoneSheet);
   return (
     <SectionList
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 160 }}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 160 + pinned }}
       sections={sections}
       keyExtractor={keyOf}
       renderItem={({ item }) => <ItemRow item={item} now={now} />}
-      ItemSeparatorComponent={Hairline}
+      ItemSeparatorComponent={Line}
       renderSectionHeader={({ section }) =>
-        section.title === null ? null : (
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 24, paddingBottom: 4 }}>
-            <Txt variant="title" accessibilityRole="header">{section.title}</Txt>
-            {section.done === 0 ? null : <Txt variant="callout" tone="text3" tabular>{String(section.done)}</Txt>}
-          </View>
-        )
+        section.key === "now" ? <Section title="Moving" meta={String(section.data.length)}>{null}</Section> : <Segmented options={sides} value={side} onChange={setSide} />
       }
       renderSectionFooter={({ section }) => {
         if (section.key === "now") return counts.moving === 0 ? null : <View style={{ paddingTop: 4 }}><Txt variant="footnote" tone="text3">{transfersNote}</Txt></View>;
-        if (section.data.length > 0 || section.empty === null) return null;
-        return <Row title={section.empty} titleTone="text3" trailing={section.key === "out" && canSend ? { kind: "custom", node: <TextAction label="Send files" onPress={sendFiles} /> } : { kind: "none" }} />;
+        if (section.data.length > 0) return null;
+        if (side === "in") return <Row title="On the Mac, right-click a file and choose Send to Phone" titleTone="text3" />;
+        return <Row title="Nothing sent yet" titleTone="text3" trailing={canSend ? { kind: "custom", node: <TextAction label="Send files" onPress={sendFiles} /> } : { kind: "none" }} />;
       }}
       ListHeaderComponent={<Reach />}
       ListEmptyComponent={

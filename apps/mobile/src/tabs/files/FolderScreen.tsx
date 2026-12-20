@@ -2,6 +2,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { FILES_PAGE } from "@vitals/app/state/files.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { FsEntry } from "@vitals/contracts";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useState } from "react";
@@ -18,7 +19,7 @@ import { pickFiles } from "../../lib/clips.ts";
 import { sendDrop, sendNote, useOnline } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
 import type { FilesStackParams } from "../../navigation.ts";
-import { toast } from "../../kit/toast.tsx";
+import { pinnedHeight, toast } from "../../kit/toast.tsx";
 import { EntryLine, EntryRow, isFolder, isPicture, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection } from "./FsRows.tsx";
 import { fileSheet, saveFiles } from "./FsSheets.tsx";
 import { Reach } from "../../Reach.tsx";
@@ -46,6 +47,8 @@ const COLUMNS = 3;
 const CRUMB_SLOP = { top: 14, bottom: 14, left: 10, right: 10 } as const;
 const GAP = 4;
 const EDGE = 16;
+/** Room under the last row for the tab bar; the pinned dock adds its own height. */
+const FOOT = 160;
 
 /**
  * One page as lines: folders first, then pictures three to a row, then every other file. Pages only ever
@@ -106,6 +109,7 @@ export function FolderScreen({ navigation, route }: Props) {
   const access = useAccess();
   const theme = useTheme();
   const now = useNow(60_000);
+  const pinned = useStore(pinnedHeight);
   const { width } = useWindowDimensions();
   const { path, source, trail } = route.params;
   const device = source.device ?? undefined;
@@ -200,7 +204,7 @@ export function FolderScreen({ navigation, route }: Props) {
   );
 
   const footer = (
-    <View style={styles.footer}>
+    <View style={[styles.footer, { paddingBottom: FOOT + pinned }]}>
       {listing._tag === "loaded" && listing.total > FILES_PAGE ? <Note>{`${listing.total.toLocaleString()} items`}</Note> : null}
       {access.change && source.device === null && listing._tag === "loaded" && !selection.selecting ? (
         <Row icon="plus" title="Send files here" detail={`From this phone into ${title}`} onPress={() => void putHere()} wide />
@@ -248,6 +252,6 @@ export function FolderScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: EDGE },
   crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingTop: 4, paddingBottom: 8 },
-  footer: { paddingTop: 8, paddingBottom: 160 },
+  footer: { paddingTop: 8 },
   gridRow: { flexDirection: "row", gap: GAP, marginVertical: GAP / 2 },
 });

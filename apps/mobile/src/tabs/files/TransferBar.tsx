@@ -80,8 +80,8 @@ function Offer({ drop }: { readonly drop: Drop }) {
         <View style={styles.top} accessible accessibilityLabel={`${dropLabel(drop)}. ${line}`}>
           <Icon name="arrowDown" size={22} color={theme.brandText} />
           <View style={styles.text}>
-            <Txt variant="label" lines={1} middle>{dropLabel(drop)}</Txt>
-            <Txt variant="footnote" tone="text3" lines={2} tabular>{line}</Txt>
+            <Txt variant="bodyStrong" lines={1} middle>{dropLabel(drop)}</Txt>
+            <Txt variant="callout" tone="text3" lines={2} tabular>{line}</Txt>
           </View>
         </View>
         <View style={styles.buttons}>

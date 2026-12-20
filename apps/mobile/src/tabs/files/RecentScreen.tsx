@@ -2,6 +2,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { type KindPage, mergeNewest } from "@vitals/app/state/files.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { FsEntry, FsRecentKind } from "@vitals/contracts";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
@@ -11,6 +12,7 @@ import Animated from "react-native-reanimated";
 import { Away, Empty, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
+import { pinnedHeight } from "../../kit/toast.tsx";
 import { FRESH_MS, RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
 import { useOnline } from "../../lib/drops.ts";
 import type { FilesStackParams } from "../../navigation.ts";
@@ -36,6 +38,8 @@ const remembered = (key: string, failed: string | null = null): Paged => {
 const COLUMNS = 3;
 const GAP = 4;
 const EDGE = 16;
+/** Room under the last row for the tab bar; the pinned dock adds its own height. */
+const FOOT = 160;
 
 const rowsOf = (entries: ReadonlyArray<FsEntry>, size: number): ReadonlyArray<ReadonlyArray<FsEntry>> =>
   Array.from({ length: Math.ceil(entries.length / size) }, (_, index) => entries.slice(index * size, (index + 1) * size));
@@ -45,6 +49,7 @@ export function RecentScreen({ navigation, route }: Props) {
   const remote = useRemote();
   const theme = useTheme();
   const now = useNow(60_000);
+  const pinned = useStore(pinnedHeight);
   const { width } = useWindowDimensions();
   const { kind, source } = route.params;
   const online = useOnline();
@@ -126,7 +131,7 @@ export function RecentScreen({ navigation, route }: Props) {
   const empty = !online && paged._tag !== "loaded" ? <Away what={title} /> : {
     loading: <Waiting key={round} onRetry={retry} />,
     failed: <Empty icon="warningCircle" title={`Can't see ${whereOf(source)}`} detail={paged._tag === "failed" ? paged.message : undefined} action="Try again" onAction={retry} />,
-    loaded: <Empty icon={gallery ? "image" : "fileText"} title="Nothing yet" />,
+    loaded: <Empty icon={gallery ? "image" : "fileText"} title={`No ${title.toLowerCase()} yet`} detail={`New ones on ${whereOf(source)} show here.`} />,
   }[paged._tag];
 
   return (
@@ -165,7 +170,7 @@ export function RecentScreen({ navigation, route }: Props) {
         </View>
       }
       ListEmptyComponent={empty}
-      ListFooterComponent={<View style={styles.footer} />}
+      ListFooterComponent={<View style={{ height: FOOT + pinned }} />}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
       style={{ flex: 1, backgroundColor: theme.bg }}
@@ -175,6 +180,5 @@ export function RecentScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: EDGE, paddingTop: 8 },
-  footer: { height: 160 },
   gridRow: { flexDirection: "row", gap: GAP, marginBottom: GAP },
 });

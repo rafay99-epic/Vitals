@@ -304,7 +304,7 @@ function ThisPhone() {
   const limited = useLimitedStorage();
   return (
     <Section title="This phone">
-      <Row icon="deviceMobile" title="Share this phone" detail={sharing ? "Your Mac and other phones can see its files" : "Off: nothing here is shared"} trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
+      <Row icon="deviceMobile" title="Share this phone" detail={sharing ? "Your Mac and other phones can see its files" : "Off: nothing here is shared"} trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} wide />
       {sharing && limited ? <Row title="All files on this phone" detail="Only Downloads › Vitals is shared now" trailing={{ kind: "value", text: "Off" }} onPress={() => void askFullStorage()} /> : null}
     </Section>
   );
@@ -366,8 +366,8 @@ export function FilesScreen() {
       {canSearch ? <MacSearch disabled={!ready} onSearching={setSearching} /> : null}
       <TransferRows />
       <Section>
-        <Row icon="arrowsDownUp" title="Transfers" trailing={transfers === null ? { kind: "chevron" } : { kind: "value", text: transfers }} onPress={() => navigation.navigate("Transfers")} />
-        <Row icon="clipboardText" title="Clipboard" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Clipboard")} />
+        <Row icon="arrowsDownUp" title="Transfers" trailing={transfers === null ? { kind: "chevron" } : { kind: "value", text: transfers }} onPress={() => navigation.navigate("Transfers")} wide />
+        <Row icon="clipboardText" title="Clipboard" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Clipboard")} wide />
       </Section>
       {searching ? null : (
         <>

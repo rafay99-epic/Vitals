@@ -130,7 +130,13 @@ function PauseButton({ drop }: { readonly drop: Drop }) {
   return <Button type="secondary" label={paused ? "Resume" : "Pause"} icon={paused ? "playFill" : "pauseFill"} onPress={toggle} />;
 }
 
-/** Every file in one transfer, grouped by how far it got, with Pause or Resume, Try again and Cancel transfer. */
+/** Under a failed drop's status when the drop names no reason of its own. */
+const RETRY_NOTE = "The connection dropped. Try again picks up where it stopped.";
+
+/**
+ * Every file in one transfer, grouped by how far it got, with Pause or Resume, Try again and Cancel transfer. A failed
+ * one says why under its status: its own error, or that Try again carries on.
+ */
 export const dropSheet = (id: DropId): ComponentType =>
   function DropSheet() {
     const remote = useRemote();
@@ -153,6 +159,7 @@ export const dropSheet = (id: DropId): ComponentType =>
       <>
         <SheetTitle title={title} detail={countsLine(sections, incoming)} />
         <Txt variant="footnote" tone={lineTone(live?.failed === true, stopped, online)} tabular>{`${liveLine(live, hold, online, left)}${lastChecked}`}</Txt>
+        {live?.failed === true ? <Txt variant="footnote" tone="text2">{drop.error ?? RETRY_NOTE}</Txt> : null}
         {!online && sections.landed.length > 0 ? <View style={styles.note}><Txt variant="footnote" tone="text2">{offlineNote(sections.landed.length, sections.failed.length, incoming)}</Txt></View> : null}
         <Files sections={sections} incoming={incoming} paused={drop.state === "paused"} online={online} />
         <SheetActions>
