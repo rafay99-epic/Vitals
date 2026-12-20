@@ -98,16 +98,16 @@ function Keys({ onKey, ctrl, onCtrl, onKeyboard }: { readonly onKey: (data: stri
         {KEYS.map((key) => {
           const on = key.data === null && ctrl;
           return (
-            <Pressable key={key.label} onPress={() => (key.data === null ? onCtrl() : onKey(key.data))} accessibilityRole="button" accessibilityLabel={key.label} accessibilityState={key.data === null ? { selected: ctrl } : {}} style={[styles.key, on ? { backgroundColor: theme.brand } : keyStyle]}>
+            <Pressable key={key.label} onPress={() => (key.data === null ? onCtrl() : onKey(key.data))} accessibilityRole="button" accessibilityLabel={key.label} accessibilityState={key.data === null ? { selected: ctrl } : {}} hitSlop={2} style={[styles.key, on ? { backgroundColor: theme.brand } : keyStyle]}>
               <Text style={[styles.keyText, { color: on ? theme.onBrand : key.label === "^C" ? theme.error : theme.text }]}>{key.label}</Text>
             </Pressable>
           );
         })}
-        <Pressable onPress={paste} accessibilityRole="button" accessibilityLabel="Paste" style={[styles.key, keyStyle]}>
+        <Pressable onPress={paste} accessibilityRole="button" accessibilityLabel="Paste" hitSlop={2} style={[styles.key, keyStyle]}>
           <Text style={[styles.keyText, { color: theme.text }]}>paste</Text>
         </Pressable>
       </ScrollView>
-      <Pressable onPress={onKeyboard} accessibilityRole="button" accessibilityLabel="Show or hide the keyboard" style={[styles.key, styles.keyboardKey, keyStyle]}>
+      <Pressable onPress={onKeyboard} accessibilityRole="button" accessibilityLabel="Show or hide the keyboard" hitSlop={2} style={[styles.key, styles.keyboardKey, keyStyle]}>
         <Icon name="keyboard" size={18} color={theme.text} />
       </Pressable>
     </View>
@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
   hiddenInput: { position: "absolute", width: 1, height: 1, opacity: 0 },
   keys: { flexDirection: "row", alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth },
   keysRow: { gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
-  key: { minWidth: 40, height: 36, borderRadius: 8, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
+  key: { minWidth: 44, height: 44, borderRadius: 8, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
   keyboardKey: { marginHorizontal: 8 },
   keyText: { fontFamily: MONO, fontSize: 13 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 80 },

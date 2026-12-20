@@ -5,12 +5,13 @@ import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
 import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, sizedAgo, sizeText } from "@vitals/app/state/disk.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useFreshness, useLastReading, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
+import { bytes } from "@vitals/app/state/vitals.ts";
 import type { DiskCategoryId, DiskReport, LiveSample } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { Empty, MeterRow, Note, Notice, Progress, Screen, Section, TextAction } from "../../kit/parts.tsx";
+import { Empty, MeterRow, Note, Notice, Progress, Screen, Section, TextAction, ValueUnit } from "../../kit/parts.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
@@ -162,6 +163,7 @@ export function DiskScreen({ navigation }: Props) {
   const sizedAt = report?.sizedAt ?? null;
   const listMeta = !reachable && sizedAt !== null ? `From ${formatClock(sizedAt)}` : undefined;
   const line = sizedLine(report, signal, reachable, now);
+  const freeParts = bytes(space?.free, 0);
 
   if (!allowed) return <NoBrowse />;
 
@@ -173,7 +175,9 @@ export function DiskScreen({ navigation }: Props) {
         report === null ? <Empty icon="hardDrives" title="Disk shows when your Mac is back" /> : null
       ) : (
         <>
-          <Txt variant="hero" tone={live ? "text" : "text3"} tabular style={{ marginTop: 16 }}>{space === null ? "--" : `${sizeText(space.free)} free`}</Txt>
+          <View style={{ marginTop: 16 }}>
+            <ValueUnit variant="display" unitVariant="headline" value={freeParts.value} unit={freeParts.unit === "" ? undefined : `${freeParts.unit} free`} tone={live ? "text" : "text3"} />
+          </View>
           {kept === null ? null : <Txt variant="footnote" tone="text3">{kept}</Txt>}
           <View style={styles.bar}>
             <Progress value={space === null || space.total <= 0 ? 0 : space.used / space.total} tone={live ? theme.text : theme.text3} />
@@ -190,6 +194,7 @@ export function DiskScreen({ navigation }: Props) {
           {reachable ? <TextAction label="Size now" onPress={sizeNow} disabled={sizing !== null} /> : null}
         </View>
       )}
+      {signal && !reachable && report === null ? <Empty icon="hardDrives" title="No folder sizes yet" /> : null}
       {report === null ? null : (
         <Section title={sizing === null ? "Biggest first" : `Sizing ${String(sizing.done)} of ${String(sizing.total)}`} meta={listMeta}>
           {rows.map((row) => (
@@ -234,10 +239,11 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
   const biggest = biggestOf(category.items.map((item) => item.bytes));
   const when = sizedAt === null ? "" : reachable ? ` · sized ${sizedAgo(sizedAt, now)}` : ` · from ${formatClock(sizedAt)}`;
   const note = NOTES[category.id];
+  const categoryParts = bytes(category.bytes, 0);
   return (
     <Screen>
       <Reach />
-      <Txt variant="hero" tone={tone} tabular>{sizeText(category.bytes)}</Txt>
+      <ValueUnit variant="display" unitVariant="headline" value={categoryParts.value} unit={categoryParts.unit} tone={tone} />
       <Txt variant="footnote" tone="text3">{`Biggest folders${when}`}</Txt>
       <Section>
         {category.items.map((item) => (

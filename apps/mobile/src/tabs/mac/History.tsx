@@ -5,12 +5,12 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { Empty, Segmented } from "../../kit/parts.tsx";
-import { ChartPlaceholder, HistoryChart } from "./Chart.tsx";
+import { ChartLine, ChartPlaceholder, HistoryChart } from "./Chart.tsx";
 
 const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> = [
-  { value: "1h", label: "1 h" },
-  { value: "24h", label: "24 h" },
-  { value: "7d", label: "7 d" },
+  { value: "1h", label: "1 hour" },
+  { value: "24h", label: "24 hours" },
+  { value: "7d", label: "7 days" },
 ];
 
 /** The logged history of one reading, for a range picked above it. The range waits for the Mac. */
@@ -28,8 +28,8 @@ export function History({ channel }: { readonly channel: Channel }) {
 function Body({ channel, status, range, onRetry }: { readonly channel: Channel; readonly status: Status; readonly range: Range; readonly onRetry: () => void }) {
   const def = CHANNELS[channel];
   if (status._tag === "loading") return <ChartPlaceholder label="Loading history" />;
-  if (status._tag === "offline") return <ChartPlaceholder label="History comes back with your Mac" message="History comes back with your Mac" />;
-  if (status._tag === "failed") return <ChartPlaceholder label="History didn't load" message="History didn't load" action="Try again" onAction={onRetry} />;
+  if (status._tag === "offline") return <ChartLine message="History comes back with your Mac" />;
+  if (status._tag === "failed") return <ChartLine message="History didn't load" action="Try again" onAction={onRetry} />;
   if (status.data.buckets.length === 0) return <Empty icon="chartLine" title="Nothing logged yet" detail="Vitals on the Mac records history while it runs." />;
   return (
     <HistoryChart

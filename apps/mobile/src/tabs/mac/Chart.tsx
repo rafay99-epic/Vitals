@@ -92,25 +92,25 @@ function GridLines() {
   );
 }
 
-/**
- * The space a history chart takes, with only its grid: while history loads, or with a message (and at most one
- * action) in the middle on the page background, so no grid line runs through it. It keeps the chart's height so nothing jumps.
- */
-export function ChartPlaceholder({ label, message, action, onAction }: { readonly label: string; readonly message?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
-  const theme = useTheme();
+/** The space a history chart takes while history loads, with only its grid, so nothing jumps when it lands. */
+export function ChartPlaceholder({ label }: { readonly label: string }) {
   return (
-    <View accessible={message === undefined} accessibilityLabel={label}>
+    <View accessible accessibilityLabel={label}>
       <View style={{ height: PEAK_HEIGHT }} />
-      <View style={{ height: CHART_HEIGHT, marginTop: 6, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ height: CHART_HEIGHT, marginTop: 6 }}>
         <GridLines />
-        {message === undefined ? null : (
-          <View style={[styles.message, { backgroundColor: theme.bg }]}>
-            <Txt variant="footnote" tone="text3" align="center">{message}</Txt>
-            {action === undefined || onAction === undefined ? null : <TextAction label={action} onPress={onAction} />}
-          </View>
-        )}
       </View>
       <Txt variant="caption" tone="text3" style={{ marginTop: 4 }}>{" "}</Txt>
+    </View>
+  );
+}
+
+/** History that can't show (the Mac is away, or the call failed): one short grey line with at most one action, not a chart-sized gap. */
+export function ChartLine({ message, action, onAction }: { readonly message: string; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined }) {
+  return (
+    <View style={styles.line}>
+      <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{message}</Txt>
+      {action === undefined || onAction === undefined ? null : <TextAction label={action} onPress={onAction} />}
     </View>
   );
 }
@@ -160,7 +160,7 @@ export function HistoryChart({
         {width === 0 ? null : (
           <Canvas style={{ width, height }}>
             <Path path={shapes.grid} style="stroke" strokeWidth={StyleSheet.hairlineWidth} color={theme.line} />
-            <Path path={shapes.band} color={color} opacity={0.14} />
+            <Path path={shapes.band} color={color} opacity={theme.scheme === "dark" ? 0.14 : 0.24} />
             <Path path={shapes.line} style="stroke" strokeWidth={1.5} color={color} strokeJoin="round" />
             {pair.length === 0 || second === undefined ? null : <Path path={shapes.pair} style="stroke" strokeWidth={1.3} color={second} strokeJoin="round" />}
           </Canvas>
@@ -262,5 +262,5 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
 
 const styles = StyleSheet.create({
   scale: { position: "absolute", right: 0, paddingLeft: 4, pointerEvents: "none" },
-  message: { alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 6 },
+  line: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
 });

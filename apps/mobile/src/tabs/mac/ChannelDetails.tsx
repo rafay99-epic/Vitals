@@ -8,7 +8,7 @@ import { createContext, type ReactNode, use, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 
 import { Txt, type Tone } from "../../kit/Text.tsx";
-import { Empty, Grid, Row, Section } from "../../kit/parts.tsx";
+import { Empty, Grid, Row, Section, ValueUnit } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { HEAT, PRESSURE } from "../../lib/words.ts";
 import { channelColor, type Part, SparkGrid, type Spot, StackBar } from "./Chart.tsx";
@@ -35,9 +35,15 @@ const byteItem = (key: string, value: number | null | undefined, precision: Prec
   return { key, value: parts.value, unit: parts.unit === "" ? undefined : parts.unit };
 };
 
-const bytesText = (value: number): string => {
-  const parts = bytes(value);
+const bytesText = (value: number, precision: Precision = "trim"): string => {
+  const parts = bytes(value, 1, precision);
   return `${parts.value} ${parts.unit}`;
+};
+
+/** Sizes listed together: when any one carries a decimal, they all do ("8.0 GB" beside "1.2 GB"), so the column reads as one. */
+const sizesText = (values: ReadonlyArray<number>): ReadonlyArray<string> => {
+  const trimmed = values.map((value) => bytesText(value));
+  return trimmed.some((text) => text.includes(".")) ? values.map((value) => bytesText(value, "fixed")) : trimmed;
 };
 
 const rateText = (value: number): string => {
@@ -53,10 +59,7 @@ function Stats({ items }: { readonly items: ReadonlyArray<Stat> }) {
       {items.map((item) => (
         <View key={item.key} style={{ paddingVertical: 8, gap: 2 }} accessible accessibilityLabel={item.value === "--" ? `${item.key}, no signal` : `${item.key}, ${item.value} ${item.unit ?? ""}`}>
           <Txt variant="caption" tone="text3">{item.key}</Txt>
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-            <Txt variant="headline" tone={live ? (item.tone ?? "text") : "text3"} tabular lines={1}>{item.value}</Txt>
-            {item.unit === undefined ? null : <Txt variant="footnote" tone="text3">{item.unit}</Txt>}
-          </View>
+          <ValueUnit variant="title" unitVariant="footnote" value={item.value} unit={item.unit} tone={live ? (item.tone ?? "text") : "text3"} />
         </View>
       ))}
     </Grid>
@@ -154,17 +157,18 @@ function PressDetail() {
   const { live } = use(KeptReading);
   const hue = useHue("press");
   const memory = useReading(memoryOf);
-  if (memory === null) return <Stats items={[{ key: "Memory", value: "--" }, { key: "Swap", value: "--" }]} />;
+  if (memory === null) return <Stats items={[{ key: "Pressure", value: "--" }, { key: "Memory on disk", value: "--" }]} />;
+  const [app = "--", wired = "--", compressed = "--", cached = "--", free = "--"] = sizesText([memory.appBytes, memory.wiredBytes, memory.compressedBytes, memory.cachedBytes, memory.freeBytes]);
   const parts: ReadonlyArray<Part> = [
-    { key: "app", label: "App memory", value: memory.appBytes, color: hue, display: bytesText(memory.appBytes) },
-    { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.6, display: bytesText(memory.wiredBytes) },
-    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: hue, shade: 0.32, display: bytesText(memory.compressedBytes) },
-    { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: bytesText(memory.cachedBytes) },
-    { key: "free", label: "Free", value: memory.freeBytes, color: theme.line2, display: bytesText(memory.freeBytes) },
+    { key: "app", label: "App memory", value: memory.appBytes, color: hue, display: app },
+    { key: "wired", label: "Wired", value: memory.wiredBytes, color: hue, shade: 0.6, display: wired },
+    { key: "compressed", label: "Compressed", value: memory.compressedBytes, color: hue, shade: 0.32, display: compressed },
+    { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: cached },
+    { key: "free", label: "Free", value: memory.freeBytes, color: theme.line2, display: free },
   ];
   return (
     <>
-      <Stats items={[{ key: "Memory", value: PRESSURE[memory.pressure].word, tone: PRESSURE[memory.pressure].tone }, byteItem("Swap", memory.swapUsedBytes, "fixed")]} />
+      <Stats items={[{ key: "Pressure", value: PRESSURE[memory.pressure].word, tone: PRESSURE[memory.pressure].tone }, byteItem("Memory on disk", memory.swapUsedBytes, "fixed")]} />
       <Section title="Composition">
         <StackBar parts={parts} total={memory.totalBytes} live={live} />
       </Section>
@@ -271,8 +275,24 @@ function OxyDetail() {
   );
 }
 
-function EegDetail() {
+/** A size split into used and free, both sizes set alike. */
+function UsedFree({ used, free, total, labels, hue }: { readonly used: number; readonly free: number; readonly total: number; readonly labels: readonly [string, string]; readonly hue: string }) {
   const theme = useTheme();
+  const { live } = use(KeptReading);
+  const [usedText = "--", freeText = "--"] = sizesText([used, free]);
+  return (
+    <StackBar
+      parts={[
+        { key: "used", label: labels[0], value: used, color: hue, display: usedText },
+        { key: "free", label: labels[1], value: free, color: theme.line2, display: freeText },
+      ]}
+      total={total}
+      live={live}
+    />
+  );
+}
+
+function EegDetail() {
   const { live } = use(KeptReading);
   const hue = useHue("eeg");
   const gpu = useReading(gpuOf);
@@ -296,14 +316,7 @@ function EegDetail() {
           {total === undefined ? (
             <Row title="In use" trailing={{ kind: "value", text: bytesText(gpu.memoryUsedBytes), tone: live ? "text" : "text3" }} />
           ) : (
-            <StackBar
-              parts={[
-                { key: "used", label: "In use", value: gpu.memoryUsedBytes, color: hue, display: bytesText(gpu.memoryUsedBytes) },
-                { key: "free", label: "Available", value: Math.max(0, total - gpu.memoryUsedBytes), color: theme.line2, display: bytesText(Math.max(0, total - gpu.memoryUsedBytes)) },
-              ]}
-              total={total}
-              live={live}
-            />
+            <UsedFree used={gpu.memoryUsedBytes} free={Math.max(0, total - gpu.memoryUsedBytes)} total={total} labels={["In use", "Available"]} hue={hue} />
           )}
         </Section>
       )}
@@ -311,18 +324,13 @@ function EegDetail() {
   );
 }
 
-const systemOf = (sample: LiveSample | null): number | undefined => sample?.systemWatts;
-
+/** The chip's rails and the battery's flow. The whole Mac's draw, when reported, is the line under the big number. */
 function DripDetail() {
   const power = useReading(powerOf);
   const battery = useReading(batteryOf);
-  const system = useReading(systemOf);
-  // The big number is the chip when its rails are known; then the whole Mac is a separate figure worth showing.
-  const whole = power === undefined || power === null || system === undefined ? [] : [reading("Whole Mac", system, 1, "W")];
   return (
     <Stats
       items={[
-        ...whole,
         reading("CPU", power?.cpuWatts, 1, "W"),
         reading("GPU", power?.gpuWatts, 1, "W"),
         reading("Neural Engine", power?.aneWatts, 1, "W"),
@@ -370,8 +378,6 @@ function TeleDetail() {
 }
 
 function DiskDetail() {
-  const theme = useTheme();
-  const { live } = use(KeptReading);
   const hue = useHue("disk");
   const disk = useReading(diskOf);
   const health = disk?.health;
@@ -382,14 +388,7 @@ function DiskDetail() {
       <Stats items={[byteItem("Free", free), byteItem("Size", total)]} />
       {free === undefined || total === undefined ? null : (
         <Section title={disk?.volume ?? "Startup disk"}>
-          <StackBar
-            parts={[
-              { key: "used", label: "Used", value: total - free, color: hue, display: bytesText(total - free) },
-              { key: "free", label: "Free", value: free, color: theme.line2, display: bytesText(free) },
-            ]}
-            total={total}
-            live={live}
-          />
+          <UsedFree used={total - free} free={free} total={total} labels={["Used", "Free"]} hue={hue} />
         </Section>
       )}
       {health === undefined ? null : (

@@ -27,13 +27,22 @@ const powerWatts = (sample: LiveSample | null): number | null => {
 };
 
 /** Whether the Power reading is the whole Mac's draw (no chip rails reported) rather than the chip's alone. */
-export const wholeMac = (sample: LiveSample | null): boolean => (sample?.power === undefined || sample.power === null) && sample?.systemWatts !== undefined;
+const wholeMac = (sample: LiveSample | null): boolean => (sample?.power === undefined || sample.power === null) && sample?.systemWatts !== undefined;
+
+/** Under the Power reading: what it measures, and the whole Mac's draw beside the chip's when the Mac reports both. */
+const powerContext = (sample: LiveSample | null): string => {
+  if (wholeMac(sample)) return "Whole Mac";
+  const system = sample?.systemWatts;
+  return system === undefined ? "CPU, GPU and Neural Engine" : `Whole Mac ${formatWatts(system, "fixed")}`;
+};
 
 export interface PairDef {
   readonly series: SeriesKey;
   readonly history: HistorySeries;
   readonly reading: (sample: LiveSample | null) => Reading;
   readonly label: string;
+  /** What the main reading is beside this one, after its unit on the reading's screen: "MB/s down" over "MB/s up". */
+  readonly main: string;
 }
 
 export interface ChannelDef {
@@ -175,7 +184,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     ceiling: undefined,
     elevated: () => false,
     rules: [],
-    context: (sample) => (wholeMac(sample) ? "Whole Mac" : "CPU, GPU and Neural Engine"),
+    context: powerContext,
   },
   tele: {
     label: "Network",
@@ -191,7 +200,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     elevated: () => false,
     rules: [],
     context: () => "Down and up",
-    pair: { series: "netOut", history: "networkOut", reading: (sample) => rate(sample?.network?.outBytesPerSec), label: "up" },
+    pair: { series: "netOut", history: "networkOut", reading: (sample) => rate(sample?.network?.outBytesPerSec), label: "up", main: "down" },
   },
   disk: {
     label: "Disk",
@@ -208,7 +217,7 @@ export const CHANNELS: Record<Channel, ChannelDef> = {
     elevated: (sample) => diskFull(sample),
     rules: [],
     context: () => "Read and write",
-    pair: { series: "diskWrite", history: "diskWrite", reading: (sample) => rate(sample?.disk?.writeBytesPerSec), label: "write" },
+    pair: { series: "diskWrite", history: "diskWrite", reading: (sample) => rate(sample?.disk?.writeBytesPerSec), label: "write", main: "read" },
   },
 };
 

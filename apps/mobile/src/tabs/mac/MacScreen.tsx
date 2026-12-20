@@ -2,13 +2,13 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
 import { sessions } from "@vitals/app/connection/session.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { CHANNELS, LIVE_TOPICS, wholeMac } from "@vitals/app/features/chart/channels.ts";
+import { CHANNELS, LIVE_TOPICS } from "@vitals/app/features/chart/channels.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
 import { isBroken, LinkState } from "./LinkState.tsx";
 import { GRACE_SECONDS } from "@vitals/app/features/orders/labels.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { type Freshness, routeOf, useConnection, useFreshness, useLastReading, useLink, useLive, useNow, useSignal, useWord } from "@vitals/app/state/useVitals.ts";
-import { bytes, type Reading } from "@vitals/app/state/vitals.ts";
+import { bytes, fixed, type Reading } from "@vitals/app/state/vitals.ts";
 import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
@@ -61,8 +61,14 @@ const freeSpace = (sample: LiveSample | null): Reading => {
   return free.value === "--" ? free : { value: free.value, unit: `${free.unit} free` };
 };
 
+/** The whole Mac's draw when it reports one, else the chip's: the row names which. */
+const powerDraw = (sample: LiveSample | null): Reading => {
+  const system = sample?.systemWatts;
+  return system === undefined ? CHANNELS.drip.reading(sample) : { value: fixed(system, 1), unit: "W" };
+};
+
 const MINIS: ReadonlyArray<MiniDef> = [
-  { id: "power", label: (sample) => (wholeMac(sample) ? "Power draw" : "Chip power"), channel: "drip", reading: CHANNELS.drip.reading },
+  { id: "power", label: (sample) => (sample?.systemWatts === undefined ? "Chip power" : "Power draw"), channel: "drip", reading: powerDraw },
   { id: "swap", label: () => "Memory on disk", channel: "press", reading: (sample) => bytes(sample?.memory?.swapUsedBytes, 1, "fixed") },
   { id: "wifi", label: () => "Wi-Fi signal", channel: "tele", reading: (sample) => signalWord(sample?.network?.wifiRssi) },
   { id: "disk", label: () => "Disk space", screen: "Disk", reading: freeSpace },
@@ -252,7 +258,7 @@ function KeptAlert({ alert, more }: { readonly alert: MacAlert; readonly more: n
   const remote = useRemote();
   const heard = useStore(remote.live.readingAt);
   const extra = more > 0 ? ` · ${String(more)} more` : "";
-  return <Notice icon="clock" tone="neutral" title={`Last known · ${alertTitle(alert)}`} detail={`As of ${formatClock(heard ?? alert.raisedAt)}${extra}`} onPress={openAlerts} />;
+  return <Notice icon="clock" tone="neutral" title={alertTitle(alert)} detail={`Last known · ${formatClock(heard ?? alert.raisedAt)}${extra}`} onPress={openAlerts} />;
 }
 
 /**

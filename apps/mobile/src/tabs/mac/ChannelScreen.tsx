@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { View } from "react-native";
 
 import { Txt } from "../../kit/Text.tsx";
-import { Row, Screen, Section } from "../../kit/parts.tsx";
+import { Row, Screen, Section, ValueUnit } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import type { MacStackParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
@@ -53,17 +53,16 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const shown = reading.value !== "--";
   const label = def.label;
   const showPair = shown && def.pair !== undefined && pair.value !== "--" && pair.value !== "";
-  const spoken = shown ? `${label}, ${reading.value} ${reading.unit}${showPair && def.pair !== undefined ? `, ${def.pair.label} ${pair.value} ${pair.unit}` : ""}` : `${label}, no signal`;
+  // A paired reading names its half after the unit ("MB/s down"), so the line under it ("MB/s up") reads as its other half.
+  const unit = def.pair === undefined || reading.unit === "" ? reading.unit : `${reading.unit} ${def.pair.main}`;
+  const spoken = shown ? `${label}, ${reading.value} ${unit}${showPair && def.pair !== undefined ? `, ${def.pair.label} ${pair.value} ${pair.unit}` : ""}` : `${label}, no signal`;
   const line = keptLine(freshness, now);
   return (
     <Screen>
       <Reach />
       <View accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-          <Txt variant="display" tabular style={{ color: live && shown ? channelColor(theme, channel) : theme.text3 }}>{shown ? reading.value : "--"}</Txt>
-          {shown && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
-        </View>
-        {showPair && def.pair !== undefined ? <Txt variant="callout" tone={live ? "text2" : "text3"} tabular>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
+        <ValueUnit variant="display" unitVariant="headline" value={shown ? reading.value : "--"} unit={unit} tone={live ? "text" : "text3"} color={live && shown ? channelColor(theme, channel) : undefined} />
+        {showPair && def.pair !== undefined ? <Txt variant="callout" tone={live ? "text2" : "text3"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
       </View>
       {line === null && showPair ? null : <Txt variant="footnote" tone="text3">{line ?? context}</Txt>}
       <View style={{ paddingVertical: 8 }}>
