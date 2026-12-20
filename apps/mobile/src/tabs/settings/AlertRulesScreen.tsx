@@ -2,7 +2,7 @@ import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { GuardRule, GuardRuleKind } from "@vitals/contracts";
 import { useState } from "react";
 
-import { Choice, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
+import { Away, Choice, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { toast } from "../../kit/toast.tsx";
@@ -117,7 +117,7 @@ export function AlertRulesScreen() {
     return (
       <Screen>
         <Reach />
-        {online ? <Waiting key={attempt} label="Reading the rules" onRetry={() => void retry()} /> : null}
+        {online ? <Waiting key={attempt} label="Reading the rules" onRetry={() => void retry()} /> : <Away what="Rules" />}
       </Screen>
     );
   }
@@ -150,7 +150,7 @@ export function AlertRulesScreen() {
             onPress={() => sheet.open(ruleSheet(rule.kind, update, rule))}
           />
         ))}
-        <Row title={ALERT_TITLE.overheat} detail="Change it in Vitals on the Mac" />
+        <Row title={ALERT_TITLE.overheat} titleTone="text3" trailing={{ kind: "value", text: "Set on the Mac", tone: "text3" }} />
       </Section>
       <Section>
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds) }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />

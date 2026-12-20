@@ -5,7 +5,7 @@ import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { ProcessesSnapshot, ProcessGroupId } from "@vitals/contracts";
 import { useCallback, useEffect, useState } from "react";
 
-import { Empty, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
+import { Away, Empty, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
 import { GROUP, usage } from "./groups.ts";
@@ -61,7 +61,7 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
     return (
       <Screen>
         <Reach />
-        <Empty icon={GROUP[group].icon} title="Shows when your Mac is back" />
+        <Away what={GROUP[group].name} one={group === "protected"} />
       </Screen>
     );
   }

@@ -131,14 +131,18 @@ export function UpdatesScreen() {
       )}
       <Section title="This version">
         <Row title="Vitals Remote" trailing={{ kind: "value", text: Constants.expoConfig?.version ?? CLIENT_VERSION }} />
-        <Row title="Installed from" detail={installed ?? undefined} trailing={{ kind: "value", text: installed === null ? "This build" : "Quick update" }} />
+        <Row title="Installed from" detail={installed ?? undefined} trailing={{ kind: "value", text: installed === null ? "As installed" : "Quick update" }} />
       </Section>
-      <Section title="Where updates come from">
-        <Row title="Quick updates" detail="Small fixes, in seconds" trailing={{ kind: "value", text: "Over the air" }} />
-        {playSupported ? <Row title="App updates" detail="New native builds" trailing={{ kind: "value", text: "Google Play" }} /> : null}
-        {nightlySupported ? <Row title="Nightly builds" detail={`Build ${String(installedBuild)} installed`} trailing={{ kind: "value", text: "GitHub" }} /> : null}
-      </Section>
-      <Note>A downloaded quick update also installs by itself the next time you open Vitals.</Note>
+      {view.kind === "off" ? null : (
+        <>
+          <Section title="Where updates come from">
+            <Row title="Quick updates" detail="Small fixes, in seconds" trailing={{ kind: "value", text: "Over the air" }} />
+            {playSupported ? <Row title="App updates" detail="New native builds" trailing={{ kind: "value", text: "Google Play" }} /> : null}
+            {nightlySupported ? <Row title="Nightly builds" detail={`Build ${String(installedBuild)} installed`} trailing={{ kind: "value", text: "GitHub" }} /> : null}
+          </Section>
+          <Note>A downloaded quick update also installs by itself the next time you open Vitals.</Note>
+        </>
+      )}
     </Screen>
   );
 }

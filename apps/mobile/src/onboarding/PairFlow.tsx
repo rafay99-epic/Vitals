@@ -1,6 +1,5 @@
 import { sessions } from "@vitals/app/connection/session.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { PAIR_REQUEST_TTL_MS } from "@vitals/contracts";
 import { discoverySupported, type LocalNetworkPermission, requestLocalNetwork } from "@vitals/discovery";
 import { useEffect, useState } from "react";
 import { AppState, Linking, Platform } from "react-native";
@@ -19,8 +18,6 @@ import { ScanScreen } from "./ScanScreen.tsx";
 type Step = "find" | "help" | "scan" | "enter";
 
 const ios = Platform.OS === "ios";
-
-const WAIT_MINUTES = Math.round(PAIR_REQUEST_TTL_MS / 60_000);
 
 const CODE_PROBLEMS: Record<"expired" | "used" | "invalid", { readonly icon: IconName; readonly title: string; readonly body: string }> = {
   expired: { icon: "clock", title: "The code expired", body: "Pairing codes work for a few minutes. On your Mac, choose Pair new device for a fresh one." },
@@ -76,6 +73,8 @@ function CantFind({ onScan, onBack }: { readonly onScan: () => void; readonly on
  */
 export function PairFlow() {
   const [step, setStep] = useState<Step>(discoverySupported ? "find" : "scan");
+  // Kept here, not in the form, so a typed address survives the expired-code page.
+  const [address, setAddress] = useState("");
   const pairing = useStore(sessions.pairing);
   const permission = useLocalNetwork();
   const wait = pairing.nearby ?? null;
@@ -94,8 +93,9 @@ export function PairFlow() {
       <Outcome
         icon="clock"
         tone="warning"
-        title="The code expired"
-        body={`Your Mac didn't get an answer within ${String(WAIT_MINUTES)} minutes, or someone clicked Don't Allow. Nothing was paired.`}
+        step="Step 2 of 3"
+        title="Your Mac didn't confirm"
+        body="Nobody approved the pairing on the Mac in time, or it was turned down. Nothing was paired."
         onBack={() => go("find")}
         footer={
           <>
@@ -116,6 +116,7 @@ export function PairFlow() {
       <Outcome
         icon={problem.icon}
         tone="warning"
+        step="Step 2 of 3"
         title={problem.title}
         body={problem.body}
         onBack={() => go(step)}
@@ -133,7 +134,7 @@ export function PairFlow() {
     case "scan":
       return <ScanScreen busy={pairing.busy} error={message ?? wrongCode} onEnter={() => go("enter")} onBack={toFind} />;
     case "enter":
-      return <EnterCodeScreen busy={pairing.busy} error={message} codeError={wrongCode} onBack={() => go(discoverySupported ? "find" : "scan")} />;
+      return <EnterCodeScreen busy={pairing.busy} error={message} codeError={wrongCode} address={address} onAddress={setAddress} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":
       return <CantFind onScan={() => go("scan")} onBack={() => go("find")} />;
     case "find":

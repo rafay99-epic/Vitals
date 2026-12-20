@@ -53,7 +53,8 @@ const pick = (mac: FoundMac) => {
 /**
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. A line fills over
- * the 8 s search; with none found its row then opens the checklist. The buttons never move.
+ * the 8 s search; with none found its row then opens the checklist and scanning becomes the primary button.
+ * The buttons never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
   const theme = useTheme();
@@ -64,7 +65,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
     <Page
       footer={
         <>
-          <Button type="secondary" label="Scan QR code instead" onPress={onScan} />
+          <Button type={stuck ? "primary" : "secondary"} label="Scan QR code instead" onPress={onScan} />
           <Button type="tertiary" label="Can't see your Mac?" onPress={onHelp} />
           <Txt variant="caption" tone="text3" align="center">Pair once at home. After that, Vitals reaches your Mac over Tailscale when you&apos;re away.</Txt>
         </>

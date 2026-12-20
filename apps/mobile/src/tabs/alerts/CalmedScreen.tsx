@@ -3,7 +3,7 @@ import { isReady, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { CalmedProcess } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 
-import { Button, Empty, Note, Row, Screen, Section, TextAction, Waiting } from "../../kit/parts.tsx";
+import { Away, Button, Empty, Note, Row, Screen, Section, TextAction, Waiting } from "../../kit/parts.tsx";
 import { send, useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { useGuard } from "./guard.ts";
@@ -41,7 +41,7 @@ export function CalmedScreen() {
     return (
       <Screen>
         <Reach />
-        <Empty icon="pause" title="Shows when your Mac is back" />
+        <Away what="Slowed-down apps" />
       </Screen>
     );
   }
