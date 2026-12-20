@@ -150,10 +150,10 @@ package final class FolderSizer {
             let base = at
             guard let reference = read(attrreference_t.self) else { return nil }
             let nameStart = base + Int(reference.attr_dataoffset)
-            let nameLength = max(0, Int(reference.attr_length) - 1)
-            if nameStart >= start, nameStart + nameLength <= end {
-                entry.name = nameStart..<nameStart + nameLength
-            }
+            let nameLength = Int(reference.attr_length) - 1
+            guard nameLength > 0, nameStart >= at, nameStart + nameLength < end,
+                  buffer[nameStart + nameLength] == 0 else { return nil }
+            entry.name = nameStart..<nameStart + nameLength
         }
         if returned.commonattr & attrgroup_t(ATTR_CMN_OBJTYPE) != 0 {
             guard let type = read(fsobj_type_t.self) else { return nil }
