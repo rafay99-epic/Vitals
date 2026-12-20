@@ -181,9 +181,6 @@ function PasteRow({ disabled, onText, onImage }: { readonly disabled: boolean; r
 
 const PASTE = "Paste what you copied";
 
-/** Where picked photos and files land on the Mac. */
-const TO_CLIPBOARD = "Copies to the Mac's clipboard";
-
 /** Pasted text joins whatever is already typed, after a space, so nothing typed is lost. */
 const withPasted = (draft: string, text: string): string => (draft.trim() === "" ? text : `${draft.trimEnd()} ${text}`);
 
@@ -354,14 +351,14 @@ export function ClipboardScreen() {
   const header = (
     <View>
       <Reach />
-      <Section title="Send to Mac">
+      <Section title="Send to the Mac's clipboard">
         <Compose draft={draft} setDraft={setDraft} disabled={!canSend} onSend={sendText} />
       </Section>
       {online || !canSend ? null : <Note>Sends when your Mac is back</Note>}
       <List>
         <PasteRow disabled={!canSend} onText={pasteText} onImage={pasteImage} />
-        <Row icon="image" title="Photos" detail={TO_CLIPBOARD} disabled={!canFiles} onPress={() => pick(pickPhotos)} wide />
-        <Row icon="fileText" title="Files" detail={TO_CLIPBOARD} disabled={!canFiles} onPress={() => pick(pickFiles)} wide />
+        <Row icon="image" title="Photos" disabled={!canFiles} onPress={() => pick(pickPhotos)} wide />
+        <Row icon="fileText" title="Files" disabled={!canFiles} onPress={() => pick(pickFiles)} wide />
       </List>
       {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note> : null}
       <TransferCard />

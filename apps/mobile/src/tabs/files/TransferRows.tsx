@@ -2,6 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { type QueuedSend, dropLabel, isOutgoing } from "@vitals/app/state/drops.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, Drop } from "@vitals/contracts";
+import { useState } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
@@ -9,7 +10,7 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Progress, WIDE_LEAD } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline, usePause, useTimeLeft } from "../../lib/drops.ts";
+import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStopped, lineTone, liveParts, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline, usePause, useTimeLeft } from "../../lib/drops.ts";
 import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
 
 const ios = Platform.OS === "ios";
@@ -24,19 +25,43 @@ export interface TransferControl {
   readonly onPress: () => void;
 }
 
-/** A 40 dp round control, 8 dp from the next; hit slop above and below takes it to 48 dp tall, never into the one beside it. */
+/** A 40 dp round control, 8 dp from the next; 4 dp of hit slop on every side takes it to 48 dp, meeting the one beside it but never overlapping. */
 function Round({ control }: { readonly control: TransferControl }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={{ top: 4, bottom: 4 }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.round, { backgroundColor: pressed && ios ? theme.selected : theme.surface2 }]}>
+    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={4} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.round, { backgroundColor: pressed && ios ? theme.selected : theme.surface2 }]}>
       <Icon name={control.icon} size={16} color={theme.text} />
     </Pressable>
   );
 }
 
 /**
+ * One footnote line for the dock that adds `after` (time left) behind " · " only when the whole line fits on one
+ * line at this width and text size; otherwise it leaves `after` out. A hidden copy of the whole line, laid out at
+ * the same width, measures it, so the dock stays one line high whatever the text.
+ */
+function FitLine({ line, after, tone }: { readonly line: string; readonly after: string | null; readonly tone: Tone }) {
+  const { fontScale } = useWindowDimensions();
+  const [fits, setFits] = useState(false);
+  const whole = after === null ? line : `${line} · ${after}`;
+  // One footnote line at the phone's text size is FOOTNOTE_LINE scaled up to 2x; anything past half a line more wrapped.
+  const oneLine = 1.5 * FOOTNOTE_LINE * Math.min(fontScale, 2);
+  return (
+    <View>
+      <Txt variant="footnote" tone={tone} lines={1} tabular>{fits ? whole : line}</Txt>
+      {after === null ? null : (
+        <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={(event) => setFits(event.nativeEvent.layout.height < oneLine)}>
+          <Txt variant="footnote" tabular>{whole}</Txt>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
  * The one transfer row, for drops, queued sends and clipboard transfers alike, in the lists and in the dock above
- * the tabs: the arrow says which way, then the name, how far (up to two lines), its controls and a bar.
+ * the tabs: the arrow says which way, then the name, how far, its controls and a bar. In a list the progress takes
+ * up to two lines with `after` (time left) on the second; docked it is one line, with `after` only when it fits.
  * `progress` null leaves the bar off. `bar` colors it when it differs from the arrow's `tint`. `wide` lines the arrow
  * up with thumbnail rows; `docked` lets the Dock pad it. `reserve` keeps room for two lines of progress, so a line
  * that grows (time left arriving) never moves the rows below.
@@ -47,6 +72,7 @@ export function TransferRow({
   bar,
   title,
   line,
+  after = null,
   tone,
   progress,
   controls,
@@ -60,6 +86,7 @@ export function TransferRow({
   readonly bar?: string | undefined;
   readonly title: string;
   readonly line: string;
+  readonly after?: string | null;
   readonly tone: Tone;
   readonly progress: number | null;
   readonly controls: ReadonlyArray<TransferControl>;
@@ -80,7 +107,11 @@ export function TransferRow({
         </View>
         <View style={styles.grow}>
           <Txt variant="label" lines={1} middle>{title}</Txt>
-          <Txt variant="footnote" tone={tone} lines={2} tabular {...(room === undefined ? {} : { style: room })}>{line}</Txt>
+          {docked ? (
+            <FitLine line={line} after={after} tone={tone} />
+          ) : (
+            <Txt variant="footnote" tone={tone} lines={2} tabular {...(room === undefined ? {} : { style: room })}>{after === null ? line : `${line}\n${after}`}</Txt>
+          )}
         </View>
         {controls.length === 0 ? null : <View style={styles.controls}>{controls.map((control) => <Round key={control.label} control={control} />)}</View>}
       </View>
@@ -99,7 +130,8 @@ export function TransferRow({
 /**
  * One drop under way: its name, how far, Try again or Pause/Resume, and Cancel. Tapping opens its sheet. `more`
  * names how many others run beside it, for the dock that shows only the newest. In a list it lines up with the
- * other rows and keeps two lines for its progress, time left on the second; docked it stays on one.
+ * other rows and keeps two lines for its progress, time left on the second; docked it stays on one, with time left
+ * only when it fits.
  */
 export function Running({ drop, me, more = 0, docked = false }: { readonly drop: Drop; readonly me: DeviceId; readonly more?: number; readonly docked?: boolean }) {
   const remote = useRemote();
@@ -112,6 +144,7 @@ export function Running({ drop, me, more = 0, docked = false }: { readonly drop:
   const canPause = online && (drop.state === "running" || drop.state === "paused");
   const stopped = isStopped(drop, live, online);
   const failed = live?.failed === true;
+  const parts = liveParts(live, holdLine(drop, live, outgoing, online), online, left);
   const tint = failed ? theme.error : !isConfirmed(drop, live, online) ? theme.text3 : stopped ? theme.warning : null;
   const first: ReadonlyArray<TransferControl> = failed
     ? [{ icon: "arrowClockwise", label: "Try again", onPress: () => remote.drops.retry(drop.id) }]
@@ -124,7 +157,8 @@ export function Running({ drop, me, more = 0, docked = false }: { readonly drop:
       tint={tint ?? theme.brandText}
       bar={tint ?? theme.progress}
       title={`${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`}
-      line={liveLine(live, holdLine(drop, live, outgoing, online), online, left, !docked)}
+      line={parts.head}
+      after={parts.left}
       tone={lineTone(failed, stopped, online)}
       progress={live === null || live.total === 0 ? 0 : live.done / live.total}
       controls={[...first, { icon: "x", label: "Cancel transfer", onPress: () => confirmCancel(drop, live, outgoing, () => void remote.drops.cancel(drop.id)) }]}
@@ -178,5 +212,6 @@ const styles = StyleSheet.create({
   lead: { width: WIDE_LEAD, alignItems: "center" },
   grow: { flex: 1, gap: 2 },
   controls: { flexDirection: "row", alignItems: "center", gap: 8 },
+  measure: { position: "absolute", top: 0, left: 0, right: 0, opacity: 0 },
   round: { width: 40, height: 40, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });

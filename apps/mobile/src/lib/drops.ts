@@ -329,27 +329,37 @@ const glued = (part: string): string => part.replace(/ /g, "\u00A0");
 /** A drop's amount with a word after it, or just the word while nothing is known yet: "109 of 400 MB · Paused". */
 const amountThen = (live: DropLive | null, word: string): string => (live !== null && live.total > 0 ? `${glued(formatAmount(live.done, live.total, false))} · ${word}` : word);
 
+/** A drop's progress line in two parts: how far it got, and about how long it has left, or null. */
+export interface LiveParts {
+  readonly head: string;
+  readonly left: string | null;
+}
+
 /**
- * How far a drop got, with the route it moves on and, once `left` is steady (`useTimeLeft`), about how long it has:
- * "109 of 400 MB · 27% · Wi-Fi" until then, "109 of 400 MB · Wi-Fi · about 2 min left" after (the bar shows the
- * share). A drop still moving on a confirmed route while the Mac can't be reached loses the percent and the time
- * left, since a frozen number reads as progress, and says it still moves: "109 of 400 MB · still moving on Wi-Fi".
- * A drop sitting still or one that failed keeps its amount: "342 of 400 MB · Paused", "109 of 400 MB · Didn't
- * finish". Each part keeps its words together, so a wrap only falls at " · ". `split` (list rows, never the dock)
- * puts time left on a line of its own, "109 of 400 MB · Wi-Fi" then "about 2 min left", so no line ends in " ·".
+ * How far a drop got, with the route it moves on, "109 of 400 MB · 27% · Wi-Fi", and once `left` is steady
+ * (`useTimeLeft`) about how long it has, "about 2 min left", as its own part so each row places it: list rows on a
+ * second line, the dock only when it fits. A drop still moving on a confirmed route while the Mac can't be reached
+ * loses the percent and the time left, since a frozen number reads as progress, and says it still moves:
+ * "109 of 400 MB · still moving on Wi-Fi". A drop sitting still or one that failed keeps its amount:
+ * "342 of 400 MB · Paused", "109 of 400 MB · Didn't finish". Each part keeps its words together, so a wrap only
+ * falls at " · ".
  */
-export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean, left: string | null = null, split = false): string => {
-  if (live?.failed === true) return amountThen(live, "Didn't finish");
-  if (hold !== null) return hold.still ? amountThen(live, hold.text) : hold.text;
-  if (live === null) return "Starting";
-  if (live.stalled) return HELD;
-  const timed = online && left !== null;
-  const amount = formatAmount(live.done, live.total, online && !timed).split(" · ");
+export const liveParts = (live: DropLive | null, hold: Hold | null, online: boolean, left: string | null = null): LiveParts => {
+  if (live?.failed === true) return { head: amountThen(live, "Didn't finish"), left: null };
+  if (hold !== null) return { head: hold.still ? amountThen(live, hold.text) : hold.text, left: null };
+  if (live === null) return { head: "Starting", left: null };
+  if (live.stalled) return { head: HELD, left: null };
+  const amount = formatAmount(live.done, live.total, online).split(" · ");
   const route = live.route === null ? null : live.route === "lan" ? "Wi-Fi" : "Tailscale";
   const parts = online ? [...amount, route] : [...amount, route === null ? null : `still moving on ${route}`];
   const head = parts.filter((part) => part !== null).map(glued).join(" · ");
-  if (!timed) return head;
-  return `${head}${split ? "\n" : " · "}${glued(left)}`;
+  return { head, left: online && left !== null ? glued(left) : null };
+};
+
+/** The whole line on one run of text, time left last: "109 of 400 MB · 27% · Wi-Fi · about 2 min left". */
+export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean, left: string | null = null): string => {
+  const parts = liveParts(live, hold, online, left);
+  return parts.left === null ? parts.head : `${parts.head} · ${parts.left}`;
 };
 
 /** The tone of a drop's line: failed in red, paused in amber, grey otherwise and whenever the Mac can't be reached. */

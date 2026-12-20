@@ -43,8 +43,8 @@ const remembered = (key: string, failed: string | null = null): Listing => {
 };
 
 const COLUMNS = 3;
-/** Taller targets for the small crumb links, kept clear of the next crumb. */
-const CRUMB_SLOP = { top: 15, bottom: 15, left: 10, right: 10 } as const;
+/** Taller and wider targets for the small crumb links: 12 a side makes even "Mac" 48 dp wide, and the 10 dp gaps keep each clear of the next crumb. */
+const CRUMB_SLOP = { top: 15, bottom: 15, left: 12, right: 12 } as const;
 const GAP = 4;
 const EDGE = 16;
 /** Room under the last row for the tab bar; the pinned dock adds its own height. */
@@ -251,7 +251,7 @@ export function FolderScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: EDGE },
-  crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingTop: 4, paddingBottom: 8 },
+  crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, paddingTop: 4, paddingBottom: 8 },
   footer: { paddingTop: 8 },
   gridRow: { flexDirection: "row", gap: GAP, marginVertical: GAP / 2 },
 });
