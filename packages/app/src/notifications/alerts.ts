@@ -80,6 +80,19 @@ export const dismissAlert = (id: string): Promise<void> => clearFromShade(isAler
 
 export const forgetCalmAction = (): Promise<void> => Notifications.clearLastNotificationResponseAsync();
 
+/** Calls `handler` when an alert notification's body is tapped, including the tap that opened the app. Calm down is `onCalmAction`'s. */
+export const onAlertOpen = (handler: () => void): (() => void) => {
+  const handle = (response: Notifications.NotificationResponse) => {
+    if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER || typeof response.notification.request.content.data?.["alertId"] !== "string") return;
+    void Notifications.clearLastNotificationResponseAsync();
+    handler();
+  };
+  const launchedBy = Notifications.getLastNotificationResponse();
+  if (launchedBy !== null) handle(launchedBy);
+  const subscription = Notifications.addNotificationResponseReceivedListener(handle);
+  return () => subscription.remove();
+};
+
 export const onCalmAction = (handler: () => void): (() => void) => {
   const handle = (response: Notifications.NotificationResponse) => {
     if (response.actionIdentifier !== CALM_ACTION) return;

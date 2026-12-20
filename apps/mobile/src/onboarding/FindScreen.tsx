@@ -66,7 +66,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
         <>
           <Button type="secondary" label="Scan QR code instead" onPress={onScan} />
           <Button type="tertiary" label="Can't see your Mac?" onPress={onHelp} />
-          <Txt variant="caption" tone="text3" align="center">Away from home? Pair once here, then Vitals reaches your Mac over Tailscale.</Txt>
+          <Txt variant="caption" tone="text3" align="center">Pair once at home. After that, Vitals reaches your Mac over Tailscale when you&apos;re away.</Txt>
         </>
       }
     >

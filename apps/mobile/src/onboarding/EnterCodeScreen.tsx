@@ -59,7 +59,7 @@ export function EnterCodeScreen({ busy, error, codeError, onBack }: { readonly b
         </View>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>
-          <TextField value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} label="Code" onSubmit={submit} oneTimeCode />
+          <TextField value={grouped(code)} onChangeText={changeCode} placeholder={`${String(PAIRING_CODE_LENGTH)} letters`} label="Code" onSubmit={submit} oneTimeCode error={codeError} />
           <View accessibilityLiveRegion="polite">
             {codeError === null ? null : (
               <Txt variant="footnote" tone="error" accessibilityRole="text">

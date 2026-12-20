@@ -57,7 +57,7 @@ export function CalmedScreen() {
       </Screen>
     );
   }
-  if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is calmed" detail="Every process runs at its normal priority." /></Screen>;
+  if (calm === null || (calm.processes.length === 0 && calm.refused.length === 0)) return <Screen><Empty icon="checkCircle" title="Nothing is slowed down" detail="Everything runs at normal speed" /></Screen>;
   const refusedCount = calm.groups.reduce((sum, group) => sum + group.refused, 0);
   const paused = bunch(calm.processes.filter((process) => process.action === "pause"));
   const slowed = bunch(calm.processes.filter((process) => process.action === "throttle"));

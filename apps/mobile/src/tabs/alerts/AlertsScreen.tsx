@@ -75,11 +75,11 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
     if (!online) return null;
     return (
       <Section>
+        <Note>{CANT_CALM[alert.rule]}</Note>
         {group === undefined ? null : (
           <Row icon={GROUP[group].icon} title={GROUP[group].name} detail={used === "" ? undefined : used} trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Group", { group, sortBy })} />
         )}
         <QuitAnApp sortBy={sortBy} />
-        <Note>{CANT_CALM[alert.rule]}</Note>
       </Section>
     );
   }
@@ -331,7 +331,7 @@ export function AlertsScreen() {
 
   const status = () => {
     // Offline, an alert from before the drop is only what the Mac last said, never a live one.
-    if (!online) return top === undefined ? null : <Status icon="clock" tone="neutral" title={alertTitle(top)} detail={`Last known · ${formatClock(lastHeard ?? top.raisedAt)}`} />;
+    if (!online) return top === undefined ? null : <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} dim title={alertTitle(top)} detail={`Last known · ${formatClock(lastHeard ?? top.raisedAt)}`} />;
     if (top === undefined && guard === null) return <Waiting key={watch.attempt} label="Checking for alerts" onRetry={() => void watch.retry()} />;
     if (top === undefined) {
       const detail = guard === null ? undefined : `Memory ${PRESSURE[guard.pressure].word.toLowerCase()} · ${swapText} on disk`;

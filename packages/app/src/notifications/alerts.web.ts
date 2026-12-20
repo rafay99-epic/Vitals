@@ -22,6 +22,8 @@ export const notifyAlert = async (alert: Alert, _quiet: boolean): Promise<void> 
   notification.addEventListener("click", () => globalThis.focus());
 };
 
+export const onAlertOpen = (_handler: () => void): (() => void) => () => {};
+
 export const forgetCalmAction = async (): Promise<void> => {};
 
 export const onCalmAction = (_handler: () => void): (() => void) => () => {};

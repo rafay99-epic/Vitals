@@ -43,11 +43,11 @@ const LINK_TONE: Record<LinkTone, Tone> = { live: "text2", away: "text2", quiet:
 
 const APPEARANCE_WORD = { system: "Match phone", light: "Light", dark: "Dark" } as const;
 
-/** `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. */
-const confirmUnpair = (busy: boolean) =>
+/** `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. `onUnpair` runs once confirmed. */
+const confirmUnpair = (busy: boolean, onUnpair: () => void) =>
   Alert.alert("Unpair this phone?", `You will need a new code from the Mac to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}`, [
     { text: "Cancel", style: "cancel" },
-    { text: "Unpair", style: "destructive", onPress: () => void sessions.forget() },
+    { text: "Unpair", style: "destructive", onPress: onUnpair },
   ]);
 
 type Props<K extends keyof SettingsStackParams> = NativeStackScreenProps<SettingsStackParams, K>;
@@ -118,6 +118,11 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
   const me = remote.credentials.deviceId;
   const underway = useMyDrops().some((drop) => !isOffer(drop, me));
   const queued = useStore(remote.drops.outbox).length > 0;
+  const [unpairing, setUnpairing] = useState(false);
+  const unpair = () => {
+    setUnpairing(true);
+    void sessions.forget().finally(() => setUnpairing(false));
+  };
   return (
     <Screen>
       <Status icon="desktopTower" tone="neutral" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
@@ -133,7 +138,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
         <Row icon="question" title="Help" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
-        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} onPress={() => confirmUnpair(underway || queued)} />
+        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${formatDateTime(remote.credentials.pairedAt)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, unpair)} />
       </Section>
     </Screen>
   );
@@ -313,7 +318,6 @@ export function HelpScreen({ navigation }: Props<"Help">) {
 
 function ErrorReports() {
   const remote = useRemote();
-  const theme = useTheme();
   const reports = useStore(errorReports);
   const clear = () =>
     Alert.alert("Clear error logs?", "Removes this phone's crash and error lines here and in your Mac's Activity log.", [
@@ -323,8 +327,8 @@ function ErrorReports() {
   return (
     <>
       <Section title="Errors">
-        <Row icon="warningCircle" title="Send error reports" trailing={{ kind: "switch", on: reports, onChange: setErrorReports }} />
-        <Row icon="trash" iconTone={theme.error} title="Clear error logs" titleTone="error" detail="On this phone and your Mac" onPress={clear} />
+        <Row icon="shieldCheck" title="Send error reports" trailing={{ kind: "switch", on: reports, onChange: setErrorReports }} />
+        <Row icon="trash" title="Clear error logs" detail="On this phone and your Mac" onPress={clear} />
       </Section>
       <Note>Crashes and errors go to your Mac's Activity log for 30 days. With reports on, they also go to Sentry so we can fix them, with file names, folders and addresses removed.</Note>
     </>

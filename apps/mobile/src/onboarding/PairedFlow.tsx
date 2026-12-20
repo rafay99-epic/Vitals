@@ -1,7 +1,5 @@
 import { sessions } from "@vitals/app/connection/session.ts";
-import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { haptics } from "@vitals/app/lib/haptics.ts";
-import { addressOf } from "@vitals/app/lib/host.ts";
 import { notificationPermission, requestNotifications } from "@vitals/app/notifications/alerts.ts";
 import { startAlertWatch } from "@vitals/app/notifications/background.ts";
 import type { PermissionState } from "@vitals/app/notifications/permission.ts";
@@ -54,9 +52,11 @@ function AllowAlerts() {
   );
 }
 
-/** Right after pairing: which Mac this phone now watches, then the notifications ask when it's still open. */
+/**
+ * Right after pairing: which Mac this phone now watches, then the notifications ask when it's still open. With no
+ * ask to follow, this page is the last step. The Mac's name shows once it is known, never its address.
+ */
 export function PairedFlow() {
-  const remote = useRemote();
   const mac = useMac();
   const [permission, setPermission] = useState<PermissionState | null>(null);
   const [step, setStep] = useState<"paired" | "alerts">("paired");
@@ -69,12 +69,14 @@ export function PairedFlow() {
 
   if (step === "alerts") return <AllowAlerts />;
   const next = () => (permission === "prompt" ? setStep("alerts") : finish());
+  const last = permission !== null && permission !== "prompt";
   return (
     <Outcome
       icon="checkCircle"
       tone="success"
-      title={`Paired with ${mac?.name ?? addressOf(remote.credentials)}`}
-      body="Live readings start now. Alerts, files and controls are ready."
+      step={last ? "Step 3 of 3" : undefined}
+      title="Paired"
+      body={mac === null ? "Live readings start now. Alerts, files and controls are ready." : `This phone now watches ${mac.name}. Live readings start now, and alerts, files and controls are ready.`}
       footer={<Button label="Continue" busy={permission === null} onPress={next} />}
     />
   );

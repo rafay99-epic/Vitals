@@ -76,14 +76,20 @@ const toneColor = (theme: Theme, tone: OutcomeTone): string => {
   }
 };
 
-/** An outcome: a bare icon in its tone, then `Headline` (step, title, a few lines), and the page's actions. Success, every failure and each ask use it; `step` shows where it sits in pairing. */
+/**
+ * An outcome: the step label, a bare icon in its tone, then the title and a few lines, and the page's actions.
+ * The step sits where `Headline` puts it, so it never moves between pages. Success, every failure and each ask use it.
+ */
 export function Outcome({ icon, tone, step, title, body, footer, onBack }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly footer: ReactNode; readonly onBack?: (() => void) | undefined }) {
   const theme = useTheme();
   return (
     <Page footer={footer} onBack={onBack}>
-      <View style={styles.outcome} accessibilityLiveRegion="polite">
-        <Icon name={icon} size={36} color={toneColor(theme, tone)} />
-        <Headline step={step} title={title} detail={body} />
+      <View style={styles.headline} accessibilityLiveRegion="polite">
+        <Step step={step} />
+        <View style={styles.outcome}>
+          <Icon name={icon} size={36} color={toneColor(theme, tone)} />
+          <Headline title={title} detail={body} />
+        </View>
       </View>
     </Page>
   );
@@ -96,5 +102,5 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 24 },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   headline: { gap: 8 },
-  outcome: { gap: 16, paddingTop: 16 },
+  outcome: { gap: 16 },
 });
