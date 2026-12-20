@@ -37,7 +37,8 @@ const dark = {
   // Marks drawn over photos and thumbnails: white in both themes.
   onImage: "#FFFFFF",
   onBrand: "#000000",
-  segment: "#707070",
+  // The selected segment is a page-colored thumb with a ring, in both themes.
+  segment: "#000000",
   progress: "#F5F5F5",
   badge: "#C62828",
   ring: "#6B6B6B",
@@ -63,7 +64,7 @@ const light: Palette = {
   textDisabled: "#8A8A8A",
   textStale: "#6E6E6E",
   textInverted: "#FFFFFF",
-  brand: "#1E8E5E",
+  brand: "#1D6A48",
   brandText: "#1D6A48",
   brandSubtle: "#C5F4E0",
   success: "#1E7A4C",
@@ -81,7 +82,7 @@ const light: Palette = {
   knob: "#1D6A48",
   knobOff: "#616161",
   onImage: "#FFFFFF",
-  onBrand: "#000000",
+  onBrand: "#FFFFFF",
   segment: "#FFFFFF",
   progress: "#000000",
   badge: "#B71C1C",

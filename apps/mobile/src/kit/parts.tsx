@@ -204,7 +204,7 @@ export function Row({
       {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
       {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
       {trailing.kind === "more" ? <Icon name="dotsThree" size={22} color={disabled ? theme.textDisabled : theme.text2} /> : null}
-      {trailing.kind === "value" ? <Txt variant="callout" tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt> : null}
+      {trailing.kind === "value" ? <Txt variant="body" tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt> : null}
       {trailing.kind === "value" && onPress !== undefined && !disabled ? (trailing.more === true ? <Icon name="dotsThree" size={22} color={theme.text2} /> : <Icon name="caretRight" size={16} color={theme.text3} />) : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
     </>
@@ -272,21 +272,21 @@ export function ValueUnit({ value, unit, variant = "value", tone = "text", unitV
   return (
     <View style={[styles.valueRow, { gap: show ? unitGap(unit) : 0 }]}>
       {color === undefined ? <Txt variant={variant} tabular tone={tone}>{value}</Txt> : <Txt variant={variant} tabular style={{ color }}>{value}</Txt>}
-      {show ? <Txt variant={unitVariant} tone="text3" capped>{unit}</Txt> : null}
+      {show ? <Txt variant={unitVariant} tone={tone === "textStale" ? "textDisabled" : "text3"} capped>{unit}</Txt> : null}
     </View>
   );
 }
 
-export function Tile({ icon, label, value, unit, note, noteTone = "text3", accent, dim = false, onPress }: { readonly icon: IconName; readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly note?: string | undefined; readonly noteTone?: Tone; readonly accent: string; readonly dim?: boolean; readonly onPress?: (() => void) | undefined }) {
+export function Tile({ icon, label, value, unit, note, noteTone = "text3", accent, dim = false, reserveNote = false, onPress }: { readonly icon: IconName; readonly label: string; readonly value: string; readonly unit?: string | undefined; readonly note?: string | undefined; readonly noteTone?: Tone; readonly accent: string; readonly dim?: boolean; /** Keeps the note line even when empty, so tiles in a grid where some carry a note stay one height. */ readonly reserveNote?: boolean; readonly onPress?: (() => void) | undefined }) {
   const theme = useTheme();
   return (
     <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={[value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`.trim(), note].filter((part) => part !== undefined).join(", ")} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.tile, { opacity: pressed && ios ? 0.6 : 1 }]}>
       <View style={styles.tileHead}>
         <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
-        <Txt variant="caption" tone="text2">{label}</Txt>
+        <Txt variant="caption" tone={dim ? "textStale" : "text2"}>{label}</Txt>
       </View>
       <ValueUnit value={value} unit={unit} tone={dim ? "textStale" : "text"} />
-      {note === undefined ? null : <Txt variant="caption" tone={noteTone} lines={1}>{note}</Txt>}
+      {note === undefined ? (reserveNote ? <Txt variant="caption" tone="text3" lines={1}>{" "}</Txt> : null) : <Txt variant="caption" tone={dim ? "textStale" : noteTone} lines={1}>{note}</Txt>}
     </Pressable>
   );
 }
@@ -363,12 +363,13 @@ export function TextAction({ label, onPress, busy = false, disabled = false }: {
 }
 
 /** One quiet line under a screen title: how the Mac is doing and how it is reached. Plain text, no badge. */
-export function StatusLine({ icon, tone, text }: { readonly icon: IconName; readonly tone: StatusTone; readonly text: string }) {
+export function StatusLine({ icon, tone, text, opens = false }: { readonly icon: IconName; readonly tone: StatusTone; readonly text: string; /** The line opens a screen when pressed: a small caret says so. */ readonly opens?: boolean }) {
   const theme = useTheme();
   return (
     <View style={styles.statusLine} accessibilityRole="summary">
       <Icon name={icon} size={16} color={toneSurface(theme, tone).fg} />
       <Txt variant="footnote" tone="text2" lines={1}>{text}</Txt>
+      {opens ? <Icon name="caretRight" size={12} color={theme.text3} /> : null}
     </View>
   );
 }
@@ -648,7 +649,7 @@ const styles = StyleSheet.create({
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 8, paddingBottom: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 10 },
   pressRow: { flexDirection: "row", alignItems: "center", marginHorizontal: -16 },
-  tile: { paddingVertical: 12, gap: 6 },
+  tile: { paddingVertical: 8, gap: 6 },
   tileHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   edge: { position: "absolute", top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth },
   valueRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 4 },
@@ -735,7 +736,7 @@ export function Empty({ icon, title, detail, action, onAction, primary = false }
       <Icon name={icon} size={32} color={theme.text3} />
       <Txt variant="title" align="center" style={{ alignSelf: "stretch" }}>{title}</Txt>
       {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center" style={{ alignSelf: "stretch" }}>{detail}</Txt>}
-      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type={primary ? "primary" : "secondary"} size="md" grow={false} label={action} onPress={onAction} /></View>}
+      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type={primary ? "primary" : "secondary"} size="md" grow={primary} label={action} onPress={onAction} /></View>}
     </View>
   );
 }
@@ -764,7 +765,7 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       selectionColor={theme.brand}
       onSubmitEditing={onSubmit}
       accessibilityHint={error ?? undefined}
-      style={{ ...fieldEdge(theme, focused, error !== null && error !== undefined), color: theme.text, backgroundColor: theme.surface2, borderRadius: radius.m, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
+      style={{ ...fieldEdge(theme, focused, error !== null && error !== undefined), color: theme.text, backgroundColor: theme.surface2, borderRadius: multiline ? radius.m : radius.full, paddingHorizontal: multiline ? 12 : 16, paddingVertical: 10, fontSize: 17, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
     />
   );
 }

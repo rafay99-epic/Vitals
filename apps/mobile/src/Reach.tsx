@@ -114,8 +114,9 @@ function Unreachable({ state, name }: { readonly state: Trouble; readonly name: 
   // now". Once away, background tries stay quiet and Try now stays put; only a press shows busy.
   const running = state._tag === "Connecting" || state.retryAt - now < SOON_MS;
   const trying = running && (!away || pressed);
-  // A spinner only answers a press; a background retry reads as a quiet grey "Trying" with nothing turning.
-  const action = trying ? (pressed ? { action: "Trying", busy: true } : { action: "Trying" }) : { action: "Try now", onAction: tryNow };
+  // A spinner only answers a press. A background try needs no button at all: the detail already says "trying now",
+  // and Try now comes back with the countdown.
+  const action = trying ? (pressed ? { action: "Trying", busy: true } : {}) : { action: "Try now", onAction: tryNow };
   const seen = at === null ? "" : ` · last seen ${ago(at, now)}`;
   const ended = endingOf(receipts, now);
   if (ended !== null) return <Notice icon={ended.ending.icon} tone="neutral" title={ended.ending.title(Who)} detail={`${ended.deviceId === remote.credentials.deviceId ? "From this phone" : "From another device"} at ${formatClock(ended.at)} · ${ended.ending.detail.toLowerCase()}`} {...action} />;
@@ -124,7 +125,7 @@ function Unreachable({ state, name }: { readonly state: Trouble; readonly name: 
   const routes = state._tag === "Backoff" ? triedRoutes(state.failures) : "";
   // One shape in both phases, so the notice never changes size between a countdown and a try.
   const when = state._tag === "Connecting" || trying ? "trying now" : `next try in ${secondsLeft(state.retryAt, now)}`;
-  const detail = `${routes === "" ? "Wi-Fi first, then Tailscale" : `Tried ${routes}`} · ${when}`;
+  const detail = `${routes === "" ? "Wi-Fi first, then Tailscale" : `Tried ${routes}`}${seen} · ${when}`;
   return <Notice icon="wifiSlash" tone="warning" title={`Can't reach ${who}`} detail={detail} {...action} />;
 }
 
