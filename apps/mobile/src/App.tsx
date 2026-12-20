@@ -10,6 +10,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import type { Alert } from "@vitals/contracts";
 import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
+import { useSignal } from "@vitals/app/state/useVitals.ts";
 import { onAlertOpen } from "@vitals/app/notifications/alerts.ts";
 import { useEffect } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
@@ -217,12 +218,14 @@ const alertBadge = (alerts: ReadonlyArray<Alert>): Pick<NativeBottomTabNavigatio
 function ShellTabs() {
   const theme = useTheme();
   const alerts = useStore(useRemote().events.alerts);
+  // While the Mac can't be reached its alerts are only last known, so the badge doesn't claim one is open.
+  const signal = useSignal();
   const update = useUpdateStatus();
   return (
     <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: theme.brandText, tabBarInactiveTintColor: theme.text2, tabBarStyle: { backgroundColor: theme.bg }, tabBarLabelVisibilityMode: "labeled" }}>
       <Tabs.Screen name="MacTab" component={MacNavigator} options={{ title: "Mac", tabBarIcon: TAB_ICONS.MacTab }} />
       <Tabs.Screen name="FilesTab" component={FilesNavigator} options={{ title: "Files", tabBarIcon: TAB_ICONS.FilesTab }} />
-      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...alertBadge(alerts) }} />
+      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...alertBadge(signal ? alerts : []) }} />
       <Tabs.Screen name="SettingsTab" component={SettingsNavigator} options={{ title: "Settings", tabBarIcon: TAB_ICONS.SettingsTab, ...(update.waiting ? { tabBarBadge: " " } : {}) }} />
     </Tabs.Navigator>
   );

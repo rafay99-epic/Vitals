@@ -27,14 +27,19 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
       refreshControl={refresh === undefined ? undefined : <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} enabled={refresh.enabled ?? true} tintColor={theme.text3} colors={[theme.text2]} progressBackgroundColor={theme.surface2} />}
       contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset + pinned, gap: 8 }}
     >
-      <First.Provider value={top}>{children}</First.Provider>
+      {Children.toArray(children).map((child, index) => (
+        <First.Provider key={isValidElement(child) && child.key !== null ? child.key : index} value={index === 0 ? top : null}>
+          {child}
+        </First.Provider>
+      ))}
     </ScrollView>
   );
 }
 
 /**
- * The first thing on a screen sits 8 dp under the header: the first Section to mount claims that spot and drops its
- * usual 16 dp top gap; every other Section keeps it. Outside a `Screen` nothing claims.
+ * The first thing on a screen sits 8 dp under the header: the first Section inside the screen's first child claims
+ * that spot and drops its usual 16 dp top gap; every other Section keeps it, whenever it mounts. Outside a `Screen`
+ * nothing claims.
  */
 const First = createContext<(() => boolean) | null>(null);
 
@@ -300,7 +305,7 @@ export function Status({ icon, tone, title, detail, dim = false }: { readonly ic
     <View style={[styles.status]} accessibilityRole="summary">
       <Icon name={icon} size={22} color={colors.fg} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant="large" tone={dim ? "text3" : "text"}>{title}</Txt>
+        <Txt variant={dim ? "title" : "large"} tone={dim ? "text3" : "text"}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
     </View>
@@ -627,6 +632,11 @@ export function SearchField({ value, onChangeText, placeholder, disabled = false
         selectionColor={theme.brand}
         style={[searchStyles.input, { color: theme.text }]}
       />
+      {ios || value === "" || disabled ? null : (
+        <Pressable onPress={() => onChangeText("")} hitSlop={12} accessibilityRole="button" accessibilityLabel="Clear search" android_ripple={{ color: theme.selected, borderless: true }} style={searchStyles.clear}>
+          <Icon name="x" size={18} color={theme.text3} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -637,6 +647,7 @@ const fieldEdge = (theme: Theme, focused: boolean, invalid = false): ViewStyle =
 const searchStyles = StyleSheet.create({
   field: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, borderRadius: radius.m, paddingHorizontal: 12 },
   input: { flex: 1, fontSize: 17, paddingVertical: 8 },
+  clear: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
 });
 
 /** One quiet line of explanation under a list. Use sparingly. */
