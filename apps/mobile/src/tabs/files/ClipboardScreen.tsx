@@ -5,7 +5,7 @@ import { useNow } from "@vitals/app/state/useVitals.ts";
 import type { Clip, ClipKind, DeviceId } from "@vitals/contracts";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
-import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useState } from "react";
 import { Canvas, LinearGradient, Rect, Skia, vec } from "@shopify/react-native-skia";
 import { type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
 
@@ -76,16 +76,23 @@ function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me:
 /** Takes a 36 dp chip to a 48 dp target, and no further sideways than half the gap to the next chip. */
 const CHIP_SLOP = { top: 6, bottom: 6, left: 4, right: 4 } as const;
 
-/** A filter above the history: the picked one inverted, as `Segmented` marks its pick; the rest quiet on grey. */
+/** A filter above the history: the picked one on the segment fill with a ring and full-strength text; the rest bare and grey. */
 function FilterChip({ label, count, on, onPress }: { readonly label: string; readonly count: number; readonly on: boolean; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={CHIP_SLOP} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${String(count)}`} android_ripple={{ color: on ? theme.line2 : theme.selected }} style={[styles.chip, { backgroundColor: on ? theme.inverted : theme.surface2 }]}>
-      <Txt variant="label" tone={on ? "textInverted" : "text2"}>{label}</Txt>
-      <Txt variant="label" tone={on ? "textInverted" : "text3"} tabular>{String(count)}</Txt>
+    <Pressable onPress={onPress} hitSlop={CHIP_SLOP} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${String(count)}`} android_ripple={{ color: theme.selected }} style={[styles.chip, on ? { backgroundColor: theme.segment, borderColor: theme.ring } : styles.chipOff]}>
+      <Txt variant="label" tone={on ? "text" : "text2"}>{label}</Txt>
+      <Txt variant="label" tone={on ? "text2" : "text3"} tabular>{String(count)}</Txt>
     </Pressable>
   );
 }
+
+/** How many clips each filter holds, counted in one pass. */
+const countsOf = (clips: ReadonlyArray<Clip>): Readonly<Record<Filter, number>> => {
+  const counts: Record<Filter, number> = { all: 0, pinned: 0, text: 0, link: 0, image: 0, file: 0 };
+  for (const clip of clips) for (const item of FILTERS) if (item.match(clip)) counts[item.key] += 1;
+  return counts;
+};
 
 const FADE = 24;
 
@@ -220,25 +227,24 @@ const sendPhoneCopies = (on: boolean) => {
   toast.show(Platform.OS === "ios" ? "Vitals will offer your copies with one tap" : "Your copies go to the Mac when you open Vitals");
 };
 
-/** "On this phone": whether Mac copies land here, and whether phone copies go to the Mac. */
-function PhoneSwitches({ readable, canSend, keepDays }: { readonly readable: boolean; readonly canSend: boolean; readonly keepDays: number | null }) {
+/** "Keep in sync": whether Mac copies come here, and whether phone copies go to the Mac. */
+function PhoneSwitches({ readable, canSend }: { readonly readable: boolean; readonly canSend: boolean }) {
   const copyHere = useStore(autoCopy);
   const copiesThere = useStore(sendCopies);
   if (!readable && !canSend) return null;
-  const kept = keepDays === null || !readable ? "Your Mac keeps pinned clips until you unpin them." : `Your Mac keeps ${String(keepDays)} ${keepDays === 1 ? "day" : "days"} of copies, pinned ones until you unpin them.`;
   return (
     <>
-      <Section title="On this phone">
-        {readable ? <Row icon="arrowDown" title="Copy from Mac to this phone" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} wide /> : null}
-        {canSend ? <Row icon="arrowUp" title="Copy from this phone to Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} wide /> : null}
+      <Section title="Keep in sync">
+        {readable ? <Row icon="arrowDown" title="Mac copies come here" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} wide /> : null}
+        {canSend ? <Row icon="arrowUp" title="Phone copies go to the Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} wide /> : null}
       </Section>
-      <View style={styles.note}>
-        <Txt variant="footnote" tone="text3">{kept}</Txt>
-        <Txt variant="footnote" tone="text3">Copies move only while Vitals is open.</Txt>
-      </View>
+      <Note>Copies move only while Vitals is open.</Note>
     </>
   );
 }
+
+/** How long the Mac keeps copies, for the History heading, or nothing when it hasn't said. */
+const keptFor = (days: number | null): string | null => (days === null ? null : `Kept ${String(days)} ${days === 1 ? "day" : "days"}`);
 
 /**
  * Type a message for the Mac and send it with the round button. The text stays in the field until the Mac has it, so
@@ -306,8 +312,9 @@ export function ClipboardScreen() {
 
   const match = FILTERS.find((item) => item.key === filter)?.match ?? (() => true);
   const sections = showHistory ? sectionsOf(clips.filter(match), now) : [];
+  const counts = useMemo(() => countsOf(clips), [clips]);
   // A filter with nothing in it hides, unless it is the one picked, so the list never loses its way back.
-  const chips = FILTERS.map((item) => ({ ...item, count: clips.filter(item.match).length })).filter((item) => item.count > 0 || item.key === filter);
+  const chips = FILTERS.filter((item) => counts[item.key] > 0 || item.key === filter);
   const [round, setRound] = useState(0);
   const retry = () => {
     setRound((current) => current + 1);
@@ -325,13 +332,15 @@ export function ClipboardScreen() {
     return (
       <ChipRow>
         {chips.map((item) => (
-          <FilterChip key={item.key} label={item.label} count={item.count} on={filter === item.key} onPress={() => setFilter(item.key)} />
+          <FilterChip key={item.key} label={item.label} count={counts[item.key]} on={filter === item.key} onPress={() => setFilter(item.key)} />
         ))}
       </ChipRow>
     );
   };
 
   const historyBody = history();
+  // Retention is the Mac's word on its history, so it shows only while that history shows.
+  const kept = showHistory ? keptFor(keepDays) : null;
   const header = (
     <View>
       <Reach />
@@ -346,10 +355,11 @@ export function ClipboardScreen() {
       </List>
       {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note> : null}
       <TransferCard />
-      <PhoneSwitches readable={!clipboardOff && supported !== false} canSend={!watchOnly} keepDays={keepDays} />
+      <PhoneSwitches readable={!clipboardOff && supported !== false} canSend={!watchOnly} />
       {historyBody === null && !showHistory ? null : (
         <View style={styles.historyHead}>
           <Txt variant="title" accessibilityRole="header">History</Txt>
+          {kept === null ? null : <Txt variant="footnote" tone="text3">{kept}</Txt>}
         </View>
       )}
       {historyBody}
@@ -397,15 +407,15 @@ const styles = StyleSheet.create({
   compose: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
   send: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   paste: { width: 96, height: 40 },
-  note: { gap: 2, paddingVertical: 8 },
-  historyHead: { paddingTop: 24, paddingBottom: 8 },
+  historyHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 24, paddingBottom: 8 },
   chipsScroll: { marginHorizontal: -16 },
   chipsContent: { paddingLeft: 16, paddingRight: 16 },
   chips: { flexDirection: "row", gap: 8, paddingVertical: 6 },
   fade: { position: "absolute", top: 0, width: FADE },
   fadeLeft: { left: 0 },
   fadeRight: { right: 0 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: radius.full, overflow: "hidden" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: radius.full, borderWidth: 1, overflow: "hidden" },
+  chipOff: { backgroundColor: "transparent", borderColor: "transparent" },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 16, paddingBottom: 4 },
   oldText: { borderRadius: radius.m, padding: 12 },
 });

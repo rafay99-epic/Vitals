@@ -277,8 +277,9 @@ const amountThen = (live: DropLive | null, word: string): string => (live !== nu
 
 /**
  * How far a drop got, with the route it moves on. A drop still moving on a confirmed route while the Mac can't be
- * reached keeps its route word but loses the percent, since a frozen percent reads as progress. A drop sitting still
- * or one that failed keeps its amount: "342 of 400 MB · Paused", "109 of 400 MB · Didn't finish".
+ * reached loses the percent, since a frozen percent reads as progress, and says it still moves: "109 of 400 MB ·
+ * still moving on Wi-Fi". A drop sitting still or one that failed keeps its amount: "342 of 400 MB · Paused",
+ * "109 of 400 MB · Didn't finish".
  */
 export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean): string => {
   if (live?.failed === true) return amountThen(live, "Didn't finish");
@@ -286,7 +287,9 @@ export const liveLine = (live: DropLive | null, hold: Hold | null, online: boole
   if (live === null) return "Starting";
   if (live.stalled) return HELD;
   const amount = formatAmount(live.done, live.total, online);
-  return live.route === null ? amount : `${amount} · ${live.route === "lan" ? "Wi-Fi" : "Tailscale"}`;
+  if (live.route === null) return amount;
+  const route = live.route === "lan" ? "Wi-Fi" : "Tailscale";
+  return `${amount} · ${online ? route : `still moving on ${route}`}`;
 };
 
 /** The tone of a drop's line: failed in red, paused in amber, grey otherwise and whenever the Mac can't be reached. */

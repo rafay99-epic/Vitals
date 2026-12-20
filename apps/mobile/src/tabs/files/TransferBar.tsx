@@ -2,7 +2,7 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { dropLabel } from "@vitals/app/state/drops.ts";
 import type { Drop } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
-import { useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Icon } from "../../kit/Icon.tsx";
@@ -10,7 +10,7 @@ import { Txt } from "../../kit/Text.tsx";
 import { Button } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { Dock } from "../../kit/toast.tsx";
-import { isOffer, savedTo, useMyDrops } from "../../lib/drops.ts";
+import { isOffer, savedTo, useMyDrops, useOnline } from "../../lib/drops.ts";
 import { navigationRef } from "../../navigation.ts";
 import { Running } from "./TransferRows.tsx";
 
@@ -30,7 +30,7 @@ export function TransferBar() {
   const drops = useMyDrops();
   const route = useFocusedRoute();
   const offer = drops.find((drop) => isOffer(drop, me));
-  if (offer !== undefined) return <Offer drop={offer} />;
+  if (offer !== undefined) return <Offer key={offer.id} drop={offer} />;
   if (route !== null && LISTS_TRANSFERS.has(route)) return null;
   const running = drops.filter((drop) => !isOffer(drop, me));
   const drop = running[0];
@@ -42,14 +42,38 @@ export function TransferBar() {
   );
 }
 
-/** "From your Mac · 400 MB · saves to Downloads › Vitals": who offers it, how big, and where it will land. */
-const offerLine = (drop: Drop): string => `From ${drop.from._tag === "Mac" ? "your Mac" : drop.from.name} · ${formatBytes(drop.bytes)} · saves to ${savedTo}`;
+/**
+ * "From your Mac · 400 MB · saves to Downloads › Vitals": who offers it, how big, and where it will land. Offline it
+ * ends with when it can be answered instead.
+ */
+const offerLine = (drop: Drop, online: boolean): string => `From ${drop.from._tag === "Mac" ? "your Mac" : drop.from.name} · ${formatBytes(drop.bytes)} · ${online ? `saves to ${savedTo}` : "answer when your Mac is back"}`;
 
-/** An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. */
+type Answer = "accept" | "decline";
+
+/**
+ * An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. One answer at a
+ * time: the pressed button spins and both wait until the Mac replies. Offline both wait for the Mac.
+ */
 function Offer({ drop }: { readonly drop: Drop }) {
   const remote = useRemote();
   const theme = useTheme();
-  const line = offerLine(drop);
+  const online = useOnline();
+  const [answering, setAnswering] = useState<Answer | null>(null);
+  // Set in the same tap, before the re-render that disables the buttons, so a quick second tap sends nothing.
+  const sent = useRef(false);
+  const line = offerLine(drop, online);
+  const answer = (which: Answer) => {
+    if (sent.current) return;
+    sent.current = true;
+    setAnswering(which);
+    void (which === "accept" ? remote.drops.accept(drop.id) : remote.drops.decline(drop.id)).then((ok) => {
+      // A refused answer can be tried again; an accepted one ends the offer, and the bar moves on.
+      if (ok) return;
+      sent.current = false;
+      setAnswering(null);
+    });
+  };
+  const off = !online || answering !== null;
   return (
     <Dock>
       <View style={styles.offer} accessibilityRole="alert">
@@ -62,10 +86,10 @@ function Offer({ drop }: { readonly drop: Drop }) {
         </View>
         <View style={styles.buttons}>
           <View style={styles.half}>
-            <Button type="secondary" size="md" label="Decline" onPress={() => void remote.drops.decline(drop.id)} />
+            <Button type="secondary" size="md" label="Decline" busy={answering === "decline"} disabled={off} onPress={() => answer("decline")} />
           </View>
           <View style={styles.half}>
-            <Button size="md" label="Accept" onPress={() => void remote.drops.accept(drop.id)} />
+            <Button size="md" label="Accept" busy={answering === "accept"} disabled={off} onPress={() => answer("accept")} />
           </View>
         </View>
       </View>

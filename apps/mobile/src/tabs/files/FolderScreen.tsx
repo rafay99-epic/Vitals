@@ -203,7 +203,7 @@ export function FolderScreen({ navigation, route }: Props) {
     <View style={styles.footer}>
       {listing._tag === "loaded" && listing.total > FILES_PAGE ? <Note>{`${listing.total.toLocaleString()} items`}</Note> : null}
       {access.change && source.device === null && listing._tag === "loaded" && !selection.selecting ? (
-        <Row icon="plus" iconTone={theme.brandText} title="Send files here" titleTone="brandText" detail={`From this phone into ${title}`} onPress={() => void putHere()} wide />
+        <Row icon="plus" title="Send files here" detail={`From this phone into ${title}`} onPress={() => void putHere()} wide />
       ) : null}
     </View>
   );
