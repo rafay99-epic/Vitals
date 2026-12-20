@@ -9,23 +9,23 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Progress, WIDE_LEAD } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline, usePause } from "../../lib/drops.ts";
+import { confirmCancel, confirmUnqueue, holdLine, isConfirmed, isOffer, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useMyDrops, useOnline, usePause, useTimeLeft } from "../../lib/drops.ts";
 import { dropSheet, queuedSheet } from "./TransferSheet.tsx";
 
 const ios = Platform.OS === "ios";
 
-/** A round control on a transfer row: Try again, Pause or Resume, Stop. */
+/** A round control on a transfer row: Try again, Pause or Resume, Cancel. */
 export interface TransferControl {
   readonly icon: IconName;
   readonly label: string;
   readonly onPress: () => void;
 }
 
-/** A 40 dp round control; hit slop takes it to 48 dp without reaching the one beside it. */
+/** A 40 dp round control, 16 dp from the next; hit slop takes it to 48 dp without reaching the one beside it. */
 function Round({ control }: { readonly control: TransferControl }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.round, { backgroundColor: pressed && ios ? theme.selected : theme.surface2 }]}>
+    <Pressable onPress={control.onPress} accessibilityRole="button" accessibilityLabel={control.label} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.round, { backgroundColor: pressed && ios ? theme.selected : theme.surface2 }]}>
       <Icon name={control.icon} size={16} color={theme.text} />
     </Pressable>
   );
@@ -88,13 +88,14 @@ export function TransferRow({
 }
 
 /**
- * One drop under way: its name, how far, Try again or Pause/Resume, and Stop. Tapping opens its sheet. `more`
+ * One drop under way: its name, how far, Try again or Pause/Resume, and Cancel. Tapping opens its sheet. `more`
  * names how many others run beside it, for the dock that shows only the newest.
  */
 export function Running({ drop, me, more = 0, docked = false }: { readonly drop: Drop; readonly me: DeviceId; readonly more?: number; readonly docked?: boolean }) {
   const remote = useRemote();
   const theme = useTheme();
   const live = useDropLive(drop.id);
+  const left = useTimeLeft(drop.id, live);
   const online = useOnline();
   const outgoing = isOutgoing(drop, me);
   const { paused, toggle } = usePause(drop);
@@ -113,10 +114,10 @@ export function Running({ drop, me, more = 0, docked = false }: { readonly drop:
       tint={tint ?? theme.brandText}
       bar={tint ?? theme.progress}
       title={`${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`}
-      line={liveLine(live, holdLine(drop, live, outgoing, online), online)}
+      line={liveLine(live, holdLine(drop, live, outgoing, online), online, left)}
       tone={lineTone(failed, stopped, online)}
       progress={live === null || live.total === 0 ? 0 : live.done / live.total}
-      controls={[...first, { icon: "x", label: "Stop", onPress: () => confirmCancel(drop, () => void remote.drops.cancel(drop.id)) }]}
+      controls={[...first, { icon: "x", label: "Cancel transfer", onPress: () => confirmCancel(drop, live, outgoing, () => void remote.drops.cancel(drop.id)) }]}
       onPress={() => sheet.open(dropSheet(drop.id))}
       docked={docked}
     />
@@ -163,6 +164,6 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 14 },
   lead: { width: WIDE_LEAD, alignItems: "center" },
   grow: { flex: 1, gap: 2 },
-  controls: { flexDirection: "row", alignItems: "center", gap: 12 },
+  controls: { flexDirection: "row", alignItems: "center", gap: 16 },
   round: { width: 40, height: 40, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });

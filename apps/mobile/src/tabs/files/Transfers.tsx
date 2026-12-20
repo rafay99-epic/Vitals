@@ -4,11 +4,10 @@ import type { Moving } from "@vitals/app/state/clips.ts";
 import { fraction, type Progress as TransferProgress } from "@vitals/app/state/transfer.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { routeOf, useConnection } from "@vitals/app/state/useVitals.ts";
-import { Alert } from "react-native";
 
 import { useTheme } from "../../kit/theme.ts";
 import { Dock, toast } from "../../kit/toast.tsx";
-import { HELD } from "../../lib/drops.ts";
+import { askCancel, HELD } from "../../lib/drops.ts";
 import { useFocusedRoute } from "./TransferBar.tsx";
 import { TransferRow } from "./TransferRows.tsx";
 
@@ -18,15 +17,11 @@ const visible = (moving: Moving, progress: TransferProgress): boolean => moving.
 const cancel = (moving: Moving) => {
   if (moving.transfer.stopped) return;
   moving.transfer.cancel();
-  toast.show(moving.direction === "up" ? "Stopped. Nothing was left on the Mac." : "Stopped. Nothing was saved.");
+  toast.show(moving.direction === "up" ? "Cancelled. Nothing was left on the Mac." : "Cancelled. Nothing was saved.");
 };
 
-/** Asks before stopping, like every other transfer. */
-const confirmStop = (moving: Moving) =>
-  Alert.alert(`Stop ${moving.transfer.label}?`, moving.direction === "up" ? "Nothing is left on the Mac." : "Nothing is saved.", [
-    { text: "Keep Going", style: "cancel" },
-    { text: "Stop", style: "destructive", onPress: () => cancel(moving) },
-  ]);
+/** Asks before cancelling, like every other transfer. */
+const confirmCancelClip = (moving: Moving) => askCancel(moving.transfer.label, moving.direction === "up" ? "Nothing is left on the Mac." : "Nothing is saved.", () => cancel(moving));
 
 /** The Mac may clone or zip a file before the first chunk, which can take a while for big folders. */
 const preparing = (moving: Moving, progress: TransferProgress): boolean => moving.direction === "down" && progress.done === 0 && progress.phase === "running";
@@ -42,7 +37,7 @@ const amountLine = (moving: Moving, progress: TransferProgress, offline: boolean
   return formatAmount(progress.done, progress.total, !offline);
 };
 
-/** Name, how far, the route while it moves, a bar and Stop while it can still stop: the same row every transfer uses. `docked` puts it in a Dock. */
+/** Name, how far, the route while it moves, a bar and Cancel while it can still stop: the same row every transfer uses. `docked` puts it in a Dock. */
 function Moved({ moving, docked }: { readonly moving: Moving; readonly docked: boolean }) {
   const theme = useTheme();
   const progress = useStore(moving.transfer.progress);
@@ -64,7 +59,7 @@ function Moved({ moving, docked }: { readonly moving: Moving; readonly docked: b
       line={live ? `${amount} · ${route}` : amount}
       tone={waiting && !offline ? "warning" : "text3"}
       progress={fraction(progress)}
-      controls={canStop ? [{ icon: "x", label: "Stop", onPress: () => confirmStop(moving) }] : []}
+      controls={canStop ? [{ icon: "x", label: "Cancel transfer", onPress: () => confirmCancelClip(moving) }] : []}
       wide={!docked}
       docked={docked}
     />
@@ -73,7 +68,7 @@ function Moved({ moving, docked }: { readonly moving: Moving; readonly docked: b
   return docked ? <Dock>{row}</Dock> : row;
 }
 
-/** Clipboard downloads and uploads in the dock above the tabs, each with Stop. The Clipboard screen lists them itself. */
+/** Clipboard downloads and uploads in the dock above the tabs, each with Cancel. The Clipboard screen lists them itself. */
 export function TransferStrip() {
   const moving = useStore(useRemote().clips.moving);
   const route = useFocusedRoute();

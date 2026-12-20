@@ -2,16 +2,16 @@ import type { Remote } from "@vitals/app/state/remote.ts";
 import { dropLabel, type DropLive, type DropTarget, isEnded, isIncoming, isOutgoing, type OutgoingFile, type QueuedSend, type SavedFile, type SendResult } from "@vitals/app/state/drops.ts";
 import type { Destination, FsSource } from "@vitals/app/state/files.ts";
 import type { DeviceId, Drop, DropId, FsDevice } from "@vitals/contracts";
-import { formatAmount } from "@vitals/app/features/clips/format.ts";
+import { formatAmount, RATE_SPAN_MS, type Sample, timeLeft } from "@vitals/app/features/clips/format.ts";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
-import { helloOf, isReady, useConnection } from "@vitals/app/state/useVitals.ts";
+import { helloOf, isReady, useConnection, useNow } from "@vitals/app/state/useVitals.ts";
 import { Store } from "@vitals/client-runtime";
 import { canInstallApps, dropSupported, installApk, openFile } from "@vitals/tailnet/drop";
 import { Directory, File } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Alert, Platform } from "react-native";
 
 import { toast } from "../kit/toast.tsx";
@@ -148,6 +148,38 @@ export const useDropLive = (id: DropId): DropLive | null => {
   return useSelect(remote.drops.live, pick);
 };
 
+/** Each running drop's recent `done`, oldest first, so time left comes from that drop's own progress and nothing else. */
+const progress = new Store<ReadonlyMap<DropId, ReadonlyArray<Sample>>>(new Map());
+const sampled = new WeakSet<Remote>();
+const NO_SAMPLES: ReadonlyArray<Sample> = [];
+
+/** Records every drop's `done` each time the engine publishes, keeping a little over the rate's span. A drop that went back (a file started over) starts again. */
+const sampleProgress = (remote: Remote): void => {
+  if (sampled.has(remote)) return;
+  sampled.add(remote);
+  remote.drops.live.subscribe(() => {
+    const at = Date.now();
+    const before = progress.get();
+    const next = new Map<DropId, ReadonlyArray<Sample>>();
+    for (const [id, live] of remote.drops.live.get()) {
+      const kept = (before.get(id) ?? NO_SAMPLES).filter((sample) => at - sample.at <= RATE_SPAN_MS + 1000);
+      const last = kept.at(-1);
+      next.set(id, last !== undefined && live.done < last.done ? [{ at, done: live.done }] : [...kept, { at, done: live.done }]);
+    }
+    progress.set(next);
+  });
+};
+
+/** About how long a drop has left ("about 2 min left"), or null until its own progress is steady. Rechecks each second, so a drop that stops moving loses it. */
+export const useTimeLeft = (id: DropId, live: DropLive | null): string | null => {
+  const remote = useRemote();
+  useEffect(() => sampleProgress(remote), [remote]);
+  const pick = useCallback((all: ReadonlyMap<DropId, ReadonlyArray<Sample>>) => all.get(id) ?? NO_SAMPLES, [id]);
+  const samples = useSelect(progress, pick);
+  const now = useNow(1000);
+  return live === null ? null : timeLeft(samples, live.total, now);
+};
+
 export const useOnline = (): boolean => useConnection(isReady);
 
 /** An offer to this phone it hasn't answered yet. It waits in the TransferBar, never in the lists. */
@@ -161,12 +193,20 @@ export const useMyDrops = (): ReadonlyArray<Drop> => {
   return useSelect(remote.drops.drops, mine);
 };
 
-/** Asks before stopping, since a stopped send can't be picked up again. */
-export const confirmCancel = (drop: Drop, cancel: () => void): void =>
-  Alert.alert(`Stop ${dropLabel(drop)}?`, "Files already sent stay where they landed.", [
-    { text: "Keep Going", style: "cancel" },
-    { text: "Stop", style: "destructive", onPress: cancel },
+/** Asks before cancelling any transfer, since a cancelled one can't be picked up again. `detail` says what it leaves. */
+export const askCancel = (label: string, detail: string, cancel: () => void): void =>
+  Alert.alert(`Cancel ${label}?`, detail, [
+    { text: "Keep going", style: "cancel" },
+    { text: "Cancel transfer", style: "destructive", onPress: cancel },
   ]);
+
+/** Cancel for a drop. Past halfway it names what is already across: "265 of 400 MB is already here." */
+export const confirmCancel = (drop: Drop, live: DropLive | null, outgoing: boolean, cancel: () => void): void =>
+  askCancel(
+    dropLabel(drop),
+    live !== null && live.total > 0 && live.done * 2 > live.total ? `${formatAmount(live.done, live.total, false)} is already ${outgoing ? "sent" : "here"}.` : "Files already sent stay where they landed.",
+    cancel,
+  );
 
 /**
  * Paused, or held: the connection is down and the drop has no confirmed route still moving its bytes. A drop the
@@ -265,7 +305,7 @@ export const queuedLine = (queued: QueuedSend): string => (queued.refused === un
 
 export const queuedLabel = (queued: QueuedSend): string => (queued.files.length === 1 ? (queued.files[0]?.name ?? "1 file") : `${String(queued.files.length)} files`);
 
-/** Asks before taking a send off the queue, like Stop does: a removed send is gone. */
+/** Asks before taking a send off the queue, like Cancel does: a removed send is gone. */
 export const confirmUnqueue = (queued: QueuedSend, remove: () => void): void =>
   Alert.alert(`Remove ${queuedLabel(queued)} from the queue?`, "It won't be sent.", [
     { text: "Keep It", style: "cancel" },
@@ -276,20 +316,22 @@ export const confirmUnqueue = (queued: QueuedSend, remove: () => void): void =>
 const amountThen = (live: DropLive | null, word: string): string => (live !== null && live.total > 0 ? `${formatAmount(live.done, live.total, false)} · ${word}` : word);
 
 /**
- * How far a drop got, with the route it moves on. A drop still moving on a confirmed route while the Mac can't be
- * reached loses the percent, since a frozen percent reads as progress, and says it still moves: "109 of 400 MB ·
- * still moving on Wi-Fi". A drop sitting still or one that failed keeps its amount: "342 of 400 MB · Paused",
- * "109 of 400 MB · Didn't finish".
+ * How far a drop got, with the route it moves on and, once `left` is steady (`useTimeLeft`), about how long it has:
+ * "109 of 400 MB · 27% · Wi-Fi · about 2 min left". A drop still moving on a confirmed route while the Mac can't be
+ * reached loses the percent and the time left, since a frozen number reads as progress, and says it still moves:
+ * "109 of 400 MB · still moving on Wi-Fi". A drop sitting still or one that failed keeps its amount: "342 of 400 MB ·
+ * Paused", "109 of 400 MB · Didn't finish".
  */
-export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean): string => {
+export const liveLine = (live: DropLive | null, hold: Hold | null, online: boolean, left: string | null = null): string => {
   if (live?.failed === true) return amountThen(live, "Didn't finish");
   if (hold !== null) return hold.still ? amountThen(live, hold.text) : hold.text;
   if (live === null) return "Starting";
   if (live.stalled) return HELD;
   const amount = formatAmount(live.done, live.total, online);
-  if (live.route === null) return amount;
+  const tail = online && left !== null ? ` · ${left}` : "";
+  if (live.route === null) return `${amount}${tail}`;
   const route = live.route === "lan" ? "Wi-Fi" : "Tailscale";
-  return `${amount} · ${online ? route : `still moving on ${route}`}`;
+  return online ? `${amount} · ${route}${tail}` : `${amount} · still moving on ${route}`;
 };
 
 /** The tone of a drop's line: failed in red, paused in amber, grey otherwise and whenever the Mac can't be reached. */

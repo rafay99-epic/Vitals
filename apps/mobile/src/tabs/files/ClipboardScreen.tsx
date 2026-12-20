@@ -73,8 +73,8 @@ function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me:
   );
 }
 
-/** Takes a 36 dp chip to a 48 dp target, and no further sideways than half the gap to the next chip. */
-const CHIP_SLOP = { top: 6, bottom: 6, left: 4, right: 4 } as const;
+/** Takes a 36 dp chip to a 48 dp target. Chips sit edge to edge, their own padding apart, so the slop reaches only up and down. */
+const CHIP_SLOP = { top: 6, bottom: 6, left: 0, right: 0 } as const;
 
 /** A filter above the history: the picked one on the segment fill with a ring and full-strength text; the rest bare and grey. */
 function FilterChip({ label, count, on, onPress }: { readonly label: string; readonly count: number; readonly on: boolean; readonly onPress: () => void }) {
@@ -410,11 +410,11 @@ const styles = StyleSheet.create({
   historyHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 24, paddingBottom: 8 },
   chipsScroll: { marginHorizontal: -16 },
   chipsContent: { paddingLeft: 16, paddingRight: 16 },
-  chips: { flexDirection: "row", gap: 8, paddingVertical: 6 },
+  chips: { flexDirection: "row", paddingVertical: 6 },
   fade: { position: "absolute", top: 0, width: FADE },
   fadeLeft: { left: 0 },
   fadeRight: { right: 0 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: radius.full, borderWidth: 1, overflow: "hidden" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, paddingHorizontal: 8, borderRadius: radius.full, borderWidth: 1, overflow: "hidden" },
   chipOff: { backgroundColor: "transparent", borderColor: "transparent" },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 16, paddingBottom: 4 },
   oldText: { borderRadius: radius.m, padding: 12 },

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { clipAge, formatAmount, metaLine } from "../src/features/clips/format.ts";
+import { clipAge, formatAmount, metaLine, timeLeft } from "../src/features/clips/format.ts";
 import { alertTitle } from "../src/notifications/titles.ts";
 import { sizedAgo } from "../src/state/disk.ts";
 
@@ -46,6 +46,26 @@ describe("sizedAgo", () => {
     expect(`Sized ${sizedAgo(noon - 10_000, noon)}`).toBe("Sized just now");
     expect(`Sized ${sizedAgo(noon - 5 * MINUTE, noon)}`).toBe("Sized 5 min ago");
     expect(`Sized ${sizedAgo(noon - 24 * 60 * MINUTE, noon)}`).toBe("Sized yesterday");
+  });
+});
+
+describe("timeLeft", () => {
+  const steady = (perSecond: number, seconds: number) => Array.from({ length: seconds * 4 + 1 }, (_, index) => ({ at: noon + index * 250, done: index * 250 * perSecond / 1000 }));
+  const end = noon + 5000;
+
+  test("a steady rate gives about how long is left", () => {
+    expect(timeLeft(steady(1_000_000, 5), 125_000_000, end)).toBe("about 2 min left");
+  });
+
+  test("nothing until there is enough to go on, or once it stops moving", () => {
+    expect(timeLeft(steady(1_000_000, 2), 125_000_000, noon + 2000)).toBeNull();
+    expect(timeLeft(steady(1_000_000, 5), 125_000_000, end + 4000)).toBeNull();
+    expect(timeLeft(steady(0, 5), 125_000_000, end)).toBeNull();
+  });
+
+  test("nothing while the rate swings", () => {
+    const swinging = steady(1_000_000, 5).map((sample) => (sample.at > noon + 2500 ? { ...sample, done: 2_500_000 + (sample.at - noon - 2500) * 100 } : sample));
+    expect(timeLeft(swinging, 125_000_000, end)).toBeNull();
   });
 });
 

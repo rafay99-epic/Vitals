@@ -121,7 +121,7 @@ function Roots({ roots, onRoot, onRetry }: { readonly roots: Loaded<ReadonlyArra
   if (roots._tag === "loading") return <Waiting onRetry={onRetry} />;
   if (roots._tag === "failed") return <Quiet>{roots.message}</Quiet>;
   if (roots.value.length === 0) return <Quiet>Nothing shared</Quiet>;
-  return <List>{roots.value.map((root) => <Row key={root.path} icon={rootIcon(root.place)} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} />)}</List>;
+  return <List>{roots.value.map((root) => <Row key={root.path} icon={rootIcon(root.place)} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} wide />)}</List>;
 }
 
 /**
@@ -223,7 +223,7 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
         {KINDS.map((kind) => {
           const newest = pageOf(recents[kind]).entries[0];
           const value = lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now));
-          return <Row key={kind} icon={KIND_ICON[kind]} title={KIND_TITLE[kind]} detail={newest?.name} detailFileName trailing={{ kind: "value", text: value }} onPress={() => navigation.push("Recent", { kind, source })} />;
+          return <Row key={kind} icon={KIND_ICON[kind]} title={KIND_TITLE[kind]} detail={newest?.name} detailFileName trailing={{ kind: "value", text: value }} onPress={() => navigation.push("Recent", { kind, source })} wide />;
         })}
       </Section>
       <Section title="Latest images"{...(seeAll === undefined ? {} : { action: "See all", onAction: seeAll })}>
@@ -293,7 +293,7 @@ function SendButton() {
   return (
     <View style={{ gap: 8, paddingTop: 8 }}>
       <Button icon="paperPlaneTilt" label="Send files" disabled={blocked !== null} onPress={() => sheet.open(SendFromPhoneSheet)} />
-      {note === null ? null : <Txt variant="footnote" tone="text3" align="center">{note}</Txt>}
+      {note === null ? null : <Txt variant="footnote" tone="text3">{note}</Txt>}
     </View>
   );
 }

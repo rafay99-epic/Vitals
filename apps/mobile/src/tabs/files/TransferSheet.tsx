@@ -11,7 +11,7 @@ import { Txt, type Tone } from "../../kit/Text.tsx";
 import { Button, List, TextAction } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { confirmCancel, confirmUnqueue, holdLine, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useOnline, usePause } from "../../lib/drops.ts";
+import { confirmCancel, confirmUnqueue, holdLine, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useOnline, usePause, useTimeLeft } from "../../lib/drops.ts";
 
 interface FileRow {
   readonly key: string;
@@ -130,12 +130,13 @@ function PauseButton({ drop }: { readonly drop: Drop }) {
   return <Button type="secondary" label={paused ? "Resume" : "Pause"} icon={paused ? "playFill" : "pauseFill"} onPress={toggle} />;
 }
 
-/** Every file in one transfer, grouped by how far it got, with Pause or Resume, Try again and Stop. */
+/** Every file in one transfer, grouped by how far it got, with Pause or Resume, Try again and Cancel transfer. */
 export const dropSheet = (id: DropId): ComponentType =>
   function DropSheet() {
     const remote = useRemote();
     const drop = useDrop(id);
     const live = useDropLive(id);
+    const left = useTimeLeft(id, live);
     const online = useOnline();
     const checkedAt = useStore(remote.drops.checkedAt);
     if (drop === null) return <><SheetTitle title="This transfer has ended" /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
@@ -151,7 +152,7 @@ export const dropSheet = (id: DropId): ComponentType =>
     return (
       <>
         <SheetTitle title={title} detail={countsLine(sections, incoming)} />
-        <Txt variant="footnote" tone={lineTone(live?.failed === true, stopped, online)} tabular>{`${liveLine(live, hold, online)}${lastChecked}`}</Txt>
+        <Txt variant="footnote" tone={lineTone(live?.failed === true, stopped, online)} tabular>{`${liveLine(live, hold, online, left)}${lastChecked}`}</Txt>
         {!online && sections.landed.length > 0 ? <View style={styles.note}><Txt variant="footnote" tone="text2">{offlineNote(sections.landed.length, sections.failed.length, incoming)}</Txt></View> : null}
         <Files sections={sections} incoming={incoming} paused={drop.state === "paused"} online={online} />
         <SheetActions>
@@ -159,9 +160,9 @@ export const dropSheet = (id: DropId): ComponentType =>
           {canPause ? <PauseButton drop={drop} /> : null}
           <Button
             type="error"
-            label="Stop"
+            label="Cancel transfer"
             onPress={() =>
-              confirmCancel(drop, () => {
+              confirmCancel(drop, live, !incoming, () => {
                 sheet.close();
                 void remote.drops.cancel(drop.id);
               })
