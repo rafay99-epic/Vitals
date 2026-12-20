@@ -114,18 +114,20 @@ function Unreachable({ state, name }: { readonly state: Trouble; readonly name: 
   // now". Once away, background tries stay quiet and Try now stays put; only a press shows busy.
   const running = state._tag === "Connecting" || state.retryAt - now < SOON_MS;
   const trying = running && (!away || pressed);
-  // A spinner only answers a press. A background try needs no button at all: the detail already says "trying now",
-  // and Try now comes back with the countdown.
-  const action = trying ? (pressed ? { action: "Trying", busy: true } : {}) : { action: "Try now", onAction: tryNow };
+  // Try now always holds its place, so the notice never changes shape: grey while a background try runs, busy only
+  // after a press.
+  const action = trying ? (pressed ? { action: "Trying", busy: true } : { action: "Try now" }) : { action: "Try now", onAction: tryNow };
   const seen = at === null ? "" : ` · last seen ${ago(at, now)}`;
   const ended = endingOf(receipts, now);
   if (ended !== null) return <Notice icon={ended.ending.icon} tone="neutral" title={ended.ending.title(Who)} detail={`${ended.deviceId === remote.credentials.deviceId ? "From this phone" : "From another device"} at ${formatClock(ended.at)} · ${ended.ending.detail.toLowerCase()}`} {...action} />;
   if (asleep !== null) return <Notice icon="moonStars" tone="neutral" title={`${Who} is asleep`} detail={`Since ${formatClock(asleep)} · reconnects when it wakes`} {...action} />;
   if (away) return <Notice icon="wifiSlash" tone="warning" title={`${Who} is away`} detail={`Reconnects on its own${seen}`} {...action} />;
   const routes = state._tag === "Backoff" ? triedRoutes(state.failures) : "";
-  // One shape in both phases, so the notice never changes size between a countdown and a try.
+  // Two lines in both phases: what was tried, then when the next try is, so the notice never changes size and a line
+  // never ends on a dangling dot.
   const when = state._tag === "Connecting" || trying ? "trying now" : `next try in ${secondsLeft(state.retryAt, now)}`;
-  const detail = `${routes === "" ? "Wi-Fi first, then Tailscale" : `Tried ${routes}`}${seen} · ${when}`;
+  const last = at === null ? `${when.charAt(0).toUpperCase()}${when.slice(1)}` : `Last seen ${ago(at, now)} · ${when}`;
+  const detail = `${routes === "" ? "Wi-Fi first, then Tailscale" : `Tried ${routes}`}\n${last}`;
   return <Notice icon="wifiSlash" tone="warning" title={`Can't reach ${who}`} detail={detail} {...action} />;
 }
 

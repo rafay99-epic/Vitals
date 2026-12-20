@@ -5,6 +5,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import { macOf, useConnection } from "@vitals/app/state/useVitals.ts";
 import type { Command, MacInfo, ProcessGroupId } from "@vitals/contracts";
 
+import type { IconName } from "../kit/Icon.tsx";
 import { toast } from "../kit/toast.tsx";
 
 export interface Access {
@@ -37,6 +38,9 @@ export const useMac = (): MacInfo | null => {
   const link = useStore(useRemote().link);
   return live ?? link.mac ?? null;
 };
+
+/** The one way to draw a Mac: a laptop when it has a battery, a desktop otherwise (and a laptop while unknown). */
+export const macIcon = (mac: MacInfo | null): IconName => (mac === null || mac.hasBattery ? "laptop" : "desktopTower");
 
 /** The Mac's core count for `formatCpuShare`, or 0 while unknown (the reading then stays as the Mac sent it). */
 export const useCores = (): number => useMac()?.coreCount ?? 0;

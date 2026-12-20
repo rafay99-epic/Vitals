@@ -78,13 +78,13 @@ export function Section({ title, action, onAction, meta, children }: { readonly 
     <Animated.View entering={FadeIn.duration(180)} layout={LinearTransition.duration(220)} style={{ marginTop: first ? 0 : 16 }}>
       {title === undefined ? null : (
         <View style={styles.sectionHead}>
-          <Txt variant="title" accessibilityRole="header">{title}</Txt>
+          <Txt variant="title" accessibilityRole="header" lines={1} style={{ flexShrink: 1 }}>{title}</Txt>
           {action === undefined ? null : onAction === undefined ? (
             <Txt variant="footnote" tone="text3">{action}</Txt>
           ) : (
             <TextAction label={action} onPress={onAction} />
           )}
-          {action === undefined && meta !== undefined ? <Txt variant="footnote" tone="text3">{meta}</Txt> : null}
+          {action === undefined && meta !== undefined ? <Txt variant="footnote" tone="text3" lines={1} style={{ flexShrink: 0, marginLeft: 12 }}>{meta}</Txt> : null}
         </View>
       )}
       <List>{children}</List>
@@ -272,7 +272,7 @@ export function ValueUnit({ value, unit, variant = "value", tone = "text", unitV
   return (
     <View style={[styles.valueRow, { gap: show ? unitGap(unit) : 0 }]}>
       {color === undefined ? <Txt variant={variant} tabular tone={tone}>{value}</Txt> : <Txt variant={variant} tabular style={{ color }}>{value}</Txt>}
-      {show ? <Txt variant={unitVariant} tone={tone === "textStale" ? "textDisabled" : "text3"} capped>{unit}</Txt> : null}
+      {show ? <Txt variant={unitVariant} tone={tone === "textStale" ? "textStale" : "text3"} capped>{unit}</Txt> : null}
     </View>
   );
 }
@@ -386,7 +386,7 @@ export function Notice({ icon, tone, title, detail, action, onAction, busy = fal
     <>
       <Icon name={icon} size={22} color={colors.fg} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant="bodyStrong" tone={dim ? "text3" : "text"}>{title}</Txt>
+        <Txt variant="bodyStrong" tone={dim ? "textStale" : "text"}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
       </View>
       {action === undefined ? null : <TextAction label={action} onPress={onAction} busy={busy} />}
@@ -555,7 +555,7 @@ export function MeterRow({ title, value, detail, fraction, dim = false, onPress 
     <View style={styles.meterRow}>
       <View style={styles.meterHead}>
         <Txt tone={tone} lines={1} style={{ flex: 1 }}>{title}</Txt>
-        <Txt variant="callout" tone={tone} tabular>{value}</Txt>
+        <Txt variant="body" tone={tone} tabular>{value}</Txt>
         {onPress === undefined ? null : <Icon name="caretRight" size={16} color={theme.text3} />}
       </View>
       {detail === undefined ? null : <Txt variant="footnote" tone="text3" lines={2}>{detail}</Txt>}
@@ -736,7 +736,7 @@ export function Empty({ icon, title, detail, action, onAction, primary = false }
       <Icon name={icon} size={32} color={theme.text3} />
       <Txt variant="title" align="center" style={{ alignSelf: "stretch" }}>{title}</Txt>
       {detail === undefined ? null : <Txt variant="footnote" tone="text3" align="center" style={{ alignSelf: "stretch" }}>{detail}</Txt>}
-      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8 }}><Button type={primary ? "primary" : "secondary"} size="md" grow={primary} label={action} onPress={onAction} /></View>}
+      {action === undefined || onAction === undefined ? null : <View style={{ paddingTop: 8, alignSelf: primary ? "stretch" : "center" }}><Button type={primary ? "primary" : "secondary"} size="md" grow={primary} label={action} onPress={onAction} /></View>}
     </View>
   );
 }
