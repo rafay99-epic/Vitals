@@ -16,7 +16,7 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import { sessionOf, useConnection, useLink, useNow } from "@vitals/app/state/useVitals.ts";
 import type { ConnectionState } from "@vitals/client-runtime";
 import type { Scope } from "@vitals/contracts";
-import { formatLatency, formatWhen } from "@vitals/shared";
+import { formatLatency, formatWhen, isAwayRoute, routeWord } from "@vitals/shared";
 import Constants from "expo-constants";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AppState, Linking, Platform, StyleSheet, View } from "react-native";
@@ -38,7 +38,6 @@ import { askFullStorage, hasFullStorage, phoneRoots, pickSharedFolder, removeSha
 import type { SettingsStackParams } from "../../navigation.ts";
 import { useUpdateStatus } from "../../UpdateSync.tsx";
 import { useGuard } from "../alerts/guard.ts";
-import { isAwayRoute } from "@vitals/shared";
 import { DiagnosticsScreen } from "./DiagnosticsScreen.tsx";
 
 /** How the connection's word reads: either route in plain grey, only a slow or broken link stands out. */
@@ -56,12 +55,12 @@ const APP_VERSION = Constants.expoConfig?.version ?? CLIENT_VERSION;
 const unreachable = (state: ConnectionState): boolean => state._tag === "Backoff" || state._tag === "Revoked" || (state._tag === "Connecting" && state.attempt > 1);
 
 /**
- * `busy`: a transfer is under way or sends wait in the outbox, which unpairing ends. `offline`: the Mac can't be
- * reached, so it won't hear about the unpairing and the phone stays listed there until removed on the Mac. `onUnpair`
- * runs once confirmed.
+ * `mac`: the Mac's name, or "your Mac". `busy`: a transfer is under way or sends wait in the outbox, which unpairing
+ * ends. `offline`: the Mac can't be reached, so it won't hear about the unpairing and the phone stays listed there
+ * until removed on the Mac. `onUnpair` runs once confirmed.
  */
-const confirmUnpair = (busy: boolean, offline: boolean, onUnpair: () => void) =>
-  Alert.alert("Unpair this phone?", `You will need a new code from the Mac to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}${offline ? " Your Mac can't be reached right now, so remove this phone in Vitals on the Mac too." : ""}`, [
+const confirmUnpair = (mac: string, busy: boolean, offline: boolean, onUnpair: () => void) =>
+  Alert.alert("Unpair this phone?", `You'll need a new code from ${mac} to connect again.${busy ? " The transfer under way stops and queued sends are dropped." : ""}${offline ? ` ${mac === "your Mac" ? "Your Mac" : mac} can't be reached right now, so remove this phone in Vitals on your Mac too.` : ""}`, [
     { text: "Cancel", style: "cancel" },
     { text: "Unpair", style: "destructive", onPress: onUnpair },
   ]);
@@ -101,7 +100,7 @@ function OutsideValue({ text, tone = "text3" }: { readonly text?: string | undef
   );
 }
 
-const ALERTS_FROM_MAC = "When memory is tight, the Mac runs hot, or too many agents run";
+const ALERTS_FROM_MAC = "When memory is tight, your Mac runs hot, or too many agents run";
 
 /**
  * Notifications in one row: off asks right here; allowed and blocked open the phone's settings for this app, so
@@ -175,7 +174,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
         <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Version ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
-        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} busy={unpairing} onPress={() => confirmUnpair(underway || queued, offline, unpair)} />
+        <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} busy={unpairing} onPress={() => confirmUnpair(mac?.name ?? "your Mac", underway || queued, offline, unpair)} />
       </Section>
     </Screen>
   );
@@ -194,7 +193,7 @@ function BuiltInTailscale({ tailscaleUp }: { readonly tailscaleUp: boolean }) {
     remote.setBuiltInTailscale(true);
     void startTunnel({ ...link, builtInTailscale: true });
   };
-  const detail = state._tag === "Failed" ? `Could not start: ${causeOf(state.reason)}` : tailscaleUp ? "Only if this phone has no Tailscale app" : "No Tailscale app needed";
+  const detail = state._tag === "Failed" ? `Couldn't start: ${causeOf(state.reason)}` : tailscaleUp ? "Only if this phone has no Tailscale app" : "No Tailscale app needed";
   // What can be done next is a tappable word; a state that only reads (Starting, On) stays a plain value.
   const action = { Off: "Turn on", Starting: null, NeedsLogin: "Sign in", Ready: null, Failed: "Try again" }[state._tag];
   return <Row icon="deviceMobile" title="Built-in Tailscale" detail={detail} trailing={action === null ? { kind: "value", text: state._tag === "Ready" ? "On" : "Starting", tone: state._tag === "Ready" ? "text2" : "text3" } : { kind: "custom", node: <TextAction label={action} onPress={press} /> }} />;
@@ -206,7 +205,10 @@ interface RouteRow {
   readonly tone: Tone;
 }
 
-/** Plain-language status for each route, from the live connection and the saved pairing. A saved Wi-Fi address isn't an away route. */
+/**
+ * Plain-language status for each route, from the live connection and the saved pairing. A saved Wi-Fi address isn't
+ * an away route: a session over it is Wi-Fi in use, and its address shows on the Wi-Fi row (`routeWord`).
+ */
 const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readonly latency: { readonly value: string; readonly tone: Tone } | null; readonly hasAway: boolean } => {
   const remote = useRemote();
   const link = useStore(remote.link);
@@ -216,14 +218,16 @@ const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readon
   useStore(nearby);
   // Off a local network the connection skips Wi-Fi, so the saved address alone doesn't make it ready.
   const onLocal = useStore(localNetwork);
-  const route = session?.route ?? null;
+  const using = session === null ? null : routeWord(session.route, link.baseUrl);
   const lan = nearbyEndpoints(link.macKey)[0] ?? (onLocal ? link.lan?.[0] : undefined);
-  const wifiValue = route === "lan" ? "In use" : lan === undefined ? "Not on this Wi-Fi" : "Ready";
+  const typed = link.baseUrl !== null && !isAwayRoute(link.baseUrl) ? hostOf(link.baseUrl) : null;
+  const wifiDetail = lan !== undefined ? `${lan.host} · encrypted` : using === "Wi-Fi" && typed !== null ? typed : "Not on your Mac's Wi-Fi";
+  const wifiValue = using === "Wi-Fi" ? "In use" : lan === undefined ? "Not on this Wi-Fi" : "Ready";
   const away = link.baseUrl !== null && isAwayRoute(link.baseUrl) ? link.baseUrl : null;
-  const awayValue = route === "tailnet" ? "In use" : away === null ? "Not set up" : "Ready as backup";
+  const awayValue = using === "Tailscale" ? "In use" : away === null ? "Not set up" : "Ready as backup";
   return {
-    wifi: { detail: lan === undefined ? "Not on the Mac's Wi-Fi" : `${lan.host} · encrypted`, value: wifiValue, tone: route === "lan" ? "text2" : "text3" },
-    away: { detail: away === null ? "Reach the Mac away from home" : hostOf(away), value: awayValue, tone: route === "tailnet" ? "text2" : "text3" },
+    wifi: { detail: wifiDetail, value: wifiValue, tone: using === "Wi-Fi" ? "text2" : "text3" },
+    away: { detail: away === null ? "Reach your Mac away from home" : hostOf(away), value: awayValue, tone: using === "Tailscale" ? "text2" : "text3" },
     latency: session === null || session.latencyMs === null ? null : { value: `${formatLatency(session.latencyMs)}${slow ? " · slow" : ""}`, tone: slow ? "warning" : "text3" },
     hasAway: away !== null,
   };
@@ -241,7 +245,7 @@ export function ConnectionScreen() {
           {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
         </List>
       </Section>
-      <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it uses Tailscale." : "At home Vitals uses Wi-Fi. To reach the Mac away from home, open Vitals on the Mac, then Remote, then Tailscale."}</Note>
+      <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it uses Tailscale." : "At home Vitals uses Wi-Fi. To reach your Mac away from home, open Vitals on your Mac, then Remote, then Tailscale."}</Note>
       <Section>
         <Row icon="heartbeat" title="Check connection" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {hasAway && !tailnetSupported ? <Row icon="arrowSquareOut" title="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
@@ -252,16 +256,16 @@ export function ConnectionScreen() {
 
 const SCOPES: ReadonlyArray<{ readonly scope: Scope; readonly label: string; readonly icon: IconName }> = [
   { scope: "read", label: "See readings", icon: "eye" },
-  { scope: "operate", label: "Control the Mac", icon: "handPointing" },
+  { scope: "operate", label: "Control your Mac", icon: "handPointing" },
   { scope: "destructive", label: "Shut down, restart, quit apps", icon: "power" },
-  { scope: "clipboard", label: "Read the Mac clipboard", icon: "clipboardText" },
+  { scope: "clipboard", label: "Read your Mac's clipboard", icon: "clipboardText" },
   { scope: "files", label: "Send and get files", icon: "paperPlaneTilt" },
-  { scope: "fsRead", label: "Browse the Mac's folders", icon: "folderSimple" },
-  { scope: "fsWrite", label: "Change the Mac's files", icon: "pencilSimple" },
+  { scope: "fsRead", label: "Browse your Mac's folders", icon: "folderSimple" },
+  { scope: "fsWrite", label: "Change your Mac's files", icon: "pencilSimple" },
   { scope: "terminal", label: "Terminal", icon: "terminalWindow" },
 ];
 
-/** This phone: its name and when it paired, what it shares, how files from the Mac start, then what the Mac lets it do (only what is off, or one line when nothing is). */
+/** This phone: when it paired and its name, what it shares, how files from the Mac start, then what the Mac lets it do (only what's off, or one line when nothing is). */
 export function PhoneScreen() {
   const remote = useRemote();
   const scopes = useScopes();
@@ -275,16 +279,16 @@ export function PhoneScreen() {
   return (
     <Screen>
       <Section>
-        <Row icon="deviceMobile" title="Name" detail={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} trailing={{ kind: "value", text: deviceInfo().name }} />
+        <Row icon="deviceMobile" title={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} trailing={{ kind: "value", text: deviceInfo().name }} />
       </Section>
       <ShareSettings />
       <Section title="Files from your Mac">
-        <Row icon="downloadSimple" title="Start without asking" detail={autoAccept ? "On: files start right away" : "Off: you accept each transfer"} trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
+        <Row icon="downloadSimple" title="Start without asking" detail="You accept each file from your Mac" trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
       </Section>
       <Section title="What it can do">
         {off.length === 0 ? <Row icon="shieldCheck" title="Everything is allowed" /> : off.map((item) => <Row key={item.scope} icon={item.icon} title={item.label} trailing={allowed(false)} />)}
       </Section>
-      <Note>Change this in Vitals on the Mac, under Remote.</Note>
+      <Note>Change this in Vitals on your Mac, under Remote.</Note>
     </Screen>
   );
 }
@@ -302,7 +306,7 @@ function ShareSettings() {
     <>
       <Section title="What your Mac can see here">
         <Row icon="broadcast" title="Share this phone" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
-        <Row icon="folderSimple" title="All files on this phone" trailing={allowed(full)} onPress={() => void askFullStorage()} />
+        {sharing ? <Row icon="folderSimple" title="All files on this phone" detail="Lets your Mac see every folder" trailing={{ kind: "custom", node: <OutsideValue {...(full ? PERMISSION.granted : PERMISSION.prompt)} /> }} onPress={() => void askFullStorage()} /> : null}
       </Section>
       <Note>{sharing ? `Shared ${holdsInBackground ? "until you turn this off, even with Vitals closed" : "while Vitals is open"}: ${roots.map((root) => root.label).join(", ")}.` : "Nothing on this phone is shared."}</Note>
     </>
@@ -352,7 +356,7 @@ export function HelpScreen({ navigation }: Props<"Help">) {
         <Row icon="fileText" title="Privacy policy" trailing={{ kind: "custom", node: <OutsideValue /> }} onPress={() => void Linking.openURL(PRIVACY_URL)} />
         {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
       </Section>
-      <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on the Mac, with Remote turned on.</Note>
+      <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on your Mac, with Remote turned on.</Note>
       <ErrorReports />
     </Screen>
   );

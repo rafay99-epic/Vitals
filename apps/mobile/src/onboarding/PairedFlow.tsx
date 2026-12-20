@@ -32,7 +32,7 @@ function AllowAlerts() {
       .catch((cause: unknown) => {
         haptics.error();
         setAsking(false);
-        setError(cause instanceof Error ? cause.message : "Notifications could not be turned on.");
+        setError(cause instanceof Error ? cause.message : "Notifications couldn't be turned on.");
       });
   };
   return (

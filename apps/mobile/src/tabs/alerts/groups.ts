@@ -3,6 +3,7 @@ import type { CalmAction, Command, ProcessActionKind, ProcessGroupId, ProcessRef
 import { formatCpuShare } from "@vitals/shared";
 
 import type { IconName } from "../../kit/Icon.tsx";
+import type { SortBy } from "../../navigation.ts";
 
 /** One name per process group, the same on every screen. */
 export const GROUP: Record<ProcessGroupId, { readonly name: string; readonly icon: IconName }> = {
@@ -32,12 +33,23 @@ export const gb = (value: number): string => {
   return reading.unit === "" ? reading.value : `${reading.value} ${reading.unit}`;
 };
 
-/** The paired Mac's core count, which turns per-core CPU into a share of the whole Mac; 0 while unknown. */
-/** CPU as a share of the whole Mac, so groups add up toward the Mac tab's CPU reading: "22% CPU". */
+/** CPU as a share of the whole Mac (`cores`, 0 while unknown), so groups add up toward the Mac tab's CPU reading: "22% CPU". */
 export const cpu = (cpuPercent: number, cores: number): string => `${formatCpuShare(cpuPercent, cores)} CPU`;
 
-/** What something uses, the same words everywhere: "11% CPU · 4.6 GB". */
-export const usage = ({ cpuPercent, memoryBytes }: { readonly cpuPercent: number; readonly memoryBytes: number }, cores: number): string => `${cpu(cpuPercent, cores)} · ${gb(memoryBytes)}`;
+type Use = { readonly cpuPercent: number; readonly memoryBytes: number };
+
+/**
+ * What something uses, the same words everywhere, split for a kit row value: `text` is the reading the list is
+ * sorted by, `lead` the other one, set quieter before it ("11% CPU · 4.6 GB" sorted by memory).
+ */
+export const usage = ({ cpuPercent, memoryBytes }: Use, cores: number, sortBy: SortBy): { readonly lead: string; readonly text: string } =>
+  sortBy === "memory" ? { lead: cpu(cpuPercent, cores), text: gb(memoryBytes) } : { lead: gb(memoryBytes), text: cpu(cpuPercent, cores) };
+
+/** `usage` as one line, for details and section meta, with the sorted reading last. */
+export const usageLine = (use: Use, cores: number, sortBy: SortBy): string => {
+  const { lead, text } = usage(use, cores, sortBy);
+  return `${lead} · ${text}`;
+};
 
 /** The most actions one `Processes` command may carry (`packages/contracts` commands). */
 const MAX_ACTIONS = 64;

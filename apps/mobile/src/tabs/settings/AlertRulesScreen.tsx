@@ -35,7 +35,7 @@ const LIMITS: Record<GuardRuleKind, { readonly question: string; readonly scale:
   cpuSaturated: { question: "When CPU is above", scale: { values: [80, 90, 95], label: (percent) => `${String(percent)}%` }, limit: (percent) => `Above ${String(percent)}%` },
   agentOverload: { question: "When this many agents run", scale: { values: [4, 6, 8, 12, 16], label: orMore }, limit: orMore },
   emulatorStack: { question: "When this many emulators run under pressure", scale: { values: [2, 3, 4], label: orMore }, limit: (count) => `${orMore(count)} under pressure` },
-  thermal: { question: "When the Mac is", scale: { values: [2, 3], label: heatLevel }, limit: heatLevel },
+  thermal: { question: "When your Mac is", scale: { values: [2, 3], label: heatLevel }, limit: heatLevel },
 };
 
 const HOLDS: Scale = { values: [0, 30, 60, 120, 300], label: duration };
@@ -113,7 +113,7 @@ const remindSheet = (update: (edit: Edit) => void, current: number) =>
 function SetOnMac() {
   return (
     <View style={styles.setOnMac}>
-      <Txt tone="text3" lines={1}>Set on the Mac</Txt>
+      <Txt tone="text3" lines={1}>Set on your Mac</Txt>
       <View style={styles.markSlot} />
     </View>
   );
@@ -154,7 +154,7 @@ export function AlertRulesScreen() {
     <Screen>
       <Section>
         <Row
-          title="Watch this Mac"
+          title="Watch your Mac"
           detail={settings.enabled ? "Alerts and calming are on" : "Off: no alerts, no calming"}
           disabled={locked}
           trailing={{ kind: "switch", on: settings.enabled, onChange: watch }}
@@ -162,12 +162,12 @@ export function AlertRulesScreen() {
       </Section>
       <Section title="Tell me when">
         {settings.rules.map(row)}
-        <Row title={ALERT_TITLE.overheat} detail="Change it in Vitals on the Mac, under Settings." trailing={{ kind: "custom", node: <SetOnMac /> }} />
+        <Row title={ALERT_TITLE.overheat} detail="In Vitals, under Settings" trailing={{ kind: "custom", node: <SetOnMac /> }} />
       </Section>
       <Section title="Reminders">
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds), more: true }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
       </Section>
-      {access.operate ? <Note>Rules are saved on the Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac to change rules.</Note>}
+      {access.operate ? <Note>Rules are saved on your Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on your Mac to change rules.</Note>}
     </Screen>
   );
 }

@@ -105,7 +105,7 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
             <Txt variant="footnote" tone="text2">Checking the code</Txt>
           </View>
         ) : (
-          <Txt variant="footnote" tone="text2">In Vitals on the Mac, open Remote, then Pair new device. The code works for a few minutes.</Txt>
+          <Txt variant="footnote" tone="text2">In Vitals on your Mac, open Remote, then Pair new device. The code works for a few minutes.</Txt>
         )}
         {status === null ? null : <Txt variant="footnote" tone="error">{status}</Txt>}
         <View style={styles.enter}>

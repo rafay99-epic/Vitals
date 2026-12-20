@@ -112,7 +112,7 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
   const submit = () => {
     if (!ready || pairing.shown) return;
     if (address.trim().length === 0) {
-      setAddressError("Type the Mac's address");
+      setAddressError("Type your Mac's address");
       setAddressFocus(addressFocus + 1);
       return;
     }
@@ -121,7 +121,7 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
     setTyped(true);
     const started = pairWith(parsePairingUrl(`${withScheme(address)}/pair#code=${normalizeCode(code)}`));
     if (started) pairing.hold();
-    setAddressError(started ? null : "Check the Mac's address. It's shown under the code on your Mac.");
+    setAddressError(started ? null : "Check your Mac's address. It's shown under the code there.");
   };
   const changeAddress = (value: string) => {
     onAddress(bare(value));
@@ -156,7 +156,7 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
       primary={<Button label={pairing.shown ? "Pairing with your Mac" : "Pair"} busy={pairing.shown} disabled={!ready} hint={codeWrong ? "Change the code to try again" : undefined} onPress={submit} />}
       secondary={wrongCode ? <Button type="tertiary" size="md" label="Scan the QR code" onPress={onScan} /> : <Button type="tertiary" size="md" label="Paste pairing link" disabled={pairing.shown} onPress={paste} />}
     >
-      <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on the Mac, open Remote, then Pair new device." />
+      <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on your Mac, open Remote, then Pair new device." />
       <View style={styles.fields}>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>

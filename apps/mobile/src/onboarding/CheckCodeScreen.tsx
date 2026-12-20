@@ -30,7 +30,7 @@ function Waiting({ wait }: { readonly wait: NearbyWait }) {
   const theme = useTheme();
   const now = useNow(1000);
   const status =
-    wait.code === null ? `Reaching ${wait.name}` : wait.expiresAt === null ? "Waiting for Allow on the Mac" : `Waiting for Allow on the Mac · expires in ${clock(wait.expiresAt - now)}`;
+    wait.code === null ? `Reaching ${wait.name}` : wait.expiresAt === null ? "Waiting for Allow on your Mac" : `Waiting for Allow on your Mac · expires in ${clock(wait.expiresAt - now)}`;
   return (
     // A still clock: the countdown in the text is what moves.
     <View style={styles.waiting}>

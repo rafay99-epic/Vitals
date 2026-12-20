@@ -17,7 +17,7 @@ import { useReach } from "../../Reach.tsx";
 import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 import { ago } from "../mac/freshness.ts";
 import { type Pending, useGuard, usePending } from "./guard.ts";
-import { cpu, GROUP, gb, LEFT_ALONE_REASON, UNDO_WORD, usage, WILL } from "./groups.ts";
+import { cpu, GROUP, gb, LEFT_ALONE_REASON, UNDO_WORD, usage, usageLine, WILL } from "./groups.ts";
 
 type AlertsNav = NativeStackNavigationProp<AlertsStackParams>;
 
@@ -40,20 +40,21 @@ const CANT_CALM: Record<AlertRuleKind, string> = {
   memoryPressure: "Quit an app to free memory. Vitals can't calm this one.",
   swapGrowth: "Quit an app to free memory. Vitals can't calm this one.",
   cpuSaturated: "Quit an app to free the CPU. Vitals can't calm this one.",
-  thermal: "Quit an app to let the Mac cool down. Vitals can't calm this one.",
-  overheat: "Quit an app to let the Mac cool down. Vitals can't calm this one.",
+  thermal: "Quit an app to let your Mac cool down. Vitals can't calm this one.",
+  overheat: "Quit an app to let your Mac cool down. Vitals can't calm this one.",
 };
 
 const totalsOf = (groups: ReadonlyArray<GroupTotals>, group: ProcessGroupId): GroupTotals | undefined => groups.find((entry) => entry.group === group);
 
-const usageLine = (totals: GroupTotals | undefined, cores: number): string => (totals === undefined ? "" : `${String(totals.count)} running · ${usage(totals, cores)}`);
+/** "25 running · 11% CPU · 4.6 GB", the reading the list is sorted by last; empty while the group is unknown. */
+const runningLine = (totals: GroupTotals | undefined, cores: number, sortBy: SortBy): string => (totals === undefined ? "" : `${String(totals.count)} running · ${usageLine(totals, cores, sortBy)}`);
 
 /** What the button will do, in the plan's own words. */
 const planNote = (plan: ReadonlyArray<CalmPlanGroup>): string => {
   const pauses = plan.some((entry) => entry.action === "pause");
   const slows = plan.filter((entry) => entry.action === "throttle").map((entry) => GROUP[entry.group].name.toLowerCase());
   const doing = [pauses ? "pauses idle emulators" : null, slows.length > 0 ? `slows ${slows.join(" and ")}` : null].filter((part) => part !== null).join(" and ");
-  return `${doing === "" ? "Lowers the priority of what is using the Mac" : `${doing.charAt(0).toUpperCase()}${doing.slice(1)}`}, so macOS has room to catch up. Nothing is closed. Undo puts it all back.`;
+  return `${doing === "" ? "Lowers the priority of what's using your Mac" : `${doing.charAt(0).toUpperCase()}${doing.slice(1)}`}, so macOS has room to catch up. Nothing is closed. Undo puts it all back.`;
 };
 
 /** Before calming: each group the plan touches, what will happen to it, and which uses the most. */
@@ -101,7 +102,7 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
           plan.map((entry, index) => {
             const totals = totalsOf(groups, entry.group);
             const most = index === 0 && plan.length > 1 && totals !== undefined;
-            const detail = most ? `Uses the most · ${memory ? gb(totals.memoryBytes) : cpu(totals.cpuPercent, cores)} · ${String(totals.count)} running` : usageLine(totals, cores);
+            const detail = most ? `Uses the most · ${memory ? gb(totals.memoryBytes) : cpu(totals.cpuPercent, cores)} · ${String(totals.count)} running` : runningLine(totals, cores, sortBy);
             return (
               <Row
                 key={`${entry.group}-${entry.action}`}
@@ -117,8 +118,8 @@ function Plan({ alert, groups, refused, canAct, online }: { readonly alert: Aler
           })
         )}
       </Section>
-      {failed ? <Note>Didn&apos;t reach your Mac. Nothing changed.</Note> : refused > 0 ? <Note>{`macOS refused to change ${String(refused)} process${refused === 1 ? "" : "es"}, so nothing was calmed. Try again, or quit something on the Mac.`}</Note> : <Note>{planNote(plan)}</Note>}
-      {canAct ? <Button label={busy ? "Calming" : failed ? "Try again" : "Calm it down"} busy={busy} disabled={!online} onPress={calm} /> : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note>}
+      {failed ? <Note>Didn&apos;t reach your Mac. Nothing changed.</Note> : refused > 0 ? <Note>{`macOS refused to change ${String(refused)} process${refused === 1 ? "" : "es"}, so nothing was calmed. Try again, or quit something on your Mac.`}</Note> : <Note>{planNote(plan)}</Note>}
+      {canAct ? <Button label={busy ? "Calming" : failed ? "Try again" : "Calm it down"} busy={busy} disabled={!online} onPress={calm} /> : <Note>This phone can only watch. Turn on control for it in Vitals on your Mac.</Note>}
     </>
   );
 }
@@ -169,7 +170,7 @@ function Calmed({ calm, alert, groups, canAct, online, orders }: { readonly calm
       {pending.length > 0 ? (
         <Section title="Not calmed yet">
           {pending.map((entry) => {
-            const detail = usageLine(totalsOf(groups, entry.group), cores);
+            const detail = runningLine(totalsOf(groups, entry.group), cores, sortOf(alert));
             return (
               <Row
                 key={`${entry.group}-${entry.action}`}
@@ -217,7 +218,7 @@ function Calmed({ calm, alert, groups, canAct, online, orders }: { readonly calm
         </Section>
       ) : null}
       {canAct && total > 0 ? <UndoAll orders={orders} /> : null}
-      <Note>{alert === undefined ? "They stay calmed until you undo." : "Already calmed. If something new starts using the Mac, you can calm that too."}</Note>
+      <Note>{alert === undefined ? "They stay calmed until you undo." : "Already calmed. If something new starts using your Mac, you can calm that too."}</Note>
       {alert === undefined || !online ? null : (
         <Section title="Still not enough?">
           <QuitAnApp sortBy={sortOf(alert)} />
@@ -248,7 +249,7 @@ function GroupRow({ group, totals, sortBy }: { readonly group: ProcessGroupId; r
       icon={GROUP[group].icon}
       title={GROUP[group].name}
       detail={totals === undefined ? undefined : `${String(totals.count)} running`}
-      trailing={totals === undefined ? { kind: "chevron" } : { kind: "value", text: usage(totals, cores) }}
+      trailing={totals === undefined ? { kind: "chevron" } : { kind: "value", ...usage(totals, cores, sortBy) }}
       onPress={() => navigation.navigate("Group", { group, sortBy })}
     />
   );
@@ -285,7 +286,7 @@ function Usage({ groups }: { readonly groups: ReadonlyArray<GroupTotals> }) {
   const shown = groups.filter((group) => group.count > 0).sort((a, b) => b.cpuPercent - a.cpuPercent);
   if (shown.length === 0) return null;
   return (
-    <Section title="Using the Mac">
+    <Section title="Using your Mac">
       {shown.map((group) => (
         <GroupRow key={group.group} group={group.group} totals={group} sortBy="cpu" />
       ))}
@@ -378,7 +379,7 @@ export function AlertsScreen() {
       const detail = guard === null ? undefined : `Memory ${PRESSURE[guard.pressure].word.toLowerCase()} · ${swapText} on disk`;
       return <Status icon="checkCircle" tone="success" title="All clear" detail={watching ? detail : "Alerts are off in Alert rules"} />;
     }
-    if (calm !== null) return <Status icon="warningCircle" tone="warning" title={`Calmed · ${alertTitle(top)}`} detail={`${top.summary} · calmed ${formatClock(calm.at)}. It clears on its own once the Mac settles.`} />;
+    if (calm !== null) return <Status icon="warningCircle" tone="warning" title={`Calmed · ${alertTitle(top)}`} detail={`${top.summary} · calmed ${formatClock(calm.at)}. It clears on its own once your Mac settles.`} />;
     return <Status icon="warningCircle" tone={top.severity === "critical" ? "error" : "warning"} title={alertTitle(top)} detail={`${top.summary} · since ${formatClock(top.raisedAt)}`} />;
   };
 

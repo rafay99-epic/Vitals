@@ -23,30 +23,26 @@ const sameChannel = (mac: FoundMac): boolean => (mac.txt["c"] === "dev") === (ch
 
 const pairable = (macs: ReadonlyArray<FoundMac>): ReadonlyArray<FoundMac> => macs.filter((mac) => macKeyOf(mac) !== null && sameChannel(mac));
 
-/** How many seconds the search shows as running before it settles into "No Macs found yet". */
-const SEARCH_SECONDS = 8;
+/** How long the search shows as running before it settles into "No Macs found yet". */
+const SEARCH_MS = 8000;
 
-/** The hint under the searching row; the stuck row says it again after "Still looking", as the search goes on. */
+/** The hint under both the searching row and the stuck one. */
 const SAME_WIFI = "Both need to be on the same Wi-Fi";
 
-/**
- * The seconds the search has left, 8 down to 1, ticking once a second; 0 once it settles. `again` browses afresh and
- * starts the 8 s over.
- */
-const useSearching = (): { readonly left: number; readonly again: () => void } => {
-  const [left, setLeft] = useState(SEARCH_SECONDS);
-  const searching = left > 0;
+/** Whether the search still shows as running: true for 8 s, then false. `again` browses afresh and starts the 8 s over. */
+const useSearching = (): { readonly searching: boolean; readonly again: () => void } => {
+  const [round, setRound] = useState(0);
+  const [settled, setSettled] = useState(-1);
   useEffect(() => {
-    if (!searching) return;
-    const timer = setInterval(() => setLeft((last) => Math.max(0, last - 1)), 1000);
-    return () => clearInterval(timer);
-  }, [searching]);
+    const timer = setTimeout(() => setSettled(round), SEARCH_MS);
+    return () => clearTimeout(timer);
+  }, [round]);
   const again = () => {
     stopNearby();
     startNearby();
-    setLeft(SEARCH_SECONDS);
+    setRound((last) => last + 1);
   };
-  return { left, again };
+  return { searching: settled !== round, again };
 };
 
 const pick = (mac: FoundMac) => {
@@ -58,16 +54,14 @@ const pick = (mac: FoundMac) => {
 /**
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. After 8 s with none
- * found, "Looking for Macs" and its countdown ("8 s left" to "1 s left") become "No Macs found yet" with Search
- * again, which says it is still looking; both say the two need the same Wi-Fi.
+ * found, "Looking for Macs" becomes "No Macs found yet" with Search again; both say the two need the same Wi-Fi.
  * Each new row fades in once (180 ms), and the first Mac found taps the phone. Scanning is the primary button from
  * the start, and the buttons never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
   const theme = useTheme();
   const macs = pairable(useStore(nearby));
-  const { left, again } = useSearching();
-  const searching = left > 0;
+  const { searching, again } = useSearching();
   const stuck = !searching && macs.length === 0;
   const found = macs.length > 0;
   useEffect(() => {
@@ -91,7 +85,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
         ))}
         {stuck || searching ? (
           <Animated.View key={stuck ? "stuck" : "searching"} entering={FadeIn.duration(180)}>
-            {stuck ? <Row icon="wifiHigh" title="No Macs found yet" detail={`Still looking. ${SAME_WIFI}`} trailing={{ kind: "custom", node: <TextAction label="Search again" onPress={again} /> }} /> : <Row icon="wifiHigh" title="Looking for Macs" detail={SAME_WIFI} trailing={{ kind: "value", text: `${String(left)} s left` }} />}
+            {stuck ? <Row icon="wifiHigh" title="No Macs found yet" detail={SAME_WIFI} trailing={{ kind: "custom", node: <TextAction label="Search again" onPress={again} /> }} /> : <Row icon="wifiHigh" title="Looking for Macs" detail={SAME_WIFI} />}
           </Animated.View>
         ) : null}
       </List>

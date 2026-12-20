@@ -60,7 +60,7 @@ const check = () => {
   void checkNightly();
 };
 
-const playStarted = (started: boolean) => started || toast.show("Google Play did not open. Try again.", { tone: "bad" });
+const playStarted = (started: boolean) => started || toast.show("Google Play didn't open. Try again.", { tone: "bad" });
 
 /** The button under the status: the step forward, or Check when nothing waits. */
 function Actions({ view }: { readonly view: UpdateView }) {

@@ -66,9 +66,9 @@ function CantFind({ onScan, onEnter, onBack }: { readonly onScan: () => void; re
     >
       <Headline step="Step 1 of 3" title="Can't see your Mac?" />
       <List>
-        <Row icon={macIcon(null)} title="Open Vitals on the Mac" detail="Remote must be turned on" />
+        <Row icon={macIcon(null)} title="Open Vitals on your Mac" detail="Remote must be turned on" />
         <Row icon="wifiHigh" title="Use the same Wi-Fi" detail="Guest networks often block devices" />
-        <Row icon="shieldCheck" title="Allow Local Network on the Mac" detail="macOS asks once. See Privacy & Security." />
+        <Row icon="shieldCheck" title="Allow Local Network on your Mac" detail="macOS asks once. See Privacy & Security." />
         <Row icon="shareNetwork" title="Or use Tailscale" detail="Scan the QR code. Pairing works across networks." />
       </List>
     </Page>
@@ -104,7 +104,7 @@ export function PairFlow() {
         tone="warning"
         step="Step 2 of 3"
         title="Your Mac didn't confirm"
-        body="Nobody approved the pairing on the Mac in time, or it was turned down. Nothing was paired."
+        body="Nobody approved the pairing on your Mac in time, or it was turned down. Nothing was paired."
         onBack={() => go("find")}
         primary={<Button label="Try again" onPress={() => go("find")} />}
         secondary={<Button type="tertiary" size="md" label="Nothing showed up on my Mac" onPress={() => go("help")} />}

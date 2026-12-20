@@ -1,7 +1,9 @@
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { isReady, useConnection, useLive } from "@vitals/app/state/useVitals.ts";
+import { Store } from "@vitals/client-runtime";
 import type { CommandReceipt, ProcessesSnapshot, ProcessGroupId, ProcessRef } from "@vitals/contracts";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
@@ -13,7 +15,7 @@ import { toast } from "../../kit/toast.tsx";
 import { useAccess, useCores } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
-import { forAll, GROUP, isGroup, usage } from "./groups.ts";
+import { forAll, GROUP, isGroup, usage, usageLine } from "./groups.ts";
 import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 
 type Props = NativeStackScreenProps<AlertsStackParams, "Group">;
@@ -113,7 +115,9 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
   const remote = useRemote();
   const online = useConnection(isReady);
   const cores = useCores();
-  const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
+  // The latest list, in a store so an open program sheet reads it too and never shows a row captured at press.
+  const [latest] = useState(() => new Store<ProcessesSnapshot | null>(null));
+  const snapshot = useStore(latest);
   // Quits under way: their rows show busy until a list taken after they settled says what is left.
   const endings = useRef<ReadonlyArray<Ending>>([]);
   const [ending, setEnding] = useState<ReadonlySet<string>>(() => new Set());
@@ -126,7 +130,7 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
   }, []);
   const receive = useCallback(
     (next: ProcessesSnapshot) => {
-      setSnapshot(next);
+      latest.set(next);
       const due = endings.current.filter((entry) => entry.from !== null && next.at >= entry.from);
       if (due.length === 0) return;
       track(endings.current.filter((entry) => !due.includes(entry)));
@@ -135,7 +139,7 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
         toast.show(result.text, result.bad ? { tone: "bad" } : {});
       }
     },
-    [track],
+    [latest, track],
   );
   // Leaving the screen ends the list, so a quit still settling is confirmed as sent: nothing can say what is left.
   const watch = useCallback(() => {
@@ -203,20 +207,20 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
       ) : list.length === 0 ? (
         <Empty icon="checkCircle" title="Nothing running" />
       ) : (
-        <Section title="Running" meta={totals === undefined ? undefined : usage(totals, cores)}>
+        <Section title="Running" meta={totals === undefined ? undefined : usageLine(totals, cores, sortBy)}>
           {list.map((program) => (
             <Row
               key={program.name}
               icon={GROUP[group].icon}
               title={program.name}
               detail={[program.count === 1 ? "1 process" : `${String(program.count)} processes`, program.paused.length > 0 ? "paused" : null, program.slowed.length > 0 ? "slowed" : null].filter((part) => part !== null).join(" · ")}
-              trailing={{ kind: "value", text: usage(program, cores), tone: "text2", more: true }}
+              trailing={{ kind: "value", ...usage(program, cores, sortBy), more: true }}
               busy={ending.has(program.name) || orders.some((entry) => entry.name === program.name)}
               onPress={() =>
                 sheet.open(
-                  programSheet(program, group, {
-                    onEnd: (action) => end(program, action),
-                    onCalm: (action) => calm(program.name, targetsOf(program, action), action),
+                  programSheet(program.name, group, sortBy, latest, {
+                    onEnd: end,
+                    onCalm: (current, action) => calm(current.name, targetsOf(current, action), action),
                     onShow: () => navigation.navigate("Apps", { query: program.name }),
                   }),
                 )
@@ -237,28 +241,45 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
 /** "3 node processes" or "node": how the sheet, its confirms and toasts name the `count` processes they act on. */
 const named = (name: string, count: number): string => (count === 1 ? name : `${String(count)} ${name} processes`);
 
-/** Closes the sheet, then asks with a native alert before something that can lose work. */
-const confirm = (title: string, message: string, action: string, onConfirm: () => void) => {
-  sheet.close();
+/** Asks with a native alert before something that can lose work. The sheet stays under it; only confirming closes it. */
+const confirm = (title: string, message: string, action: string, onConfirm: () => void) =>
   Alert.alert(title, message, [
     { text: "Cancel", style: "cancel" },
-    { text: action, style: "destructive", onPress: onConfirm },
+    {
+      text: action,
+      style: "destructive",
+      onPress: () => {
+        sheet.close();
+        onConfirm();
+      },
+    },
   ]);
-};
 
-type SheetActions = { readonly onEnd: (action: EndAction) => void; readonly onCalm: (action: Calm) => void; readonly onShow: () => void };
+type SheetActions = { readonly onEnd: (program: Program, action: EndAction) => void; readonly onCalm: (program: Program, action: Calm) => void; readonly onShow: () => void };
 
 /**
  * Every process of one program at once: Pause all, or Resume all when any is paused; Slow all down, or Normal priority
  * for all when any is slowed (`onCalm`, each undone from its toast); Quit all and Force quit all (`onEnd`, asked
  * first); and Show in Apps. Pausing and slowing need the operate scope, quitting the destructive one; none of them
  * touches System processes. While the Mac isn't live the title says "Needs your Mac" and the orders are greyed.
+ * The program is read from the group's latest list on every render, so its counts and Pause or Resume stay current;
+ * once it's no longer listed the sheet says so and offers nothing.
  */
-function programSheet(program: Program, group: ProcessGroupId, { onEnd, onCalm, onShow }: SheetActions) {
+function programSheet(name: string, group: ProcessGroupId, sortBy: SortBy, latest: Store<ProcessesSnapshot | null>, { onEnd, onCalm, onShow }: SheetActions) {
   return function ProgramSheet() {
     const access = useAccess();
     const theme = useTheme();
     const live = useLive();
+    const snapshot = useStore(latest);
+    const program = snapshot === null ? undefined : programs(snapshot, group, sortBy).find((entry) => entry.name === name);
+    if (program === undefined) {
+      return (
+        <>
+          <SheetTitle title={name} detail="No longer in your Mac's list" />
+          <SheetCancel />
+        </>
+      );
+    }
     const canCalm = access.operate && group !== "protected";
     const canEnd = access.destructive && group !== "protected";
     const one = program.count === 1;
@@ -270,13 +291,13 @@ function programSheet(program: Program, group: ProcessGroupId, { onEnd, onCalm, 
     };
     const calm = (action: Calm) => {
       sheet.close();
-      onCalm(action);
+      onCalm(program, action);
     };
     return (
       <>
         <SheetTitle title={program.name} detail={!live ? "Needs your Mac" : one ? "1 process" : `${String(program.count)} processes`} />
-        {group === "protected" ? <Note>macOS needs these. Vitals does not quit them.</Note> : null}
-        {group !== "protected" && !access.destructive ? <Note>Quitting is off for this phone. Turn it on in Vitals on the Mac.</Note> : null}
+        {group === "protected" ? <Note>macOS needs these. Vitals doesn't quit them.</Note> : null}
+        {group !== "protected" && !access.destructive ? <Note>Quitting is off for this phone. Turn it on in Vitals on your Mac.</Note> : null}
         <List>
           {canCalm && paused > 0 ? <Row icon="play" title={paused === 1 ? "Resume" : `Resume all ${String(paused)}`} detail={paused === 1 ? "Picks up where it stopped" : "Picks up where they stopped"} disabled={!live} onPress={() => calm("resume")} /> : null}
           {canCalm && paused === 0 ? <Row icon="pause" title={one ? "Pause" : `Pause all ${String(program.count)}`} detail={one ? "Freezes it. Resume any time." : "Freezes them. Resume any time."} disabled={!live} onPress={() => calm("pause")} /> : null}
@@ -288,7 +309,7 @@ function programSheet(program: Program, group: ProcessGroupId, { onEnd, onCalm, 
               title={one ? "Quit" : `Quit all ${String(program.count)}`}
               detail={one ? "Lets it save and close" : "Lets each save and close"}
               disabled={!live}
-              onPress={() => confirm(`Quit ${named(program.name, program.count)}?`, one ? "It gets the chance to save and close." : "Each gets the chance to save and close.", "Quit", () => onEnd("terminate"))}
+              onPress={() => confirm(`Quit ${named(program.name, program.count)}?`, one ? "It gets the chance to save and close." : "Each gets the chance to save and close.", "Quit", () => onEnd(program, "terminate"))}
             />
           ) : null}
           {canEnd ? (
@@ -299,7 +320,7 @@ function programSheet(program: Program, group: ProcessGroupId, { onEnd, onCalm, 
               titleTone="error"
               detail="Stops at once. Unsaved work is lost."
               disabled={!live}
-              onPress={() => confirm(`Force quit ${named(program.name, program.count)}?`, one ? "It stops at once. Unsaved work is lost." : "They stop at once. Unsaved work is lost.", "Force quit", () => onEnd("kill"))}
+              onPress={() => confirm(`Force quit ${named(program.name, program.count)}?`, one ? "It stops at once. Unsaved work is lost." : "They stop at once. Unsaved work is lost.", "Force quit", () => onEnd(program, "kill"))}
             />
           ) : null}
           <Row icon="appWindow" title="Show in Apps" trailing={{ kind: "chevron" }} onPress={show} />

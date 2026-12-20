@@ -11,7 +11,8 @@ import { useStore } from "@vitals/app/state/useStore.ts";
 import type { Alert } from "@vitals/contracts";
 import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
-import { useSignal } from "@vitals/app/state/useVitals.ts";
+import { useConnection } from "@vitals/app/state/useVitals.ts";
+import type { ConnectionState } from "@vitals/client-runtime";
 import { onAlertOpen } from "@vitals/app/notifications/alerts.ts";
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
@@ -182,7 +183,7 @@ function AlertsNavigator() {
   return (
     <AlertsStack.Navigator screenOptions={native}>
       <AlertsStack.Screen name="Alerts" component={AlertsScreen} options={{ title: "Alerts" }} />
-      <AlertsStack.Screen name="Calmed" component={CalmedScreen} options={{ title: "Calmed", headerLargeTitle: false }} />
+      <AlertsStack.Screen name="Calmed" component={CalmedScreen} options={{ title: "Paused and slowed", headerLargeTitle: false }} />
       <AlertsStack.Screen name="Group" component={GroupScreen} options={({ route }) => ({ title: groupTitle(route.params.group), headerLargeTitle: false })} />
       <AlertsStack.Screen name="AlertRules" component={AlertRulesScreen} options={{ title: "Alert rules", headerLargeTitle: false }} />
       <AlertsStack.Screen name="Apps" component={AppsScreen} options={{ title: "Apps", headerLargeTitle: false }} />
@@ -235,17 +236,49 @@ function useRemoteToasts() {
  */
 const alertBadge = (alerts: ReadonlyArray<Alert>): Pick<NativeBottomTabNavigationOptions, "tabBarBadge"> => (alerts.length === 0 ? {} : { tabBarBadge: alerts.length });
 
+/** The reach notice's away rule (`Reach.tsx`): this many failed tries, and this long without a reading. */
+const AWAY_AFTER = 4;
+const AWAY_MS = 60_000;
+
+/** Failed tries in a row while reconnecting; 0 while connected or on a first try. Removed or out of step never comes back by itself, so it counts as away at once. */
+const failedTries = (state: ConnectionState): number => {
+  switch (state._tag) {
+    case "Backoff": return state.attempt;
+    case "Connecting": return state.attempt - 1;
+    case "Revoked":
+    case "Incompatible": return AWAY_AFTER;
+    default: return 0;
+  }
+};
+
+/**
+ * True once the Mac reads as away by the reach notice's rule, so a short drop never hides what's open. No clock
+ * ticks: a timer marks the last reading as a minute old, and only while tries are failing.
+ */
+const useAway = (): boolean => {
+  const failed = useConnection(failedTries);
+  const at = useStore(useRemote().live.readingAt);
+  const trying = failed >= AWAY_AFTER;
+  const [stale, setStale] = useState<number | null>(null);
+  useEffect(() => {
+    if (!trying || at === null) return;
+    const timer = setTimeout(() => setStale(at), Math.max(0, at + AWAY_MS - Date.now()));
+    return () => clearTimeout(timer);
+  }, [trying, at]);
+  return trying && (at === null || stale === at);
+};
+
 function ShellTabs() {
   const theme = useTheme();
   const alerts = useStore(useRemote().events.alerts);
-  // While the Mac can't be reached its alerts are only last known, so the badge doesn't claim one is open.
-  const signal = useSignal();
+  // Once the Mac is away its alerts are only last known, so the badge doesn't claim one is open.
+  const away = useAway();
   const update = useUpdateStatus();
   return (
     <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: theme.brandText, tabBarInactiveTintColor: theme.text2, tabBarStyle: { backgroundColor: theme.bg }, tabBarLabelVisibilityMode: "labeled" }}>
       <Tabs.Screen name="MacTab" component={MacNavigator} options={{ title: "Mac", tabBarIcon: TAB_ICONS.MacTab }} />
       <Tabs.Screen name="FilesTab" component={FilesNavigator} options={{ title: "Files", tabBarIcon: TAB_ICONS.FilesTab }} />
-      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...alertBadge(signal ? alerts : []) }} />
+      <Tabs.Screen name="AlertsTab" component={AlertsNavigator} options={{ title: "Alerts", tabBarIcon: TAB_ICONS.AlertsTab, ...alertBadge(away ? [] : alerts) }} />
       <Tabs.Screen name="SettingsTab" component={SettingsNavigator} options={{ title: "Settings", tabBarIcon: TAB_ICONS.SettingsTab, ...(update.waiting ? { tabBarBadge: " " } : {}) }} />
     </Tabs.Navigator>
   );
