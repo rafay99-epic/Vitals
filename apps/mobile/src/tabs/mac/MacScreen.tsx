@@ -14,6 +14,7 @@ import { formatClock } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
 import { useEffect, useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import type { IconName } from "../../kit/Icon.tsx";
 import { Banner, Grid, HeaderIcon, List, Notice, Notices, Row, Screen, Section, Segmented, StatusLine, type StatusTone, Tile } from "../../kit/parts.tsx";
@@ -135,7 +136,12 @@ function Mini({ def, freshness, onOpen }: { readonly def: MiniDef; readonly fres
   const label = useLastReading(def.label);
   const text = shows(freshness) && reading.value !== "--" ? `${reading.value}${reading.unit === "" ? "" : ` ${reading.unit}`}` : "--";
   const live = freshness.kind === "live";
-  return <Row icon={def.icon} iconTone={live ? theme.chart[def.accent] : theme.text3} title={label} titleTone={live ? "text" : "textStale"} trailing={{ kind: "value", text, tone: live ? "text" : "textStale" }} accessibilityLabel={readingLabel(label, text)} onPress={() => onOpen(def)} />;
+  // Going live again, or stale, fades the row in once, as the tiles above do.
+  return (
+    <Animated.View key={live ? "live" : "kept"} entering={FadeIn.duration(180)}>
+      <Row icon={def.icon} iconTone={live ? theme.chart[def.accent] : theme.text3} title={label} titleTone={live ? "text" : "textStale"} trailing={{ kind: "value", text, tone: live ? "text" : "textStale" }} accessibilityLabel={readingLabel(label, text)} onPress={() => onOpen(def)} />
+    </Animated.View>
+  );
 }
 
 const HOUR = 3_600_000;
@@ -211,7 +217,7 @@ function KeepAwake({ live }: { readonly live: boolean }) {
         return ok;
       });
     }
-    return send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "The Mac's screen stays on" : "The Mac's screen can turn off");
+    return send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "Your Mac's screen stays on" : "Your Mac's screen can turn off");
   };
   // Until the Mac answers there is nothing honest to show: no "Off", no selected option, no screen switch.
   const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until !== null ? `Until ${formatClock(state.until)}` : state.whileProcess !== null ? untilQuits(state.whileProcess, process) : "Until you stop it";
@@ -221,7 +227,7 @@ function KeepAwake({ live }: { readonly live: boolean }) {
       <Row
         icon="sun"
         title="Keep the screen on"
-        detail={!live ? undefined : state === null ? "Your Mac hasn't reported this yet" : state.active ? undefined : "Also keeps the Mac awake for 1 hour"}
+        detail={!live ? undefined : state === null ? "Your Mac hasn't reported this yet" : state.active ? undefined : "Also keeps your Mac awake for 1 hour"}
         disabled={!live || !access.operate || state === null}
         trailing={{ kind: "switch", on: screen, onChange: keepScreen, onRevert: unreported }}
       />
@@ -280,7 +286,7 @@ function PowerRows({ onSent }: { readonly onSent?: () => void }) {
     <List>
       <Row icon="power" iconTone={theme.error} title="Shut down" titleTone="error" disabled={off} busy={busy === "ShutDown"} onPress={() => confirm("ShutDown")} />
       <Row icon="arrowClockwise" title="Restart" disabled={off} busy={busy === "Restart"} onPress={() => confirm("Restart")} />
-      <Row icon="signOut" title="Log out of Mac" disabled={off} busy={busy === "LogOut"} onPress={() => confirm("LogOut")} />
+      <Row icon="signOut" title="Log out" disabled={off} busy={busy === "LogOut"} onPress={() => confirm("LogOut")} />
     </List>
   );
 }
@@ -335,9 +341,9 @@ function Control({ live }: { readonly live: boolean }) {
         title="Mute"
         detail={live && unheard ? "Your Mac hasn't reported its sound" : undefined}
         disabled={!live || !access.operate || unheard}
-        trailing={{ kind: "switch", on: muted, onChange: (next) => send(remote, { _tag: "SetMuted", muted: next }, next ? "Mac muted" : "Mac unmuted"), onRevert: unreported }}
+        trailing={{ kind: "switch", on: muted, onChange: (next) => send(remote, { _tag: "SetMuted", muted: next }, next ? "Your Mac is muted" : "Your Mac is unmuted"), onRevert: unreported }}
       />
-      <Row icon="speakerHigh" title="Play a sound on the Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
+      <Row icon="speakerHigh" title="Play a sound on your Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
       <Row icon="link" title="Open a link" disabled={!live || !access.operate} onPress={() => sheet.open(LinkSheet)} />
     </Section>
   );
@@ -408,7 +414,7 @@ function Attention() {
         detail="Vitals on it was reset or reinstalled."
         action="Pair again"
         onAction={() =>
-          Alert.alert(`Pair again with ${reset}?`, "This phone forgets the old pairing, then you pick the Mac on the next screen.", [
+          Alert.alert(`Pair again with ${reset}?`, "This phone forgets the old pairing, then you pick your Mac on the next screen.", [
             { text: "Cancel", style: "cancel" },
             { text: "Pair again", onPress: () => void sessions.forget() },
           ])

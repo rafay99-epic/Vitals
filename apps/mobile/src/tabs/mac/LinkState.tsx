@@ -32,7 +32,7 @@ function OutOfStep({ who, macProtocol }: { readonly who: string; readonly macPro
       />
       <Button label="Get Vitals for Mac" onPress={() => void Linking.openURL(SITE_URL)} />
       <Button label="Try again" type="secondary" onPress={() => remote.connection.wake("manual")} />
-      <Note>{side === "mac" ? "On the Mac, open Vitals, then Settings and Check for Updates." : "On the Mac, open Vitals, then Settings and Check for Updates. Update this app from the App Store or Google Play."}</Note>
+      <Note>{side === "mac" ? "On your Mac, open Vitals, then Settings and Check for Updates." : "On your Mac, open Vitals, then Settings and Check for Updates. Update this app from the App Store or Google Play."}</Note>
       <Section>
         <Row icon="deviceMobile" title="This app" trailing={{ kind: "value", text: CLIENT_VERSION }} />
         <Row icon={macIcon(mac)} title="Vitals on the Mac" trailing={{ kind: "value", text: side === "mac" ? "Needs an update" : "Unknown", tone: "warning" }} />

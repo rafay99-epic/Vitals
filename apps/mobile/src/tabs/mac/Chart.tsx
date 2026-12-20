@@ -95,7 +95,6 @@ const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, f
   return { band: band.build(), line: line.build(), pair: second.build(), peak };
 };
 
-const PEAK_HEIGHT = 18;
 const CHART_HEIGHT = 140;
 
 /** The hairlines a history chart sits on, drawn with plain views so a placeholder needs no canvas. */
@@ -123,8 +122,7 @@ export function ChartPlaceholder({ label, message }: { readonly label: string; r
   const spoken = message === undefined ? label : [message.title, message.detail].filter((part) => part !== undefined).join(". ");
   return (
     <View accessible={message?.action === undefined} accessibilityLabel={message?.action === undefined ? spoken : undefined}>
-      <View style={{ height: PEAK_HEIGHT }} />
-      <View style={{ height: CHART_HEIGHT, marginTop: 6 }}>
+      <View style={{ height: CHART_HEIGHT }}>
         {message === undefined ? (
           <GridLines />
         ) : (
@@ -175,8 +173,8 @@ export const useSettled = (): boolean => {
 };
 
 /**
- * History as a min/max band with the average on top, the peak above it on the left, the scale's ends on the right,
- * time along the bottom. Screen readers hear one summary: `name` ("CPU, last hour"), the peak and the scale.
+ * History as a min/max band with the average on top, time along the bottom, and two labels at the right edge: the
+ * scale's floor at the bottom and, at the top, the peak ("Peak 90%") in place of the scale's top when one shows. Screen readers hear one summary: `name` ("CPU, last hour"), the peak and the scale.
  * The band and line fade in once `settled` (see `useSettled`), and again whenever `range` changes; `dim` eases the
  * last chart to 0.4 (160 ms) while the next loads.
  */
@@ -228,8 +226,7 @@ export function HistoryChart({
   const summary = [name, shapes.peak === null ? null : `peak ${format(shapes.peak.max)}`, `${format(floor)} to ${format(top)}`].filter((part) => part !== null).join(", ");
   return (
     <Animated.View accessible accessibilityRole="image" accessibilityLabel={summary} style={dimmed}>
-      <View style={{ height: PEAK_HEIGHT }}>{peak === null ? null : <Txt variant="caption" tone="text2" tabular lines={1}>{`Peak ${format(peak.max)}`}</Txt>}</View>
-      <View style={{ height, marginTop: 6 }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
+      <View style={{ height }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
         <GridLines />
         {width === 0 || !settled ? null : (
           <Animated.View key={range} entering={FadeIn.duration(180)}>
@@ -241,7 +238,7 @@ export function HistoryChart({
           </Animated.View>
         )}
         <View style={[styles.scale, { top: 0, backgroundColor: theme.bg }]}>
-          <Txt variant="caption" tone="text3" tabular>{format(top)}</Txt>
+          {peak === null ? <Txt variant="caption" tone="text3" tabular>{format(top)}</Txt> : <Txt variant="caption" tone="text2" tabular lines={1}>{`Peak ${format(peak.max)}`}</Txt>}
         </View>
         <View style={[styles.scale, { bottom: 0, backgroundColor: theme.bg }]}>
           <Txt variant="caption" tone="text3" tabular>{format(floor)}</Txt>

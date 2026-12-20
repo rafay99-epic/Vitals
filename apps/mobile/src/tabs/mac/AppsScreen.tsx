@@ -6,9 +6,13 @@ import { useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import { freshnessOf } from "@vitals/app/state/vitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
 import { useCallback, useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
 
+import { Icon } from "../../kit/Icon.tsx";
 import { Banner, Empty, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
+import { Txt } from "../../kit/Text.tsx";
+import { useTheme } from "../../kit/theme.ts";
 import { useCores } from "../../lib/remote.ts";
 import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
@@ -108,10 +112,27 @@ const repeatedNames = (list: ReadonlyArray<Item>): ReadonlySet<string> => {
 const keyOf = (item: Item): string | null => (item.kind === "app" ? orderKey(item.app.pid, item.row?.startTimeMs ?? null) : item.kind === "process" ? orderKey(item.row.pid, item.row.startTimeMs) : null);
 
 /**
- * One row of the table: the name, what it is or its state under it, and its usage on the right. It opens its sheet,
- * and shows busy while an order sent from that sheet is on its way.
+ * A live row's usage: the other metric first in grey, the sorted one last in full text, so the column the list is
+ * sorted by runs down the right edge. Dots say the row opens a sheet.
  */
-function ItemRow({ item, disabled, started, cores }: { readonly item: Item; readonly disabled: boolean; readonly started: string | null; readonly cores: number }) {
+function UsageValue({ other, sorted }: { readonly other: string; readonly sorted: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.usage}>
+      <Txt tone="text3" tabular lines={1}>
+        {`${other} · `}
+        <Txt tabular>{sorted}</Txt>
+      </Txt>
+      <Icon name="dotsThree" size={22} color={theme.text2} />
+    </View>
+  );
+}
+
+/**
+ * One row of the table: the name, what it is or its state under it, and its usage on the right (in grey while the
+ * list is kept). It opens its sheet, and shows busy while an order sent from that sheet is on its way.
+ */
+function ItemRow({ item, disabled, started, cores, sortBy }: { readonly item: Item; readonly disabled: boolean; readonly started: string | null; readonly cores: number; readonly sortBy: SortBy }) {
   const row = item.row;
   const sending = useStore(inFlight);
   const key = keyOf(item);
@@ -124,13 +145,14 @@ function ItemRow({ item, disabled, started, cores }: { readonly item: Item; read
   const parts = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : null, started, ...tags].filter((part) => part !== null);
   // "started 2 h ago" reads lowercase after a middot and takes a capital when it leads the line.
   const line = parts.join(" · ");
+  const spent = row === null ? null : usage(row, cores, sortBy);
   const open = () => sheet.open(item.kind === "app" ? appSheet(item.app, item.row, started) : item.kind === "emulator" ? emulatorSheet(item.emulator) : processSheet(item.row, item.emulator, started));
   return (
     <Row
       title={item.name}
       detail={line === "" ? undefined : `${line.charAt(0).toUpperCase()}${line.slice(1)}`}
       detailTone={row?.paused === true && !disabled ? "warning" : "text3"}
-      trailing={row === null ? { kind: "more" } : { kind: "value", text: usage(row, cores), tone: disabled ? "textStale" : "text2", more: true }}
+      trailing={spent === null ? { kind: "more" } : disabled ? { kind: "value", text: `${spent.other} · ${spent.sorted}`, tone: "textStale", more: true } : { kind: "custom", node: <UsageValue other={spent.other} sorted={spent.sorted} /> }}
       onPress={open}
       disabled={disabled}
       busy={key !== null && sending.has(key)}
@@ -286,7 +308,7 @@ export function AppsScreen() {
             onAction={() => setExpanded(new Set([...expanded, group.key]))}
           >
             {rows.map((item) => (
-              <ItemRow key={item.key} item={item} disabled={!signal} cores={cores} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
+              <ItemRow key={item.key} item={item} disabled={!signal} cores={cores} sortBy={sortBy} started={item.row !== null && repeated.has(item.name) ? `started ${sizedAgo(item.row.startTimeMs, now)}` : null} />
             ))}
           </Section>
         );
@@ -294,3 +316,8 @@ export function AppsScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  // The row's own 14 dp gap between a value and its dots.
+  usage: { flexDirection: "row", alignItems: "center", gap: 14 },
+});

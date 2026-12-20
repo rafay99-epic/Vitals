@@ -2,7 +2,7 @@ import { CHANNELS } from "@vitals/app/features/chart/channels.ts";
 import { LABELS, type Range, type Status, useHistory } from "@vitals/app/features/chart/History.tsx";
 import type { Channel } from "@vitals/ui";
 import { useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Segmented } from "../../kit/parts.tsx";
 import { ChartPlaceholder, HistoryChart, useSettled } from "./Chart.tsx";
@@ -31,7 +31,10 @@ export function History({ channel }: { readonly channel: Channel }) {
   if (status._tag === "offline") return null;
   return (
     <View style={{ gap: 12 }}>
-      <Segmented options={RANGES} value={range} onChange={setRange} />
+      {/* The trace above already pads 8 under itself and the screen gaps 8, so the picker drops its own top margin: 16 dp under every trace. */}
+      <View style={styles.picker}>
+        <Segmented options={RANGES} value={range} onChange={setRange} />
+      </View>
       <Body channel={channel} status={status} shown={shown} settled={settled} onRetry={retry} />
     </View>
   );
@@ -61,3 +64,8 @@ function Body({ channel, status, shown, settled, onRetry }: { readonly channel: 
     />
   );
 }
+
+const styles = StyleSheet.create({
+  // Cancels the Segmented's 8 dp top margin.
+  picker: { marginTop: -8 },
+});

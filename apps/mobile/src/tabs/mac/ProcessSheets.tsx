@@ -16,10 +16,15 @@ const act = (row: ProcessRow, action: ProcessActionKind): Command => ({
   actions: [{ target: { pid: row.pid, startTimeMs: row.startTimeMs }, action }],
 });
 
-/** "4% CPU · 1.2 GB" for a process row, its CPU as a share of the whole Mac's `cores`. */
-export const usage = (row: ProcessRow, cores: number): string => {
+/**
+ * A process row's usage, its CPU as a share of the whole Mac's `cores`, split so the metric the list is sorted by
+ * comes last and sits on the right edge: by CPU "1.2 GB" then "4% CPU", by memory "4% CPU" then "1.2 GB".
+ */
+export const usage = (row: ProcessRow, cores: number, sortBy: "cpu" | "memory"): { readonly other: string; readonly sorted: string } => {
   const memory = bytes(row.memoryBytes);
-  return `${formatCpuShare(row.cpuPercent, cores)} CPU · ${memory.value} ${memory.unit}`;
+  const cpu = `${formatCpuShare(row.cpuPercent, cores)} CPU`;
+  const size = `${memory.value} ${memory.unit}`;
+  return sortBy === "cpu" ? { other: size, sorted: cpu } : { other: cpu, sorted: size };
 };
 
 /**
@@ -71,8 +76,9 @@ const confirm = (title: string, message: string, action: string, onConfirm: () =
 };
 
 /**
- * Actions for one process. Reversible ones are taps with Undo; ending it asks first. `started` tells apart processes
- * of one name. The title leaves out usage: the sheet is a snapshot, and a number that never moves would mislead.
+ * Actions for one process: pause, slow down, then the endings, and keeping the Mac awake for it last. Reversible
+ * ones are taps with Undo; ending it asks first. `started` tells apart processes of one name. The title leaves out
+ * usage: the sheet is a snapshot, and a number that never moves would mislead.
  */
 export function processSheet(row: ProcessRow, emulator: Emulator | null, started: string | null) {
   return function ProcessSheet() {
@@ -103,21 +109,6 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
               <Row icon="hourglassMedium" title="Slow it down" disabled={!live} detail="Lets other apps go first" onPress={() => run(act(row, "throttle"), `${row.name} slowed down`, { command: act(row, "unthrottle"), done: `${row.name} back to normal` })} />
             )
           ) : null}
-          {row.group !== "protected" && access.operate ? (
-            <Row
-              icon="coffee"
-              title="Keep Mac awake"
-              detail={`Until ${row.name} quits`}
-              disabled={!live}
-              onPress={() => {
-                const target = { pid: row.pid, startTimeMs: row.startTimeMs };
-                sheet.close();
-                void send(remote, { _tag: "KeepAwake", until: null, display: false, whileProcess: target }, `Keeping your Mac awake until ${row.name} quits`, { command: { _tag: "AllowSleep" }, done: "Your Mac can sleep again" }).then((ok) => {
-                  if (ok) awakeFor.set({ ...target, name: row.name });
-                });
-              }}
-            />
-          ) : null}
           {canEnd && emulator !== null ? (
             <Row
               icon="stop"
@@ -133,6 +124,21 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
           ) : null}
           {canEnd ? (
             <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." disabled={!live} onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force quit", () => fire(act(row, "kill"), `${row.name} force quit`))} />
+          ) : null}
+          {row.group !== "protected" && access.operate ? (
+            <Row
+              icon="coffee"
+              title="Keep your Mac awake"
+              detail={`Until ${row.name} quits`}
+              disabled={!live}
+              onPress={() => {
+                const target = { pid: row.pid, startTimeMs: row.startTimeMs };
+                sheet.close();
+                void send(remote, { _tag: "KeepAwake", until: null, display: false, whileProcess: target }, `Keeping your Mac awake until ${row.name} quits`, { command: { _tag: "AllowSleep" }, done: "Your Mac can sleep again" }).then((ok) => {
+                  if (ok) awakeFor.set({ ...target, name: row.name });
+                });
+              }}
+            />
           ) : null}
         </List>
         <SheetCancel />

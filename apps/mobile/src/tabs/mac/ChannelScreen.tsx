@@ -24,7 +24,8 @@ const isChannel = (value: string): value is Channel => Object.keys(CHANNELS).inc
 
 const NO_PAIR = (): Reading => ({ value: "", unit: "" });
 
-const TRACE_HEIGHT = 64;
+/** The live trace's box: 64 dp, or 40 for readings that barely move (Power, GPU), so a flat line doesn't float in a tall gap. */
+const traceHeight = (channel: Channel): number => (channel === "drip" || channel === "eeg" ? 40 : 64);
 
 /** Detail for one reading, keyed by channel so a new reading never inherits scroll or range. A deep link can name an unknown one, which says so. */
 export function ChannelScreen({ route, navigation }: Props) {
@@ -75,7 +76,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
         <>
           {caption}
           <View style={{ paddingVertical: 8 }}>
-            <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={TRACE_HEIGHT} flat={waiting} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: hue, pair: pairColor(theme, channel), head: hue, mute: theme.textDisabled }} />
+            <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={traceHeight(channel)} flat={waiting} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: hue, pair: pairColor(theme, channel), head: hue, mute: theme.textDisabled }} />
           </View>
         </>
       ) : (

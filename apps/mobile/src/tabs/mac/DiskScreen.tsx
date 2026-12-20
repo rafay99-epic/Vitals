@@ -146,7 +146,7 @@ const speedStats = (read: Reading, write: Reading, shown: boolean): ReadonlyArra
  */
 const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolean, now: number): string | null => {
   if (!signal || !reachable) return null;
-  if (report === null) return "Reading folder sizes";
+  if (report === null) return "Loading folder sizes";
   if (report.sizing !== null) return "Sizing your folders";
   if (report.sizedAt === null) return "Folder sizes show here after the first sizing.";
   return `Sized ${sizedAgo(report.sizedAt, now)}`;
@@ -202,7 +202,7 @@ export function DiskScreen({ navigation }: Props) {
           </KeptReading>
         </>
       )}
-      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Folder sizes didn't arrive" detail="The Mac is connected but hasn't sent them yet." action="Try again" onAction={retry} busy={asking} /> : null}
+      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Folder sizes didn't load" detail="Connected, but your Mac didn't send them." action="Try again" onAction={retry} busy={asking} /> : null}
       {line === null ? null : (
         <View style={styles.between}>
           <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{line}</Txt>
