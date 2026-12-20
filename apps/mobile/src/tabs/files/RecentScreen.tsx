@@ -8,12 +8,12 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { Empty } from "../../kit/parts.tsx";
+import { Empty, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { FRESH_MS, RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
 import type { FilesStackParams } from "../../navigation.ts";
-import { EntryLine, EntryRow, Ghost, isGallery, KIND_TITLE, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection, whereOf } from "./FsRows.tsx";
+import { EntryLine, EntryRow, isGallery, KIND_TITLE, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection, whereOf } from "./FsRows.tsx";
 import { fileSheet, saveFiles } from "./FsSheets.tsx";
 import { Reach } from "../../Reach.tsx";
 
@@ -52,6 +52,7 @@ export function RecentScreen({ navigation, route }: Props) {
   const [paged, setPaged] = useState<Paged>(() => remembered(key));
   const selection = useSelection();
   const [settled, setSettled] = useState(false);
+  const [round, setRound] = useState(0);
 
   const loadFirst = useCallback((live: () => boolean) => {
     const kinds: ReadonlyArray<FsRecentKind> = kind === "images" ? ["screenshots", "photos"] : [kind];
@@ -79,6 +80,7 @@ export function RecentScreen({ navigation, route }: Props) {
   }, [loadFirst]);
 
   const retry = () => {
+    setRound((current) => current + 1);
     setSettled(false);
     setPaged(remembered(key));
     loadFirst(() => true);
@@ -119,7 +121,7 @@ export function RecentScreen({ navigation, route }: Props) {
   const rows = rowsOf(entries, gallery ? COLUMNS : 1);
   const size = Math.floor((width - EDGE * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
   const empty = {
-    loading: <Ghost gallery={gallery} size={size} gap={GAP} />,
+    loading: <Waiting key={round} onRetry={retry} />,
     failed: <Empty icon="warningCircle" title={`Can't see ${whereOf(source)}`} detail={paged._tag === "failed" ? paged.message : undefined} action="Try again" onAction={retry} />,
     loaded: <Empty icon={gallery ? "image" : "fileText"} title="Nothing yet" />,
   }[paged._tag];
@@ -133,14 +135,14 @@ export function RecentScreen({ navigation, route }: Props) {
         gallery ? (
           <Animated.View style={[styles.gridRow, { height: size }, fade]}>
             {item.map((entry) => (
-              <PhotoTile key={entry.path} entry={entry} device={source.device} size={size} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
+              <PhotoTile key={entry.path} entry={entry} device={source.device} size={size} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onMore={showSheet} />
             ))}
           </Animated.View>
         ) : (
           <Animated.View style={fade}>
             {index > 0 ? <EntryLine /> : null}
             {item.map((entry) => (
-              <EntryRow key={entry.path} entry={entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
+              <EntryRow key={entry.path} entry={entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onMore={showSheet} />
             ))}
           </Animated.View>
         )

@@ -20,7 +20,7 @@ const LISTS_TRANSFERS: ReadonlySet<string> = new Set(["Files", "Transfers"]);
 const onRouteChange = (listener: () => void): (() => void) => navigationRef.addListener("state", listener);
 const focusedRoute = (): string | null => (navigationRef.isReady() ? (navigationRef.getCurrentRoute()?.name ?? null) : null);
 
-/** The newest transfer above the tabs: what, how far, pause or resume, stop. Tapping opens its sheet, like its row does. */
+/** The newest transfer above the tabs: what, how far, Try again or pause/resume, stop. Tapping opens its sheet, like its row does. */
 export function TransferBar() {
   const remote = useRemote();
   const me = remote.credentials.deviceId;
@@ -51,7 +51,7 @@ function Offer({ drop }: { readonly drop: Drop }) {
           <Txt variant="label">Decline</Txt>
         </Pressable>
         <Pressable onPress={() => void remote.drops.accept(drop.id)} accessibilityRole="button" hitSlop={SLOP} style={[styles.pill, { backgroundColor: theme.brand }]}>
-          <Txt variant="label" style={{ color: "#000000" }}>Accept</Txt>
+          <Txt variant="label" style={{ color: theme.onBrand }}>Accept</Txt>
         </Pressable>
       </View>
     </View>
@@ -67,7 +67,7 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
   const paused = drop.state === "paused";
   const canPause = online && (drop.state === "running" || paused);
   const stopped = isStopped(drop, live, online);
-  const title = `${outgoing ? "Sending" : "Getting"} ${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`;
+  const title = `${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`;
   const value = live === null || live.total === 0 ? 0 : live.done / live.total;
   const failed = live?.failed === true;
   const tint = failed ? theme.error : !online ? theme.text3 : stopped ? theme.warning : theme.brand;
@@ -79,7 +79,11 @@ function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; r
           <Txt variant="label" lines={1} middle>{title}</Txt>
           <Txt variant="caption" tone={lineTone(failed, stopped, online)} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online), online)}</Txt>
         </View>
-        {canPause ? (
+        {failed ? (
+          <Pressable onPress={() => remote.drops.retry(drop.id)} accessibilityRole="button" accessibilityLabel="Try again" hitSlop={SLOP} style={[styles.button, { backgroundColor: theme.surface2 }]}>
+            <Icon name="arrowClockwise" size={16} color={theme.text} />
+          </Pressable>
+        ) : canPause ? (
           <Pressable onPress={() => void remote.drops.pause(drop.id, !paused)} accessibilityRole="button" accessibilityLabel={paused ? "Resume" : "Pause"} hitSlop={SLOP} style={[styles.button, { backgroundColor: theme.surface2 }]}>
             <Icon name={paused ? "play" : "pause"} size={16} color={theme.text} />
           </Pressable>

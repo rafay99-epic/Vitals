@@ -8,9 +8,10 @@ import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Progress } from "../../kit/parts.tsx";
+import { Progress, WIDE_LEAD } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
+import { HELD } from "../../lib/drops.ts";
 
 /** Text-only sends finish in one call, so they get no progress, unless they're waiting for the Mac. */
 const visible = (moving: Moving, progress: TransferProgress): boolean => moving.direction === "down" || progress.total > 0 || progress.phase === "waiting";
@@ -31,9 +32,9 @@ const confirmStop = (moving: Moving) =>
 /** The Mac may clone or zip a file before the first chunk, which can take a while for big folders. */
 const preparing = (moving: Moving, progress: TransferProgress): boolean => moving.direction === "down" && progress.done === 0 && progress.phase === "running";
 
-/** "3.1 of 7.9 MB · 39%", "Preparing on your Mac", "Placing on your Mac" once uploaded, or "Paused · no connection" while the connection is down, like a paused drop. */
+/** "3.1 of 7.9 MB · 39%", "Preparing on your Mac", "Placing on your Mac" once uploaded, or the amount and why it waits while the connection is down, like a held drop. */
 const amountLine = (moving: Moving, progress: TransferProgress): string => {
-  if (progress.phase === "waiting") return "Paused · no connection";
+  if (progress.phase === "waiting") return progress.total > 0 ? `${formatAmount(progress.done, progress.total, false)} · ${HELD}` : HELD;
   if (moving.direction === "up" && progress.phase === "done") return "Placing on your Mac";
   if (preparing(moving, progress)) return "Preparing on your Mac";
   return formatAmount(progress.done, progress.total);
@@ -55,8 +56,10 @@ function Moved({ moving, floating }: { readonly moving: Moving; readonly floatin
   const tint = offline ? theme.text3 : waiting ? theme.warning : theme.brand;
   return (
     <View style={floating ? [styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }] : styles.item} accessibilityRole={floating ? "alert" : undefined}>
-      <View style={styles.top}>
-        <Icon name={moving.direction === "up" ? "arrowUp" : "arrowDown"} size={floating ? 18 : 20} color={tint} />
+      <View style={[styles.top, floating ? null : styles.wideTop]}>
+        <View style={floating ? null : styles.lead}>
+          <Icon name={moving.direction === "up" ? "arrowUp" : "arrowDown"} size={floating ? 18 : 22} color={tint} />
+        </View>
         <View style={styles.grow}>
           <Txt variant="label" lines={1} middle>{moving.transfer.label}</Txt>
           <Txt variant={floating ? "caption" : "footnote"} tone={waiting && !offline ? "warning" : "text3"} lines={1} tabular>{live ? `${amount} · ${route}` : amount}</Txt>
@@ -90,4 +93,6 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 12 },
   grow: { flex: 1, gap: 1 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  wideTop: { gap: 14 },
+  lead: { width: WIDE_LEAD, alignItems: "center" },
 });

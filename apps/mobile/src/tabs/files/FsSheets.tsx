@@ -195,11 +195,11 @@ const pickThen = (picker: () => Promise<Batch | null>) => () => {
 export function SendFromPhoneSheet() {
   return (
     <>
-      <SheetTitle title="Send from this phone" detail="Pick what to send, then where it goes." />
+      <SheetTitle title="Send from this phone" />
       <List>
         <Row icon="image" title="Photos" trailing={{ kind: "chevron" }} onPress={pickThen(pickPhotos)} />
         <Row icon="fileText" title="Files" trailing={{ kind: "chevron" }} onPress={pickThen(pickFiles)} />
-        <Row icon="folderSimple" title="A folder" detail="Keeps its folders" trailing={{ kind: "chevron" }} onPress={pickThen(pickFolder)} />
+        <Row icon="folderSimple" title="A folder" detail="With everything inside it" trailing={{ kind: "chevron" }} onPress={pickThen(pickFolder)} />
       </List>
       <SheetActions>
         <SheetCancel />

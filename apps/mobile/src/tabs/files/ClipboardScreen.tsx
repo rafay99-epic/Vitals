@@ -10,7 +10,7 @@ import { Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Empty, Hairline, Note, Row, Section, TextField } from "../../kit/parts.tsx";
+import { Empty, Hairline, List, Note, Row, Section, TextField, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { autoCopy, setAutoCopy } from "../../lib/autoCopy.ts";
@@ -24,7 +24,7 @@ import { LEAD, LEAD_INSET } from "./FsRows.tsx";
 import { TransferCard } from "./Transfers.tsx";
 import { Reach } from "../../Reach.tsx";
 
-const KIND_ICON: Readonly<Record<ClipKind, IconName>> = { text: "fileText", link: "link", image: "image", file: "fileText", folder: "folderSimple" };
+const KIND_ICON: Readonly<Record<ClipKind, IconName>> = { text: "clipboardText", link: "link", image: "image", file: "fileText", folder: "folderSimple" };
 
 type Filter = "all" | "pinned" | "text" | "link" | "image" | "file";
 
@@ -92,6 +92,7 @@ function PasteRow({ disabled, onText, onImage }: { readonly disabled: boolean; r
         icon="clipboardText"
         title="Paste"
         detail="What this phone copied"
+        wide
         trailing={{
           kind: "custom",
           node: (
@@ -119,7 +120,7 @@ function PasteRow({ disabled, onText, onImage }: { readonly disabled: boolean; r
     if (text.trim() === "") return toast.show("Nothing to paste. Copy something first.");
     onText(text);
   };
-  return <Row icon="clipboardText" title="Paste" detail="What this phone copied" disabled={disabled} onPress={() => void read()} />;
+  return <Row icon="clipboardText" title="Paste" detail="What this phone copied" disabled={disabled} onPress={() => void read()} wide />;
 }
 
 interface ClipSection {
@@ -180,8 +181,8 @@ function PhoneSwitches({ readable, canSend, keepDays }: { readonly readable: boo
   return (
     <>
       <Section title="On this phone">
-        {readable ? <Row icon="arrowDown" title="Copy from Mac to this phone" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} /> : null}
-        {canSend ? <Row icon="arrowUp" title="Copy from this phone to Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} /> : null}
+        {readable ? <Row icon="arrowDown" title="Copy from Mac to this phone" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} wide /> : null}
+        {canSend ? <Row icon="arrowUp" title="Copy from this phone to Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} wide /> : null}
       </Section>
       <Note>{`Only while Vitals is open. ${kept ?? "Pinned clips stay on the Mac until you unpin them."}`}</Note>
     </>
@@ -203,14 +204,14 @@ function Compose({ disabled, onSend }: { readonly disabled: boolean; readonly on
       <View style={styles.grow}>
         <TextField value={draft} onChangeText={setDraft} placeholder="Type something for the Mac" onSubmit={send} />
       </View>
-      <Pressable onPress={send} disabled={!ready} accessibilityRole="button" accessibilityLabel="Send to Mac" accessibilityState={{ disabled: !ready }} style={[styles.send, { backgroundColor: ready ? theme.brand : theme.surface2 }]}>
-        <Icon name="arrowUp" size={20} color={ready ? "#000000" : theme.textDisabled} />
+      <Pressable onPress={send} disabled={!ready} hitSlop={4} accessibilityRole="button" accessibilityLabel="Send to Mac" accessibilityState={{ disabled: !ready }} style={[styles.send, { backgroundColor: ready ? theme.brand : theme.surface2 }]}>
+        <Icon name="arrowUp" size={20} color={ready ? theme.onBrand : theme.textDisabled} />
       </Pressable>
     </View>
   );
 }
 
-/** Files > Clipboard: send to the Mac, browse what it copied, and auto-copy Mac copies here. */
+/** Files > Clipboard: send to the Mac, whether copies move between the two, then what the Mac copied. */
 export function ClipboardScreen() {
   const remote = useRemote();
   const access = useAccess();
@@ -235,18 +236,26 @@ export function ClipboardScreen() {
 
   const match = FILTERS.find((item) => item.key === filter)?.match ?? (() => true);
   const sections = showHistory ? sectionsOf(clips.filter(match), now) : [];
+  // A filter with nothing in it hides, unless it is the one picked, so the list never loses its way back.
+  const chips = FILTERS.map((item) => ({ ...item, count: clips.filter(item.match).length })).filter((item) => item.count > 0 || item.key === filter);
+  const [round, setRound] = useState(0);
+  const retry = () => {
+    setRound((current) => current + 1);
+    remote.connection.wake("manual");
+  };
 
   const history = (): ReactNode => {
     if (clipboardOff) return <Note>Reading the Mac clipboard is off for this phone.</Note>;
     if (!access.clipboard) return null;
     if (supported === false) return <OldMac />;
-    if (enabled === null) return online ? <Row title="Reading the Mac" titleTone="text3" /> : null;
+    if (enabled === null) return online ? <Waiting key={round} label="Reading the Mac" onRetry={retry} /> : <Row title="History comes back with your Mac" titleTone="text3" />;
     if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on the Mac" detail="Turn it on in Vitals on the Mac, under Remote." />;
+    if (clips.length === 0) return null;
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={styles.chipsScroll}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={styles.chipsScroll} contentContainerStyle={styles.chipsContent}>
         <View style={styles.chips}>
-          {FILTERS.map((item) => (
-            <FilterChip key={item.key} label={item.label} count={clips.filter(item.match).length} on={filter === item.key} onPress={() => setFilter(item.key)} />
+          {chips.map((item) => (
+            <FilterChip key={item.key} label={item.label} count={item.count} on={filter === item.key} onPress={() => setFilter(item.key)} />
           ))}
         </View>
       </ScrollView>
@@ -259,13 +268,16 @@ export function ClipboardScreen() {
       <Reach />
       <Section title="Send to Mac">
         <Compose disabled={!canSend} onSend={sendText} />
-        <PasteRow disabled={!canSend} onText={sendText} onImage={(data) => void sendBatch(remote, batchOf([pastedImage(data)], "pasted"), "clipboard")} />
-        <Row icon="image" title="Photos" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickPhotos)} />
-        <Row icon="fileText" title="Files" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickFiles)} />
       </Section>
+      <List>
+        <PasteRow disabled={!canSend} onText={sendText} onImage={(data) => void sendBatch(remote, batchOf([pastedImage(data)], "pasted"), "clipboard")} />
+        <Row icon="image" title="Photos" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickPhotos)} wide />
+        <Row icon="fileText" title="Files" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickFiles)} wide />
+      </List>
       {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note> : null}
       <TransferCard />
-      {historyBody === null ? null : (
+      <PhoneSwitches readable={!clipboardOff && supported !== false} canSend={!watchOnly} keepDays={keepDays} />
+      {historyBody === null && !showHistory ? null : (
         <View style={styles.historyHead}>
           <Txt variant="title" accessibilityRole="header">History</Txt>
         </View>
@@ -291,7 +303,6 @@ export function ClipboardScreen() {
       )}
       ListHeaderComponent={header}
       ListEmptyComponent={showHistory ? <Empty icon="clipboardText" title={clips.length === 0 ? "Nothing copied yet" : "Nothing here"} /> : undefined}
-      ListFooterComponent={<PhoneSwitches readable={!clipboardOff && supported !== false} canSend={!watchOnly} keepDays={keepDays} />}
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -318,7 +329,8 @@ const styles = StyleSheet.create({
   paste: { width: 96, height: 40 },
   historyHead: { paddingTop: 24, paddingBottom: 8 },
   chipsScroll: { marginHorizontal: -16 },
-  chips: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingVertical: 6 },
+  chipsContent: { paddingLeft: 16, paddingRight: 16 },
+  chips: { flexDirection: "row", gap: 8, paddingVertical: 6 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: radius.full },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 16, paddingBottom: 4 },
   oldText: { borderRadius: radius.m, padding: 12 },

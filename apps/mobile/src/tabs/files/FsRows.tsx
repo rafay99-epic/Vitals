@@ -12,7 +12,7 @@ import { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming 
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Hairline, TextAction } from "../../kit/parts.tsx";
+import { Hairline, TextAction, WIDE_INSET, WIDE_LEAD } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { fileKind } from "../../lib/drops.ts";
 
@@ -61,13 +61,13 @@ export const useThumb = (entry: FsEntry, device: DeviceId | null): string | null
   return useSelect(thumbs, select);
 };
 
-/** The leading slot every file, folder and clip row shares, so titles and hairlines line up whatever leads. */
-export const LEAD = 36;
+/** The leading slot every file, folder and clip row shares with the kit's wide rows, so titles and hairlines line up whatever leads. */
+export const LEAD = WIDE_LEAD;
 const ICON = 22;
-const GAP = 14;
+const GAP = WIDE_INSET - WIDE_LEAD;
 
 /** Where the hairline between file, folder and clip rows starts: under the text, past the leading slot. */
-export const LEAD_INSET = LEAD + GAP;
+export const LEAD_INSET = WIDE_INSET;
 
 /**
  * The entry's thumbnail filling the leading slot, or its kind icon centered in it while there is none. Subscribes
@@ -101,7 +101,13 @@ function Check({ on, overlay = false }: { readonly on: boolean; readonly overlay
   );
 }
 
-/** One file or folder: thumbnail, name, size and age. Files show a check while selecting. Long press opens the file's sheet. */
+/** Takes the 40 dp more button to a 48 dp target. */
+const MORE_SLOP = 4;
+
+/**
+ * One file or folder: thumbnail, name, size and age. Files show a check while selecting; otherwise `onMore` (the
+ * file's sheet) opens from the trailing dots and from a long press.
+ */
 export const EntryRow = memo(function EntryRow({
   entry,
   device,
@@ -109,7 +115,7 @@ export const EntryRow = memo(function EntryRow({
   selecting = false,
   selected = false,
   onPress,
-  onLongPress,
+  onMore,
 }: {
   readonly entry: FsEntry;
   readonly device: DeviceId | null;
@@ -117,15 +123,16 @@ export const EntryRow = memo(function EntryRow({
   readonly selecting?: boolean;
   readonly selected?: boolean;
   readonly onPress: (entry: FsEntry) => void;
-  readonly onLongPress?: ((entry: FsEntry) => void) | undefined;
+  readonly onMore?: ((entry: FsEntry) => void) | undefined;
 }) {
   const theme = useTheme();
   const meta = metaOf(entry, now);
   const folder = isFolder(entry);
+  const more = onMore === undefined || folder ? undefined : () => onMore(entry);
   return (
     <Pressable
       onPress={() => onPress(entry)}
-      onLongPress={onLongPress === undefined || folder ? undefined : () => onLongPress(entry)}
+      onLongPress={more}
       accessibilityRole="button"
       accessibilityLabel={`${entry.name}, ${meta}`}
       accessibilityState={{ selected }}
@@ -136,12 +143,20 @@ export const EntryRow = memo(function EntryRow({
         <Txt lines={1} middle>{entry.name}</Txt>
         <Txt variant="footnote" tone="text3" lines={1} tabular>{meta}</Txt>
       </View>
-      {folder ? <Icon name="caretRight" size={16} color={theme.text3} /> : selecting ? <Check on={selected} /> : null}
+      {folder ? (
+        <Icon name="caretRight" size={16} color={theme.text3} />
+      ) : selecting ? (
+        <Check on={selected} />
+      ) : more === undefined ? null : (
+        <Pressable onPress={more} hitSlop={MORE_SLOP} accessibilityRole="button" accessibilityLabel={`More for ${entry.name}`} android_ripple={{ color: theme.selected, borderless: true }} style={styles.more}>
+          <Icon name="dotsThree" size={20} color={theme.text3} />
+        </Pressable>
+      )}
     </Pressable>
   );
 });
 
-/** A square photo or screenshot, for strips and grids. Long press opens the file's sheet. */
+/** A square photo or screenshot, for strips and grids. Long press opens `onMore`, the file's sheet. */
 export const PhotoTile = memo(function PhotoTile({
   entry,
   device,
@@ -149,7 +164,7 @@ export const PhotoTile = memo(function PhotoTile({
   selecting = false,
   selected = false,
   onPress,
-  onLongPress,
+  onMore,
 }: {
   readonly entry: FsEntry;
   readonly device: DeviceId | null;
@@ -157,12 +172,12 @@ export const PhotoTile = memo(function PhotoTile({
   readonly selecting?: boolean;
   readonly selected?: boolean;
   readonly onPress: (entry: FsEntry) => void;
-  readonly onLongPress?: ((entry: FsEntry) => void) | undefined;
+  readonly onMore?: ((entry: FsEntry) => void) | undefined;
 }) {
   return (
     <Pressable
       onPress={() => onPress(entry)}
-      onLongPress={onLongPress === undefined ? undefined : () => onLongPress(entry)}
+      onLongPress={onMore === undefined ? undefined : () => onMore(entry)}
       accessibilityRole="button"
       accessibilityLabel={entry.name}
       accessibilityState={{ selected }}
@@ -267,33 +282,6 @@ export function SeenLine({ since, now, onRetry }: { readonly since: Since | null
   );
 }
 
-const GHOST_TILES = 12;
-const GHOST_ROWS = 8;
-
-/** Where the first page will land, before it has: grey squares for pictures, grey rows for files. Never animates. */
-export function Ghost({ gallery, size, gap }: { readonly gallery: boolean; readonly size: number; readonly gap: number }) {
-  const theme = useTheme();
-  if (!gallery) {
-    return (
-      <View accessible accessibilityLabel="Loading">
-        {Array.from({ length: GHOST_ROWS }, (_, index) => (
-          <View key={index} style={styles.row}>
-            <View style={[styles.lead, { backgroundColor: theme.surface }]} />
-            <View style={[styles.ghostLine, { backgroundColor: theme.surface }]} />
-          </View>
-        ))}
-      </View>
-    );
-  }
-  return (
-    <View accessible accessibilityLabel="Loading" style={[styles.ghostGrid, { gap }]}>
-      {Array.from({ length: GHOST_TILES }, (_, index) => (
-        <View key={index} style={{ width: size, height: size, borderRadius: radius.s, backgroundColor: theme.surface }} />
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   text: { flex: 1, gap: 2 },
@@ -305,6 +293,5 @@ const styles = StyleSheet.create({
   check: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   headerButtons: { flexDirection: "row", alignItems: "center", gap: 16 },
   seen: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 },
-  ghostLine: { flex: 1, height: 12, borderRadius: 6, maxWidth: "60%" },
-  ghostGrid: { flexDirection: "row", flexWrap: "wrap" },
+  more: { width: 40, height: 40, marginRight: -10, alignItems: "center", justifyContent: "center" },
 });

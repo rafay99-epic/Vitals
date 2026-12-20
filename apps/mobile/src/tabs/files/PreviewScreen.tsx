@@ -26,6 +26,7 @@ import { ZipViewer } from "../../viewers/ZipViewer.tsx";
 import { iconOf, useThumb, whereOf } from "./FsRows.tsx";
 import { saveFiles } from "./FsSheets.tsx";
 import { Reach } from "../../Reach.tsx";
+import { toast } from "../../kit/toast.tsx";
 
 type Props = NativeStackScreenProps<FilesStackParams, "Preview">;
 
@@ -56,13 +57,20 @@ function HeaderIcon({ icon, label, onPress }: { readonly icon: IconName; readonl
   );
 }
 
-/** The header: the file's name, then Open with and Save to phone when they apply. */
-const previewHeader = (title: string, onOpenWith: (() => void) | null, onSave: (() => void) | null): NativeStackNavigationOptions => ({
+interface HeaderActions {
+  readonly openOnMac: (() => void) | null;
+  readonly openWith: (() => void) | null;
+  readonly save: (() => void) | null;
+}
+
+/** The header: the file's name, then Open on your Mac, Open with and Save to phone when they apply. */
+const previewHeader = (title: string, actions: HeaderActions): NativeStackNavigationOptions => ({
   title,
   headerRight: () => (
     <View style={styles.actions}>
-      {onOpenWith === null ? null : <HeaderIcon icon="arrowSquareOut" label="Open with" onPress={onOpenWith} />}
-      {onSave === null ? null : <HeaderIcon icon="downloadSimple" label="Save to phone" onPress={onSave} />}
+      {actions.openOnMac === null ? null : <HeaderIcon icon="laptop" label="Open on your Mac" onPress={actions.openOnMac} />}
+      {actions.openWith === null ? null : <HeaderIcon icon="arrowSquareOut" label="Open with" onPress={actions.openWith} />}
+      {actions.save === null ? null : <HeaderIcon icon="downloadSimple" label="Save to phone" onPress={actions.save} />}
     </View>
   ),
 });
@@ -119,8 +127,8 @@ const pathKey = (entry: FsEntry): string => entry.path;
 /**
  * One file from the Mac or another phone, viewed right here: pictures, PDFs, Markdown, spreadsheets, text,
  * video and sound, and what's inside a zip. Swipe sideways for the files next to it. Only the file showing
- * comes over into this phone's cache; swiping away or leaving stops it. The header carries its name, Open
- * with and Save to phone.
+ * comes over into this phone's cache; swiping away or leaving stops it. The header carries its name, Open on
+ * your Mac (for Mac files), Open with and Save to phone.
  */
 export function PreviewScreen({ navigation, route }: Props) {
   const remote = useRemote();
@@ -168,6 +176,7 @@ export function PreviewScreen({ navigation, route }: Props) {
   }, [fetching, remote, entry, source]);
 
   const save = local === undefined ? () => saveFiles(remote, [entry], source) : null;
+  const openOnMac = local === undefined && source.device === null ? () => void remote.files.open(entry.path).then((outcome) => toast.show(outcome.ok ? "Opened on your Mac" : outcome.message, { tone: outcome.ok ? "ok" : "bad" })) : null;
   // Reads only the ready file and whether it's fetching, so progress ticks don't rebuild the header.
   const readyFile = copy._tag === "ready" ? copy.file : null;
   const openElsewhere = () => {
@@ -179,8 +188,8 @@ export function PreviewScreen({ navigation, route }: Props) {
 
   const canOpenWith = kind !== "other" && entry.size <= FS_LIMITS.previewBytes;
   useLayoutEffect(() => {
-    navigation.setOptions(previewHeader(entry.name, canOpenWith ? openElsewhere : null, save));
-  }, [navigation, entry.name, canOpenWith, openElsewhere, save]);
+    navigation.setOptions(previewHeader(entry.name, { openOnMac, openWith: canOpenWith ? openElsewhere : null, save }));
+  }, [navigation, entry.name, canOpenWith, openElsewhere, save, openOnMac]);
 
   const bottom = insets.bottom + 16;
   const body = (() => {
@@ -259,7 +268,7 @@ const styles = StyleSheet.create({
   meta: { paddingHorizontal: 16, paddingBottom: 8 },
   reach: { paddingHorizontal: 16 },
   body: { flex: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 24 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16 },
   buttons: { alignSelf: "stretch", gap: 8, marginTop: 16 },
   thumb: { width: 160, height: 160, borderRadius: radius.m },
   bar: { alignSelf: "stretch", marginTop: 8 },

@@ -22,7 +22,7 @@ function Round({ icon, label, onPress }: { readonly icon: IconName; readonly lab
   );
 }
 
-/** One drop under way: what, how far, Try again or Pause/Resume, and Stop. Tapping opens its sheet. */
+/** One drop under way: its name (the arrow says which way), how far, Try again or Pause/Resume, and Stop. Tapping opens its sheet. */
 export function Running({ drop, me }: { readonly drop: Drop; readonly me: DeviceId }) {
   const remote = useRemote();
   const theme = useTheme();
@@ -39,7 +39,7 @@ export function Running({ drop, me }: { readonly drop: Drop; readonly me: Device
       <View style={styles.top}>
         <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={22} color={tint} />
         <View style={styles.grow}>
-          <Txt variant="label" lines={1} middle>{`${outgoing ? "Sending" : "Getting"} ${dropLabel(drop)}`}</Txt>
+          <Txt variant="label" lines={1} middle>{dropLabel(drop)}</Txt>
           <Txt variant="footnote" tone={lineTone(failed, stopped, online)} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online), online)}</Txt>
         </View>
         <View style={styles.controls}>
@@ -59,9 +59,9 @@ export function Queued({ queued }: { readonly queued: QueuedSend }) {
   return (
     <Pressable onPress={() => sheet.open(queuedSheet(queued))} accessibilityRole="button" accessibilityHint="Shows every file" style={styles.item}>
       <View style={styles.top}>
-        <Icon name="hourglassMedium" size={22} color={theme.warning} />
+        <Icon name="arrowUp" size={22} color={theme.warning} />
         <View style={styles.grow}>
-          <Txt variant="label" lines={1} middle>{`Sending ${queuedLabel(queued)}`}</Txt>
+          <Txt variant="label" lines={1} middle>{queuedLabel(queued)}</Txt>
           <Txt variant="footnote" tone="warning" lines={2}>{queuedLine(queued)}</Txt>
         </View>
         <Round icon="x" label="Remove from queue" onPress={() => remote.drops.unqueue(queued.id)} />

@@ -62,7 +62,7 @@ function Movie({ uri }: { readonly uri: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sound: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 24 },
+  sound: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16 },
   tile: { width: 84, height: 84, borderRadius: radius.xl, alignItems: "center", justifyContent: "center" },
   bar: { alignSelf: "stretch", marginTop: 6 },
   button: { alignSelf: "stretch", marginTop: 14 },

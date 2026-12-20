@@ -127,7 +127,7 @@ export const dropSheet = (id: DropId): ComponentType =>
     const checkedAt = useStore(remote.drops.checkedAt);
     if (drop === null) return <><SheetTitle title="This transfer has ended" /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const incoming = isIncoming(drop, remote.credentials.deviceId);
-    const title = `${incoming ? "Getting" : "Sending"} ${dropLabel(drop)}`;
+    const title = dropLabel(drop);
     if (isEnded(drop)) return <><SheetTitle title={title} detail={endedLine(drop, incoming)} /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const rows = (live?.files ?? []).map(({ file, status, done }): FileRow => ({ key: file.id, name: file.path ?? file.name, size: file.size, status, done }));
     const sections = sectionsOf(rows);
@@ -179,12 +179,12 @@ export const queuedSheet = (sent: QueuedSend): ComponentType =>
     const remote = useRemote();
     const pick = useCallback((outbox: ReadonlyArray<QueuedSend>) => outbox.find((item) => item.id === sent.id) ?? null, []);
     const current = useSelect(remote.drops.outbox, pick);
-    if (current === null) return <><SheetTitle title={`Sending ${queuedLabel(sent)}`} detail="It started. Follow it on the Transfers screen." /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
+    if (current === null) return <><SheetTitle title={queuedLabel(sent)} detail="It started. Follow it on the Transfers screen." /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const queued = current;
     const rows = queued.files.map((file, index): FileRow => ({ key: String(index), name: file.path ?? file.name, size: file.size, status: "waiting", done: 0 }));
     return (
       <>
-        <SheetTitle title={`Sending ${queuedLabel(queued)}`} detail={`${formatBytes(queued.files.reduce((sum, file) => sum + file.size, 0))} · saved ${formatClock(queued.at)}`} />
+        <SheetTitle title={queuedLabel(queued)} detail={`${formatBytes(queued.files.reduce((sum, file) => sum + file.size, 0))} · saved ${formatClock(queued.at)}`} />
         <Txt variant="footnote" tone="warning">{queuedLine(queued)}</Txt>
         <Files sections={sectionsOf(rows)} incoming={false} stopped />
         <SheetActions>

@@ -54,7 +54,7 @@ export function CopyStrip() {
         />
       ) : (
         <Pressable onPress={() => void sendText(remote, copy.text, DONE)} accessibilityRole="button" hitSlop={SLOP} style={[styles.pill, { backgroundColor: theme.brand }]}>
-          <Txt variant="label" style={{ color: "#000000" }}>Send to Mac</Txt>
+          <Txt variant="label" style={{ color: theme.onBrand }}>Send to Mac</Txt>
         </Pressable>
       )}
       <Pressable onPress={() => phoneCopy.set(null)} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={SLOP} style={[styles.round, { backgroundColor: theme.surface2 }]}>

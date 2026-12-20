@@ -10,7 +10,7 @@ import Animated from "react-native-reanimated";
 
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Empty, Note, Row } from "../../kit/parts.tsx";
+import { Empty, Note, Row, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { FRESH_MS, folderKey, folderSeen, seeFolder } from "../../lib/browseCache.ts";
@@ -19,7 +19,7 @@ import { sendDrop, sendNote } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { toast } from "../../kit/toast.tsx";
-import { EntryLine, EntryRow, Ghost, isFolder, isPicture, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection } from "./FsRows.tsx";
+import { EntryLine, EntryRow, isFolder, isPicture, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection } from "./FsRows.tsx";
 import { fileSheet, saveFiles } from "./FsSheets.tsx";
 import { Reach } from "../../Reach.tsx";
 
@@ -91,8 +91,8 @@ function Crumbs({ parts, onPick }: { readonly parts: ReadonlyArray<string>; read
   );
 }
 
-function EmptyFolder({ listing, size, onRetry }: { readonly listing: Listing; readonly size: number; readonly onRetry: () => void }) {
-  if (listing._tag === "loading") return <Ghost gallery={false} size={size} gap={GAP} />;
+function EmptyFolder({ listing, onRetry }: { readonly listing: Listing; readonly onRetry: () => void }) {
+  if (listing._tag === "loading") return <Waiting onRetry={onRetry} />;
   if (listing._tag === "failed") return <Empty icon="warningCircle" title="Can't open this folder" detail={listing.message} action="Try again" onAction={onRetry} />;
   return <Empty icon="folderSimple" title="Empty" />;
 }
@@ -111,6 +111,7 @@ export function FolderScreen({ navigation, route }: Props) {
   const [listing, setListing] = useState<Listing>(() => remembered(key));
   const selection = useSelection();
   const [settled, setSettled] = useState(false);
+  const [round, setRound] = useState(0);
 
   const loadFirst = useCallback((live: () => boolean) => {
     void remote.files.list(path, "name", 0, device).then((outcome) => {
@@ -132,6 +133,7 @@ export function FolderScreen({ navigation, route }: Props) {
   }, [loadFirst]);
 
   const retry = () => {
+    setRound((current) => current + 1);
     setSettled(false);
     setListing(remembered(key));
     loadFirst(() => true);
@@ -198,7 +200,7 @@ export function FolderScreen({ navigation, route }: Props) {
     <View style={styles.footer}>
       {listing._tag === "loaded" && listing.total > FILES_PAGE ? <Note>{`${listing.total.toLocaleString()} items`}</Note> : null}
       {access.change && source.device === null && listing._tag === "loaded" && !selection.selecting ? (
-        <Row icon="plus" iconTone={theme.brandText} title="Send files here" titleTone="brandText" detail={`From this phone into ${title}`} onPress={() => void putHere()} />
+        <Row icon="plus" iconTone={theme.brandText} title="Send files here" titleTone="brandText" detail={`From this phone into ${title}`} onPress={() => void putHere()} wide />
       ) : null}
     </View>
   );
@@ -213,12 +215,12 @@ export function FolderScreen({ navigation, route }: Props) {
         item._tag === "entry" ? (
           <Animated.View style={fade}>
             {lines[index - 1]?._tag === "entry" ? <EntryLine /> : null}
-            <EntryRow entry={item.entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(item.entry.path)} onPress={open} onLongPress={showSheet} />
+            <EntryRow entry={item.entry} device={source.device} now={now} selecting={selection.selecting} selected={selection.picked.has(item.entry.path)} onPress={open} onMore={showSheet} />
           </Animated.View>
         ) : (
           <Animated.View style={[styles.gridRow, { height: size }, fade]}>
             {item.entries.map((entry) => (
-              <PhotoTile key={entry.path} entry={entry} device={source.device} size={size} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onLongPress={showSheet} />
+              <PhotoTile key={entry.path} entry={entry} device={source.device} size={size} selecting={selection.selecting} selected={selection.picked.has(entry.path)} onPress={open} onMore={showSheet} />
             ))}
           </Animated.View>
         )
@@ -231,7 +233,7 @@ export function FolderScreen({ navigation, route }: Props) {
       onEndReachedThreshold={0.6}
       onViewableItemsChanged={onViewable}
       ListHeaderComponent={header}
-      ListEmptyComponent={<EmptyFolder listing={listing} size={size} onRetry={retry} />}
+      ListEmptyComponent={<EmptyFolder key={round} listing={listing} onRetry={retry} />}
       ListFooterComponent={footer}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
