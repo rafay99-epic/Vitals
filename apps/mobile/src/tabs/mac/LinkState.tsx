@@ -32,7 +32,7 @@ function OutOfStep({ who, macProtocol }: { readonly who: string; readonly macPro
       />
       <Button label="Get Vitals for Mac" onPress={() => void Linking.openURL(SITE_URL)} />
       <Button label="Try again" type="secondary" onPress={() => remote.connection.wake("manual")} />
-      <Note>{side === "mac" ? "On your Mac, open Vitals, then Settings and Check for Updates." : "On your Mac, open Vitals, then Settings and Check for Updates. Update this app from the App Store or Google Play."}</Note>
+      <Note>{side === "mac" ? "On your Mac, open Vitals, then Settings and Check for Updates" : "On your Mac, open Vitals, then Settings and Check for Updates. Update this app from the App Store or Google Play."}</Note>
       <Section>
         <Row icon="deviceMobile" title="This app" trailing={{ kind: "value", text: CLIENT_VERSION }} />
         <Row icon={macIcon(mac)} title="Vitals on your Mac" trailing={{ kind: "value", text: side === "mac" ? "Needs an update" : "Unknown", tone: "warning" }} />
@@ -46,9 +46,9 @@ export function LinkState({ state, who }: { readonly state: BrokenLink; readonly
   if (state._tag === "Revoked") {
     return (
       <Screen>
-        <Status icon="xCircle" tone="error" title="Removed on your Mac" detail={`${who} no longer knows this phone.`} />
+        <Status icon="xCircle" tone="error" title="Removed on your Mac" detail={`${who} no longer knows this phone`} />
         <Button label="Pair again" onPress={() => void sessions.forget()} />
-        <Note>You'll need a new code from your Mac.</Note>
+        <Note>You'll need a new code from your Mac</Note>
       </Screen>
     );
   }

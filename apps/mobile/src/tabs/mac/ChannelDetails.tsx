@@ -31,7 +31,7 @@ export type Stat = { readonly key: string; readonly value: string; readonly unit
 const reading = (key: string, value: number | null | undefined, digits = 0, unit = ""): Stat => ({ key, value: groupDigits(fixed(value, digits)), unit: value === null || value === undefined ? undefined : unit });
 
 /** A size; a live one (memory in use, swap) passes `fixed` so its decimal holds as it changes. */
-const byteItem = (key: string, value: number | null | undefined, precision: Precision = "trim"): Stat => {
+export const byteItem = (key: string, value: number | null | undefined, precision: Precision = "trim"): Stat => {
   const parts = bytes(value, 1, precision);
   return { key, value: parts.value, unit: parts.unit === "" ? undefined : parts.unit };
 };
@@ -168,13 +168,13 @@ type Swatch = { readonly color: string; readonly shade?: number };
 
 /**
  * App, wired and compressed memory as three steps of one hue. On a light page they are solid steps of lightness
- * (0.55, 0.4, 0.28), each at least 3:1 on white; on a dark page, or greyed while kept, the hue at 1, 0.7 and 0.5
- * opacity, the faintest still 2.5:1 on black (three steps of one hue can't all clear 3:1 there).
+ * (0.55, 0.4, 0.28), each at least 3:1 on white; on a dark page, or greyed while kept, the hue at 1, 0.82 and 0.64
+ * opacity, the faintest still 3:1 on black.
  */
 const memorySteps = (hue: string, solid: boolean): Record<"app" | "wired" | "compressed", Swatch> =>
   solid
     ? { app: { color: withLightness(hue, 0.55) }, wired: { color: withLightness(hue, 0.4) }, compressed: { color: withLightness(hue, 0.28) } }
-    : { app: { color: hue }, wired: { color: hue, shade: 0.7 }, compressed: { color: hue, shade: 0.5 } };
+    : { app: { color: hue }, wired: { color: hue, shade: 0.82 }, compressed: { color: hue, shade: 0.64 } };
 
 function PressDetail() {
   const theme = useTheme();
@@ -230,7 +230,7 @@ function RespDetail() {
   const { live } = use(KeptReading);
   const fans = useReading(fansOf);
   if (fans === null) return null;
-  if (fans.length === 0) return <Empty icon="fan" title="Your Mac is fanless" detail="Temperature still reports thermal pressure." />;
+  if (fans.length === 0) return <Empty icon="fan" title="Your Mac is fanless" detail="Temperature still reports thermal pressure" />;
   return (
     <Section>
       {fans.map((fan) => (
@@ -375,6 +375,12 @@ function DripDetail() {
   );
 }
 
+/** The Wi-Fi band as the Mac names it ("5 GHz"), its number and unit split like every other stat. */
+const bandStat = (band: string | undefined): Stat => {
+  const ghz = band === undefined ? null : /^([\d.]+) GHz$/.exec(band);
+  return { key: "Band", value: ghz?.[1] ?? band ?? "--", unit: ghz === null ? undefined : "GHz" };
+};
+
 function TeleDetail() {
   const { live } = use(KeptReading);
   const network = useReading(networkOf);
@@ -397,7 +403,8 @@ function TeleDetail() {
               reading("Signal", wifi.rssi, 0, "dBm"),
               reading("Noise", wifi.noise, 0, "dBm"),
               reading("Link speed", wifi.txRateMbps, 0, "Mbps"),
-              { key: "Band", value: wifi.band === undefined ? "--" : wifi.channel === undefined ? wifi.band : `${wifi.band} · channel ${String(wifi.channel)}` },
+              bandStat(wifi.band),
+              reading("Channel", wifi.channel),
             ]}
           />
         </Section>

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Segmented } from "../../kit/parts.tsx";
-import { ChartPlaceholder, HistoryChart, useSettled } from "./Chart.tsx";
+import { CHART_HEIGHT, ChartPlaceholder, HistoryChart, useSettled } from "./Chart.tsx";
 
 const RANGES: ReadonlyArray<{ readonly value: Range; readonly label: string }> = [
   { value: "1h", label: "1 hour" },
@@ -21,16 +21,25 @@ type Loaded = Extract<Status, { readonly _tag: "loaded" }>["data"];
 /** The last history that landed and the range it was for, so the chart stays (dimmed) while the next range loads. */
 type Shown = { readonly range: Range; readonly data: Loaded };
 
-/** The logged history of one reading, for a range picked above it. While the Mac is away it shows nothing: the reading screen says history comes back. */
+/** Between the range control and the chart. */
+const GAP = 12;
+
+/** What the range control takes here: 48 dp tall plus its 12 dp bottom margin (the picker cancels its top one). */
+const RANGE_HEIGHT = 60;
+
+/**
+ * The logged history of one reading, for a range picked above it. While the Mac is away one message takes the place
+ * of both the range control and the chart, at their height, so the numbers under them stay put.
+ */
 export function History({ channel }: { readonly channel: Channel }) {
   const [range, setRange] = useState<Range>("1h");
   const { status, retry } = useHistory(channel, range);
   const settled = useSettled();
   const [shown, setShown] = useState<Shown | null>(null);
   if (status._tag === "loaded" && shown?.data !== status.data) setShown({ range, data: status.data });
-  if (status._tag === "offline") return null;
+  if (status._tag === "offline") return <ChartPlaceholder label="History comes back with your Mac" message={{ icon: "chartLine", title: "History comes back with your Mac" }} height={RANGE_HEIGHT + GAP + CHART_HEIGHT} />;
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: GAP }}>
       {/* The trace above already pads 8 under itself and the screen gaps 8, so the picker drops its own top margin: 16 dp under every trace. */}
       <View style={styles.picker}>
         <Segmented label="History range" options={RANGES} value={range} onChange={setRange} />
@@ -45,7 +54,7 @@ function Body({ channel, status, shown, settled, onRetry }: { readonly channel: 
   if (status._tag === "failed") return <ChartPlaceholder label="History didn't load" message={{ icon: "warningCircle", title: "History didn't load", action: { label: "Try again", onPress: onRetry } }} />;
   const loading = status._tag === "loading";
   if (shown === null || (loading && shown.data.buckets.length === 0)) return <ChartPlaceholder label="Loading history" />;
-  if (shown.data.buckets.length === 0) return <ChartPlaceholder label="Nothing logged yet" message={{ icon: "chartLine", title: "Nothing logged yet", detail: "Vitals on your Mac records history while it runs." }} />;
+  if (shown.data.buckets.length === 0) return <ChartPlaceholder label="Nothing logged yet" message={{ icon: "chartLine", title: "Nothing logged yet", detail: "Vitals on your Mac records history while it runs" }} />;
   return (
     <HistoryChart
       channel={channel}

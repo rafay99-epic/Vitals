@@ -21,7 +21,7 @@ import { Banner, Grid, HeaderIcon, List, Notice, Notices, Row, Screen, Section, 
 import { type Theme, useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useMacReset } from "../../lib/macReset.ts";
-import { alertTitle, send, useAccess, useMac } from "../../lib/remote.ts";
+import { alertTitle, send, TURN_ON, useAccess, useMac } from "../../lib/remote.ts";
 import { type MacStackParams, openAlerts } from "../../navigation.ts";
 import { useReach } from "../../Reach.tsx";
 import { LinkSheet } from "../files/SendSheets.tsx";
@@ -176,6 +176,9 @@ const ASKED_MS = 5000;
 const untilQuits = (target: ProcessRef, known: (ProcessRef & { readonly name: string }) | null): string =>
   known !== null && known.pid === target.pid && known.startTimeMs === target.startTimeMs ? `Until ${known.name} quits` : "Until an app quits";
 
+/** A switch's place while the Mac has never reported its state: a plain value, never a made-up "off". */
+const NOT_REPORTED = { kind: "value", text: "Not reported", tone: "text3" } as const;
+
 /** A switch's order landed, but the Mac never reported the change and the switch went back. */
 const unreported = () => toast.show("Your Mac didn't report the change", { tone: "bad" });
 
@@ -219,17 +222,18 @@ function KeepAwake({ live }: { readonly live: boolean }) {
     }
     return send(remote, { _tag: "KeepAwake", until: state.until, display, whileProcess: state.whileProcess }, display ? "Your Mac's screen stays on" : "Your Mac's screen can turn off");
   };
-  // Until the Mac answers there is nothing honest to show: no "Off", no selected option, no screen switch.
+  // Until the Mac first reports there is nothing honest to show: no "Off", no selected option, no screen switch.
+  // Offline, the last report stays, dimmed and disabled.
   const meta = !live ? OFFLINE : state === null ? undefined : !state.active ? "Sleeps on its own" : state.until !== null ? `Until ${formatClock(state.until)}` : state.whileProcess !== null ? untilQuits(state.whileProcess, process) : "Until you stop it";
   return (
     <Section title="Keep awake" meta={meta}>
-      <Segmented label="Keep awake" options={AWAKE} value={!live ? null : pending ? asked.value : awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
+      <Segmented label="Keep awake" options={AWAKE} value={pending ? asked.value : awakeOf(state, chosen)} onChange={choose} disabled={!live || !access.operate} />
       <Row
         icon="sun"
         title="Keep the screen on"
-        detail={state === null ? "Your Mac hasn't reported this yet" : state.active ? undefined : "Also keeps your Mac awake for 1 hour"}
+        detail={state === null || state.active ? undefined : "Also keeps your Mac awake for 1 hour"}
         disabled={!live || !access.operate || state === null}
-        trailing={{ kind: "switch", on: screen, onChange: keepScreen, onRevert: unreported }}
+        trailing={state === null ? NOT_REPORTED : { kind: "switch", on: screen, onChange: keepScreen, onRevert: unreported }}
       />
     </Section>
   );
@@ -304,7 +308,7 @@ function Power({ live }: { readonly live: boolean }) {
 function PowerSheet() {
   const live = useLive();
   const access = useAccess();
-  const detail = !live ? OFFLINE : access.destructive ? undefined : "Shutting down is off for this phone.";
+  const detail = !live ? OFFLINE : access.destructive ? undefined : `Shutting down is off for this phone. ${TURN_ON}`;
   return (
     <>
       <SheetTitle title="Power" detail={detail} />
@@ -328,8 +332,7 @@ function Control({ live }: { readonly live: boolean }) {
   const access = useAccess();
   const audio = useStore(remote.events.audio);
   const [locating, setLocating] = useState(false);
-  const muted = audio?.muted === true;
-  const unheard = (audio?.muted ?? null) === null;
+  const muted = audio?.muted ?? null;
   const locate = () => {
     setLocating(true);
     void send(remote, { _tag: "Locate" }, "Playing a sound on your Mac").finally(() => setLocating(false));
@@ -339,9 +342,8 @@ function Control({ live }: { readonly live: boolean }) {
       <Row
         icon="speakerSlash"
         title="Mute"
-        detail={live && unheard ? "Your Mac hasn't reported its sound" : undefined}
-        disabled={!live || !access.operate || unheard}
-        trailing={{ kind: "switch", on: muted, onChange: (next) => send(remote, { _tag: "SetMuted", muted: next }, next ? "Your Mac is muted" : "Your Mac is unmuted"), onRevert: unreported }}
+        disabled={!live || !access.operate || muted === null}
+        trailing={muted === null ? NOT_REPORTED : { kind: "switch", on: muted, onChange: (next) => send(remote, { _tag: "SetMuted", muted: next }, next ? "Your Mac is muted" : "Your Mac is unmuted"), onRevert: unreported }}
       />
       <Row icon="speakerHigh" title="Play a sound on your Mac" detail="To find it" disabled={!live || !access.operate} busy={locating} onPress={locate} />
       <Row icon="link" title="Open a link" disabled={!live || !access.operate} onPress={() => sheet.open(LinkSheet)} />
@@ -411,7 +413,7 @@ function useAttention(): ReactNode {
         icon="warningCircle"
         tone="warning"
         title={`${reset} has a new key`}
-        detail="Vitals on it was reset or reinstalled."
+        detail="Vitals on it was reset or reinstalled"
         action="Pair again"
         onAction={() =>
           Alert.alert(`Pair again with ${reset}?`, "This phone forgets the old pairing, then you pick your Mac on the next screen.", [
@@ -515,7 +517,7 @@ export function MacScreen({ navigation }: Props) {
       <Power live={live} />
       <Control live={live} />
       <KeepAwake live={live} />
-      {access.operate ? null : <Banner icon="eye" tone="neutral" title="Watch only" detail="Turn on control for this phone in Vitals on your Mac." />}
+      {access.operate ? null : <Banner icon="eye" tone="neutral" title="Watch only" detail="Turn on control for this phone in Vitals on your Mac" />}
     </Screen>
   );
 }

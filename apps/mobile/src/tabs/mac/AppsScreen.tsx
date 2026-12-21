@@ -98,6 +98,7 @@ const arrange = (items: ReadonlyMap<GroupKey, ReadonlyArray<Item>>, order: Order
     }),
   );
 
+const SECOND = 1000;
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 
@@ -106,16 +107,23 @@ const tally = (keys: ReadonlyArray<string>): ReadonlyMap<string, number> => keys
 /**
  * When each process of a group started, by row key, for names listed more than once (several "claude") so their
  * rows tell apart: the time under a day ago ("started 5:14 AM"), with seconds when another of that name started in the
- * same minute ("started 5:24:07 AM"), the day before that ("started yesterday", "started Dec 3").
+ * same minute ("started 5:24:07 AM"), the day before that ("started yesterday", "started Dec 3"). Rows that started in
+ * the same second still read alike, so those add their process number ("started 6:26:39 AM · 48213").
  */
 const startedLines = (list: ReadonlyArray<Item>, now: number): ReadonlyMap<string, string> => {
   const names = tally(list.map((item) => item.name));
-  const timed = list.flatMap((item) => (item.row === null || (names.get(item.name) ?? 0) < 2 ? [] : [{ key: item.key, minute: `${item.name} ${String(Math.floor(item.row.startTimeMs / MINUTE))}`, at: item.row.startTimeMs }]));
+  const timed = list.flatMap((item) =>
+    item.row === null || (names.get(item.name) ?? 0) < 2
+      ? []
+      : [{ key: item.key, pid: item.row.pid, minute: `${item.name} ${String(Math.floor(item.row.startTimeMs / MINUTE))}`, second: `${item.name} ${String(Math.floor(item.row.startTimeMs / SECOND))}`, at: item.row.startTimeMs }],
+  );
   const minutes = tally(timed.map((entry) => entry.minute));
+  const seconds = tally(timed.map((entry) => entry.second));
   return new Map(
     timed.map((entry) => {
       const precision = (minutes.get(entry.minute) ?? 0) > 1 ? "second" : "minute";
-      return [entry.key, `started ${now - entry.at < DAY ? formatClock(entry.at, precision) : sizedAgo(entry.at, now)}`];
+      const pid = (seconds.get(entry.second) ?? 0) > 1 ? ` · ${String(entry.pid)}` : "";
+      return [entry.key, `started ${now - entry.at < DAY ? formatClock(entry.at, precision) : sizedAgo(entry.at, now)}${pid}`];
     }),
   );
 };
@@ -293,10 +301,10 @@ export function AppsScreen() {
           />
         </View>
       ) : null}
-      {signal && appsFailed ? <Notice icon="warningCircle" tone="warning" title="Open apps didn't load" detail="Your Mac didn't answer. It tries again on its own." action="Try now" onAction={tryAgain} /> : null}
+      {signal && appsFailed ? <Notice icon="warningCircle" tone="warning" title="Open apps didn't load" detail="Your Mac didn't answer. Trying again soon." action="Try now" onAction={tryAgain} /> : null}
       {waiting ? <Waiting key={reload} label="Loading apps" onRetry={tryAgain} /> : null}
       {!signal && !hasData ? <Empty icon="appWindow" title="Apps come back with your Mac" /> : null}
-      {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
+      {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}"`} /> : null}
       {sections.map(({ group, all, shown, started }, index) => {
         // The first section's corner carries the kept list's age, so that section lists everything instead of a Show all.
         const dated = index === 0 && age !== null;

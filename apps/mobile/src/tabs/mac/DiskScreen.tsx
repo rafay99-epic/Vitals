@@ -28,8 +28,8 @@ const POLL_MS = 3_000;
 const RETRY_MS = 10_000;
 
 const NOTES: Partial<Record<DiskCategoryId, string>> = {
-  developer: "Build output and old simulators can be cleaned in Vitals on your Mac, under Cleanup › Developer.",
-  caches: "Caches and logs can be cleaned in Vitals on your Mac, under Cleanup.",
+  developer: "Build output and old simulators can be cleaned in Vitals on your Mac, under Cleanup › Developer",
+  caches: "Caches and logs can be cleaned in Vitals on your Mac, under Cleanup",
 };
 
 const liveFree = (sample: LiveSample | null): number | null => sample?.disk?.freeBytes ?? null;
@@ -148,7 +148,7 @@ const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolea
   if (!signal || !reachable) return null;
   if (report === null) return "Loading folder sizes";
   if (report.sizing !== null) return "Sizing your folders";
-  if (report.sizedAt === null) return "Folder sizes show here after the first sizing.";
+  if (report.sizedAt === null) return "Folder sizes show here after the first sizing";
   return `Sized ${sizedAgo(report.sizedAt, now)}`;
 };
 
@@ -202,7 +202,7 @@ export function DiskScreen({ navigation }: Props) {
           </KeptReading>
         </>
       )}
-      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Folder sizes didn't load" detail="Your Mac didn't answer. It tries again on its own." action="Try now" onAction={retry} busy={asking} /> : null}
+      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Folder sizes didn't load" detail="Your Mac didn't answer. Trying again soon." action="Try now" onAction={retry} busy={asking} /> : null}
       {line === null ? null : (
         <View style={styles.between}>
           <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{line}</Txt>
@@ -225,7 +225,7 @@ export function DiskScreen({ navigation }: Props) {
           ))}
         </Section>
       )}
-      {report === null ? null : <Note>{sizing === null ? "Everything else is listed last: Vitals can't say what it is yet. Your Mac sizes folders about once a day when it's idle and plugged in." : "Rows stay in this order while sizing, then sort once, biggest first."}</Note>}
+      {report === null ? null : <Note>{sizing === null ? "Everything else is listed last: Vitals can't say what it is yet. Your Mac sizes folders about once a day when it's idle and plugged in." : "Rows stay in this order while sizing, then sort once, biggest first"}</Note>}
     </Screen>
   );
 }
@@ -245,7 +245,7 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
   if (category === null) {
     return (
       <Screen>
-        <Empty icon="hardDrives" title="Not sized yet" detail="Open Disk to size your Mac's folders." />
+        <Empty icon="hardDrives" title="Not sized yet" detail="Open Disk to size your Mac's folders" />
       </Screen>
     );
   }

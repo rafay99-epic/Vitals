@@ -95,7 +95,7 @@ const geometry = (buckets: ReadonlyArray<Bucket>, pair: ReadonlyArray<Bucket>, f
   return { band: band.build(), line: line.build(), pair: second.build(), peak };
 };
 
-const CHART_HEIGHT = 140;
+export const CHART_HEIGHT = 140;
 
 /** The hairlines a history chart sits on, drawn with plain views so a placeholder needs no canvas. */
 function GridLines() {
@@ -114,15 +114,16 @@ type ChartMessage = { readonly icon: IconName; readonly title: string; readonly 
 
 /**
  * The space a history chart takes, so nothing jumps when one lands or fails: only its grid while history loads, or
- * `message` in the middle instead of the grid (nothing logged, or didn't load with Try again).
+ * `message` in the middle instead of the grid (nothing logged, or didn't load with Try again). A taller `height`
+ * also covers what sits above the chart (the range control, while the Mac is away).
  */
-export function ChartPlaceholder({ label, message }: { readonly label: string; readonly message?: ChartMessage }) {
+export function ChartPlaceholder({ label, message, height = CHART_HEIGHT }: { readonly label: string; readonly message?: ChartMessage; readonly height?: number }) {
   const theme = useTheme();
   // The action stays its own control for screen readers, so the box groups only the words around it.
   const spoken = message === undefined ? label : [message.title, message.detail].filter((part) => part !== undefined).join(". ");
   return (
     <View accessible={message?.action === undefined} accessibilityLabel={message?.action === undefined ? spoken : undefined}>
-      <View style={{ height: CHART_HEIGHT }}>
+      <View style={{ height }}>
         {message === undefined ? (
           <GridLines />
         ) : (

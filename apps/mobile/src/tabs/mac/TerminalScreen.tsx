@@ -409,7 +409,7 @@ export function TerminalScreen({ navigation }: Props) {
   if (hello !== null && !supported) {
     return (
       <Screen>
-        <Empty icon="downloadSimple" title="Update Vitals on your Mac" detail="Your Mac doesn't have Terminal yet." />
+        <Empty icon="downloadSimple" title="Update Vitals on your Mac" detail="Your Mac doesn't have Terminal yet" />
       </Screen>
     );
   }

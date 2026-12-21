@@ -12,7 +12,7 @@ import { List, Note, Row } from "../../kit/parts.tsx";
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
-import { GROUP_NAME, send, useAccess } from "../../lib/remote.ts";
+import { GROUP_NAME, QUIT_OFF, send, TURN_ON, useAccess } from "../../lib/remote.ts";
 
 const act = (row: ProcessRow, action: ProcessActionKind): Command => ({
   _tag: "Processes",
@@ -111,6 +111,9 @@ export const EMULATOR_KIND: Record<Emulator["kind"], string> = { ios: "iOS Simul
 
 const WATCH_ONLY = "This phone can only watch. Turn on control for it in Vitals on your Mac.";
 
+/** Why an emulator's sheet has no Stop, when the phone can act but not end things. */
+const STOP_OFF = `Stopping emulators is off for this phone. ${TURN_ON}`;
+
 type Run = (command: Command, done: string, undo?: { readonly command: Command; readonly done: string }) => void;
 
 /**
@@ -174,6 +177,7 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
         <SheetTitle title={row.name} detail={live ? [GROUP_NAME[row.group], started].filter((part) => part !== null).join(" · ") : OFFLINE} />
         {row.group === "protected" ? <Note>macOS needs this one. Vitals doesn't pause, slow or quit it.</Note> : null}
         {row.group !== "protected" && !access.operate ? <Note>{WATCH_ONLY}</Note> : null}
+        {row.group !== "protected" && access.operate && !access.destructive ? <Note>{QUIT_OFF}</Note> : null}
         <List>
           {row.group !== "protected" && access.operate && row.paused ? (
             <Row icon="play" title="Resume" disabled={!live} detail="Picks up where it stopped" onPress={() => run(act(row, "resume"), `${row.name} resumed`, { command: act(row, "pause"), done: `${row.name} paused` })} />
@@ -241,7 +245,8 @@ export function emulatorSheet(emulator: Emulator) {
     return (
       <>
         <SheetTitle title={emulator.name} detail={live ? EMULATOR_KIND[emulator.kind] : OFFLINE} />
-        {access.destructive ? null : <Note>Stopping emulators is off for this phone.</Note>}
+        {access.operate ? null : <Note>{WATCH_ONLY}</Note>}
+        {access.operate && !access.destructive ? <Note>{STOP_OFF}</Note> : null}
         <List>
           {access.destructive ? (
             <Row
@@ -273,14 +278,15 @@ export function appSheet(app: RunningApp, row: ProcessRow | null, started: strin
     const end = (command: Command, sent: string) => track(key, row === null ? send(remote, command, sent) : quit(remote, command, row, app.name, sent));
     const ref = { pid: app.pid, bundleId: app.bundleId };
     const isProtected = row?.group === "protected";
-    const detail = live ? [app.active ? "In front" : app.hidden ? "Hidden" : "Open", started].filter((part) => part !== null).join(" · ") : OFFLINE;
+    const detail = live ? [app.active ? "In front" : app.hidden ? "Hidden · show it from your Mac's Dock" : "Open", started].filter((part) => part !== null).join(" · ") : OFFLINE;
     return (
       <>
         <SheetTitle title={app.name} detail={detail} />
         {isProtected ? <Note>macOS needs this one. Vitals doesn't quit it.</Note> : null}
         {access.operate ? null : <Note>{WATCH_ONLY}</Note>}
+        {access.operate && !access.destructive && !isProtected ? <Note>{QUIT_OFF}</Note> : null}
         <List>
-          {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running out of sight" disabled={!live} onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
+          {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running. Show it again from your Mac's Dock." disabled={!live} onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
           {access.destructive && !isProtected ? (
             <Row icon="x" title="Quit" detail="Lets it save and close" disabled={!live} onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => end({ _tag: "QuitApp", app: ref }, `Quit sent to ${app.name}`))} />
           ) : null}
