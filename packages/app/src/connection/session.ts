@@ -106,6 +106,9 @@ class SessionManager {
   private readonly usedCodes = new Set<string>();
   private keys: Promise<KeyPair | null> | null = null;
   private cancelNearby: (() => void) | null = null;
+  /** Counts link pairings; a cancelled one is left behind by bumping it, and its answer is thrown away. */
+  private pairRun = 0;
+  private pairingCode: string | null = null;
 
   private deviceKey(): Promise<KeyPair | null> {
     this.keys ??= loadDeviceKey().catch(() => null);
@@ -180,10 +183,17 @@ class SessionManager {
   }
 
   private async completePairing(link: PairingLink, quiet: boolean): Promise<boolean> {
+    const run = ++this.pairRun;
+    this.pairingCode = link.code;
     const device = await this.deviceKey();
     const lanKey = device === null ? null : deviceKeyText(device);
     note("pair", `QR pairing with ${link.baseUrl}`);
     const outcome = await pair(link, deviceInfo(), undefined, lanKey);
+    if (run !== this.pairRun) {
+      // Cancelled while the Mac answered: a session it made anyway is revoked, so the phone never ends up paired.
+      if (outcome.ok) void unpair(link.baseUrl, outcome.response.token);
+      return false;
+    }
     if (!outcome.ok) {
       note("pair", `QR pairing failed: ${outcome.message}`);
       this.failPairing(outcome.message, quiet);
@@ -278,6 +288,15 @@ class SessionManager {
 
   cancelPairNearby(): void {
     this.cancelNearby?.();
+  }
+
+  /** Stops a code or QR pairing. The code can be used again at once. */
+  cancelPair(): void {
+    if (!this.pairing.get().busy || this.cancelNearby !== null) return;
+    this.pairRun += 1;
+    if (this.pairingCode !== null) this.usedCodes.delete(this.pairingCode);
+    note("pair", "QR pairing cancelled");
+    this.pairing.set({ busy: false, error: null });
   }
 
   finishWelcome(): void {

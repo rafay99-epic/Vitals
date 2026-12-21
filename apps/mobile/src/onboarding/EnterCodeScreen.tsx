@@ -7,8 +7,8 @@ import { Txt } from "../kit/Text.tsx";
 import { Button, TextField } from "../kit/parts.tsx";
 import { toast } from "../kit/toast.tsx";
 import { withScheme } from "./address.ts";
-import { clearPairingError, pairWith, pastePairingLink } from "./link.ts";
-import { Headline, Page } from "./Page.tsx";
+import { cancelPairing, clearPairingError, pairWith, pastePairingLink } from "./link.ts";
+import { Headline, Page, STILL_WAITING, useSlow } from "./Page.tsx";
 
 /** "AAAABBBBCCCC" shown as "AAAA BBBB CCCC", so it reads and checks in groups. */
 const grouped = (code: string): string => code.replace(/(.{4})(?=.)/g, "$1 ");
@@ -79,7 +79,7 @@ const NOTHING_TO_PASTE = "Nothing to paste. Copy the pairing link on your Mac fi
  * turned down; it shows under Code in a line kept for it, the Code field takes focus again with the code selected, Pair stays off until the
  * code changes, and the footer's second button becomes Scan the QR code (`onScan`). Otherwise that button is Paste
  * pairing link; an empty clipboard is a toast that goes once either field changes. Anything else wrong (`error`) shows under the form. While Pair is busy (at least
- * 400 ms) it reads "Pairing with your Mac", the fields don't change, errors wait, and the back arrow is greyed.
+ * 400 ms) it reads "Pairing with your Mac", then "Still waiting for your Mac" after 5 s, the fields don't change, errors wait, and the back arrow is greyed.
  * The address lives with the flow (`address`, `onAddress`), so it survives a trip through the expired-code page.
  */
 export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWrong, address, onAddress, onScan, onBack }: { readonly busy: boolean; readonly error: string | null; readonly addressError: string | null; readonly codeWrong: boolean; readonly address: string; readonly onAddress: (next: string) => void; readonly onScan: () => void; readonly onBack: () => void }) {
@@ -89,6 +89,7 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
   // How the last pairing started: only a typed address can be the one no Mac answered at.
   const [typed, setTyped] = useState(false);
   const pairing = useShownBusy(busy);
+  const slow = useSlow(busy);
   const missed = typed ? unanswered : null;
   const shown = pairing.shown || missed !== null ? null : error;
   const wrongCode = !pairing.shown && codeWrong;
@@ -152,9 +153,10 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
     <Page
       title="Type the code"
       onBack={onBack}
-      busy={pairing.shown}
-      primary={<Button label={pairing.shown ? "Pairing with your Mac" : "Pair"} busy={pairing.shown} disabled={!ready} hint={codeWrong ? "Change the code to try again" : undefined} onPress={submit} />}
-      secondary={wrongCode ? <Button type="tertiary" size="md" label="Scan the QR code" onPress={onScan} /> : <Button type="tertiary" size="md" label="Paste pairing link" disabled={pairing.shown} onPress={paste} />}
+      onCancel={cancelPairing}
+      busy={busy}
+      primary={<Button label={pairing.shown ? (slow ? STILL_WAITING : "Pairing with your Mac") : "Pair"} busy={pairing.shown} disabled={!ready} hint={codeWrong ? "Change the code to try again" : undefined} onPress={submit} />}
+      secondary={busy ? <Button type="tertiary" size="md" label="Cancel" onPress={cancelPairing} /> : wrongCode ? <Button type="tertiary" size="md" label="Scan the QR code" onPress={onScan} /> : <Button type="tertiary" size="md" label="Paste pairing link" disabled={pairing.shown} onPress={paste} />}
     >
       <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on your Mac, open Remote, then Pair new device." />
       <View style={styles.fields}>

@@ -21,6 +21,9 @@ export const pairWith = (link: PairingLink | null): boolean => {
 };
 
 /** Pairs with the pairing link on the clipboard. Returns false when the clipboard holds none. */
+/** Stops a code or QR pairing that is running. */
+export const cancelPairing = (): void => sessions.cancelPair();
+
 export const pastePairingLink = async (): Promise<boolean> => pairWith(linkFrom(await Clipboard.getStringAsync().catch(() => "")));
 
 /** Clears a pairing error the user has seen, so the next screen starts clean. */

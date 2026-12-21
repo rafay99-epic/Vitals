@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,28 +25,53 @@ export const useHardwareBack = (onBack: (() => void) | undefined) => {
   }, [onBack]);
 };
 
+/** How long the Mac gets to answer before the status says it is still being waited for. */
+const SLOW_MS = 5000;
+
+/** True once `asking` has held for 5 s; false as soon as it stops, and each new ask starts the 5 s over. */
+export const useSlow = (asking: boolean): boolean => {
+  const [round, setRound] = useState(0);
+  const [wasAsking, setWasAsking] = useState(asking);
+  const [slowRound, setSlowRound] = useState(-1);
+  if (asking !== wasAsking) {
+    setWasAsking(asking);
+    if (asking) setRound(round + 1);
+  }
+  useEffect(() => {
+    if (!asking) return;
+    const timer = setTimeout(() => setSlowRound(round), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [asking, round]);
+  return asking && slowRound === round;
+};
+
+/** What a pairing that the Mac hasn't answered for 5 s says. */
+export const STILL_WAITING = "Still waiting for your Mac";
+
 /** How tall the footer is above its bottom padding: 12 dp on top, the 50 dp primary, an 8 dp gap and the 48 dp secondary. */
 export const FOOTER_HEIGHT = 118;
 
 /**
  * One full-screen onboarding page: an optional back button, scrolling content, and the actions pinned at the bottom
- * above the home indicator. While `busy` (a pairing runs) the back arrow stays in place, greyed, and neither it nor
- * Android back does anything. The footer has the same two slots on every page, a 50 dp primary and a 48 dp secondary
+ * above the home indicator. While `busy` (a pairing runs) the back arrow and Android back run `onCancel`, or, without
+ * one, the arrow is greyed and neither does anything. The footer has the same two slots on every page, a 50 dp primary and a 48 dp secondary
  * (empty when a page has none), so the primary button sits at the same height on every step. The content fades in
  * once (180 ms) whenever `title`, the page's title, changes; the footer stays put.
  */
-export function Page({ title, children, primary, secondary, onBack, busy = false }: { readonly title: string; readonly children: ReactNode; readonly primary?: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; readonly busy?: boolean }) {
+export function Page({ title, children, primary, secondary, onBack, onCancel, busy = false }: { readonly title: string; readonly children: ReactNode; readonly primary?: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; /** Stops the pairing that makes the page busy. */ readonly onCancel?: (() => void) | undefined; readonly busy?: boolean }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  useHardwareBack(busy ? ignoreBack : onBack);
+  const back = busy ? onCancel : onBack;
+  const locked = back === undefined;
+  useHardwareBack(busy ? (onCancel ?? ignoreBack) : onBack);
   // On the footer, not the outer view: KeyboardAvoidingView sets its own bottom padding and would drop this one.
   const bottom = { paddingBottom: Math.max(insets.bottom, 16) };
   return (
     <KeyboardAvoidingView behavior={ios ? "padding" : undefined} style={[styles.fill, { backgroundColor: theme.bg, paddingTop: insets.top }]}>
       <View style={styles.bar}>
         {onBack === undefined ? null : (
-          <Pressable onPress={onBack} disabled={busy} accessibilityRole="button" accessibilityLabel="Back" accessibilityState={{ disabled: busy }} hitSlop={8} android_ripple={{ color: theme.selected, borderless: true, radius: 24 }} style={({ pressed }) => [styles.back, { opacity: pressed && ios ? 0.5 : 1 }]}>
-            <Icon name="arrowLeft" size={22} color={busy ? theme.textDisabled : theme.text} />
+          <Pressable onPress={back} disabled={locked} accessibilityRole="button" accessibilityLabel={busy && !locked ? "Cancel pairing" : "Back"} accessibilityState={{ disabled: locked }} hitSlop={8} android_ripple={{ color: theme.selected, borderless: true, radius: 24 }} style={({ pressed }) => [styles.back, { opacity: pressed && ios ? 0.5 : 1 }]}>
+            <Icon name="arrowLeft" size={22} color={locked ? theme.textDisabled : theme.text} />
           </Pressable>
         )}
       </View>

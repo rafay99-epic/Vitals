@@ -18,7 +18,7 @@ import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 import { ago } from "../mac/freshness.ts";
 import { usePausedCount } from "./CalmedScreen.tsx";
 import { type Pending, useGuard, usePending } from "./guard.ts";
-import { cpu, GROUP, gb, LEFT_ALONE_REASON, UNDO_WORD, usage, usageLine, WILL } from "./groups.ts";
+import { cpu, GROUP, gb, LEFT_ALONE_REASON, STATE, UNDO_WORD, usage, usageLine, WILL } from "./groups.ts";
 
 type AlertsNav = NativeStackNavigationProp<AlertsStackParams>;
 
@@ -36,8 +36,8 @@ const sortOf = (alert: Alert | undefined): SortBy => (alert !== undefined && byM
 
 /** What to do about an alert Calm it down can't act on, in the rule's own terms: the action first, then the other way out or why it is yours to do. */
 const CANT_CALM: Record<AlertRuleKind, string> = {
-  agentOverload: `Quit agents you don't need, or slow them down from ${GROUP.agents.name}.`,
-  emulatorStack: `Quit emulators you don't need, or slow them down from ${GROUP.emulators.name}.`,
+  agentOverload: `Quit agents you don't need, or open ${GROUP.agents.name} to slow them down.`,
+  emulatorStack: `Quit emulators you don't need, or open ${GROUP.emulators.name} to slow them down.`,
   memoryPressure: "Quit an app to free memory. Vitals can't calm this one.",
   swapGrowth: "Quit an app to free memory. Vitals can't calm this one.",
   cpuSaturated: "Quit an app to free the CPU. Vitals can't calm this one.",
@@ -200,6 +200,7 @@ function Calmed({ calm, alert, groups, canAct, online, orders }: { readonly calm
               icon={group.action === "pause" ? "pause" : "hourglassMedium"}
               title={GROUP[group.group].name}
               detail={detail}
+              detailTone={STATE[group.action].tone}
               trailing={canAct && group.count > 0 ? { kind: "custom", node: <TextAction label={word} busy={orders.busy(`undo:${group.group}`)} onPress={() => undoGroup(group.group, word)} /> } : { kind: "none" }}
             />
           );

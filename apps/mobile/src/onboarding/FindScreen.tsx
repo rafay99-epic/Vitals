@@ -12,7 +12,7 @@ import { Banner, Button, List, Row, TextAction } from "../kit/parts.tsx";
 import { useTheme } from "../kit/theme.ts";
 import { macIcon } from "../lib/remote.ts";
 import { pairingBusy } from "./link.ts";
-import { Headline, Page } from "./Page.tsx";
+import { Headline, Page, STILL_WAITING, useSlow } from "./Page.tsx";
 
 const nameOf = (mac: FoundMac): string => mac.txt["n"] ?? mac.name;
 
@@ -63,6 +63,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
   const theme = useTheme();
   const macs = pairable(useStore(nearby));
   const { searching, again } = useSearching();
+  const slow = useSlow(busy);
   const stuck = !searching && macs.length === 0;
   const found = macs.length > 0;
   const only = macs.length === 1 ? macs[0] : undefined;
@@ -76,7 +77,7 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
       secondary={only === undefined ? <Button type="tertiary" size="md" label="Can't see your Mac?" onPress={onHelp} /> : <Button type="tertiary" size="md" label="Scan the QR code" disabled={busy} onPress={onScan} />}
     >
       <Headline step="Step 1 of 3" title="Find your Mac" detail="On your Mac, open Vitals, choose Remote and turn it on. Macs on this Wi-Fi show up here." />
-      {busy ? <Row icon="link" title="Pairing with your Mac" detail="Checking the code" trailing={{ kind: "custom", node: <ActivityIndicator color={theme.brandText} /> }} /> : null}
+      {busy ? <Row icon="link" title="Pairing with your Mac" detail={slow ? STILL_WAITING : "Checking the code"} trailing={{ kind: "custom", node: <ActivityIndicator color={theme.brandText} /> }} /> : null}
       {error === null ? null : <Banner icon="warningCircle" tone="error" title="Pairing didn't finish" detail={error} action="Why?" onAction={onWhy} />}
       {/* Every row has an icon, so the hairlines start past it even though each row sits in its fade. */}
       <List inset={36}>

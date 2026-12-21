@@ -287,7 +287,7 @@ const SCOPES: ReadonlyArray<{ readonly scope: Scope; readonly label: string; rea
   { scope: "terminal", label: "Terminal", icon: "terminalWindow" },
 ];
 
-/** This phone: when it paired and its name, what it shares, how files from the Mac start, then what the Mac lets it do (only what's off, or one line when nothing is). */
+/** This phone: its name and when it paired, what it shares, how files from the Mac start, then what the Mac lets it do (only what's off, or one line when nothing is). */
 export function PhoneScreen() {
   const remote = useRemote();
   const scopes = useScopes();
@@ -300,9 +300,7 @@ export function PhoneScreen() {
   };
   return (
     <Screen>
-      <Section>
-        <Row icon="deviceMobile" title={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} trailing={{ kind: "value", text: deviceInfo().name }} />
-      </Section>
+      <Status icon="deviceMobile" tone="neutral" size="title" title={deviceInfo().name} detail={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} />
       <ShareSettings />
       <Section title="Files from your Mac">
         <Row icon="downloadSimple" title="Start without asking" detail={autoAccept ? "Files from your Mac start right away" : "You accept each file from your Mac"} trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />

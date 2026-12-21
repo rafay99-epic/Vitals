@@ -15,7 +15,7 @@ import { toast } from "../../kit/toast.tsx";
 import { useAccess, useCores } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
-import { forAll, GROUP, isGroup, usage, usageLine } from "./groups.ts";
+import { forAll, GROUP, isGroup, stateTags, usage, usageLine } from "./groups.ts";
 import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 
 type Props = NativeStackScreenProps<AlertsStackParams, "Group">;
@@ -208,24 +208,28 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
         <Empty icon="checkCircle" title="Nothing running" />
       ) : (
         <Section title="Running" meta={totals === undefined ? undefined : usageLine(totals, cores, sortBy)}>
-          {list.map((program) => (
-            <Row
-              key={program.name}
-              title={program.name}
-              detail={[program.count === 1 ? "1 process" : `${String(program.count)} processes`, program.paused.length > 0 ? "paused" : null, program.slowed.length > 0 ? "slowed" : null].filter((part) => part !== null).join(" · ")}
-              trailing={{ kind: "value", ...usage(program, cores, sortBy), more: true }}
-              busy={ending.has(program.name) || orders.some((entry) => entry.name === program.name)}
-              onPress={() =>
-                sheet.open(
-                  programSheet(program.name, group, sortBy, latest, {
-                    onEnd: end,
-                    onCalm: (current, action) => calm(current.name, targetsOf(current, action), action),
-                    onShow: () => navigation.navigate("Apps", { query: program.name }),
-                  }),
-                )
-              }
-            />
-          ))}
+          {list.map((program) => {
+            const state = stateTags({ paused: program.paused.length > 0, throttled: program.slowed.length > 0 });
+            return (
+              <Row
+                key={program.name}
+                title={program.name}
+                detail={[program.count === 1 ? "1 process" : `${String(program.count)} processes`, ...state.tags].join(" · ")}
+                detailTone={state.tone}
+                trailing={{ kind: "value", ...usage(program, cores, sortBy), more: true }}
+                busy={ending.has(program.name) || orders.some((entry) => entry.name === program.name)}
+                onPress={() =>
+                  sheet.open(
+                    programSheet(program.name, group, sortBy, latest, {
+                      onEnd: end,
+                      onCalm: (current, action) => calm(current.name, targetsOf(current, action), action),
+                      onShow: () => navigation.navigate("Apps", { query: program.name }),
+                    }),
+                  )
+                }
+              />
+            );
+          })}
         </Section>
       )}
       {list.length > 0 ? (

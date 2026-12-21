@@ -6,7 +6,7 @@ import { Icon } from "../kit/Icon.tsx";
 import { Txt } from "../kit/Text.tsx";
 import { Button } from "../kit/parts.tsx";
 import { radius, useTheme } from "../kit/theme.ts";
-import { Headline, Page } from "./Page.tsx";
+import { Headline, Page, STILL_WAITING, useSlow } from "./Page.tsx";
 
 const clock = (ms: number): string => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -29,8 +29,9 @@ function Digits({ code }: { readonly code: string }) {
 function Waiting({ wait }: { readonly wait: NearbyWait }) {
   const theme = useTheme();
   const now = useNow(1000);
+  const slow = useSlow(wait.code === null);
   const status =
-    wait.code === null ? `Reaching ${wait.name}` : wait.expiresAt === null ? "Waiting for Allow on your Mac" : `Waiting for Allow on your Mac · expires in ${clock(wait.expiresAt - now)}`;
+    wait.code === null ? (slow ? STILL_WAITING : `Reaching ${wait.name}`) : wait.expiresAt === null ? "Waiting for Allow on your Mac" : `Waiting for Allow on your Mac · expires in ${clock(wait.expiresAt - now)}`;
   return (
     // A still clock: the countdown in the text is what moves.
     <View style={styles.waiting}>
@@ -40,7 +41,10 @@ function Waiting({ wait }: { readonly wait: NearbyWait }) {
   );
 }
 
-/** Step 2 of Wi-Fi pairing, titled like every pairing that is under way: the Mac shows a notification with the same four digits; the user allows it there. */
+/**
+ * Step 2 of Wi-Fi pairing, titled like every pairing that is under way: the Mac shows a notification with the same four
+ * digits; the user allows it there. Cancel, the back arrow and Android back all stop the pairing.
+ */
 export function CheckCodeScreen({ wait }: { readonly wait: NearbyWait }) {
   const cancel = () => sessions.cancelPairNearby();
   return (

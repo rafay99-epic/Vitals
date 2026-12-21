@@ -3,6 +3,7 @@ import type { CalmAction, Command, ProcessActionKind, ProcessGroupId, ProcessRef
 import { formatCpuShare } from "@vitals/shared";
 
 import type { IconName } from "../../kit/Icon.tsx";
+import type { Tone } from "../../kit/Text.tsx";
 import type { SortBy } from "../../navigation.ts";
 
 /** One name per process group, the same on every screen. */
@@ -24,6 +25,15 @@ export const LEFT_ALONE_REASON: Partial<Record<ProcessGroupId, string>> = {
   browsers: "Slowing these could lose your work.",
   protected: "These keep macOS and Vitals running.",
 };
+
+/** How a paused or slowed state reads on every screen: Paused stands out in warning, Slowed reads like the rest of the line. */
+export const STATE: Record<CalmAction, { readonly tag: string; readonly tone: Tone }> = { pause: { tag: "Paused", tone: "warning" }, throttle: { tag: "Slowed", tone: "text3" } };
+
+/** A process's state words for its row's detail ("Paused", "Slowed") and the tone that detail is set in. */
+export const stateTags = ({ paused, throttled }: { readonly paused: boolean; readonly throttled: boolean }): { readonly tags: ReadonlyArray<string>; readonly tone: Tone } => ({
+  tags: [paused ? STATE.pause.tag : null, throttled ? STATE.throttle.tag : null].filter((tag) => tag !== null),
+  tone: paused ? STATE.pause.tone : STATE.throttle.tone,
+});
 
 export const WILL: Record<CalmAction, string> = { pause: "Will pause", throttle: "Will slow" };
 export const UNDO_WORD: Record<CalmAction, string> = { pause: "Resume", throttle: "Undo" };

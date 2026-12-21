@@ -5,12 +5,12 @@ import type { CalmAction, CalmState, ProcessesSnapshot, ProcessGroupId, ProcessR
 import { formatClock } from "@vitals/shared";
 import { useCallback, useState } from "react";
 
-import { Away, Button, Empty, Note, Row, Screen, Section, TextAction, Waiting } from "../../kit/parts.tsx";
+import { Button, Empty, Note, Row, Screen, Section, TextAction, Waiting } from "../../kit/parts.tsx";
 import { toast } from "../../kit/toast.tsx";
 import { send, useAccess } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { useGuard, usePending } from "./guard.ts";
-import { forAll, GROUP, gb } from "./groups.ts";
+import { forAll, GROUP, gb, STATE } from "./groups.ts";
 
 /**
  * Paused or slowed processes of one name, so twenty node workers read as one row. `calmed`: Calm it down did it, so
@@ -150,7 +150,7 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
     return (
       <Screen>
         <Reach />
-        <Away what="Paused and slowed apps" />
+        <Empty icon="wifiSlash" title="Paused and slowed comes back with your Mac" />
       </Screen>
     );
   }
@@ -160,7 +160,7 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
   const unnamed = calm === null && guard.calmApplied;
   const entries = bunch(pausedOf(calm, snapshot));
   const refused = calm?.refused ?? [];
-  if (entries.length === 0 && refused.length === 0 && !unnamed) return <Screen><Empty icon="pause" title="Nothing paused or slowed" detail="Apps paused or slowed, with Calm it down or by hand, show here." /></Screen>;
+  if (entries.length === 0 && refused.length === 0 && !unnamed) return <Screen><Empty icon="pause" title="Nothing paused or slowed" detail="Pause or slow an app from its sheet, or use Calm it down on an alert." /></Screen>;
   const paused = entries.filter((entry) => entry.action === "pause");
   const slowed = entries.filter((entry) => entry.action === "throttle");
   // Every count is of processes, each once: one both paused and slowed counts in each section but once in all.
@@ -182,6 +182,7 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
         icon={GROUP[entry.group].icon}
         title={entry.name}
         detail={`${GROUP[entry.group].name} · ${plural(entry.members.length, "process", "processes")} · ${gb(entry.memoryBytes)}`}
+        detailTone={STATE[entry.action].tone}
         trailing={access.operate ? { kind: "custom", node: <TextAction label={BACK[entry.action].label} spoken={`${entry.name}, ${BACK[entry.action].label.toLowerCase()}`} busy={orders.busy(entry.key) || orders.busy(RESUME_ALL)} onPress={() => one(entry)} /> } : { kind: "none" }}
       />
     ));
