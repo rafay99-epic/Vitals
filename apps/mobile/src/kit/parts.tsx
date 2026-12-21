@@ -18,13 +18,7 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
   const theme = useTheme();
   const pinned = useStore(pinnedHeight);
   const [top] = useState(claimOnce);
-  // A hairline marks the header's edge once content scrolls under it and goes again at the top, so a line cut off
-  // under the header never reads as a glitch. A native header shadow is invisible on true black, so it is drawn here.
-  const [under, setUnder] = useState(false);
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = event.nativeEvent.contentOffset.y > 2;
-    if (next !== under) setUnder(next);
-  };
+  const { onScroll, edge } = useScrollEdge();
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
     <ScrollView
@@ -44,9 +38,24 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
         </First.Provider>
       ))}
     </ScrollView>
-    <View pointerEvents="none" style={[styles.edge, { backgroundColor: theme.line, opacity: under ? 1 : 0 }]} />
+    {edge}
     </View>
   );
+}
+
+/**
+ * The header's edge for any scrolling list: a hairline once content scrolls under the header, gone again at the top,
+ * so a row cut off under the header never reads as a glitch (a native header shadow is invisible on true black). Pass
+ * `onScroll` (and `scrollEventThrottle={64}`) to the list and render `edge` after it, inside a `flex: 1` view.
+ */
+export function useScrollEdge(): { readonly onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; readonly edge: ReactNode } {
+  const theme = useTheme();
+  const [under, setUnder] = useState(false);
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = event.nativeEvent.contentOffset.y > 2;
+    if (next !== under) setUnder(next);
+  };
+  return { onScroll, edge: <View pointerEvents="none" style={[styles.edge, { backgroundColor: theme.line, opacity: under ? 1 : 0 }]} /> };
 }
 
 /**
@@ -207,7 +216,7 @@ export function Row({
       </View>
       {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
       {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
-      {trailing.kind === "more" ? <Icon name="dotsThree" size={22} color={disabled ? theme.textDisabled : theme.text2} /> : null}
+      {trailing.kind === "more" ? <Icon name="dotsThree" size={24} color={disabled ? theme.textDisabled : theme.text2} /> : null}
       {trailing.kind === "value" ? (
         trailing.lead === undefined ? (
           <Txt variant={trailing.small === true ? "footnote" : "body"} tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt>
@@ -218,7 +227,7 @@ export function Row({
           </Txt>
         )
       ) : null}
-      {trailing.kind === "value" && onPress !== undefined && !disabled ? (trailing.more === true ? <Icon name="dotsThree" size={22} color={theme.text2} /> : <Icon name="caretRight" size={16} color={theme.text3} />) : null}
+      {trailing.kind === "value" && onPress !== undefined && !disabled ? (trailing.more === true ? <Icon name="dotsThree" size={24} color={theme.text2} /> : <Icon name="caretRight" size={16} color={theme.text3} />) : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
     </>
   );
@@ -338,10 +347,11 @@ export function Status({ icon, tone, title, detail, dim = false, size = "large" 
       <View style={{ marginTop: size === "large" ? 4 : 1 }}>
         <Icon name={icon} size={22} color={colors.fg} />
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
+      {/* Going kept or live again fades the words once instead of snapping their color, like a kept tile. */}
+      <Animated.View key={dim ? "kept" : "live"} entering={FadeIn.duration(180)} style={{ flex: 1, gap: 2 }}>
         <Txt variant={size} tone={dim ? "textStale" : "text"}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone="text3">{detail}</Txt>}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -616,26 +626,29 @@ export function Segmented<T extends string>({ options, value, onChange, disabled
   const found = options.findIndex((option) => option.value === value);
   const segment = width > 0 ? (width - 4) / Math.max(options.length, 1) : 0;
   const x = useSharedValue(0);
-  // Whether the thumb is on screen: it appears in place (a value arriving from the Mac is a report, not a change)
-  // and only slides between two shown choices.
+  const seen = useSharedValue(0);
+  // Whether the thumb is on screen: it appears in place (a value arriving from the Mac is a report, not a change),
+  // fades in and out with the choice (180 ms, as kept tiles do), and only slides between two shown choices.
   const shown = useRef(false);
   useEffect(() => {
     if (segment === 0) return;
     if (found === -1) {
       shown.current = false;
+      seen.set(withTiming(0, { duration: 180 }));
       return;
     }
     if (!shown.current) {
       shown.current = true;
       x.set(found * segment);
+      seen.set(withTiming(1, { duration: 180 }));
       return;
     }
     x.set(withTiming(found * segment, { duration: 180, easing: Easing.out(Easing.quad) }));
-  }, [x, found, segment]);
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  }, [x, seen, found, segment]);
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }], opacity: seen.get() }));
   return (
     <View style={[styles.segmented, { backgroundColor: theme.surface2, padding: 2 }]} accessibilityRole="radiogroup" accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {segment === 0 || found === -1 ? null : <Animated.View pointerEvents="none" style={[styles.thumb, { width: segment, backgroundColor: theme.segment, borderColor: theme.ring }, thumb]} />}
+      {segment === 0 ? null : <Animated.View pointerEvents="none" style={[styles.thumb, { width: segment, backgroundColor: theme.segment, borderColor: theme.ring }, thumb]} />}
       {options.map((option) => {
         const on = option.value === value;
         const pick = () => {

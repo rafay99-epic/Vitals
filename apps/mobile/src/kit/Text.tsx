@@ -17,7 +17,8 @@ const variants = {
   title: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
   body: { fontSize: BODY_SIZE, lineHeight: 22, fontWeight: "400" },
   bodyStrong: { fontSize: Platform.OS === "ios" ? 17 : 16, lineHeight: 22, fontWeight: "600" },
-  label: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
+  // Buttons and actions: body size, told apart by weight, so the scale has no 15 sp step between 14 and 16.
+  label: { fontSize: BODY_SIZE, lineHeight: 22, fontWeight: "600" },
   // Details under 16 sp titles: 14 on Android (Material body-medium) so the step to the title stays readable; 13 on iOS.
   footnote: { fontSize: Platform.OS === "ios" ? 13 : 14, lineHeight: Platform.OS === "ios" ? 18 : 20, fontWeight: "400" },
   // Labels over numbers: the same size as footnote, told apart by weight, so the small text is one step, not two.
