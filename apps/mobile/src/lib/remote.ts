@@ -105,6 +105,11 @@ export const send = async (remote: Remote, command: Command, done: string | null
 export { ALERT_TITLE, alertTitle, MEMORY_TIGHT } from "@vitals/app/notifications/titles.ts";
 
 /** Plain-language names for one process of a group; the group names themselves live in tabs/alerts/groups.ts. */
+/** Where a phone turns on what its Mac has turned off for it; every "off for this phone" note ends with it. */
+export const TURN_ON = "Turn it on in Vitals on your Mac, under Remote.";
+/** Why a sheet has no Quit or Force quit: the phone lacks the destructive scope. One sentence everywhere. */
+export const QUIT_OFF = `Quitting is off for this phone. ${TURN_ON}`;
+
 export const GROUP_NAME: Record<ProcessGroupId, string> = {
   agents: "AI agent",
   emulators: "Emulator",

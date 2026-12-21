@@ -11,7 +11,7 @@ import { ActivityIndicator, type LayoutChangeEvent, type NativeScrollEvent, type
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Away, Empty, Hairline, List, Note, Row, Section, TextField, useScrollEdge, Waiting } from "../../kit/parts.tsx";
+import { Away, Empty, Hairline, List, MORE_SIZE, Note, Row, Section, TextField, useScrollEdge, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { autoCopy, setAutoCopy } from "../../lib/autoCopy.ts";
@@ -71,7 +71,7 @@ function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me:
         <Txt variant="footnote" tone="text3" lines={1}>{line}</Txt>
       </View>
       {clip.pinned ? <Icon name="pushPin" size={16} color={theme.brandText} /> : null}
-      <Icon name="dotsThree" size={22} color={theme.text2} />
+      <Icon name="dotsThree" size={MORE_SIZE} color={theme.text2} />
     </Pressable>
   );
 }

@@ -14,6 +14,9 @@ const ios = Platform.OS === "ios";
 /** Pull to refresh: `refreshing` while the Mac is asked again; `enabled` false while there is nothing to ask. */
 export type Refresh = { readonly refreshing: boolean; readonly onRefresh: () => void; readonly enabled?: boolean };
 
+/** The size of the "more" mark (three dots) on every row that opens a menu, so values line up across lists. */
+export const MORE_SIZE = 24;
+
 export function Screen({ children, bottomInset = 120, padded = true, refresh }: { readonly children: ReactNode; readonly bottomInset?: number; readonly padded?: boolean; readonly refresh?: Refresh | undefined }) {
   const theme = useTheme();
   const pinned = useStore(pinnedHeight);
@@ -228,7 +231,7 @@ export function Row({
       </View>
       {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
       {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
-      {trailing.kind === "more" ? <Icon name="dotsThree" size={24} color={disabled ? theme.textDisabled : theme.text2} /> : null}
+      {trailing.kind === "more" ? <Icon name="dotsThree" size={MORE_SIZE} color={disabled ? theme.textDisabled : theme.text2} /> : null}
       {trailing.kind === "value" ? (
         trailing.lead === undefined ? (
           <Txt variant={trailing.small === true ? "footnote" : "body"} tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt>
@@ -239,7 +242,8 @@ export function Row({
           </Txt>
         )
       ) : null}
-      {trailing.kind === "value" && onPress !== undefined && !disabled ? (trailing.more === true ? <Icon name="dotsThree" size={24} color={theme.text2} /> : <Icon name="caretRight" size={16} color={theme.text3} />) : null}
+      {/* Kept while disabled, greyed, so a dimmed row's value stays in line with its neighbours. */}
+      {trailing.kind === "value" && onPress !== undefined ? (trailing.more === true ? <Icon name="dotsThree" size={MORE_SIZE} color={disabled ? theme.textDisabled : theme.text2} /> : <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} />) : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
     </>
   );

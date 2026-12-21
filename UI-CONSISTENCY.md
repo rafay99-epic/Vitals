@@ -154,12 +154,14 @@ The native phone app is the one exception to the ownership rule above: it compos
 | --- | --- | --- |
 | `StatusLine` | one line under a screen title: how the Mac is doing and how it is reached | icon + footnote text, no badge; a connecting line appears only after 0.5 s and keeps its height |
 | `Notice` | something that needs attention now: an open alert, a Mac that can't be reached | flat row with hairlines above and below, never a card; one text action; `busy` while it runs |
-| `Tile` `dim` | a reading kept from an earlier session | value in `text3` and the icon in `textDisabled` (the tile does both), until a live reading replaces it |
+| `Tile` `dim` | a reading kept from an earlier session | value in `textStale` and the icon in `text3` (the tile does both, fading rather than snapping), until a live reading replaces it |
 | `Icon` | every glyph | Phosphor path drawn as an SVG by `expo-image` and cached natively; never one Skia canvas per icon (they blink when a tab comes back) |
 | `toast` / `ToastHost` | a receipt for an action with no other visible result, or an error | one at a time, at the bottom on both platforms: a flat dark band right on top of the pinned `Dock` and the tab bar (8 dp above the keyboard when it is up). 4 s plain, 8 s with an action or for an error; an error or an action toast replaces anything, a plain one never pushes those off. Swipe sideways to dismiss (a tap never dismisses, so it never eats a tap meant for the row behind); at most one action, 48 dp. Screen readers hear it without focus moving (live region on Android, announcement on iOS). Decided by the council on Dec 21, 2026 |
 | `Dock` | everything pinned above the tabs (transfers, offers, countdowns) | a flat full-width band on the page background with a hairline on top; never a floating card |
+| `Row` trailing `more` / value with `more` | a row that opens a menu | three dots at `MORE_SIZE` (24); a disabled row keeps its mark, greyed, so values stay in line |
+| `Note`, status lines | one quiet line of help | one sentence takes no final period ("Sends when your Mac is back"); two or more sentences keep theirs |
 
-Readings are honest about age: a kept reading shows under "Last reading · 5 min ago" in grey, turns white in place when live, and shows as "--" with "Last seen" once it is over 30 minutes old. Rows that send an order are greyed until the Mac answers; on the Mac tab only the first such section (Power) says "Needs your Mac" beside its title, and the greyed rows under it say the rest. A kept hero number (a reading screen, Disk) is `textDisabled`.
+Readings are honest about age: a kept reading shows under "Last reading · 5 min ago" in grey, turns white in place when live, and shows as "--" with "Last seen" once it is over 30 minutes old. Rows that send an order are greyed until the Mac answers; on the Mac tab each section of such rows says "Needs your Mac" beside its title. A kept hero number (a reading screen, Disk) is `textStale`. A request that failed and that the phone asks again by itself says so ("Your Mac didn't answer. Trying again soon.") with a Try now.
 
 ## 4. Screens
 

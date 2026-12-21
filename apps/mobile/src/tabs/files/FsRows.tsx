@@ -13,7 +13,7 @@ import { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming 
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Hairline, HeaderIcon, TextAction, WIDE_INSET, WIDE_LEAD } from "../../kit/parts.tsx";
+import { Hairline, HeaderIcon, MORE_SIZE, TextAction, WIDE_INSET, WIDE_LEAD } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { fileKind, useOnline } from "../../lib/drops.ts";
 
@@ -150,7 +150,7 @@ export const EntryRow = memo(function EntryRow({
         <Check on={selected} />
       ) : more === undefined ? null : (
         <Pressable onPress={more} hitSlop={MORE_SLOP} accessibilityRole="button" accessibilityLabel={`More for ${entry.name}`} android_ripple={{ color: theme.selected, borderless: true }} style={styles.more}>
-          <Icon name="dotsThree" size={22} color={theme.text2} />
+          <Icon name="dotsThree" size={MORE_SIZE} color={theme.text2} />
         </Pressable>
       )}
     </Pressable>
