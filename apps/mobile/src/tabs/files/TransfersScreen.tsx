@@ -9,14 +9,13 @@ import { useMemo, useState } from "react";
 import { SectionList, View } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
-import { Txt } from "../../kit/Text.tsx";
-import { Empty, Hairline, Row, Section, Segmented, TextAction, useScrollEdge, WIDE_INSET } from "../../kit/parts.tsx";
+import { Empty, Hairline, Note, Row, Section, Segmented, TextAction, useScrollEdge, WIDE_INSET } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { pinnedHeight } from "../../kit/toast.tsx";
 import { type FileKind, fileKind, isOffer, KIND_NAME, transfersNote, useDropCounts, useFilesBlock, useMyDrops } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
-import { Reach } from "../../Reach.tsx";
+import { useReach } from "../../Reach.tsx";
 import { receivedSheet, sentSheet } from "./FileSheets.tsx";
 import { SendFromPhoneSheet } from "./FsSheets.tsx";
 import { Queued, Running } from "./TransferRows.tsx";
@@ -115,6 +114,7 @@ export function TransfersScreen() {
   const canSend = block === null && access.operate;
   const sendFiles = () => sheet.open(SendFromPhoneSheet);
   const { onScroll, edge } = useScrollEdge();
+  const reach = useReach();
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
     <SectionList
@@ -129,7 +129,7 @@ export function TransfersScreen() {
       ItemSeparatorComponent={Line}
       renderSectionHeader={({ section }) =>
         section.key === "now" ? (
-          <Section title="In progress" meta={section.data.length > 1 ? `${String(section.data.length)} transfers` : undefined}>{null}</Section>
+          <Section first title="In progress" meta={section.data.length > 1 ? `${String(section.data.length)} transfers` : undefined}>{null}</Section>
         ) : (
           <View style={moving.length === 0 ? null : { marginTop: 16 }}>
             <Segmented options={sides} value={side} onChange={setSide} />
@@ -137,13 +137,13 @@ export function TransfersScreen() {
         )
       }
       renderSectionFooter={({ section }) => {
-        if (section.key === "now") return counts.moving === 0 ? null : <View style={{ paddingTop: 8, paddingBottom: 16 }}><Txt variant="footnote" tone="text3">{transfersNote}</Txt></View>;
+        if (section.key === "now") return counts.moving === 0 ? null : <Note>{transfersNote}</Note>;
         if (section.data.length > 0) return null;
         if (moving.length > 0) return <Row title="Nothing here yet" titleTone="text3" />;
         if (side === "in") return <Row title="Nothing received yet" titleTone="text3" detail="On your Mac, right-click a file and choose Send to Phone." />;
         return <Row title="Nothing sent yet" titleTone="text3" trailing={canSend ? { kind: "custom", node: <TextAction label="Send files" onPress={sendFiles} /> } : { kind: "none" }} />;
       }}
-      ListHeaderComponent={<Reach />}
+      ListHeaderComponent={reach === null ? undefined : <View style={{ paddingBottom: 16 }}>{reach}</View>}
       ListEmptyComponent={
         <Empty
           icon="arrowsDownUp"

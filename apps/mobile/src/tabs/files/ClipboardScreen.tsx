@@ -23,7 +23,7 @@ import { pinnedHeight, toast } from "../../kit/toast.tsx";
 import { clipSheet, MONO, sendSheet } from "./ClipSheets.tsx";
 import { LEAD, LEAD_INSET } from "./FsRows.tsx";
 import { TransferCard } from "./Transfers.tsx";
-import { Reach } from "../../Reach.tsx";
+import { useReach } from "../../Reach.tsx";
 
 const ios = Platform.OS === "ios";
 
@@ -325,6 +325,7 @@ export function ClipboardScreen() {
   const chips = FILTERS.filter((item) => counts[item.key] > 0 || item.key === filter);
   const [round, setRound] = useState(0);
   const { onScroll, edge } = useScrollEdge();
+  const reach = useReach();
   const retry = () => {
     setRound((current) => current + 1);
     remote.connection.wake("manual");
@@ -352,8 +353,8 @@ export function ClipboardScreen() {
   const kept = showHistory ? keptFor(keepDays) : null;
   const header = (
     <View>
-      <Reach />
-      <Section title="Send to your Mac's clipboard">
+      {reach === null ? null : <View style={styles.reach}>{reach}</View>}
+      <Section first title="Send to your Mac's clipboard">
         <Compose draft={draft} setDraft={setDraft} disabled={!canSend} onSend={sendText} />
       </Section>
       {online || !canSend ? null : <Note>Sends when your Mac is back</Note>}
@@ -415,6 +416,7 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 8 },
   day: { paddingTop: 8, paddingBottom: 4 },
+  reach: { paddingBottom: 16 },
   grow: { flex: 1, gap: 2 },
   lead: { width: LEAD, height: LEAD, borderRadius: radius.s },
   center: { alignItems: "center", justifyContent: "center" },

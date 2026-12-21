@@ -111,7 +111,7 @@ function Offer({ drop }: { readonly drop: Drop }) {
 
 const styles = StyleSheet.create({
   offer: { gap: 10, paddingVertical: 2 },
-  top: { flexDirection: "row", alignItems: "center", gap: 14, marginHorizontal: -16, paddingHorizontal: 16 },
+  top: { flexDirection: "row", alignItems: "flex-start", gap: 14, marginHorizontal: -16, paddingHorizontal: 16 },
   text: { flex: 1, gap: 2 },
   buttons: { flexDirection: "row", gap: 12 },
   half: { flex: 1 },
