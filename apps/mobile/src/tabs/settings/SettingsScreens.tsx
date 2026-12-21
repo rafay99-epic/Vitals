@@ -30,6 +30,7 @@ import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt, type Tone } from "../../kit/Text.tsx";
 import { List, Note, Row, Screen, Section, Status, TextAction } from "../../kit/parts.tsx";
 import { appearance, useTheme } from "../../kit/theme.ts";
+import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { toast } from "../../kit/toast.tsx";
 import { isOffer, useMyDrops } from "../../lib/drops.ts";
 import { macIcon, useMac } from "../../lib/remote.ts";
@@ -163,7 +164,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
     <Screen>
       <Status icon={macIcon(mac)} tone="neutral" size="title" title={mac?.name ?? "Your Mac"} detail={mac === null ? "Connecting" : `${mac.chip} · ${String(Math.round(mac.memoryBytes / GB))} GB · ${mac.os} · Vitals ${mac.vitalsVersion}`} />
       <Section>
-        <Row icon="wifiHigh" title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
+        <Row icon={offline ? "wifiSlash" : "wifiHigh"} title="Connection" trailing={{ kind: "value", text: link.label, tone: LINK_TONE[link.tone] }} onPress={() => navigation.navigate("Connection")} />
         <NotificationsRow />
         <Row icon="slidersHorizontal" title="Alert rules" trailing={guard === null ? { kind: "chevron" } : { kind: "value", text: guard.settings.enabled ? "On" : "Off" }} onPress={() => navigation.navigate("AlertRules")} />
         <Row icon="circleHalf" title="Appearance" trailing={{ kind: "value", text: APPEARANCE_WORD[look] }} onPress={() => navigation.navigate("Appearance")} />
@@ -171,7 +172,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
       </Section>
       <Section>
         <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: shared ? "Shared" : "Not shared" }} onPress={() => navigation.navigate("Phone")} />
-        <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Version ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
+        <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Vitals Remote ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
         <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} busy={unpairing} onPress={() => confirmUnpair(mac?.name ?? "your Mac", underway || queued, offline, unpair)} />
@@ -233,6 +234,27 @@ const useRoutes = (): { readonly wifi: RouteRow; readonly away: RouteRow; readon
   };
 };
 
+/**
+ * How to reach the Mac away from home, from the Tailscale row while it isn't set up: the steps on the Mac. The phone
+ * learns the Mac's Tailscale address the next time it connects, so nothing needs pairing again.
+ */
+function AwaySteps() {
+  const mac = useMac();
+  return (
+    <>
+      <SheetTitle title="Reach your Mac away from home" detail="Vitals uses Tailscale when this phone isn't on your Mac's Wi-Fi." />
+      <List inset={36}>
+        <Row icon={macIcon(mac)} title="Open Vitals on your Mac" />
+        <Row icon="broadcast" title="Choose Remote" />
+        <Row icon="shareNetwork" title="Turn on Tailscale" detail="This phone picks it up the next time it connects" />
+      </List>
+      <SheetActions>
+        <SheetCancel label="Done" />
+      </SheetActions>
+    </>
+  );
+}
+
 export function ConnectionScreen() {
   const { wifi, away, latency, hasAway } = useRoutes();
   return (
@@ -240,12 +262,12 @@ export function ConnectionScreen() {
       <Section>
         <List inset={36}>
           <Row icon="wifiHigh" title="Wi-Fi" detail={wifi.detail} trailing={{ kind: "value", text: wifi.value, tone: wifi.tone }} />
-          <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone }} />
+          <Row icon="shareNetwork" title="Tailscale" detail={away.detail} trailing={{ kind: "value", text: away.value, tone: away.tone, more: !hasAway }} onPress={hasAway ? undefined : () => sheet.open(AwaySteps)} />
           {tailnetSupported && hasAway ? <BuiltInTailscale tailscaleUp={away.value !== "Not set up"} /> : null}
           {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
         </List>
       </Section>
-      <Note>{hasAway ? "At home Vitals uses Wi-Fi. Away, it uses Tailscale." : "At home Vitals uses Wi-Fi. To reach your Mac away from home, open Vitals on your Mac, then Remote, then Tailscale."}</Note>
+      <Note>{hasAway ? "At home, Vitals uses Wi-Fi. Away, it uses Tailscale." : "At home, Vitals uses Wi-Fi."}</Note>
       <Section>
         <Row icon="heartbeat" title="Check connection" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {hasAway && !tailnetSupported ? <Row icon="arrowSquareOut" title="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
@@ -283,7 +305,7 @@ export function PhoneScreen() {
       </Section>
       <ShareSettings />
       <Section title="Files from your Mac">
-        <Row icon="downloadSimple" title="Start without asking" detail="You accept each file from your Mac" trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
+        <Row icon="downloadSimple" title="Start without asking" detail={autoAccept ? "Files from your Mac start right away" : "You accept each file from your Mac"} trailing={{ kind: "switch", on: autoAccept, onChange: startWithoutAsking }} />
       </Section>
       <Section title="What it can do">
         {off.length === 0 ? <Row icon="shieldCheck" title="Everything is allowed" /> : off.map((item) => <Row key={item.scope} icon={item.icon} title={item.label} trailing={allowed(false)} />)}
@@ -348,14 +370,15 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
 /** The privacy policy on the website, the same page the site links. */
 const PRIVACY_URL = `${SITE_URL}/privacy`;
 
-/** About and privacy: the privacy policy, Diagnostics outside store builds, what Vitals Remote needs, and error reports. */
+/** About and privacy: Diagnostics outside store builds, what Vitals Remote needs, then privacy: the policy and error reports. */
 export function HelpScreen({ navigation }: Props<"Help">) {
   return (
     <Screen>
-      <Section title="About">
-        <Row icon="fileText" title="Privacy policy" trailing={{ kind: "custom", node: <OutsideValue /> }} onPress={() => void Linking.openURL(PRIVACY_URL)} />
-        {isStoreBuild ? null : <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />}
-      </Section>
+      {isStoreBuild ? null : (
+        <Section title="About">
+          <Row icon="chartLine" title="Diagnostics" detail="Frame rate, calls, memory" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Diagnostics")} />
+        </Section>
+      )}
       <Note>Vitals Remote shows what Vitals on your Mac reads. Keep Vitals running on your Mac, with Remote turned on.</Note>
       <ErrorReports />
     </Screen>
@@ -373,6 +396,7 @@ function ErrorReports() {
   return (
     <>
       <Section title="Privacy">
+        <Row icon="fileText" title="Privacy policy" trailing={{ kind: "custom", node: <OutsideValue /> }} onPress={() => void Linking.openURL(PRIVACY_URL)} />
         <Row icon="shieldCheck" title="Send error reports" trailing={{ kind: "switch", on: reports, onChange: setErrorReports }} />
         <Row icon="trash" title="Clear error logs" detail="On this phone and your Mac" onPress={clear} />
       </Section>

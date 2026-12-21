@@ -211,7 +211,6 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
           {list.map((program) => (
             <Row
               key={program.name}
-              icon={GROUP[group].icon}
               title={program.name}
               detail={[program.count === 1 ? "1 process" : `${String(program.count)} processes`, program.paused.length > 0 ? "paused" : null, program.slowed.length > 0 ? "slowed" : null].filter((part) => part !== null).join(" · ")}
               trailing={{ kind: "value", ...usage(program, cores, sortBy), more: true }}

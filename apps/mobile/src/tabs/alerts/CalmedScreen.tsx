@@ -30,6 +30,15 @@ const STATES: ReadonlyArray<CalmAction> = ["pause", "throttle"];
 
 const same = (left: ProcessRef, right: ProcessRef): boolean => left.pid === right.pid && left.startTimeMs === right.startTimeMs;
 
+/** One process, whatever row or state it shows in: its pid and start time. */
+const keyOf = (process: ProcessRef): string => `${String(process.pid)}:${String(process.startTimeMs)}`;
+
+/** How many processes these are, each counted once (a process both paused and slowed is one). */
+const unique = (processes: ReadonlyArray<ProcessRef>): number => new Set(processes.map(keyOf)).size;
+
+/** The list Paused and slowed reads, and Alerts counts from: your Mac's busiest 200 processes by memory. */
+const LIST = { sortBy: "memory", limit: 200 } as const;
+
 /**
  * Every paused or slowed process: what Calm it down changed, then whatever else the process list reports paused or
  * throttled (one process can be both, so it can show in both sections).
@@ -63,13 +72,36 @@ const bunch = (processes: ReadonlyArray<Paused>): ReadonlyArray<Bunch> => {
   return [...byKey.values()].sort((left, right) => right.memoryBytes - left.memoryBytes);
 };
 
+/**
+ * How many processes are paused or slowed, each counted once, from the same list and calm Paused and slowed reads;
+ * null until the list arrives. Watches only while the screen is focused, and keeps only the marked processes' keys,
+ * so a new list with the same ones renders nothing again.
+ */
+export const usePausedCount = (calm: CalmState | null): number | null => {
+  const remote = useRemote();
+  const [marked, setMarked] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(
+      () =>
+        remote.connection.watch(
+          (client) => client["processes.watch"](LIST),
+          (snapshot) => setMarked(pausedOf(null, snapshot).map((entry) => keyOf(entry.process)).sort().join(" ")),
+        ),
+      [remote],
+    ),
+  );
+  if (marked === null) return null;
+  return new Set([...(calm?.processes ?? []).map((entry) => keyOf(entry.process)), ...marked.split(" ").filter((key) => key !== "")]).size;
+};
+
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
 
 const RESUME_ALL = "resumeAll";
 
 /**
  * Every process your Mac reports as paused or slowed, Calm it down's and the ones paused or slowed by hand, each with
- * its own way back (Resume or Normal priority) and Resume all; then the ones macOS wouldn't let Calm it down touch.
+ * its own way back (Resume or Normal priority) and one button for all of them; then the ones macOS wouldn't let Calm
+ * it down touch.
  * The process list covers your Mac's busiest 200 by memory.
  */
 export function CalmedScreen() {
@@ -89,8 +121,8 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
   const guard = useGuard().state;
   const online = useConnection(isReady);
   const [snapshot, setSnapshot] = useState<ProcessesSnapshot | null>(null);
-  useFocusEffect(useCallback(() => remote.connection.watch((client) => client["processes.watch"]({ sortBy: "memory", limit: 200 }), setSnapshot), [remote]));
-  // Each Resume, Normal priority and Resume all shows busy while its order is on the way and can't be sent twice.
+  useFocusEffect(useCallback(() => remote.connection.watch((client) => client["processes.watch"](LIST), setSnapshot), [remote]));
+  // Each Resume, Normal priority and the button for all shows busy while its order is on the way and can't be sent twice.
   const orders = usePending();
   /**
    * Puts processes back and resolves how many didn't go: through the calm for its own (`wholeCalm`: one undo for
@@ -107,11 +139,12 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
     const of = entries.reduce((sum, entry) => sum + entry.members.length, 0);
     return Promise.all([...calm, ...byHand]).then((failed) => ({ failed: failed.reduce((sum, count) => sum + count, 0), of }));
   };
-  // A single process that fails is reported by `Remote.run`; several say once how many didn't go back, last, so it
-  // replaces their own errors. The row stays with its control ready for another try.
-  const report = ({ failed, of }: { readonly failed: number; readonly of: number }, done: string) => {
-    if (failed === 0) toast.show(done);
-    else if (of > 1) toast.show(`${String(failed)} of ${String(of)} didn't go back. Try again.`, { tone: "bad" });
+  // What didn't go back is said once, last, in the error tone, so it replaces the Mac's own errors, with Try again
+  // (`again`). `name` names it when it is one program; a part of several says how many. The row stays as it was.
+  const report = ({ failed, of }: { readonly failed: number; readonly of: number }, done: string, name: string | null, again: () => void) => {
+    if (failed === 0) return void toast.show(done);
+    const text = name !== null && (failed === of || of === 1) ? `${name} didn't go back. Try again.` : `${String(failed)} of ${String(of)}${name === null ? "" : ` ${name} processes`} didn't go back. Try again.`;
+    toast.show(text, { tone: "bad", action: "Try again", onAction: again });
   };
   if (!online) {
     return (
@@ -127,16 +160,21 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
   const unnamed = calm === null && guard.calmApplied;
   const entries = bunch(pausedOf(calm, snapshot));
   const refused = calm?.refused ?? [];
-  if (entries.length === 0 && refused.length === 0 && !unnamed) return <Screen><Empty icon="pause" title="Nothing paused or slowed" detail="Apps you slow or pause with Calm it down show here." /></Screen>;
+  if (entries.length === 0 && refused.length === 0 && !unnamed) return <Screen><Empty icon="pause" title="Nothing paused or slowed" detail="Apps paused or slowed, with Calm it down or by hand, show here." /></Screen>;
   const paused = entries.filter((entry) => entry.action === "pause");
   const slowed = entries.filter((entry) => entry.action === "throttle");
-  const count = (list: ReadonlyArray<Bunch>): number => list.reduce((sum, entry) => sum + entry.members.length, 0);
+  // Every count is of processes, each once: one both paused and slowed counts in each section but once in all.
+  const count = (list: ReadonlyArray<Bunch>): number => unique(list.flatMap((entry) => entry.members));
   const pausedCount = count(paused);
   const slowedCount = count(slowed);
+  const total = count(entries);
   const calmedCount = count(entries.filter((entry) => entry.calmed));
   const refusedCount = calm?.groups.reduce((sum, group) => sum + group.refused, 0) ?? 0;
-  const one = (entry: Bunch) => orders.run(entry.key, () => putBack([entry], false).then((result) => report(result, `${entry.name}: ${BACK[entry.action].done}`)));
-  const all = () => orders.run(RESUME_ALL, () => (entries.length === 0 ? send(remote, { _tag: "UndoCalm" }, "Back to normal priority") : putBack(entries, unnamed || calmedCount > 0).then((result) => report(result, "All back to normal"))));
+  const one = (entry: Bunch): void => orders.run(entry.key, () => putBack([entry], false).then((result) => report(result, `${entry.name}: ${BACK[entry.action].done}`, entry.name, () => one(entry))));
+  const all = (): void => orders.run(RESUME_ALL, () => (entries.length === 0 ? send(remote, { _tag: "UndoCalm" }, "Back to normal priority") : putBack(entries, unnamed || calmedCount > 0).then((result) => report(result, "All back to normal", entries.length === 1 ? (entries[0]?.name ?? null) : null, all))));
+  const mixed = pausedCount > 0 && slowedCount > 0;
+  // Says what it does: resume when all are paused, normal priority when all are slowed, back when it's both.
+  const allLabel = total === 0 ? "Put all back" : mixed ? `Put all ${String(total)} back` : pausedCount > 0 ? `Resume all ${String(total)}` : `Normal priority for all ${String(total)}`;
   const rows = (list: ReadonlyArray<Bunch>) =>
     list.map((entry) => (
       <Row
@@ -147,8 +185,8 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
         trailing={access.operate ? { kind: "custom", node: <TextAction label={BACK[entry.action].label} spoken={`${entry.name}, ${BACK[entry.action].label.toLowerCase()}`} busy={orders.busy(entry.key) || orders.busy(RESUME_ALL)} onPress={() => one(entry)} /> } : { kind: "none" }}
       />
     ));
-  const counts = [pausedCount > 0 ? `${String(pausedCount)} paused` : null, slowedCount > 0 ? `${String(slowedCount)} slowed` : null].filter((part) => part !== null).join(", ");
-  const byCalm = calm === null || calmedCount === 0 ? "" : ` Calm it down did ${calmedCount === pausedCount + slowedCount ? "all of them" : String(calmedCount)} at ${formatClock(calm.at)}.`;
+  const counts = mixed ? `${plural(total, "process", "processes")}: ${String(pausedCount)} paused, ${String(slowedCount)} slowed` : pausedCount > 0 ? `${String(pausedCount)} paused` : slowedCount > 0 ? `${String(slowedCount)} slowed` : "";
+  const byCalm = calm === null || calmedCount === 0 ? "" : ` Calm it down did ${calmedCount === total ? (total === 1 ? "it" : "all of them") : String(calmedCount)} at ${formatClock(calm.at)}.`;
   return (
     <Screen>
       {counts === "" ? null : <Note>{`${counts}.${byCalm} Nothing was closed.`}</Note>}
@@ -164,7 +202,7 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
           <Row icon="shieldCheck" title={plural(refusedCount, "process", "processes")} detail={`macOS refused to change these: ${refused.map((process) => process.name).slice(0, 4).join(", ")}${refusedCount > 4 ? " and more" : ""}`} />
         </Section>
       ) : null}
-      {access.operate && (unnamed || pausedCount + slowedCount > 0) ? <Button type="secondary" label={pausedCount + slowedCount > 0 ? `Resume all ${String(pausedCount + slowedCount)}` : "Resume all"} busy={orders.busy(RESUME_ALL)} onPress={all} /> : null}
+      {access.operate && (unnamed || total > 0) ? <Button type="secondary" label={allLabel} busy={orders.busy(RESUME_ALL)} onPress={all} /> : null}
     </Screen>
   );
 }

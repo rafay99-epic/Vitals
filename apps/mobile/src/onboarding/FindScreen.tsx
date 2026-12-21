@@ -55,8 +55,9 @@ const pick = (mac: FoundMac) => {
  * Step 1: Macs running Vitals with Remote on, found over Bonjour on this Wi-Fi. Tapping one starts
  * Wi-Fi pairing; the QR code and the checklist are the ways out when none shows up. After 8 s with none
  * found, "Looking for Macs" becomes "No Macs found yet" with Search again; both say the two need the same Wi-Fi.
- * Each new row fades in once (180 ms), and the first Mac found taps the phone. Scanning is the primary button from
- * the start, and the buttons never move.
+ * Each new row fades in once (180 ms), and the first Mac found taps the phone. With exactly one Mac found, the
+ * primary button pairs with it and the second is Scan the QR code; with none or several, Scan the QR code is the
+ * primary and Can't see your Mac? the second. The two slots never move.
  */
 export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly busy: boolean; readonly error: string | null; readonly onScan: () => void; readonly onHelp: () => void; readonly onWhy: () => void }) {
   const theme = useTheme();
@@ -64,14 +65,15 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
   const { searching, again } = useSearching();
   const stuck = !searching && macs.length === 0;
   const found = macs.length > 0;
+  const only = macs.length === 1 ? macs[0] : undefined;
   useEffect(() => {
     if (found) haptics.select();
   }, [found]);
   return (
     <Page
       title="Find your Mac"
-      primary={<Button label="Scan the QR code" onPress={onScan} />}
-      secondary={<Button type="tertiary" size="md" label="Can't see your Mac?" onPress={onHelp} />}
+      primary={only === undefined ? <Button label="Scan the QR code" onPress={onScan} /> : <Button label={`Pair with ${nameOf(only)}`} busy={busy} onPress={() => pick(only)} />}
+      secondary={only === undefined ? <Button type="tertiary" size="md" label="Can't see your Mac?" onPress={onHelp} /> : <Button type="tertiary" size="md" label="Scan the QR code" disabled={busy} onPress={onScan} />}
     >
       <Headline step="Step 1 of 3" title="Find your Mac" detail="On your Mac, open Vitals, choose Remote and turn it on. Macs on this Wi-Fi show up here." />
       {busy ? <Row icon="link" title="Pairing with your Mac" detail="Checking the code" trailing={{ kind: "custom", node: <ActivityIndicator color={theme.brandText} /> }} /> : null}

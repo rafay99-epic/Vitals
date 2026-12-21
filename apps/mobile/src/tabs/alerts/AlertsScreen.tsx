@@ -16,6 +16,7 @@ import { HEAT, PRESSURE } from "../../lib/words.ts";
 import { useReach } from "../../Reach.tsx";
 import type { AlertsStackParams, SortBy } from "../../navigation.ts";
 import { ago } from "../mac/freshness.ts";
+import { usePausedCount } from "./CalmedScreen.tsx";
 import { type Pending, useGuard, usePending } from "./guard.ts";
 import { cpu, GROUP, gb, LEFT_ALONE_REASON, UNDO_WORD, usage, usageLine, WILL } from "./groups.ts";
 
@@ -35,8 +36,8 @@ const sortOf = (alert: Alert | undefined): SortBy => (alert !== undefined && byM
 
 /** What to do about an alert Calm it down can't act on, in the rule's own terms: the action first, then the other way out or why it is yours to do. */
 const CANT_CALM: Record<AlertRuleKind, string> = {
-  agentOverload: `Quit agents you don't need, or open ${GROUP.agents.name} and slow them down.`,
-  emulatorStack: `Quit emulators you don't need, or open ${GROUP.emulators.name} and slow them down.`,
+  agentOverload: `Quit agents you don't need, or slow them down from ${GROUP.agents.name}.`,
+  emulatorStack: `Quit emulators you don't need, or slow them down from ${GROUP.emulators.name}.`,
   memoryPressure: "Quit an app to free memory. Vitals can't calm this one.",
   swapGrowth: "Quit an app to free memory. Vitals can't calm this one.",
   cpuSaturated: "Quit an app to free the CPU. Vitals can't calm this one.",
@@ -340,7 +341,10 @@ function Earlier() {
 }
 
 
-/** What's wrong on the Mac now, the plan or what was calmed, what is left alone, then what happened earlier, and the way to Alert rules. Offline it shows only what the Mac last said. */
+/**
+ * What's wrong on the Mac now, the plan or what was calmed, what is left alone, then what happened earlier, the way to
+ * Paused and slowed while anything is, and the way to Alert rules. Offline it shows only what the Mac last said.
+ */
 export function AlertsScreen() {
   const remote = useRemote();
   const navigation = useNavigation<Nav>();
@@ -369,6 +373,8 @@ export function AlertsScreen() {
   const touched = new Set<ProcessGroupId>([...(calm?.groups.map((group) => group.group) ?? []), ...(top?.plan.groups?.map((group) => group.group) ?? [])]);
   const swap = bytes(guard?.swapUsedBytes);
   const swapText = swap.unit === "" ? swap.value : `${swap.value} ${swap.unit}`;
+  // From the same list Paused and slowed reads, so the two always agree; by hand or by a calm, alert or not.
+  const pausedCount = usePausedCount(guard?.calm ?? null);
 
   const status = () => {
     // Offline, an alert from before the drop is only what the Mac last said, never a live one. The Reach notice above
@@ -430,6 +436,7 @@ export function AlertsScreen() {
       {top === undefined && calm === null && guard !== null ? <Usage groups={groups} /> : null}
       <Earlier />
       <Section>
+        {guard === null || pausedCount === null || pausedCount === 0 ? null : <Row icon="pause" title="Paused and slowed" trailing={{ kind: "value", text: String(pausedCount) }} onPress={() => navigation.navigate("Calmed")} />}
         <Row icon="slidersHorizontal" title="Alert rules" trailing={guard === null ? { kind: "chevron" } : { kind: "value", text: watching ? "On" : "Off" }} onPress={() => navigation.navigate("AlertRules")} />
       </Section>
     </Screen>

@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { Banner, Button, List, Row } from "../kit/parts.tsx";
 import { useMac } from "../lib/remote.ts";
 import { isAwayRoute } from "@vitals/shared";
-import { Headline, Outcome, Page } from "./Page.tsx";
+import { Headline, ignoreBack, Outcome, Page, useHardwareBack } from "./Page.tsx";
 
 const finish = () => sessions.finishWelcome();
 
@@ -54,7 +54,7 @@ function AllowAlerts() {
 
 /**
  * Right after pairing: which Mac this phone now watches, then the notifications ask when it's still open. With no
- * ask to follow, this page is the last step. The Mac's name shows once it is known, never its address. With no
+ * ask to follow, this page is the last step. Android back here does what Continue does, and nothing while it waits. The Mac's name shows once it is known, never its address. With no
  * Tailscale route saved yet (a typed Wi-Fi address isn't one), Set up away from home asks for notifications first
  * when they are still open, and `onAway` opens Settings, Connection once onboarding ends; with one, the page says so.
  */
@@ -72,8 +72,9 @@ export function PairedFlow({ onAway }: { readonly onAway: () => void }) {
       .then(setPermission);
   }, []);
 
-  if (step === "alerts") return <AllowAlerts />;
   const next = () => (permission === "prompt" ? setStep("alerts") : finish());
+  useHardwareBack(step === "alerts" ? undefined : permission === null ? ignoreBack : next);
+  if (step === "alerts") return <AllowAlerts />;
   const last = permission !== null && permission !== "prompt";
   const watches = `This phone now watches ${mac?.name ?? "your Mac"}.`;
   const setUpAway = () => {

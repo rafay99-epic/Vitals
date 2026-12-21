@@ -49,7 +49,7 @@ function FieldError({ text }: { readonly text: string | null }) {
 }
 
 /** A typed code the Mac turned down, said under Code; the footer then offers Scan the QR code. */
-const CODE_WRONG = "That code didn't work. Check it on your Mac.";
+const CODE_WRONG = "That code didn't work. Type the code your Mac shows now.";
 
 /**
  * The Code error's place, kept whether or not it shows: an unseen copy of the words holds their height at any width,
