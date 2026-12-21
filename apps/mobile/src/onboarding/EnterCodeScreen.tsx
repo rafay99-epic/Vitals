@@ -158,7 +158,7 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
       primary={<Button label={pairing.shown ? (slow ? STILL_WAITING : "Pairing with your Mac") : "Pair"} busy={pairing.shown} disabled={!ready} hint={codeWrong ? "Change the code to try again" : undefined} onPress={submit} />}
       secondary={busy ? <Button type="tertiary" size="md" label="Cancel" onPress={cancelPairing} /> : wrongCode ? <Button type="tertiary" size="md" label="Scan the QR code" onPress={onScan} /> : <Button type="tertiary" size="md" label="Paste pairing link" disabled={pairing.shown} onPress={paste} />}
     >
-      <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on your Mac, open Remote, then Pair new device." />
+      <Headline step="Step 2 of 3" title="Type the code" detail="In Vitals on your Mac, open Remote, then Pair new device" />
       <View style={styles.fields}>
         <View style={styles.field}>
           <Txt variant="label" tone="text2">Code</Txt>

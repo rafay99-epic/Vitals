@@ -68,7 +68,7 @@ export const notifyAlert = async (alert: Alert, quiet: boolean): Promise<void> =
     identifier: alert.id,
     content: {
       title: alertTitle(alert),
-      body: calmable ? `${alert.summary}. ${alert.plan.summary}.` : `${alert.summary}.`,
+      body: calmable ? `${alert.summary}. ${alert.plan.summary}.` : alert.summary,
       ...(calmable ? { categoryIdentifier: CATEGORY } : {}),
       data: { alertId: alert.id, quiet },
     },

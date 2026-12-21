@@ -16,7 +16,7 @@ export const requestNotifications = async (): Promise<boolean> =>
 export const notifyAlert = async (alert: Alert, _quiet: boolean): Promise<void> => {
   if (!("Notification" in globalThis) || Notification.permission !== "granted") return;
   const notification = new Notification(alertTitle(alert), {
-    body: alert.plan.actions.length > 0 ? `${alert.summary}. ${alert.plan.summary}.` : `${alert.summary}.`,
+    body: alert.plan.actions.length > 0 ? `${alert.summary}. ${alert.plan.summary}.` : alert.summary,
     tag: alert.id,
   });
   notification.addEventListener("click", () => globalThis.focus());

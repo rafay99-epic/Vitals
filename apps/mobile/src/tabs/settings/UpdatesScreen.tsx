@@ -26,27 +26,27 @@ interface Copy {
 const copyOf = (view: UpdateView): Copy => {
   switch (view.kind) {
     case "off":
-      return { title: "Updates are off in this build", detail: "Store and Nightly builds update themselves.", icon: "info", tone: "neutral" };
+      return { title: "Updates are off in this build", detail: "Store and Nightly builds update themselves", icon: "info", tone: "neutral" };
     case "current":
-      return { title: "You're up to date", detail: view.checkedAt === null ? "Vitals checks by itself when you open it." : `Checked ${formatDateTime(view.checkedAt)}`, icon: "checkCircle", tone: "success" };
+      return { title: "You're up to date", detail: view.checkedAt === null ? "Vitals checks by itself when you open it" : `Checked ${formatDateTime(view.checkedAt)}`, icon: "checkCircle", tone: "success" };
     case "checking":
       return { title: "Checking for updates", detail: playSupported ? "Quick updates and Google Play" : "Quick updates", icon: "arrowClockwise", tone: "neutral" };
     case "found":
-      return { title: "Quick update ready", detail: view.notes === "" ? "Vitals asks before installing a quick update." : view.notes, icon: "downloadSimple", tone: "info" };
+      return { title: "Quick update ready", detail: view.notes === "" ? "Vitals asks before installing a quick update" : view.notes, icon: "downloadSimple", tone: "info" };
     case "downloading":
-      return { title: "Downloading a quick update", detail: "Keep using the app, it carries on.", icon: "downloadSimple", tone: "info" };
+      return { title: "Downloading a quick update", detail: "Keep using the app, it carries on", icon: "downloadSimple", tone: "info" };
     case "ready":
       return { title: "Ready to install", detail: `${view.notes === "" ? "" : `${view.notes} `}Vitals restarts in about a second. Your Mac isn't touched.`, icon: "arrowClockwise", tone: "success" };
     case "failed":
       return { title: view.step === "check" ? "Couldn't check" : "Download stopped", detail: view.reason, icon: "warningCircle", tone: "error" };
     case "play-found":
-      return { title: "New version on Google Play", detail: `Vitals Remote ${playVersion(view.version)}, with changes a quick update can't carry.`, icon: "downloadSimple", tone: "info" };
+      return { title: "New version on Google Play", detail: `Vitals Remote ${playVersion(view.version)}, with changes a quick update can't carry`, icon: "downloadSimple", tone: "info" };
     case "play-downloading":
-      return { title: "Downloading from Google Play", detail: "Keep using the app, it carries on.", icon: "downloadSimple", tone: "info" };
+      return { title: "Downloading from Google Play", detail: "Keep using the app, it carries on", icon: "downloadSimple", tone: "info" };
     case "play-stopped":
       return view.reason === "blocked"
-        ? { title: "Android paused the download", detail: "Charge your phone or free up space, then try again.", icon: "pause", tone: "warning" }
-        : { title: "Download stopped", detail: "Try again in a moment.", icon: "warningCircle", tone: "error" };
+        ? { title: "Android paused the download", detail: "Charge your phone or free up space, then try again", icon: "pause", tone: "warning" }
+        : { title: "Download stopped", detail: "Try again in a moment", icon: "warningCircle", tone: "error" };
     case "play-ready":
       return { title: "Downloaded from Google Play", detail: "Restart to install. Vitals reopens where you were.", icon: "checkCircle", tone: "success" };
     case "rolled-back":
@@ -140,11 +140,11 @@ export function UpdatesScreen() {
       {view.kind === "off" ? null : (
         <>
           <Section title="Where updates come from">
-            <Row title="Quick updates" detail="Small fixes, in seconds" trailing={{ kind: "value", text: "Over the air" }} />
-            {playSupported ? <Row title="App updates" detail="New native builds" trailing={{ kind: "value", text: "Google Play" }} /> : null}
+            <Row title="Quick updates" detail="Small fixes, in seconds" />
+            {playSupported ? <Row title="App updates" detail="Bigger changes" trailing={{ kind: "value", text: "Google Play" }} /> : null}
             {nightlySupported ? <Row title="Nightly builds" detail={`Build ${String(installedBuild)} installed`} trailing={{ kind: "value", text: "GitHub" }} /> : null}
           </Section>
-          <Note>A downloaded quick update also installs by itself the next time you open Vitals.</Note>
+          <Note>A downloaded quick update also installs by itself the next time you open Vitals</Note>
         </>
       )}
     </Screen>
@@ -162,7 +162,7 @@ export function UpdateNeeded({ who }: { readonly who: string }) {
         <Actions view={view} />
         <NightlyButton type="primary" />
       </View>
-      <Note>Nothing on your Mac changes.</Note>
+      <Note>Nothing on your Mac changes</Note>
     </Screen>
   );
 }

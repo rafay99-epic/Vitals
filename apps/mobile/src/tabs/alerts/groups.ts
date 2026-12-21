@@ -19,11 +19,11 @@ export const GROUP: Record<ProcessGroupId, { readonly name: string; readonly ico
 /** A deep link carries any string where a group goes, whatever the param type says. */
 export const isGroup = (value: string): value is ProcessGroupId => Object.hasOwn(GROUP, value);
 
-/** Why Calm it down leaves a group alone. */
+/** Why Calm it down leaves a group alone, one sentence each with no final period (Alerts adds them when it shows two). */
 export const LEFT_ALONE_REASON: Partial<Record<ProcessGroupId, string>> = {
-  other: "Slowing these could lose your work.",
-  browsers: "Slowing these could lose your work.",
-  protected: "These keep macOS and Vitals running.",
+  other: "Slowing these could lose your work",
+  browsers: "Slowing these could lose your work",
+  protected: "These keep macOS and Vitals running",
 };
 
 /** How a paused or slowed state reads on every screen: Paused stands out in warning, Slowed reads like the rest of the line. */

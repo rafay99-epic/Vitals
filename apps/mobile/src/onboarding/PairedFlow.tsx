@@ -76,7 +76,7 @@ export function PairedFlow({ onAway }: { readonly onAway: () => void }) {
   useHardwareBack(step === "alerts" ? undefined : permission === null ? ignoreBack : next);
   if (step === "alerts") return <AllowAlerts />;
   const last = permission !== null && permission !== "prompt";
-  const watches = `This phone now watches ${mac?.name ?? "your Mac"}.`;
+  const watches = `This phone now watches ${mac?.name ?? "your Mac"}`;
   const setUpAway = () => {
     onAway();
     if (permission === "prompt") setStep("alerts");
@@ -88,7 +88,7 @@ export function PairedFlow({ onAway }: { readonly onAway: () => void }) {
       tone="success"
       step={last ? "Step 3 of 3" : undefined}
       title="Paired"
-      body={away ? `${watches} Away from home it uses Tailscale.` : watches}
+      body={away ? `${watches}. Away from home it uses Tailscale.` : watches}
       primary={<Button label="Continue" busy={permission === null} onPress={next} />}
       secondary={away ? undefined : <Button type="tertiary" size="md" label="Set up away from home" onPress={setUpAway} />}
     />

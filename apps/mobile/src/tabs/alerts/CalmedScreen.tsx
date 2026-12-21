@@ -160,7 +160,7 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
   const unnamed = calm === null && guard.calmApplied;
   const entries = bunch(pausedOf(calm, snapshot));
   const refused = calm?.refused ?? [];
-  if (entries.length === 0 && refused.length === 0 && !unnamed) return <Screen><Empty icon="pause" title="Nothing paused or slowed" detail="Pause or slow an app from its sheet, or use Calm it down on an alert." /></Screen>;
+  if (entries.length === 0 && refused.length === 0 && !unnamed) return <Screen><Empty icon="pause" title="Nothing paused or slowed" detail="Pause or slow an app from its sheet, or use Calm it down on an alert" /></Screen>;
   const paused = entries.filter((entry) => entry.action === "pause");
   const slowed = entries.filter((entry) => entry.action === "throttle");
   // Every count is of processes, each once: one both paused and slowed counts in each section but once in all.

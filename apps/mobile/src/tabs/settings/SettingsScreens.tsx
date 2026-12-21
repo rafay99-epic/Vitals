@@ -242,7 +242,7 @@ function AwaySteps() {
   const mac = useMac();
   return (
     <>
-      <SheetTitle title="Reach your Mac away from home" detail="Vitals uses Tailscale when this phone isn't on your Mac's Wi-Fi." />
+      <SheetTitle title="Reach your Mac away from home" detail="Vitals uses Tailscale when this phone isn't on your Mac's Wi-Fi" />
       <List inset={36}>
         <Row icon={macIcon(mac)} title="Open Vitals on your Mac" />
         <Row icon="broadcast" title="Choose Remote" />
@@ -267,7 +267,7 @@ export function ConnectionScreen() {
           {latency === null ? null : <Row icon="clock" title="Response time" trailing={{ kind: "value", text: latency.value, tone: latency.tone }} />}
         </List>
       </Section>
-      <Note>{hasAway ? "At home, Vitals uses Wi-Fi. Away, it uses Tailscale." : "At home, Vitals uses Wi-Fi."}</Note>
+      <Note>{hasAway ? "At home, Vitals uses Wi-Fi. Away, it uses Tailscale." : "At home, Vitals uses Wi-Fi"}</Note>
       <Section>
         <Row icon="heartbeat" title="Check connection" detail="Checks each step to your Mac" trailing={{ kind: "chevron" }} onPress={openCheck} />
         {hasAway && !tailnetSupported ? <Row icon="arrowSquareOut" title="Get Tailscale for this phone" onPress={() => void Linking.openURL(TAILSCALE_STORE_URL)} /> : null}
@@ -308,7 +308,7 @@ export function PhoneScreen() {
       <Section title="What it can do">
         {off.length === 0 ? <Row icon="shieldCheck" title="Everything is allowed" /> : off.map((item) => <Row key={item.scope} icon={item.icon} title={item.label} trailing={allowed(false)} />)}
       </Section>
-      <Note>Change this in Vitals on your Mac, under Remote.</Note>
+      <Note>Change this in Vitals on your Mac, under Remote</Note>
     </Screen>
   );
 }
@@ -328,7 +328,7 @@ function ShareSettings() {
         <Row icon="broadcast" title="Share this phone" trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
         {sharing ? <Row icon="folderSimple" title="All files on this phone" detail="Lets your Mac see every folder" trailing={{ kind: "custom", node: <OutsideValue {...(full ? PERMISSION.granted : PERMISSION.prompt)} /> }} onPress={() => void askFullStorage()} /> : null}
       </Section>
-      <Note>{sharing ? `Shared ${holdsInBackground ? "until you turn this off, even with Vitals closed" : "while Vitals is open"}: ${roots.map((root) => root.label).join(", ")}.` : "Nothing on this phone is shared."}</Note>
+      <Note>{sharing ? `Shared ${holdsInBackground ? "until you turn this off, even with Vitals closed" : "while Vitals is open"}: ${roots.map((root) => root.label).join(", ")}` : "Nothing on this phone is shared"}</Note>
     </>
   );
 }
@@ -360,7 +360,7 @@ function ShareIphone({ sharing }: { readonly sharing: boolean }) {
         ))}
         <Row icon="plus" title="Add folder" detail="iCloud Drive or On My iPhone" onPress={() => pick("other")} />
       </Section>
-      <Note>{sharing ? "Your Mac and other phones can see these only while Vitals is open here." : "Nothing on this iPhone is shared."}</Note>
+      <Note>{sharing ? "Your Mac and other phones can see these only while Vitals is open here" : "Nothing on this iPhone is shared"}</Note>
     </>
   );
 }

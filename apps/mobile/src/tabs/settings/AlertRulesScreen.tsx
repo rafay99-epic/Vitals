@@ -3,7 +3,7 @@ import type { GuardRule, GuardRuleKind } from "@vitals/contracts";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { Choice, Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
+import { Choice, Empty, List, MORE_SIZE, Note, Row, Screen, Section, Waiting } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { toast } from "../../kit/toast.tsx";
@@ -46,8 +46,14 @@ const REMIND: Scale = { values: [900, 1800, 3600, 10800], label: duration };
 /** The presets, plus the current value in order when it isn't one. */
 const choices = (scale: Scale, current: number): ReadonlyArray<number> => (scale.values.includes(current) ? scale.values : [...scale.values, current].sort((a, b) => a - b));
 
+/** A hold as it reads after "for": "a minute" for one of a unit, else the preset's own words ("30 seconds"). */
+const span = (seconds: number): string => {
+  const words = duration(seconds);
+  return words.startsWith("1 ") ? `${words.endsWith("hour") ? "an" : "a"} ${words.slice(2)}` : words;
+};
+
 /** One sentence per rule, starting with what it watches: "When memory is tight for 30 seconds", "When CPU is above 90%, right away". */
-const summary = (rule: GuardRule): string => `${LIMITS[rule.kind].watches(rule.threshold)}${rule.holdSeconds === 0 ? ", right away" : ` for ${duration(rule.holdSeconds)}`}`;
+const summary = (rule: GuardRule): string => `${LIMITS[rule.kind].watches(rule.threshold)}${rule.holdSeconds === 0 ? ", right away" : ` for ${span(rule.holdSeconds)}`}`;
 
 /** The memory rule set to fire at Tight is named for that; every other rule keeps its alert's name. */
 const ruleTitle = (rule: GuardRule): string => (rule.kind === "memoryPressure" && rule.threshold === 1 ? MEMORY_TIGHT : ALERT_TITLE[rule.kind]);
@@ -113,10 +119,10 @@ const remindSheet = (update: (edit: Edit) => void, current: number) =>
   };
 
 /** The overheat rule's value, with the empty width of the other rules' dots after it, so the right edges line up. */
-function SetOnMac() {
+function OnYourMac() {
   return (
-    <View style={styles.setOnMac}>
-      <Txt tone="text3" lines={1}>Set on your Mac</Txt>
+    <View style={styles.onYourMac}>
+      <Txt tone="text3" lines={1}>On your Mac</Txt>
       <View style={styles.markSlot} />
     </View>
   );
@@ -165,18 +171,18 @@ export function AlertRulesScreen() {
       </Section>
       <Section title="Tell me when">
         {settings.rules.map(row)}
-        <Row title={ALERT_TITLE.overheat} detail="When your Mac passes the limit set in Vitals, under Settings" trailing={{ kind: "custom", node: <SetOnMac /> }} />
+        <Row title={ALERT_TITLE.overheat} detail="When your Mac passes its heat limit" trailing={{ kind: "custom", node: <OnYourMac /> }} />
       </Section>
       <Section title="Reminders">
         <Row title="Remind again after" disabled={locked || !settings.enabled} trailing={{ kind: "value", text: REMIND.label(settings.cooldownSeconds), more: true }} onPress={() => sheet.open(remindSheet(update, settings.cooldownSeconds))} />
       </Section>
-      {access.operate ? <Note>Saved on your Mac and shared by every paired phone.</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on your Mac to change these.</Note>}
+      {access.operate ? <Note>Saved on your Mac and shared by every paired phone</Note> : <Note>This phone can only watch. Turn on control for it in Vitals on your Mac to change these.</Note>}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   // The kit Row's gap between a value and its mark, and the width of its dots.
-  setOnMac: { flexDirection: "row", alignItems: "center", gap: 14 },
-  markSlot: { width: 22 },
+  onYourMac: { flexDirection: "row", alignItems: "center", gap: 14 },
+  markSlot: { width: MORE_SIZE },
 });

@@ -12,7 +12,7 @@ import { Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/part
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
-import { useAccess, useCores } from "../../lib/remote.ts";
+import { QUIT_OFF, useAccess, useCores } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
 import { forAll, GROUP, isGroup, stateTags, usage, usageLine } from "./groups.ts";
@@ -82,18 +82,20 @@ const CALM: Record<Calm, { readonly undo: Calm; readonly done: (label: string) =
 /** Which of a program's processes an order acts on: Resume only the paused ones, Normal priority only the slowed ones, the rest all of them. */
 const targetsOf = (program: Program, action: Calm): ReadonlyArray<ProcessRef> => (action === "resume" ? program.paused : action === "unthrottle" ? program.slowed : program.targets);
 
-const sentText = (ending: Ending): string => (ending.action === "kill" ? `${ending.label} force quit` : `Asked ${ending.label} to quit`);
+/** Said once the Mac takes the quit, the same words Apps uses. */
+const sentText = (action: EndAction, label: string): string => `${action === "kill" ? "Force quit" : "Quit"} sent to ${label}`;
 
 /**
- * What a sent quit came to, from a list taken after it settled. Only what the list proves is said: a process still
- * listed hasn't closed. One no longer listed may also have dropped out of the busiest 200, so it isn't counted as closed.
+ * What is left of a sent quit, from a list taken after it settled, or null when nothing the list shows is left. Only
+ * what the list proves is said: a process still listed hasn't closed. One no longer listed may also have dropped out
+ * of the busiest 200, so it isn't counted as closed.
  */
-const outcome = (ending: Ending, snapshot: ProcessesSnapshot): { readonly text: string; readonly bad: boolean } => {
+const leftOver = (ending: Ending, snapshot: ProcessesSnapshot): string | null => {
   const left = ending.targets.filter((target) => snapshot.rows.some((row) => row.pid === target.pid && row.startTimeMs === target.startTimeMs)).length;
-  if (left === 0) return { text: sentText(ending), bad: false };
+  if (left === 0) return null;
   const all = ending.targets.length;
-  if (all === 1) return { text: `${ending.name} hasn't closed`, bad: true };
-  return { text: `${String(left)} of ${String(all)} ${ending.name} processes ${left === 1 ? "hasn't" : "haven't"} closed`, bad: true };
+  if (all === 1) return `${ending.name} hasn't closed`;
+  return `${String(left)} of ${String(all)} ${ending.name} processes ${left === 1 ? "hasn't" : "haven't"} closed`;
 };
 
 /** What one process group is made of right now, sorted by what the alert is about. Each program opens a sheet to pause, slow, quit all of it or see it in Apps. */
@@ -103,7 +105,7 @@ export function GroupScreen({ route, navigation }: Props) {
   const [attempt, setAttempt] = useState(0);
   // A deep link carries any string here, whatever the param type says.
   const raw: string = route.params.group;
-  if (!isGroup(raw)) return <Screen><Empty icon="question" title="Unknown group" detail="This link points at a group Vitals doesn't have." /></Screen>;
+  if (!isGroup(raw)) return <Screen><Empty icon="question" title="Unknown group" detail="This link points at a group Vitals doesn't have" /></Screen>;
   const retry = () => {
     remote.connection.wake("manual");
     setAttempt((last) => last + 1);
@@ -135,30 +137,33 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
       if (due.length === 0) return;
       track(endings.current.filter((entry) => !due.includes(entry)));
       for (const entry of due) {
-        const result = outcome(entry, next);
-        toast.show(result.text, result.bad ? { tone: "bad" } : {});
+        const left = leftOver(entry, next);
+        if (left !== null) toast.show(left, { tone: "bad" });
       }
     },
     [latest, track],
   );
-  // Leaving the screen ends the list, so a quit still settling is confirmed as sent: nothing can say what is left.
+  // Leaving the screen ends the list, so a quit still settling says nothing more: its "sent" toast already showed.
   const watch = useCallback(() => {
     const stop = remote.connection.watch((client) => client["processes.watch"]({ sortBy, limit: 200 }), receive);
     return () => {
       stop();
-      for (const entry of endings.current) toast.show(sentText(entry));
       track([]);
     };
   }, [remote, sortBy, receive, track]);
   useFocusEffect(watch);
-  /** Sends the quit (one command per 64 processes); failures the Mac reports are shown by `Remote.run`. */
+  /**
+   * Sends the quit (one command per 64 processes) and says it was sent once the Mac takes it; later only what hasn't
+   * closed is said. Failures the Mac reports are shown by `Remote.run`.
+   */
   const end = (program: Program, action: EndAction) => {
     const sent: Ending = { name: program.name, label: named(program.name, program.count), action, targets: program.targets, from: null };
     track([...endings.current, sent]);
     void Promise.all(forAll(program.targets, action).map((command) => remote.run(command))).then((receipts) => {
-      // Already confirmed as sent when the screen was left.
-      if (!endings.current.includes(sent)) return;
       const landed = receipts.filter(tried);
+      if (landed.length > 0) toast.show(sentText(action, sent.label));
+      // The screen was left: no list to read what is left from.
+      if (!endings.current.includes(sent)) return;
       const rest = endings.current.filter((entry) => entry !== sent);
       track(landed.length === 0 ? rest : [...rest, { ...sent, from: Math.max(...landed.map((receipt) => receipt.finishedAt ?? receipt.createdAt)) + SETTLE_MS }]);
     });
@@ -203,7 +208,7 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
   return (
     <Screen>
       {list.length === 0 && (totals?.count ?? 0) > 0 ? (
-        <Empty icon="info" title={`${String(totals?.count ?? 0)} running`} detail="None of them is among the busiest processes your Mac lists, so they aren't shown one by one." />
+        <Empty icon="info" title={`${String(totals?.count ?? 0)} running`} detail="None of them is among the busiest processes your Mac lists, so they aren't shown one by one" />
       ) : list.length === 0 ? (
         <Empty icon="checkCircle" title="Nothing running" />
       ) : (
@@ -300,7 +305,7 @@ function programSheet(name: string, group: ProcessGroupId, sortBy: SortBy, lates
       <>
         <SheetTitle title={program.name} detail={!live ? "Needs your Mac" : one ? "1 process" : `${String(program.count)} processes`} />
         {group === "protected" ? <Note>macOS needs these. Vitals doesn't quit them.</Note> : null}
-        {group !== "protected" && !access.destructive ? <Note>Quitting is off for this phone. Turn it on in Vitals on your Mac.</Note> : null}
+        {group !== "protected" && !access.destructive ? <Note>{QUIT_OFF}</Note> : null}
         <List>
           {canCalm && paused > 0 ? <Row icon="play" title={paused === 1 ? "Resume" : `Resume all ${String(paused)}`} detail={paused === 1 ? "Picks up where it stopped" : "Picks up where they stopped"} disabled={!live} onPress={() => calm("resume")} /> : null}
           {canCalm && paused === 0 ? <Row icon="pause" title={one ? "Pause" : `Pause all ${String(program.count)}`} detail={one ? "Freezes it. Resume any time." : "Freezes them. Resume any time."} disabled={!live} onPress={() => calm("pause")} /> : null}

@@ -38,7 +38,7 @@ function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canA
       tone="neutral"
       step={SCAN_STEP}
       title="Camera access is off"
-      body="Vitals uses the camera only to read the pairing code."
+      body="Vitals uses the camera only to read the pairing code"
       onBack={onBack}
       busy={busy}
       primary={<Button label={canAsk ? "Allow camera" : "Open Settings"} onPress={canAsk ? onAsk : () => void Linking.openSettings()} />}
@@ -85,7 +85,7 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
     setNotOurs(!pairWith(linkFrom(value)));
   };
 
-  const status = busy ? null : notOurs ? "That isn't a Vitals pairing code." : error;
+  const status = busy ? null : notOurs ? "That isn't a Vitals pairing code" : error;
   return (
     <View style={[styles.fill, { backgroundColor: theme.bg }]}>
       {permission?.granted === true ? (
