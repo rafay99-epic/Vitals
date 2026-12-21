@@ -486,7 +486,6 @@ export function MacScreen({ navigation }: Props) {
   const route = useConnection(routeOf);
   const signal = useSignal();
   const attention = useAttention();
-  // The process list while the tab is on screen, for the Apps row's count of what is paused or slowed.
   const broken = isBroken(state);
   useEffect(() => navigation.setOptions({ title, headerRight: broken ? bare : withPower }), [navigation, title, broken]);
   if (isBroken(state)) return <LinkState state={state} who={title} />;

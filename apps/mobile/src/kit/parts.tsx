@@ -29,12 +29,11 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       refreshControl={refresh === undefined ? undefined : <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} enabled={refresh.enabled ?? true} tintColor={theme.text3} colors={[theme.text2]} progressBackgroundColor={theme.surface2} />}
-      contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset + pinned, gap: 8 }}
+      contentContainerStyle={{ paddingHorizontal: padded ? 16 : 0, paddingTop: 8, paddingBottom: bottomInset + pinned }}
     >
       {Children.toArray(children).map((child, index) => (
         <First.Provider key={isValidElement(child) && child.key !== null ? child.key : index} value={index === 0 ? top : null}>
-          {/* Every block glides when one above it comes or goes (a notice on reconnect), so nothing jumps past another. */}
-          <Animated.View layout={LinearTransition.duration(220)}>{child}</Animated.View>
+          <Block first={index === 0}>{child}</Block>
         </First.Provider>
       ))}
     </ScrollView>
@@ -56,6 +55,19 @@ export function useScrollEdge(): { readonly onScroll: (event: NativeSyntheticEve
     if (next !== under) setUnder(next);
   };
   return { onScroll, edge: <View pointerEvents="none" style={[styles.edge, { backgroundColor: theme.line, opacity: under ? 1 : 0 }]} /> };
+}
+
+/**
+ * One block of a screen, 8 dp under the one above. A block whose content renders nothing (a reach notice while the Mac
+ * answers) takes no space at all, so it never leaves a gap. Every block glides when one above it comes or goes.
+ */
+function Block({ first, children }: { readonly first: boolean; readonly children: ReactNode }) {
+  const [empty, setEmpty] = useState(false);
+  return (
+    <Animated.View layout={LinearTransition.duration(220)} onLayout={(event) => setEmpty(event.nativeEvent.layout.height === 0)} style={{ marginTop: first || empty ? 0 : 8 }}>
+      {children}
+    </Animated.View>
+  );
 }
 
 /**
@@ -81,9 +93,9 @@ export function Hairline({ inset = 36 }: { readonly inset?: number }) {
 }
 
 /** A titled group of rows. `action` is a tappable word on the right; `meta` is plain grey text there instead. */
-export function Section({ title, action, onAction, meta, inset, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; /** Hairline inset for every row, when some rows are wrapped components the list can't read an icon from. */ readonly inset?: number | undefined; readonly children: ReactNode }) {
+export function Section({ title, action, onAction, meta, inset, first: leading = false, children }: { readonly title?: string | undefined; readonly action?: string | undefined; readonly onAction?: (() => void) | undefined; readonly meta?: string | undefined; /** Hairline inset for every row, when some rows are wrapped components the list can't read an icon from. */ readonly inset?: number | undefined; /** The first section of a list screen (outside a `Screen`): no top gap, as `Screen` gives its first section. */ readonly first?: boolean; readonly children: ReactNode }) {
   const claim = useContext(First);
-  const [first] = useState(() => claim?.() ?? false);
+  const [first] = useState(() => leading || (claim?.() ?? false));
   return (
     <Animated.View entering={FadeIn.duration(180)} style={{ marginTop: first ? 0 : 16 }}>
       {title === undefined ? null : (
@@ -304,7 +316,7 @@ export function Tile({ icon, label, value, unit, note, noteTone = "text3", accen
   return (
     <Pressable onPress={onPress} disabled={onPress === undefined} accessibilityRole={onPress === undefined ? undefined : "button"} accessibilityLabel={[value === "--" ? `${label}, no signal` : `${label} ${value} ${unit ?? ""}`.trim(), note].filter((part) => part !== undefined).join(", ")} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.tile, { opacity: pressed && ios ? 0.6 : 1 }]}>
       <View style={styles.tileHead}>
-        <Icon name={icon} size={16} color={dim ? theme.text3 : accent} />
+        <Icon name={icon} size={20} color={dim ? theme.text3 : accent} />
         <Txt variant="caption" tone={dim ? "textStale" : "text2"}>{label}</Txt>
       </View>
       {/* Going live again, or stale, fades the number in once instead of snapping its color. */}
@@ -393,7 +405,7 @@ export function StatusLine({ icon, tone, text, opens = false }: { readonly icon:
   const theme = useTheme();
   return (
     <View style={styles.statusLine} accessibilityRole="summary">
-      <Icon name={icon} size={16} color={toneSurface(theme, tone).fg} />
+      <Icon name={icon} size={18} color={toneSurface(theme, tone).fg} />
       <Txt variant="footnote" tone="text2" lines={1}>{text}</Txt>
       {opens ? <Icon name="caretRight" size={12} color={theme.text3} /> : null}
     </View>
@@ -467,7 +479,7 @@ export function Waiting({ label = "Loading", onRetry }: { readonly label?: strin
   if (late) {
     return (
       <Animated.View entering={FadeIn.duration(180)}>
-        <Empty icon="hourglassMedium" title="Your Mac hasn't answered" detail="It may be busy. Try again in a moment." action="Try again" onAction={onRetry} />
+        <Empty icon="hourglassMedium" title="Your Mac hasn't answered" detail="It may be busy." action="Try again" onAction={onRetry} />
       </Animated.View>
     );
   }
@@ -789,6 +801,7 @@ export function Empty({ icon, title, detail, action, onAction, primary = false, 
 export function TextField({ value, onChangeText, placeholder, label, multiline = false, autoFocus = false, keyboardType, onSubmit, oneTimeCode = false, error, editable = true, selectOnFocus = false }: { readonly value: string; readonly onChangeText: (text: string) => void; readonly placeholder: string; readonly label?: string | undefined; readonly multiline?: boolean; readonly autoFocus?: boolean; readonly keyboardType?: "default" | "url" | "number-pad"; readonly onSubmit?: (() => void) | undefined; readonly oneTimeCode?: boolean; /** What is wrong with the value: a red edge, and screen readers hear it with the field. */ readonly error?: string | null | undefined; /** False while what was typed is being used (pairing): the text stays, typing is ignored. */ readonly editable?: boolean; /** Selects the text when focused, so typing replaces a value that was turned down. */ readonly selectOnFocus?: boolean }) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
+  const invalid = error !== null && error !== undefined;
   return (
     <TextInput
       value={value}
@@ -807,12 +820,12 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       autoComplete={oneTimeCode ? "one-time-code" : undefined}
       autoCapitalize={oneTimeCode ? "characters" : "none"}
       autoCorrect={false}
-      // A subtle wash keeps selected text readable (full brand under white text was 1.6:1); the caret stays brand.
-      selectionColor={theme.brandSubtle}
+      // A subtle wash keeps selected text readable (full brand under white text was 1.6:1); a turned-down value selects in red.
+      selectionColor={invalid ? theme.errorSubtle : theme.brandSubtle}
       cursorColor={theme.brandText}
       onSubmitEditing={onSubmit}
       accessibilityHint={error ?? undefined}
-      style={{ ...fieldEdge(theme, focused, error !== null && error !== undefined), color: theme.text, backgroundColor: theme.surface2, borderRadius: multiline ? radius.m : radius.full, paddingHorizontal: multiline ? 12 : 16, paddingVertical: 10, fontSize: BODY_SIZE, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
+      style={{ ...fieldEdge(theme, focused, invalid), color: theme.text, backgroundColor: theme.surface2, borderRadius: multiline ? radius.m : radius.full, paddingHorizontal: multiline ? 12 : 16, paddingVertical: 10, fontSize: BODY_SIZE, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}
     />
   );
 }

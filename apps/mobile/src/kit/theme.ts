@@ -38,7 +38,7 @@ const dark = {
   onImage: "#FFFFFF",
   onBrand: "#000000",
   // The selected segment is the raised part in both themes: a lighter thumb with a ring.
-  segment: "#3A3A3A",
+  segment: "#444444",
   progress: "#F5F5F5",
   badge: "#C62828",
   ring: "#777777",

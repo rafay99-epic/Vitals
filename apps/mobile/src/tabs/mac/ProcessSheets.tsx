@@ -44,10 +44,7 @@ export const inFlight = new Store<ReadonlySet<string>>(new Set());
 /** A process's key in `inFlight`: its pid and start time, or the pid alone for an open app the Mac lists no process for. */
 export const orderKey = (pid: number, startTimeMs: number | null): string => `${String(pid)}-${startTimeMs === null ? "app" : String(startTimeMs)}`;
 
-/**
- * The latest process list, from the Mac tab or Apps while either is on screen: the Mac tab's Apps row counts what is
- * paused or slowed from it, and a quit sent from a sheet reads it for what is left.
- */
+/** The latest process list, from Apps while it is on screen: a quit sent from a sheet reads it for what is left. */
 export const processList = new Store<ProcessesSnapshot | null>(null);
 
 /** How long a quit gets to close before the list is read, and how long after that a list may take to come. */
