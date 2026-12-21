@@ -7,7 +7,7 @@ import { type Line, PALETTE, XtermScreen } from "@vitals/app/state/xtermScreen.t
 import { type TerminalId, type TerminalInfo, type TerminalSize, TERMINAL_LIMITS } from "@vitals/contracts";
 import * as Clipboard from "expo-clipboard";
 import * as SecureStore from "expo-secure-store";
-import { type ComponentRef, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, memo, type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Alert, Keyboard, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,7 +16,7 @@ import { callback } from "react-native-nitro-modules";
 import { type TerminalSurfaceHandle, TerminalSurface, type TerminalTheme } from "vitals-terminal";
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Away, Empty, HeaderIcon, Screen } from "../../kit/parts.tsx";
+import { Empty, HeaderIcon, Screen } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useAccess } from "../../lib/remote.ts";
@@ -333,12 +333,12 @@ const newTerminalButton = (shown: boolean, starting: boolean, onPress: () => voi
  */
 let lastTerminal: boolean | null = null;
 
-/** Off the link: why, and that Terminal returns with the Mac. */
+/** Off the link with no terminal to keep on screen: why, and that Terminal returns with the Mac. */
 function Offline() {
   return (
     <Screen>
       <Reach />
-      <Away what="Terminal" one />
+      <Empty icon="terminalWindow" title="Terminal comes back with your Mac" />
     </Screen>
   );
 }
@@ -400,9 +400,11 @@ export function TerminalScreen({ navigation }: Props) {
       { text: "End", style: "destructive", onPress: () => void remote.terminals.end(info.id) },
     ]);
 
+  // The header's + calls the latest `start` without setting the header again on every render.
+  const startFromHeader = useEffectEvent(start);
   useEffect(() => {
-    navigation.setOptions(newTerminalButton(open && sessions.length > 0, starting, start));
-  }, [navigation, open, sessions.length, starting, start]);
+    navigation.setOptions(newTerminalButton(open && sessions.length > 0, starting, startFromHeader));
+  }, [navigation, open, sessions.length, starting]);
 
   if (hello !== null && !supported) {
     return (

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { byteParts, formatBytes, formatCelsius, formatCpuShare, formatWhen, routeWord, formatLatency, formatMinutes, formatPercent, formatRpm, formatWatts, groupDigits, newId, RingBuffer, uuidv7 } from "../src/index.ts";
+import { byteParts, formatBytes, formatCelsius, formatClock, formatCpuShare, formatWhen, routeWord, formatLatency, formatMinutes, formatPercent, formatRpm, formatWatts, groupDigits, newId, RingBuffer, uuidv7 } from "../src/index.ts";
 
 describe("format", () => {
   test("bytes scale through units and reject junk", () => {
@@ -110,6 +110,14 @@ describe("formatCpuShare", () => {
   });
   test("an unknown core count keeps the raw reading", () => {
     expect(formatCpuShare(47, 0)).toBe("47%");
+  });
+});
+
+describe("formatClock", () => {
+  test("seconds only when asked", () => {
+    const at = new Date(2026, 11, 21, 5, 24, 7).getTime();
+    expect(formatClock(at)).not.toContain(":07");
+    expect(formatClock(at, "second")).toContain("24:07");
   });
 });
 

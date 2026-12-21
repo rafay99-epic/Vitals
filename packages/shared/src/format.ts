@@ -62,8 +62,9 @@ export const groupDigits = (text: string): string => text.replace(/\d+/, (whole)
 
 export const formatRpm = (value: number | null): string => (value === null ? "--" : `${groupDigits(String(Math.round(value)))} rpm`);
 
-export const formatClock = (epochMs: number): string =>
-  new Date(epochMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+/** "5:24 AM", or with `"second"` "5:24:07 AM", to tell apart things that happened in the same minute. */
+export const formatClock = (epochMs: number, precision: "minute" | "second" = "minute"): string =>
+  new Date(epochMs).toLocaleTimeString([], precision === "second" ? { hour: "numeric", minute: "2-digit", second: "2-digit" } : { hour: "numeric", minute: "2-digit" });
 
 export const formatDateTime = (epochMs: number): string =>
   new Date(epochMs).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

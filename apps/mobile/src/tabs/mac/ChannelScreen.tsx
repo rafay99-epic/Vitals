@@ -51,7 +51,7 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const Details = CHANNEL_DETAILS[channel];
   const hue = channelColor(theme, channel);
   const live = freshness.kind === "live";
-  // Connected, but the Mac hasn't sent a reading since the kept one: the number keeps its hue and the trace stays, flat.
+  // Connected, but the Mac hasn't sent a reading since the kept one: the number stays in full color and the trace stays, flat.
   const waiting = signal && freshness.kind === "saved";
   const current = live || waiting;
   const visible = shows(freshness);
@@ -69,7 +69,8 @@ function ChannelDetail({ channel }: { readonly channel: Channel }) {
     <Screen>
       <Reach />
       <View accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
-        <ValueUnit variant="display" unitVariant="title" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "textStale"} color={current && shown ? hue : undefined} />
+        {/* The number is plain text, so amber or red on a number always means state; the vital's hue stays on the trace. */}
+        <ValueUnit variant="display" unitVariant="title" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "textStale"} />
         {showPair && def.pair !== undefined ? <Txt variant="footnote" tone={current ? "text2" : "textStale"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
       </View>
       {signal ? (

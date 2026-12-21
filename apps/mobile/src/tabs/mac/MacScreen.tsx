@@ -8,11 +8,11 @@ import { GRACE_SECONDS } from "@vitals/app/features/orders/labels.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { type Freshness, routeOf, useConnection, useFreshness, useLastReading, useLink, useLive, useNow, useSignal, useWord } from "@vitals/app/state/useVitals.ts";
 import { bytes, type Reading } from "@vitals/app/state/vitals.ts";
-import { Store } from "@vitals/client-runtime";
+import { type RouteKind, Store } from "@vitals/client-runtime";
 import type { Alert as MacAlert, Command, KeepAwakeState, LiveSample, ProcessRef } from "@vitals/contracts";
 import { formatClock, routeWord } from "@vitals/shared";
 import type { Channel, Tone as WordTone } from "@vitals/ui";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -397,9 +397,9 @@ function KeptAlert({ alert, more, underReach }: { readonly alert: MacAlert; read
 /**
  * What needs attention first: a Mac with a new key, why the Mac can't be reached, then its open alert (or the last
  * one it sent). While the Mac answers, Reach shows nothing and the live alert stands alone; otherwise the two stack
- * as one group of notices.
+ * as one group of notices. `null` when nothing needs attention, so the screen gives it no slot.
  */
-function Attention() {
+function useAttention(): ReactNode {
   const remote = useRemote();
   const alerts = useStore(remote.events.alerts);
   const signal = useSignal();
@@ -438,16 +438,13 @@ function Attention() {
  * for itself in the notice under this line, so then the line names only the route. It opens Connection, which
  * the Mac stack carries too, so back returns to the Mac tab.
  */
-function Header({ freshness, onOpen }: { readonly freshness: Freshness; readonly onOpen: () => void }) {
+function Header({ route, freshness, onOpen }: { readonly route: RouteKind; readonly freshness: Freshness; readonly onOpen: () => void }) {
   const remote = useRemote();
-  const route = useConnection(routeOf);
-  const signal = useSignal();
   const alerts = useStore(remote.events.alerts);
   const word = useWord();
   const link = useLink();
   const baseUrl = useStore(remote.link).baseUrl;
   const theme = useTheme();
-  if (route === null || !signal) return null;
   // The icon names the route as the line does: a saved Wi-Fi address is Wi-Fi even when it isn't the Noise listener.
   const icon = routeWord(route, baseUrl) === "Wi-Fi" ? "wifiHigh" : "shareNetwork";
   const quiet = alerts.length > 0 || freshness.kind !== "live";
@@ -458,6 +455,7 @@ function Header({ freshness, onOpen }: { readonly freshness: Freshness; readonly
     </Pressable>
   );
 }
+
 
 /** The readings section's title says how current the numbers under it are. */
 const readingsTitle = (freshness: Freshness, now: number): { readonly title: string; readonly meta?: string } => {
@@ -485,6 +483,10 @@ export function MacScreen({ navigation }: Props) {
   const fans = useLastReading(fansOf) ?? mac?.hasFans !== false;
   const battery = useLastReading(batteryOf) ?? mac?.hasBattery !== false;
   const title = mac?.name ?? "Mac";
+  const route = useConnection(routeOf);
+  const signal = useSignal();
+  const attention = useAttention();
+  // The process list while the tab is on screen, for the Apps row's count of what is paused or slowed.
   const broken = isBroken(state);
   useEffect(() => navigation.setOptions({ title, headerRight: broken ? bare : withPower }), [navigation, title, broken]);
   if (isBroken(state)) return <LinkState state={state} who={title} />;
@@ -494,8 +496,9 @@ export function MacScreen({ navigation }: Props) {
   const heading = readingsTitle(freshness, now);
   return (
     <Screen>
-      <Header freshness={freshness} onOpen={() => navigation.navigate("Connection")} />
-      <Attention />
+      {/* Each block only when it has something to say: an empty one would still take a slot and push the rest down. */}
+      {route !== null && signal ? <Header route={route} freshness={freshness} onOpen={() => navigation.navigate("Connection")} /> : null}
+      {attention}
       <Section title={heading.title} meta={heading.meta} inset={36}>
         <Grid>
           {tiles.map((tile, index) => (

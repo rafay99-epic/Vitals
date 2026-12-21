@@ -8,14 +8,14 @@ import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnaps
 import { formatClock } from "@vitals/shared";
 import { useCallback, useMemo, useState } from "react";
 
-import { Banner, Empty, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
+import { Empty, Notice, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useCores } from "../../lib/remote.ts";
 import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
 import { GROUP } from "../alerts/groups.ts";
 import { keptLine } from "./freshness.ts";
-import { appSheet, EMULATOR_KIND, emulatorSheet, inFlight, orderKey, processSheet, usage } from "./ProcessSheets.tsx";
+import { appSheet, EMULATOR_KIND, emulatorSheet, inFlight, orderKey, processList, processSheet, usage } from "./ProcessSheets.tsx";
 
 type GroupKey = "apps" | ProcessGroupId;
 type SortBy = "cpu" | "memory";
@@ -97,18 +97,27 @@ const arrange = (items: ReadonlyMap<GroupKey, ReadonlyArray<Item>>, order: Order
     }),
   );
 
-/** Names listed more than once in a group (several "claude"): those rows also say when each one started. */
-const repeatedNames = (list: ReadonlyArray<Item>): ReadonlySet<string> => {
-  const seen = new Set<string>();
-  const repeated = new Set<string>();
-  for (const item of list) (seen.has(item.name) ? repeated : seen).add(item.name);
-  return repeated;
-};
-
+const MINUTE = 60_000;
 const DAY = 86_400_000;
 
-/** When a process started: the time under a day ago ("started 5:14 AM"), the day before that ("started yesterday", "started Dec 3"). */
-const startedLine = (startedAt: number, now: number): string => `started ${now - startedAt < DAY ? formatClock(startedAt) : sizedAgo(startedAt, now)}`;
+const tally = (keys: ReadonlyArray<string>): ReadonlyMap<string, number> => keys.reduce((counts, key) => counts.set(key, (counts.get(key) ?? 0) + 1), new Map<string, number>());
+
+/**
+ * When each process of a group started, by row key, for names listed more than once (several "claude") so their
+ * rows tell apart: the time under a day ago ("started 5:14 AM"), with seconds when another of that name started in the
+ * same minute ("started 5:24:07 AM"), the day before that ("started yesterday", "started Dec 3").
+ */
+const startedLines = (list: ReadonlyArray<Item>, now: number): ReadonlyMap<string, string> => {
+  const names = tally(list.map((item) => item.name));
+  const timed = list.flatMap((item) => (item.row === null || (names.get(item.name) ?? 0) < 2 ? [] : [{ key: item.key, minute: `${item.name} ${String(Math.floor(item.row.startTimeMs / MINUTE))}`, at: item.row.startTimeMs }]));
+  const minutes = tally(timed.map((entry) => entry.minute));
+  return new Map(
+    timed.map((entry) => {
+      const precision = (minutes.get(entry.minute) ?? 0) > 1 ? "second" : "minute";
+      return [entry.key, `started ${now - entry.at < DAY ? formatClock(entry.at, precision) : sizedAgo(entry.at, now)}`];
+    }),
+  );
+};
 
 /** The key an order from this row's sheet is tracked under, `null` for an emulator with no process. */
 const keyOf = (item: Item): string | null => (item.kind === "app" ? orderKey(item.app.pid, item.row?.startTimeMs ?? null) : item.kind === "process" ? orderKey(item.row.pid, item.row.startTimeMs) : null);
@@ -184,6 +193,7 @@ export function AppsScreen() {
           (client) => client["processes.watch"]({ sortBy, limit: 200 }),
           (next) => {
             setSnapshot(next);
+            processList.set(next);
             setHeardAt(Date.now());
           },
         ),
@@ -235,7 +245,7 @@ export function AppsScreen() {
     const all = (items.get(group.key) ?? []).filter((item) => needle === "" || item.name.toLowerCase().includes(needle));
     if (all.length === 0) return [];
     const collapse = needle === "" && !expanded.has(group.key);
-    return [{ group, all, shown: collapse ? all.slice(0, COLLAPSED) : all, repeated: repeatedNames(items.get(group.key) ?? []) }];
+    return [{ group, all, shown: collapse ? all.slice(0, COLLAPSED) : all, started: startedLines(items.get(group.key) ?? [], now) }];
   });
   const askApps = () =>
     remote.connection.call((client) => client["apps.list"]({})).then((result) => {
@@ -262,26 +272,25 @@ export function AppsScreen() {
   return (
     <Screen refresh={{ refreshing, onRefresh: refresh, enabled: signal }}>
       <Reach />
+      {/* Two Screen children, not one, so the screen's gap sits between the field and the sort. */}
+      {signal || hasData ? <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" disabled={!signal} /> : null}
       {signal || hasData ? (
-        <>
-          <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" disabled={!signal} />
-          <Segmented
-            label="Sort apps by"
-            options={SORTS}
-            value={sortBy}
-            disabled={!signal}
-            onChange={(next) => {
-              setSortBy(next);
-              setRound((last) => last + 1);
-            }}
-          />
-        </>
+        <Segmented
+          label="Sort apps by"
+          options={SORTS}
+          value={sortBy}
+          disabled={!signal}
+          onChange={(next) => {
+            setSortBy(next);
+            setRound((last) => last + 1);
+          }}
+        />
       ) : null}
-      {signal && appsFailed ? <Banner icon="warningCircle" tone="warning" title="Couldn't read open apps" detail="Trying again." /> : null}
+      {signal && appsFailed ? <Notice icon="warningCircle" tone="warning" title="Open apps didn't load" action="Try again" onAction={tryAgain} /> : null}
       {waiting ? <Waiting key={reload} label="Loading apps" onRetry={tryAgain} /> : null}
       {!signal && !hasData ? <Empty icon="appWindow" title="Apps come back with your Mac" /> : null}
       {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}
-      {sections.map(({ group, all, shown, repeated }, index) => {
+      {sections.map(({ group, all, shown, started }, index) => {
         // The first section's corner carries the kept list's age, so that section lists everything instead of a Show all.
         const dated = index === 0 && age !== null;
         const rows = dated ? all : shown;
@@ -294,7 +303,7 @@ export function AppsScreen() {
             onAction={() => setExpanded(new Set([...expanded, group.key]))}
           >
             {rows.map((item) => (
-              <ItemRow key={item.key} item={item} disabled={!signal} cores={cores} sortBy={sortBy} started={item.row !== null && repeated.has(item.name) ? startedLine(item.row.startTimeMs, now) : null} />
+              <ItemRow key={item.key} item={item} disabled={!signal} cores={cores} sortBy={sortBy} started={started.get(item.key) ?? null} />
             ))}
           </Section>
         );
