@@ -134,7 +134,7 @@ export function RecentScreen({ navigation, route }: Props) {
   const empty = !online && paged._tag !== "loaded" ? <Away what={title} /> : {
     loading: <Waiting key={round} onRetry={retry} />,
     failed: <Empty icon="warningCircle" title={`${title} didn't load`} detail={paged._tag === "failed" ? paged.message : undefined} action="Try again" onAction={retry} />,
-    loaded: <Empty icon={gallery ? "image" : "fileText"} title={`No ${title.toLowerCase()} yet`} detail={`New ones on ${whereOf(source)} show here.`} />,
+    loaded: <Empty icon={gallery ? "image" : "fileText"} title={`No ${title.toLowerCase()} yet`} detail={`New ones on ${whereOf(source)} show here`} />,
   }[paged._tag];
 
   return (

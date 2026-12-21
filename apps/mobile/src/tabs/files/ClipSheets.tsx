@@ -215,8 +215,8 @@ export const sendSheet = (batch: Batch, onDone?: () => void): ComponentType =>
       sheet.close();
       void (drop ? sendDrop(remote, batch) : sendBatch(remote, batch, to)).finally(() => onDone?.());
     };
-    const route = via === null ? "Goes when your Mac is back." : via === "lan" ? "Over Wi-Fi now." : "Over Tailscale now.";
-    const foot = drop ? keepsGoing : `${route} If the connection drops, it picks up where it stopped.`;
+    const route = via === null ? "Goes when your Mac is back" : via === "lan" ? "Over Wi-Fi now" : "Over Tailscale now";
+    const foot = drop ? keepsGoing : `${route}. If the connection drops, it picks up where it stopped.`;
     return (
       <>
         <SheetTitle title="Send to your Mac" detail={[batch.label, batch.bytes > 0 ? formatBytes(batch.bytes) : null, batch.from].filter((part) => part !== null).join(" · ")} />

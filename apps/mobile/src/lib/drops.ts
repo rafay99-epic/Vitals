@@ -23,11 +23,11 @@ export const savedTo = Platform.OS === "ios" ? "Files › On My iPhone › Vital
 
 export const macFolder = "Downloads › Vitals";
 
-export const keepsGoing = Platform.OS === "ios" ? "Keeps going if you leave Vitals, over Wi-Fi or the Tailscale app." : "Keeps going if you leave Vitals.";
+export const keepsGoing = Platform.OS === "ios" ? "Keeps going if you leave Vitals, over Wi-Fi or the Tailscale app" : "Keeps going if you leave Vitals";
 
 /** Under the Transfers lists while something runs. iPhone downloads pause soon after leaving, so it says so there. */
 export const transfersNote =
-  Platform.OS === "ios" ? "Sending keeps going if you leave Vitals. Getting files pauses about 30 seconds after you leave and picks up when you're back." : "Transfers keep going if you leave Vitals.";
+  Platform.OS === "ios" ? "Sending keeps going if you leave Vitals. Getting files pauses about 30 seconds after you leave and picks up when you're back." : "Transfers keep going if you leave Vitals";
 
 export type FileKind = "apk" | "video" | "image" | "doc";
 
@@ -66,8 +66,8 @@ export const useFilesBlock = (): FilesBlock => {
 };
 
 export const BLOCK_NOTE: Readonly<Record<Exclude<FilesBlock, null>, string>> = {
-  oldApp: "File transfer needs the latest app.",
-  oldMac: "Update Vitals on your Mac to send files.",
+  oldApp: "File transfer needs the latest app",
+  oldMac: "Update Vitals on your Mac to send files",
   off: "Files are off for this phone. Turn them on in Vitals on your Mac.",
 };
 

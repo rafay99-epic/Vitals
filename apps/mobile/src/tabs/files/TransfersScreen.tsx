@@ -140,7 +140,7 @@ export function TransfersScreen() {
         if (section.key === "now") return counts.moving === 0 ? null : <Note>{transfersNote}</Note>;
         if (section.data.length > 0) return null;
         if (moving.length > 0) return <Row title="Nothing here yet" titleTone="text3" />;
-        if (side === "in") return <Row title="Nothing received yet" titleTone="text3" detail="On your Mac, right-click a file and choose Send to Phone." />;
+        if (side === "in") return <Row title="Nothing received yet" titleTone="text3" detail="On your Mac, right-click a file and choose Send to Phone" />;
         return <Row title="Nothing sent yet" titleTone="text3" trailing={canSend ? { kind: "custom", node: <TextAction label="Send files" onPress={sendFiles} /> } : { kind: "none" }} />;
       }}
       ListHeaderComponent={reach === null ? undefined : <View style={{ paddingBottom: 16 }}>{reach}</View>}
@@ -148,7 +148,7 @@ export function TransfersScreen() {
         <Empty
           icon="arrowsDownUp"
           title="No transfers yet"
-          detail="Send files from here, or on your Mac right-click a file and choose Send to Phone."
+          detail="Send files from here, or on your Mac right-click a file and choose Send to Phone"
           {...(canSend ? { action: "Send files", onAction: sendFiles } : {})}
         />
       }

@@ -207,12 +207,12 @@ function OldMac() {
   const [text, setText] = useState<string | null>(null);
   const read = () =>
     void remote.connection.call((client) => client["clipboard.get"]({})).then((result) => {
-      if (result.ok) setText(result.value.text ?? "Your Mac's clipboard is empty.");
+      if (result.ok) setText(result.value.text ?? "Your Mac's clipboard is empty");
       else toast.show(result.error.message, { tone: "bad" });
     });
   return (
     <>
-      <Empty icon="clipboardText" title="History needs a newer Vitals on your Mac" detail="Update Vitals on your Mac to see what it copied and to send photos and files." action="Get your Mac's clipboard" onAction={read} />
+      <Empty icon="clipboardText" title="History needs a newer Vitals on your Mac" detail="Update Vitals on your Mac to see what it copied and to send photos and files" action="Get your Mac's clipboard" onAction={read} />
       {text === null ? null : (
         <View style={[styles.oldText, { backgroundColor: theme.surface }]}>
           <Txt variant="footnote" selectable style={{ fontFamily: MONO }}>{text}</Txt>
@@ -244,7 +244,7 @@ function PhoneSwitches({ readable, canSend }: { readonly readable: boolean; read
         {readable ? <Row icon="arrowDown" title="Mac copies come here" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} wide /> : null}
         {canSend ? <Row icon="arrowUp" title="Phone copies go to your Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} wide /> : null}
       </Section>
-      <Note>Copies move only while Vitals is open.</Note>
+      <Note>Copies move only while Vitals is open</Note>
     </>
   );
 }
@@ -333,11 +333,11 @@ export function ClipboardScreen() {
 
   const history = (): ReactNode => {
     if (!online) return <Away what="History" one />;
-    if (clipboardOff) return <Note>Reading your Mac's clipboard is off for this phone.</Note>;
+    if (clipboardOff) return <Note>Reading your Mac's clipboard is off for this phone</Note>;
     if (!access.clipboard) return null;
     if (supported === false) return <OldMac />;
     if (enabled === null) return <Waiting key={round} label="Loading history" onRetry={retry} />;
-    if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on your Mac" detail="Turn it on in Vitals on your Mac, under Remote." />;
+    if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on your Mac" detail="Turn it on in Vitals on your Mac, under Remote" />;
     if (clips.length === 0) return null;
     return (
       <ChipRow>
@@ -390,7 +390,7 @@ export function ClipboardScreen() {
       ListHeaderComponent={header}
       ListEmptyComponent={
         !showHistory ? undefined : clips.length === 0 || filter === "all" ? (
-          <Empty icon="clipboardText" title={NONE.all} detail="Copy something on your Mac and it shows here." />
+          <Empty icon="clipboardText" title={NONE.all} detail="Copy something on your Mac and it shows here" />
         ) : (
           <Empty icon={filter === "pinned" ? "pushPin" : KIND_ICON[filter]} title={NONE[filter]} action="Show all" onAction={() => setFilter("all")} />
         )

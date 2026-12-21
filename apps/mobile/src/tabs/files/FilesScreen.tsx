@@ -260,13 +260,13 @@ const OPEN: TabView = { _tag: "Open" };
 /** `macFs` is null until the Mac connects. */
 const tabView = (phone: FsDevice | null, browse: boolean, macFs: boolean | null): TabView => {
   if (phone === null) {
-    if (!browse) return { _tag: "Blocked", title: "This phone can't browse your Mac", detail: "Allow it in Vitals on your Mac, under Remote." };
+    if (!browse) return { _tag: "Blocked", title: "This phone can't browse your Mac", detail: "Allow it in Vitals on your Mac, under Remote" };
     if (macFs === null) return { _tag: "Unreached" };
     return macFs ? OPEN : { _tag: "Blocked", title: "Update Vitals on your Mac to browse its files" };
   }
   if (phone.online) return OPEN;
-  if (phone.connected === true) return { _tag: "Blocked", title: `${phone.name} isn't sharing its files`, detail: "On it, open Settings, This phone and turn on Share this phone." };
-  return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on Share this phone, in Settings, This phone." };
+  if (phone.connected === true) return { _tag: "Blocked", title: `${phone.name} isn't sharing its files`, detail: "On it, open Settings, This phone and turn on Share this phone" };
+  return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it" : "Then turn on Share this phone, in Settings, This phone" };
 };
 
 /** Parts of a count line that aren't zero, joined: "1 coming in · 2 paused", or null when every part is zero. */
