@@ -7,13 +7,14 @@ import { freshnessOf } from "@vitals/app/state/vitals.ts";
 import type { AppsSnapshot, Emulator, ProcessGroupId, ProcessRow, ProcessesSnapshot, RunningApp } from "@vitals/contracts";
 import { formatClock } from "@vitals/shared";
 import { useCallback, useMemo, useState } from "react";
+import { View } from "react-native";
 
 import { Empty, Notice, Row, Screen, SearchField, Section, Segmented, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useCores } from "../../lib/remote.ts";
 import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
-import { GROUP } from "../alerts/groups.ts";
+import { GROUP, stateTags } from "../alerts/groups.ts";
 import { keptLine } from "./freshness.ts";
 import { appSheet, EMULATOR_KIND, emulatorSheet, inFlight, orderKey, processList, processSheet, usage } from "./ProcessSheets.tsx";
 
@@ -130,10 +131,10 @@ function ItemRow({ item, disabled, started, cores, sortBy }: { readonly item: It
   const row = item.row;
   const sending = useStore(inFlight);
   const key = keyOf(item);
+  const state = stateTags({ paused: row?.paused === true, throttled: row?.throttled === true });
   const tags = [
     item.kind === "app" && row?.group === "protected" ? "System" : null,
-    row?.paused === true ? "Paused" : null,
-    row?.throttled === true ? "Slowed" : null,
+    ...state.tags,
     item.kind === "app" && item.app.active ? "In front" : null,
   ].filter((tag) => tag !== null);
   const parts = [row === null ? (item.kind === "emulator" ? EMULATOR_KIND[item.emulator.kind] : "Open") : null, started, ...tags].filter((part) => part !== null);
@@ -145,7 +146,7 @@ function ItemRow({ item, disabled, started, cores, sortBy }: { readonly item: It
     <Row
       title={item.name}
       detail={line === "" ? undefined : `${line.charAt(0).toUpperCase()}${line.slice(1)}`}
-      detailTone={row?.paused === true && !disabled ? "warning" : "text3"}
+      detailTone={disabled ? "text3" : state.tone}
       trailing={spent === null ? { kind: "more" } : { kind: "value", lead: spent.other, text: spent.sorted, tone: disabled ? "textStale" : "text", more: true }}
       onPress={open}
       disabled={disabled}
@@ -269,24 +270,30 @@ export function AppsScreen() {
     void askApps().then(() => setRefreshing(false));
   };
 
+  const listNext = sections.length > 0 && !(signal && appsFailed);
+
   return (
     <Screen refresh={{ refreshing, onRefresh: refresh, enabled: signal }}>
       <Reach />
       {/* Two Screen children, not one, so the screen's gap sits between the field and the sort. */}
       {signal || hasData ? <SearchField value={query} onChangeText={setQuery} placeholder="Search apps and processes" disabled={!signal} /> : null}
       {signal || hasData ? (
-        <Segmented
-          label="Sort apps by"
-          options={SORTS}
-          value={sortBy}
-          disabled={!signal}
-          onChange={(next) => {
-            setSortBy(next);
-            setRound((last) => last + 1);
-          }}
-        />
+        // The picker keeps 12 under itself and the screen gaps 8: with the list right under it, both go, so the first
+        // section header sits 16 dp under the picker as on every other screen.
+        <View style={{ marginBottom: listNext ? -20 : 0 }}>
+          <Segmented
+            label="Sort apps by"
+            options={SORTS}
+            value={sortBy}
+            disabled={!signal}
+            onChange={(next) => {
+              setSortBy(next);
+              setRound((last) => last + 1);
+            }}
+          />
+        </View>
       ) : null}
-      {signal && appsFailed ? <Notice icon="warningCircle" tone="warning" title="Open apps didn't load" action="Try again" onAction={tryAgain} /> : null}
+      {signal && appsFailed ? <Notice icon="warningCircle" tone="warning" title="Open apps didn't load" detail="Your Mac didn't answer. It tries again on its own." action="Try now" onAction={tryAgain} /> : null}
       {waiting ? <Waiting key={reload} label="Loading apps" onRetry={tryAgain} /> : null}
       {!signal && !hasData ? <Empty icon="appWindow" title="Apps come back with your Mac" /> : null}
       {hasData && sections.length === 0 ? <Empty icon="magnifyingGlass" title="Nothing found" detail={needle === "" ? undefined : `No app or process matches "${query.trim()}".`} /> : null}

@@ -328,7 +328,7 @@ export function StackBar({ parts, total, live = true }: { readonly parts: Readon
         {shown.map((part) => (
           <View key={part.key} style={[{ flexGrow: part.value, flexBasis: 0, backgroundColor: part.color, opacity: part.shade ?? 1 }, part.track === true ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.ring } : null]} />
         ))}
-        {rest > 0 ? <View style={{ flexGrow: rest, flexBasis: 0, backgroundColor: theme.surface2 }} /> : null}
+        {rest > 0 ? <View style={{ flexGrow: rest, flexBasis: 0, backgroundColor: theme.line2 }} /> : null}
       </View>
       {parts.map((part) => (
         <View key={part.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${part.label}, ${part.display}`}>

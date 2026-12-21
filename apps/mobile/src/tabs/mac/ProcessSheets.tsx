@@ -1,5 +1,6 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { Remote } from "@vitals/app/state/remote.ts";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { useLive } from "@vitals/app/state/useVitals.ts";
 import { bytes } from "@vitals/app/state/vitals.ts";
 import { Store } from "@vitals/client-runtime";
@@ -74,17 +75,17 @@ const listAfter = (from: number): Promise<ProcessesSnapshot | null> =>
   });
 
 /**
- * Sends a quit and says what it came to from the first list taken after it settled, as Alerts' groups do: "{name}
- * hasn't closed" while the process is still listed, `sent` otherwise. One no longer listed may only have dropped out
- * of the busiest 200, so that is never called closed. Without a list in time it says only `sent`. A refusal or
- * failure is shown by `Remote.run`.
+ * Sends a quit, says `sent` as soon as the Mac takes it, then reads the first list taken after it settled: "{name}
+ * hasn't closed" only while the process is still listed, and nothing more otherwise. One no longer listed may only
+ * have dropped out of the busiest 200, so that is never called closed. A refusal or failure is shown by `Remote.run`.
  */
 const quit = async (remote: Remote, command: Command, target: ProcessRef, name: string, sent: string): Promise<boolean> => {
   const receipt = await remote.run(command);
   if (receipt === null || receipt.status === "failed" || receipt.status === "rejected" || receipt.status === "cancelled") return false;
+  toast.show(sent);
   const list = await listAfter((receipt.finishedAt ?? receipt.createdAt) + SETTLE_MS);
   const left = list?.rows.some((row) => row.pid === target.pid && row.startTimeMs === target.startTimeMs) === true;
-  toast.show(left ? `${name} hasn't closed` : sent, left ? { tone: "bad" } : {});
+  if (left) toast.show(`${name} hasn't closed`, { tone: "bad" });
   return !left;
 };
 
@@ -151,9 +152,9 @@ const confirm = (title: string, message: string, action: string, onConfirm: () =
 };
 
 /**
- * Actions for one process: pause, slow down, then the endings, and keeping the Mac awake for it last. Reversible
- * ones are taps with Undo; ending it asks first. `started` tells apart processes of one name. The title leaves out
- * usage: the sheet is a snapshot, and a number that never moves would mislead.
+ * Actions for one process: pause, slow down, then the endings, and keeping the Mac awake for it last (letting it
+ * sleep when it already is). Reversible ones are taps with Undo; ending it asks first. `started` tells apart processes
+ * of one name. The title leaves out usage: the sheet is a snapshot, and a number that never moves would mislead.
  */
 export function processSheet(row: ProcessRow, emulator: Emulator | null, started: string | null) {
   return function ProcessSheet() {
@@ -166,6 +167,8 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
     const fire = (command: Command, done: string) => track(key, send(remote, command, done));
     const end = (action: "terminate" | "kill", sent: string) => track(key, quit(remote, act(row, action), row, row.name, sent));
     const canEnd = access.destructive && row.group !== "protected";
+    const awake = useStore(remote.events.keepAwake);
+    const awakeForRow = awake?.active === true && awake.whileProcess?.pid === row.pid && awake.whileProcess.startTimeMs === row.startTimeMs;
     return (
       <>
         <SheetTitle title={row.name} detail={live ? [GROUP_NAME[row.group], started].filter((part) => part !== null).join(" · ") : OFFLINE} />
@@ -196,12 +199,15 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
             />
           ) : null}
           {canEnd ? (
-            <Row icon="x" title="Quit" detail="Lets it save and close" disabled={!live} onPress={() => confirm(`Quit ${row.name}?`, "It gets the chance to save and close.", "Quit", () => end("terminate", `Asked ${row.name} to quit`))} />
+            <Row icon="x" title="Quit" detail="Lets it save and close" disabled={!live} onPress={() => confirm(`Quit ${row.name}?`, "It gets the chance to save and close.", "Quit", () => end("terminate", `Quit sent to ${row.name}`))} />
           ) : null}
           {canEnd ? (
-            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." disabled={!live} onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force quit", () => end("kill", `${row.name} force quit`))} />
+            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." disabled={!live} onPress={() => confirm(`Force quit ${row.name}?`, "It stops at once. Unsaved work is lost.", "Force quit", () => end("kill", `Force quit sent to ${row.name}`))} />
           ) : null}
-          {row.group !== "protected" && access.operate ? (
+          {row.group !== "protected" && access.operate && awakeForRow ? (
+            <Row icon="moon" title="Let your Mac sleep" detail={`Stops keeping it awake for ${row.name}`} disabled={!live} onPress={() => run({ _tag: "AllowSleep" }, "Your Mac can sleep again")} />
+          ) : null}
+          {row.group !== "protected" && access.operate && !awakeForRow ? (
             <Row
               icon="coffee"
               title="Keep your Mac awake"
@@ -276,10 +282,10 @@ export function appSheet(app: RunningApp, row: ProcessRow | null, started: strin
         <List>
           {access.operate && !app.hidden ? <Row icon="eye" title="Hide" detail="Keeps running out of sight" disabled={!live} onPress={() => run({ _tag: "HideApp", app: ref }, `${app.name} hidden`)} /> : null}
           {access.destructive && !isProtected ? (
-            <Row icon="x" title="Quit" detail="Lets it save and close" disabled={!live} onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => end({ _tag: "QuitApp", app: ref }, `Asked ${app.name} to quit`))} />
+            <Row icon="x" title="Quit" detail="Lets it save and close" disabled={!live} onPress={() => confirm(`Quit ${app.name}?`, "It gets the chance to save and close.", "Quit", () => end({ _tag: "QuitApp", app: ref }, `Quit sent to ${app.name}`))} />
           ) : null}
           {access.destructive && !isProtected ? (
-            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." disabled={!live} onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force quit", () => end({ _tag: "ForceQuitApp", app: ref }, `${app.name} force quit`))} />
+            <Row icon="prohibit" iconTone={theme.error} title="Force quit" titleTone="error" detail="Stops at once. Unsaved work is lost." disabled={!live} onPress={() => confirm(`Force quit ${app.name}?`, "It stops at once. Unsaved work is lost.", "Force quit", () => end({ _tag: "ForceQuitApp", app: ref }, `Force quit sent to ${app.name}`))} />
           ) : null}
         </List>
         <SheetCancel />

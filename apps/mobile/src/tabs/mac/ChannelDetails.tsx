@@ -168,12 +168,13 @@ type Swatch = { readonly color: string; readonly shade?: number };
 
 /**
  * App, wired and compressed memory as three steps of one hue. On a light page they are solid steps of lightness
- * (0.55, 0.4, 0.28), each at least 3:1 on white; on a dark page, or greyed while kept, the hue at falling opacity.
+ * (0.55, 0.4, 0.28), each at least 3:1 on white; on a dark page, or greyed while kept, the hue at 1, 0.7 and 0.5
+ * opacity, the faintest still 2.5:1 on black (three steps of one hue can't all clear 3:1 there).
  */
 const memorySteps = (hue: string, solid: boolean): Record<"app" | "wired" | "compressed", Swatch> =>
   solid
     ? { app: { color: withLightness(hue, 0.55) }, wired: { color: withLightness(hue, 0.4) }, compressed: { color: withLightness(hue, 0.28) } }
-    : { app: { color: hue }, wired: { color: hue, shade: 0.55 }, compressed: { color: hue, shade: 0.3 } };
+    : { app: { color: hue }, wired: { color: hue, shade: 0.7 }, compressed: { color: hue, shade: 0.5 } };
 
 function PressDetail() {
   const theme = useTheme();
@@ -188,7 +189,7 @@ function PressDetail() {
     { key: "wired", label: "Wired", value: memory.wiredBytes, display: wired, ...steps.wired },
     { key: "compressed", label: "Compressed", value: memory.compressedBytes, display: compressed, ...steps.compressed },
     { key: "cached", label: "Cached files", value: memory.cachedBytes, color: theme.text3, display: cached },
-    { key: "free", label: "Free", value: memory.freeBytes, color: theme.surface2, track: true, display: free },
+    { key: "free", label: "Free", value: memory.freeBytes, color: theme.line2, track: true, display: free },
   ];
   return (
     <>

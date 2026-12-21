@@ -227,7 +227,7 @@ function KeepAwake({ live }: { readonly live: boolean }) {
       <Row
         icon="sun"
         title="Keep the screen on"
-        detail={!live ? undefined : state === null ? "Your Mac hasn't reported this yet" : state.active ? undefined : "Also keeps your Mac awake for 1 hour"}
+        detail={state === null ? "Your Mac hasn't reported this yet" : state.active ? undefined : "Also keeps your Mac awake for 1 hour"}
         disabled={!live || !access.operate || state === null}
         trailing={{ kind: "switch", on: screen, onChange: keepScreen, onRevert: unreported }}
       />

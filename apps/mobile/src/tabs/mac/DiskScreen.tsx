@@ -202,7 +202,7 @@ export function DiskScreen({ navigation }: Props) {
           </KeptReading>
         </>
       )}
-      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Folder sizes didn't load" detail="Your Mac didn't answer. Try again in a minute." action="Try again" onAction={retry} busy={asking} /> : null}
+      {signal && !reachable ? <Notice icon="warningCircle" tone="warning" title="Folder sizes didn't load" detail="Your Mac didn't answer. It tries again on its own." action="Try now" onAction={retry} busy={asking} /> : null}
       {line === null ? null : (
         <View style={styles.between}>
           <Txt variant="footnote" tone="text3" style={{ flexShrink: 1 }}>{line}</Txt>
