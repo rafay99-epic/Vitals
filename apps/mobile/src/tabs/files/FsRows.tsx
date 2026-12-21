@@ -7,15 +7,15 @@ import { useSelect } from "@vitals/app/state/useStore.ts";
 import type { DeviceId, FsEntry, FsRecentKind } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 import { Image } from "expo-image";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { memo, type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
 import { Hairline, HeaderIcon, TextAction, WIDE_INSET, WIDE_LEAD } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { fileKind } from "../../lib/drops.ts";
+import { fileKind, useOnline } from "../../lib/drops.ts";
 
 export type ShownKind = FsRecentKind | "images";
 
@@ -253,6 +253,21 @@ const STALE_OPACITY = 0.45;
 const SEEN_FADE_MS = 320;
 const THUMB_FADE = { duration: 200 } as const;
 const fadeCurve = Easing.out(Easing.cubic);
+
+/**
+ * Pull to refresh for a file list, drawn like `Screen`'s: it spins until `load` (asking the device for the first page
+ * again) settles, and is off while the Mac can't be reached. Pass the result as the list's `refreshControl`.
+ */
+export function usePullRefresh(load: () => Promise<void>): ReactElement {
+  const theme = useTheme();
+  const online = useOnline();
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = () => {
+    setRefreshing(true);
+    void load().finally(() => setRefreshing(false));
+  };
+  return <RefreshControl refreshing={refreshing} onRefresh={onRefresh} enabled={online} tintColor={theme.text3} colors={[theme.text2]} progressBackgroundColor={theme.surface2} />;
+}
 
 /** Dims a remembered page and brings it to full strength once, when the fresh one lands. */
 export const useSeenFade = (stale: boolean) => {

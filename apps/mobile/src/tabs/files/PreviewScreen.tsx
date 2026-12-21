@@ -190,7 +190,7 @@ export function PreviewScreen({ navigation, route }: Props) {
       const canRetry = copy.message !== TOO_BIG && save !== null;
       return (
         <View style={styles.center}>
-          <Empty icon="warningCircle" title="Can't preview this" detail={copy.message} {...(canRetry ? { action: "Try again", onAction: () => setCopy({ _tag: "fetching", done: 0, total: entry.size }) } : {})} />
+          <Empty icon="warningCircle" title={copy.message === TOO_BIG ? "Can't preview this" : "This file didn't load"} detail={copy.message} {...(canRetry ? { action: "Try again", onAction: () => setCopy({ _tag: "fetching", done: 0, total: entry.size }) } : {})} />
           {copy.message === TOO_BIG && cardSave !== null ? <View style={styles.buttons}><Button label="Save to phone" icon="downloadSimple" onPress={cardSave} /></View> : null}
         </View>
       );

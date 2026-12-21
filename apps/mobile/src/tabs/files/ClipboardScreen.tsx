@@ -11,7 +11,7 @@ import { ActivityIndicator, type LayoutChangeEvent, type NativeScrollEvent, type
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Away, Empty, Hairline, List, Note, Row, Section, TextField, Waiting } from "../../kit/parts.tsx";
+import { Away, Empty, Hairline, List, Note, Row, Section, TextField, useScrollEdge, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { autoCopy, setAutoCopy } from "../../lib/autoCopy.ts";
@@ -76,8 +76,8 @@ function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me:
   );
 }
 
-/** Takes a 36 dp chip to a 48 dp target. Chips sit edge to edge, their own padding apart, so the slop reaches only up and down. */
-const CHIP_SLOP = { top: 6, bottom: 6, left: 0, right: 0 } as const;
+/** Takes a 40 dp chip to a 48 dp target: 4 dp on every side. Chips sit 8 dp apart, so each side's slop meets the next chip's without overlapping it. */
+const CHIP_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
 
 /**
  * A filter above the history: the picked one on the segment fill with a ring and full-strength text; the rest bare and
@@ -324,6 +324,7 @@ export function ClipboardScreen() {
   // A filter with nothing in it hides, unless it is the one picked, so the list never loses its way back.
   const chips = FILTERS.filter((item) => counts[item.key] > 0 || item.key === filter);
   const [round, setRound] = useState(0);
+  const { onScroll, edge } = useScrollEdge();
   const retry = () => {
     setRound((current) => current + 1);
     remote.connection.wake("manual");
@@ -373,8 +374,11 @@ export function ClipboardScreen() {
   );
 
   return (
+    <View style={[styles.page, { backgroundColor: theme.bg }]}>
     <SectionList
       style={{ flex: 1, backgroundColor: theme.bg }}
+      onScroll={onScroll}
+      scrollEventThrottle={64}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.content, { paddingBottom: 160 + pinned }]}
       sections={sections}
@@ -397,6 +401,8 @@ export function ClipboardScreen() {
       maxToRenderPerBatch={12}
       windowSize={9}
     />
+    {edge}
+    </View>
   );
 }
 
@@ -406,6 +412,7 @@ function ClipLine() {
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 8 },
   day: { paddingTop: 8, paddingBottom: 4 },
   grow: { flex: 1, gap: 2 },
@@ -417,11 +424,11 @@ const styles = StyleSheet.create({
   paste: { width: 96, height: 40 },
   chipsScroll: { marginHorizontal: -16 },
   chipsContent: { paddingLeft: 16, paddingRight: 16 },
-  chips: { flexDirection: "row", paddingVertical: 6 },
+  chips: { flexDirection: "row", gap: 8, paddingVertical: 6 },
   fade: { position: "absolute", top: 0, width: FADE },
   fadeLeft: { left: 0 },
   fadeRight: { right: 0 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, paddingHorizontal: 8, borderRadius: radius.full, borderWidth: 1, overflow: "hidden" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.full, borderWidth: 1, overflow: "hidden" },
   count: { fontWeight: "400" },
   chipOff: { backgroundColor: "transparent", borderColor: "transparent" },
   oldText: { borderRadius: radius.m, padding: 12 },

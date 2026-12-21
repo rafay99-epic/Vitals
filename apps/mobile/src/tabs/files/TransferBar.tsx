@@ -3,10 +3,10 @@ import { dropLabel } from "@vitals/app/state/drops.ts";
 import type { Drop } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Icon } from "../../kit/Icon.tsx";
-import { Txt } from "../../kit/Text.tsx";
+import { FOOTNOTE_LINE, Txt } from "../../kit/Text.tsx";
 import { Button } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { Dock } from "../../kit/toast.tsx";
@@ -52,13 +52,17 @@ type Answer = "accept" | "decline";
 
 /**
  * An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. Its text opens
- * Transfers. One answer at a time: the pressed button spins and both wait until the Mac replies. Offline both wait
- * for the Mac.
+ * Transfers. Its name keeps one line, cut in the middle; the line under it takes at most two and always keeps room for
+ * two, so a shorter or longer line (going offline) never moves the buttons. One answer at a time: the pressed button
+ * spins and both wait until the Mac replies. Offline both wait for the Mac.
  */
 function Offer({ drop }: { readonly drop: Drop }) {
   const remote = useRemote();
   const theme = useTheme();
   const online = useOnline();
+  const { fontScale } = useWindowDimensions();
+  // Two footnote lines at the phone's text size, as far as the kit lets footnotes grow (2x).
+  const room = { minHeight: 2 * FOOTNOTE_LINE * Math.min(fontScale, 2) };
   const [answering, setAnswering] = useState<Answer | null>(null);
   // Set in the same tap, before the re-render that disables the buttons, so a quick second tap sends nothing.
   const sent = useRef(false);
@@ -89,7 +93,7 @@ function Offer({ drop }: { readonly drop: Drop }) {
           <Icon name="arrowDown" size={22} color={theme.brandText} />
           <View style={styles.text}>
             <Txt variant="bodyStrong" lines={1} middle>{dropLabel(drop)}</Txt>
-            <Txt variant="footnote" tone="text3" lines={2} tabular>{line}</Txt>
+            <Txt variant="footnote" tone="text3" lines={2} tabular style={room}>{line}</Txt>
           </View>
         </Pressable>
         <View style={styles.buttons}>

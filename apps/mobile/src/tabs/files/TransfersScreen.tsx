@@ -10,7 +10,7 @@ import { SectionList, View } from "react-native";
 
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Empty, Hairline, Row, Section, Segmented, TextAction, WIDE_INSET } from "../../kit/parts.tsx";
+import { Empty, Hairline, Row, Section, Segmented, TextAction, useScrollEdge, WIDE_INSET } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { pinnedHeight } from "../../kit/toast.tsx";
@@ -79,10 +79,14 @@ interface Group {
   readonly data: ReadonlyArray<Item>;
 }
 
+/** A switch label with its count, the count left off at zero: "Received 3", "Sent". */
+const sideLabel = (label: string, count: number): string => (count === 0 ? label : `${label} ${String(count)}`);
+
 /**
  * Transfers under way (running, then queued) under "In progress", counted when there are several, then a Received / Sent switch showing
  * one history list, newest first, Received first. The note on leaving Vitals shows only while bytes actually move.
- * Offers wait in the TransferBar. With nothing under way and no history at all, one empty state.
+ * An empty side says how to fill it, or only "Nothing here yet" while something is under way. Offers wait in the
+ * TransferBar. With nothing under way and no history at all, one empty state.
  */
 export function TransfersScreen() {
   const remote = useRemote();
@@ -105,14 +109,18 @@ export function TransfersScreen() {
   const moving: ReadonlyArray<Group> = underWay.length === 0 ? [] : [{ key: "now", data: underWay }];
   const sections: ReadonlyArray<Group> = nothing ? [] : [...moving, { key: "history", data: history }];
   const sides: ReadonlyArray<{ readonly value: Side; readonly label: string }> = [
-    { value: "in", label: `Received ${String(received.length)}` },
-    { value: "out", label: `Sent ${String(sent.length)}` },
+    { value: "in", label: sideLabel("Received", received.length) },
+    { value: "out", label: sideLabel("Sent", sent.length) },
   ];
   const canSend = block === null && access.operate;
   const sendFiles = () => sheet.open(SendFromPhoneSheet);
+  const { onScroll, edge } = useScrollEdge();
   return (
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
     <SectionList
       style={{ flex: 1, backgroundColor: theme.bg }}
+      onScroll={onScroll}
+      scrollEventThrottle={64}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 160 + pinned }}
       sections={sections}
@@ -131,7 +139,8 @@ export function TransfersScreen() {
       renderSectionFooter={({ section }) => {
         if (section.key === "now") return counts.moving === 0 ? null : <View style={{ paddingTop: 8, paddingBottom: 16 }}><Txt variant="footnote" tone="text3">{transfersNote}</Txt></View>;
         if (section.data.length > 0) return null;
-        if (side === "in") return <Row title="On your Mac, right-click a file and choose Send to Phone" titleTone="text3" />;
+        if (moving.length > 0) return <Row title="Nothing here yet" titleTone="text3" />;
+        if (side === "in") return <Row title="Nothing received yet" titleTone="text3" detail="On your Mac, right-click a file and choose Send to Phone." />;
         return <Row title="Nothing sent yet" titleTone="text3" trailing={canSend ? { kind: "custom", node: <TextAction label="Send files" onPress={sendFiles} /> } : { kind: "none" }} />;
       }}
       ListHeaderComponent={<Reach />}
@@ -148,5 +157,7 @@ export function TransfersScreen() {
       maxToRenderPerBatch={12}
       windowSize={9}
     />
+    {edge}
+    </View>
   );
 }

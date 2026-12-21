@@ -103,7 +103,7 @@ function MacSearch({ disabled, onSearching }: { readonly disabled: boolean; read
       {!searching ? null : found._tag === "searching" ? (
         <Quiet>Searching</Quiet>
       ) : found._tag === "failed" ? (
-        <Row title="Search didn't reach your Mac" titleTone="text3" trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={retry} /> }} />
+        <Row title="Search didn't load" titleTone="text3" trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={retry} /> }} />
       ) : entries.length === 0 ? (
         <Quiet>Nothing found</Quiet>
       ) : (
@@ -181,7 +181,7 @@ function DeviceTab({ source, limited, reload, onLoaded, onRetry }: { readonly so
       <Section title={`On ${whereOf(source)}`}>
         <Roots roots={roots} onRoot={openRoot} onRetry={onRetry} />
       </Section>
-      {limited ? <Status icon="lockSimple" tone="neutral" title={`${source.name} needs All files access`} detail="Until then it shares only Downloads › Vitals. Open Vitals on it and tap Turn it on." /> : <Recents source={source} recents={recents} />}
+      {limited ? <Status icon="lockSimple" tone="neutral" title={`${source.name} needs All files access`} detail="Until then it shares only Downloads › Vitals. Open Vitals on it and tap Turn it on." /> : <Recents source={source} recents={recents} onRetry={onRetry} />}
     </>
   );
 }
@@ -204,15 +204,24 @@ const rememberedRecents = (device: DeviceId | undefined): Readonly<Record<FsRece
 /** Each kind's own icon, whatever its newest file is. */
 const KIND_ICON: Readonly<Record<FsRecentKind, IconName>> = { screenshots: "camera", photos: "image", downloads: "downloadSimple", documents: "fileText" };
 
-const lineOf = (recent: Loaded<RecentPage>): string | null => (recent._tag === "loading" ? "Loading" : recent._tag === "failed" ? "Can't see them" : null);
+const lineOf = (recent: Loaded<RecentPage>): string | null => (recent._tag === "loading" ? "Loading" : recent._tag === "failed" ? "Didn't load" : null);
 
-/** The four kind rows, each with its kind's icon and newest file, and the latest images, or why the device's recent files can't be seen. */
-function Recents({ source, recents }: { readonly source: FsSource; readonly recents: Readonly<Record<FsRecentKind, Loaded<RecentPage>>> }) {
+/**
+ * The four kind rows, each with its kind's icon and newest file, and the latest images, or, when every kind failed the
+ * same way, why the recent files didn't load and Try again (`onRetry`).
+ */
+function Recents({ source, recents, onRetry }: { readonly source: FsSource; readonly recents: Readonly<Record<FsRecentKind, Loaded<RecentPage>>>; readonly onRetry: () => void }) {
   const navigation = useNavigation<Nav>();
   const now = useNow(60_000);
   const failures = KINDS.map((kind) => recents[kind]).filter((item) => item._tag === "failed");
   const shared = failures.length === KINDS.length && failures.every((item) => item.message === failures[0]?.message) ? failures[0] : undefined;
-  if (shared !== undefined) return <Status icon="eye" tone="neutral" title={`Can't see ${source.device === null ? "your Mac" : source.name}'s recent files`} detail={shared.message} />;
+  if (shared !== undefined) {
+    return (
+      <Section title="Recent">
+        <Row title="Recent files didn't load" titleTone="text3" detail={shared.message} trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={onRetry} /> }} />
+      </Section>
+    );
+  }
   const pictures = recents.screenshots._tag === "loading" && recents.photos._tag === "loading" ? null : mergeNewest([pageOf(recents.screenshots), pageOf(recents.photos)]).entries.slice(0, STRIP);
   const openFile = (entry: FsEntry) => navigation.push("Preview", { entry, source, parent: "Files", siblings: pictures ?? undefined });
   const showSheet = (entry: FsEntry) => sheet.open(fileSheet(entry, source));

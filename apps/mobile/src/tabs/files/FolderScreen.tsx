@@ -11,7 +11,7 @@ import Animated from "react-native-reanimated";
 
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Away, Empty, Note, Row, Waiting } from "../../kit/parts.tsx";
+import { Away, Empty, Note, Row, useScrollEdge, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { FRESH_MS, folderKey, folderSeen, seeFolder } from "../../lib/browseCache.ts";
@@ -20,7 +20,7 @@ import { sendDrop, sendNote, useOnline } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { pinnedHeight, toast } from "../../kit/toast.tsx";
-import { EntryLine, EntryRow, isFolder, isPicture, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection } from "./FsRows.tsx";
+import { EntryLine, EntryRow, isFolder, isPicture, PhotoTile, SeenLine, selectHeader, type Since, usePullRefresh, useSeenFade, useSelection } from "./FsRows.tsx";
 import { fileSheet, saveFiles } from "./FsSheets.tsx";
 import { Reach } from "../../Reach.tsx";
 
@@ -70,7 +70,7 @@ const keyOf = (line: Line): string => (line._tag === "entry" ? line.entry.path :
 
 const typeOf = (line: Line): Line["_tag"] => line._tag;
 
-/** The path above a deep folder, hidden while selecting. Each part goes back to that folder; the first goes back to the device's page. */
+/** The path above a folder, from the first level down, hidden while selecting. Each part goes back to that folder; the first goes back to the device's page. */
 function Crumbs({ parts, onPick }: { readonly parts: ReadonlyArray<string>; readonly onPick: (index: number) => void }) {
   const theme = useTheme();
   return (
@@ -99,7 +99,7 @@ function EmptyFolder({ listing, onRetry }: { readonly listing: Listing; readonly
   const online = useOnline();
   if (!online && listing._tag !== "loaded") return <Away what="Files" />;
   if (listing._tag === "loading") return <Waiting onRetry={onRetry} />;
-  if (listing._tag === "failed") return <Empty icon="warningCircle" title="Can't open this folder" detail={listing.message} action="Try again" onAction={onRetry} />;
+  if (listing._tag === "failed") return <Empty icon="warningCircle" title="This folder didn't load" detail={listing.message} action="Try again" onAction={onRetry} />;
   return <Empty icon="folderSimple" title="Empty" />;
 }
 
@@ -120,20 +120,19 @@ export function FolderScreen({ navigation, route }: Props) {
   const [settled, setSettled] = useState(false);
   const [round, setRound] = useState(0);
 
-  const loadFirst = useCallback((live: () => boolean) => {
-    void remote.files.list(path, "name", 0, device).then((outcome) => {
+  const loadFirst = useCallback((live: () => boolean) =>
+    remote.files.list(path, "name", 0, device).then((outcome) => {
       if (!live()) return;
       setSettled(true);
       if (!outcome.ok) return setListing(remembered(key, outcome.message));
       seeFolder(key, outcome.value.entries, outcome.value.total);
       setListing({ _tag: "loaded", count: outcome.value.entries.length, lines: linesOf(outcome.value.entries), total: outcome.value.total, busy: false, since: null });
       remote.files.want([...outcome.value.entries.filter(isPicture).slice(0, 24), ...outcome.value.entries.filter((entry) => !isPicture(entry)).slice(0, 24)], device);
-    });
-  }, [remote, path, device, key]);
+    }), [remote, path, device, key]);
 
   useEffect(() => {
     let live = true;
-    loadFirst(() => live);
+    void loadFirst(() => live);
     return () => {
       live = false;
     };
@@ -143,8 +142,11 @@ export function FolderScreen({ navigation, route }: Props) {
     setRound((current) => current + 1);
     setSettled(false);
     setListing(remembered(key));
-    loadFirst(() => true);
+    void loadFirst(() => true);
   };
+  // Pull to refresh asks for the first page again over what shows; the list stays until the answer lands.
+  const refreshControl = usePullRefresh(() => loadFirst(() => true));
+  const { onScroll, edge } = useScrollEdge();
 
   const loadMore = () => {
     if (!settled || listing._tag !== "loaded" || listing.busy || listing.since !== null || listing.count >= listing.total) return;
@@ -198,7 +200,7 @@ export function FolderScreen({ navigation, route }: Props) {
   const header = (
     <View>
       <Reach />
-      {trail.length > 1 && !selection.selecting ? <Crumbs parts={crumbs} onPick={(index) => navigation.pop(crumbs.length - 1 - index)} /> : null}
+      {trail.length > 0 && !selection.selecting ? <Crumbs parts={crumbs} onPick={(index) => navigation.pop(crumbs.length - 1 - index)} /> : null}
       <SeenLine since={since} now={now} onRetry={retry} />
     </View>
   );
@@ -213,6 +215,7 @@ export function FolderScreen({ navigation, route }: Props) {
   );
 
   return (
+    <View style={[styles.page, { backgroundColor: theme.bg }]}>
     <LegendList
       data={lines}
       keyExtractor={keyOf}
@@ -245,11 +248,17 @@ export function FolderScreen({ navigation, route }: Props) {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
       style={{ flex: 1, backgroundColor: theme.bg }}
+      refreshControl={refreshControl}
+      onScroll={onScroll}
+      scrollEventThrottle={64}
     />
+    {edge}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1 },
   content: { paddingHorizontal: EDGE },
   crumbs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, paddingTop: 4, paddingBottom: 8 },
   footer: { paddingTop: 8 },

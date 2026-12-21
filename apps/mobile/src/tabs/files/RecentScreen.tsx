@@ -9,14 +9,14 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { Away, Empty, Waiting } from "../../kit/parts.tsx";
+import { Away, Empty, useScrollEdge, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { pinnedHeight } from "../../kit/toast.tsx";
 import { FRESH_MS, RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
 import { useOnline } from "../../lib/drops.ts";
 import type { FilesStackParams } from "../../navigation.ts";
-import { EntryLine, EntryRow, isGallery, KIND_TITLE, PhotoTile, SeenLine, selectHeader, type Since, useSeenFade, useSelection, whereOf } from "./FsRows.tsx";
+import { EntryLine, EntryRow, isGallery, KIND_TITLE, PhotoTile, SeenLine, selectHeader, type Since, usePullRefresh, useSeenFade, useSelection, whereOf } from "./FsRows.tsx";
 import { fileSheet, saveFiles } from "./FsSheets.tsx";
 import { Reach } from "../../Reach.tsx";
 
@@ -63,7 +63,7 @@ export function RecentScreen({ navigation, route }: Props) {
 
   const loadFirst = useCallback((live: () => boolean) => {
     const kinds: ReadonlyArray<FsRecentKind> = kind === "images" ? ["screenshots", "photos"] : [kind];
-    void Promise.all(kinds.map(async (item): Promise<KindPage | string> => {
+    return Promise.all(kinds.map(async (item): Promise<KindPage | string> => {
       const outcome = await remote.files.recent(item, 0, RECENT_PAGE, device);
       return outcome.ok ? { kind: item, entries: outcome.value.entries, more: outcome.value.more } : outcome.message;
     })).then((results) => {
@@ -80,7 +80,7 @@ export function RecentScreen({ navigation, route }: Props) {
 
   useEffect(() => {
     let live = true;
-    loadFirst(() => live);
+    void loadFirst(() => live);
     return () => {
       live = false;
     };
@@ -90,8 +90,11 @@ export function RecentScreen({ navigation, route }: Props) {
     setRound((current) => current + 1);
     setSettled(false);
     setPaged(remembered(key));
-    loadFirst(() => true);
+    void loadFirst(() => true);
   };
+  // Pull to refresh asks for the newest page again over what shows; the list stays until the answer lands.
+  const refreshControl = usePullRefresh(() => loadFirst(() => true));
+  const { onScroll, edge } = useScrollEdge();
 
   const loadMore = () => {
     if (!settled || paged._tag !== "loaded" || paged.busy || paged.since !== null) return;
@@ -130,11 +133,12 @@ export function RecentScreen({ navigation, route }: Props) {
   // While the Mac can't be reached, a list with nothing remembered is one quiet line, not a wait or an error.
   const empty = !online && paged._tag !== "loaded" ? <Away what={title} /> : {
     loading: <Waiting key={round} onRetry={retry} />,
-    failed: <Empty icon="warningCircle" title={`Can't see ${whereOf(source)}`} detail={paged._tag === "failed" ? paged.message : undefined} action="Try again" onAction={retry} />,
+    failed: <Empty icon="warningCircle" title={`${title} didn't load`} detail={paged._tag === "failed" ? paged.message : undefined} action="Try again" onAction={retry} />,
     loaded: <Empty icon={gallery ? "image" : "fileText"} title={`No ${title.toLowerCase()} yet`} detail={`New ones on ${whereOf(source)} show here.`} />,
   }[paged._tag];
 
   return (
+    <View style={[styles.page, { backgroundColor: theme.bg }]}>
     <LegendList
       key={gallery ? "grid" : "list"}
       data={rows}
@@ -174,11 +178,17 @@ export function RecentScreen({ navigation, route }: Props) {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
       style={{ flex: 1, backgroundColor: theme.bg }}
+      refreshControl={refreshControl}
+      onScroll={onScroll}
+      scrollEventThrottle={64}
     />
+    {edge}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1 },
   content: { paddingHorizontal: EDGE, paddingTop: 8 },
   gridRow: { flexDirection: "row", gap: GAP, marginBottom: GAP },
 });
