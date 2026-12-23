@@ -102,6 +102,18 @@ export type Appearance = "system" | "light" | "dark";
 const KEY = "vitals.remote.appearance";
 
 export const appearance = new Store<Appearance>("system");
+
+/**
+ * Hands the choice to the phone, so what it draws for the app (dialogs, the keyboard, the iOS tab bar) matches the
+ * app's own colors. Following the phone clears the dark style the app config starts with.
+ */
+const applyToPhone = (): void => {
+  const choice = appearance.get();
+  SystemAppearance.setColorScheme(choice === "system" ? "unspecified" : choice);
+};
+applyToPhone();
+appearance.subscribe(applyToPhone);
+
 let chosen = false;
 
 void SecureStore.getItemAsync(KEY, KEYCHAIN_OPTIONS)

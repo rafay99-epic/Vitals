@@ -219,6 +219,7 @@ function Lines({ screen }: { readonly screen: XtermScreen }) {
 
 function TextSession({ info }: { readonly info: TerminalInfo }) {
   const [size, setSize] = useState<TerminalSize | null>(null);
+  const theme = useTheme();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const { session, first } = useSessionFor(info, size);
   const screen = useMemo(() => (session === null || first === null ? null : new XtermScreen(first, (data) => session.input(data))), [session, first]);
@@ -263,6 +264,7 @@ function TextSession({ info }: { readonly info: TerminalInfo }) {
         autoComplete="off"
         spellCheck={false}
         keyboardType="visible-password"
+        keyboardAppearance={theme.scheme}
         caretHidden
         style={styles.hiddenInput}
         accessibilityLabel="Type into the terminal"

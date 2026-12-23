@@ -74,7 +74,7 @@ const NOTHING_TO_PASTE = "Nothing to paste. Copy the pairing link on your Mac fi
 /**
  * Step 2 without the camera: the 12-letter code the Mac shows, then its address, typed or pasted as one link.
  * The code shows in groups of four; spaces typed or pasted are dropped, so it's kept and sent without them. Pair is on
- * once the code is whole; pressed with no address, it focuses Address and says so there. An address that can't be one,
+ * once the code is whole, which also moves on to an empty Address; pressed with no address, it focuses Address and says so there. An address that can't be one,
  * or `addressError` (a typed Wi-Fi address no Mac answered at), shows under Address. `codeWrong` is a code the Mac
  * turned down; it shows under Code in a line kept for it, the Code field takes focus again with the code selected, Pair stays off until the
  * code changes, and the footer's second button becomes Scan the QR code (`onScan`). Otherwise that button is Paste
@@ -101,7 +101,7 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
     setSeenWrong(wrongCode);
     if (wrongCode) setRefocus(refocus + 1);
   }
-  // Pair pressed with no address remounts the Address field focused, the same way.
+  // A whole code, or Pair pressed with no address, remounts the Address field focused, the same way.
   const [addressFocus, setAddressFocus] = useState(0);
   const ready = code.length === PAIRING_CODE_LENGTH && !codeWrong;
 
@@ -131,7 +131,10 @@ export function EnterCodeScreen({ busy, error, addressError: unanswered, codeWro
     if (missed !== null) clearPairingError();
   };
   const changeCode = (value: string) => {
-    setCode(normalizeCode(value).slice(0, PAIRING_CODE_LENGTH));
+    const next = normalizeCode(value).slice(0, PAIRING_CODE_LENGTH);
+    setCode(next);
+    // The whole code is in: on to Address, which the keyboard can hide on a small phone.
+    if (next.length === PAIRING_CODE_LENGTH && next !== code && address.trim() === "") setAddressFocus(addressFocus + 1);
     forgetPaste();
     if (codeWrong) clearPairingError();
   };

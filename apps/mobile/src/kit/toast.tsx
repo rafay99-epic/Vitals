@@ -46,8 +46,9 @@ const weighty = (message: Message): boolean => message.tone === "bad" || message
 
 /**
  * One message at a time, at the bottom above the pinned dock and the tab bar, on both platforms (the council's call:
- * Material's snackbar place, near the thumb that acted, never over a screen's first rows). It sits flush on the dock
- * and goes away on a sideways swipe, so a tap meant for the row behind it is never eaten. An error or a message with
+ * Material's snackbar place, near the thumb that acted, never over a screen's first rows). On Android it is a flat band
+ * flush on the dock; on iOS, whose tab bar floats, a rounded bar as wide as the tab bar, 8 pt over it. It goes away on a sideways swipe, so a tap meant for the
+ * row behind it is never eaten. An error or a message with
  * an action replaces anything; a plain confirmation never pushes one of those off early.
  */
 export const toast = {
@@ -98,8 +99,10 @@ const present = (message: Message): void => {
   if (Platform.OS === "android") void AccessibilityInfo.getRecommendedTimeoutMillis(hold).then(schedule);
 };
 
-/** Height the native tab bar takes above the bottom safe-area inset. */
-export const TAB_BAR = Platform.OS === "ios" ? 74 : 80;
+const ios = Platform.OS === "ios";
+
+/** What the native tab bar takes above the bottom safe-area inset: Android's solid bar, or iOS's floating one and the 8 pt over it. */
+export const TAB_BAR = ios ? 58 : 80;
 
 /**
  * Pinned strips (transfers, countdowns) sit on the tab bar while work is under way; a toast sits right on top of
@@ -138,7 +141,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
   );
   useEffect(() => {
     swipe.set(0);
-    if (message === null || Platform.OS !== "ios") return;
+    if (message === null || !ios) return;
     AccessibilityInfo.announceForAccessibilityWithOptions(message.action === null ? message.text : `${message.text}. ${message.action.label} available.`, { queue: message.tone !== "bad" });
   }, [message, swipe]);
   const bad = message?.tone === "bad";
@@ -161,7 +164,7 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
             onAccessibilityAction={(event) => {
               if (event.nativeEvent.actionName === "dismiss") toast.hide();
             }}
-            style={[styles.toast, { backgroundColor: theme.scheme === "dark" ? tone.surface2 : theme.toast, borderTopColor: tone.line2 }, slide]}
+            style={[styles.toast, ios ? styles.floating : styles.band, { backgroundColor: theme.scheme === "dark" ? tone.surface2 : theme.toast, borderColor: tone.line2 }, slide]}
           >
             <View accessible accessibilityLabel={message.text} accessibilityHint="Swipe sideways to dismiss" style={styles.body}>
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -193,13 +196,14 @@ export function ToastHost({ pinned }: { readonly pinned?: ReactNode }) {
 }
 
 /**
- * The flat band everything pinned above the tabs sits in: full width, the page's own background and a hairline on
- * top, so nothing scrolls visibly underneath it and it never reads as a floating card.
+ * What everything pinned above the tabs sits in. On Android a flat band flush on the tab bar: full width, the page's
+ * own background and a hairline on top, so nothing scrolls visibly underneath it. On iOS the tab bar floats, so this
+ * does too: rounded, as wide as the tab bar and 8 pt apart from it and from whatever sits above.
  */
 export function Dock({ children, accent }: { readonly children: ReactNode; readonly accent?: string | undefined }) {
   const theme = useTheme();
   return (
-    <Animated.View entering={SlideInDown.duration(260).easing(ease)} exiting={FadeOut.duration(160)} style={[styles.dock, { backgroundColor: theme.bg, borderTopColor: accent ?? theme.line }]}>
+    <Animated.View entering={SlideInDown.duration(260).easing(ease)} exiting={FadeOut.duration(160)} style={[styles.dock, ios ? [styles.floating, styles.floatingDock] : styles.band, { backgroundColor: ios ? theme.surface : theme.bg, borderColor: accent ?? theme.line }]}>
       {children}
     </Animated.View>
   );
@@ -238,11 +242,15 @@ const styles = StyleSheet.create({
   stack: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   // The band spans the screen: the animated wrapper has no width of its own inside the centred stack.
   full: { alignSelf: "stretch" },
-  toast: { flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch", borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10, minHeight: 48 },
+  toast: { flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch", paddingHorizontal: 16, paddingVertical: 10, minHeight: 48 },
+  band: { borderTopWidth: StyleSheet.hairlineWidth },
+  // The iOS tab bar's own side margin, so the two line up.
+  floating: { marginHorizontal: 21, borderWidth: StyleSheet.hairlineWidth, borderRadius: 26 },
+  floatingDock: { marginTop: 8, overflow: "hidden" },
   body: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   action: { paddingHorizontal: 8, minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" },
   bottom: { position: "absolute", left: 0, right: 0 },
-  dock: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
+  dock: { paddingHorizontal: 16, paddingVertical: 10 },
   strip: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
   pill: { minHeight: 48, minWidth: 88, paddingHorizontal: 16, borderRadius: radius.full, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });

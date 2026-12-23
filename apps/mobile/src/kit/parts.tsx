@@ -23,7 +23,8 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
   const [top] = useState(claimOnce);
   const { onScroll, edge } = useScrollEdge();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+    // No view around the two: iOS shrinks a large title only when the scroll view is the screen's first child.
+    <>
     <ScrollView
       onScroll={onScroll}
       scrollEventThrottle={64}
@@ -41,7 +42,7 @@ export function Screen({ children, bottomInset = 120, padded = true, refresh }: 
       ))}
     </ScrollView>
     {edge}
-    </View>
+    </>
   );
 }
 
@@ -155,6 +156,10 @@ export function List({ children, inset }: { readonly children: ReactNode; readon
 
 type Trailing = { readonly kind: "chevron" } | { readonly kind: "more" } | { readonly kind: "value"; readonly text: string; readonly tone?: Tone | undefined; /** The row opens a sheet, not a screen: dots instead of a chevron. */ readonly more?: boolean; /** Meta, not a reading (a date, a count): footnote size, so it never outshouts the title. */ readonly small?: boolean; /** A quieter value before the main one ("3.1 GB" before "1% CPU" when sorting by CPU): `text3`, then " · ". */ readonly lead?: string | undefined } | { readonly kind: "switch"; readonly on: boolean; /** May resolve whether the order landed: false puts the switch back at once (the failure was already shown). */ readonly onChange: (next: boolean) => void | Promise<boolean>; /** The order landed but the Mac never reported the change within 5 s and the switch went back: say so. */ readonly onRevert?: (() => void) | undefined } | { readonly kind: "none" } | { readonly kind: "custom"; readonly node: ReactNode };
 
+/** iOS keeps its own pale off track, which people know as off; Android gets one that stands out from the page at 3:1. */
+const switchColors = (theme: Theme, on: boolean) =>
+  ios ? { trackColor: { true: theme.switchOn } } : { trackColor: { true: theme.switchOn, false: theme.switchOff }, thumbColor: on ? theme.knob : theme.knobOff };
+
 const NO_TRAILING: Trailing = { kind: "none" };
 
 export function Row({
@@ -254,7 +259,7 @@ export function Row({
   // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
   const control =
     trailing.kind === "switch" ? (
-      <Switch value={on} onValueChange={ask} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} trackColor={{ true: theme.switchOn, false: theme.switchOff }} thumbColor={on ? theme.knob : theme.knobOff} ios_backgroundColor={theme.switchOff} style={{ opacity: disabled ? 0.4 : 1 }} />
+      <Switch value={on} onValueChange={ask} disabled={disabled} accessibilityLabel={accessibilityLabel ?? title} {...switchColors(theme, on)} style={{ opacity: disabled ? 0.4 : 1 }} />
     ) : null;
   if (onPress === undefined && trailing.kind === "switch") {
     // The whole row flips the switch, as Android lists do; screen readers hear one switch, not a row and a switch.
@@ -761,7 +766,8 @@ export function SearchField({ value, onChangeText, placeholder, disabled = false
         autoCorrect={false}
         returnKeyType="search"
         clearButtonMode="while-editing"
-        selectionColor={theme.brandSubtle}
+        selectionColor={ios ? theme.brandText : theme.brandSubtle}
+        keyboardAppearance={theme.scheme}
         cursorColor={theme.brandText}
         style={[searchStyles.input, { color: theme.text }]}
       />
@@ -828,8 +834,10 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       autoComplete={oneTimeCode ? "one-time-code" : undefined}
       autoCapitalize={oneTimeCode ? "characters" : "none"}
       autoCorrect={false}
-      // A subtle wash keeps selected text readable (full brand under white text was 1.6:1); a turned-down value selects in red.
-      selectionColor={invalid ? theme.errorSubtle : theme.brandSubtle}
+      // Android fills a selection with this color, so it is a subtle wash the text stays readable on; iOS draws the
+      // cursor in it and thins it for the selection itself. A turned-down value selects in red.
+      selectionColor={ios ? (invalid ? theme.error : theme.brandText) : invalid ? theme.errorSubtle : theme.brandSubtle}
+      keyboardAppearance={theme.scheme}
       cursorColor={theme.brandText}
       maxFontSizeMultiplier={2}
       onSubmitEditing={onSubmit}

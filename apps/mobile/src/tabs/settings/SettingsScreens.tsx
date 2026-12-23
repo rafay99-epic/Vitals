@@ -172,7 +172,7 @@ export function SettingsScreen({ navigation }: Props<"Settings">) {
       </Section>
       <Section>
         <Row icon="deviceMobile" title="This phone" trailing={{ kind: "value", text: shared ? "Shared" : "Not shared" }} onPress={() => navigation.navigate("Phone")} />
-        <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Vitals Remote ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
+        <Row icon="info" title="About and privacy" trailing={{ kind: "value", text: `Version ${APP_VERSION}` }} onPress={() => navigation.navigate("Help")} />
       </Section>
       <Section>
         <Row icon="xCircle" iconTone={theme.error} title="Unpair this phone" titleTone="error" detail={`Paired ${pairedWhen(remote.credentials.pairedAt, now)}`} busy={unpairing} onPress={() => confirmUnpair(mac?.name ?? "your Mac", underway || queued, offline, unpair)} />
