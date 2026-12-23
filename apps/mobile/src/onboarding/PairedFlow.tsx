@@ -90,7 +90,7 @@ export function PairedFlow({ onAway }: { readonly onAway: () => void }) {
       title="Paired"
       body={away ? `${watches}. Away from home it uses Tailscale.` : watches}
       primary={<Button label="Continue" busy={permission === null} onPress={next} />}
-      secondary={away ? undefined : <Button type="tertiary" size="md" label="Set up away from home" onPress={setUpAway} />}
+      secondary={away ? undefined : <Button type="tertiary" size="md" label="Set up away from home" disabled={permission === null} onPress={setUpAway} />}
     />
   );
 }

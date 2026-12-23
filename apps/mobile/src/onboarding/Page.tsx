@@ -124,10 +124,10 @@ const toneColor = (theme: Theme, tone: OutcomeTone): string => {
  * It is a `Headline` with its icon, so nothing moves between pages. Success, every failure and each ask use it.
  * `children` sits under the text, for a way out that doesn't fit the two footer slots.
  */
-export function Outcome({ icon, tone, step, title, body, primary, secondary, onBack, busy = false, children }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly primary: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; readonly busy?: boolean; readonly children?: ReactNode }) {
+export function Outcome({ icon, tone, step, title, body, primary, secondary, onBack, onCancel, busy = false, children }: { readonly icon: IconName; readonly tone: OutcomeTone; readonly step?: string | undefined; readonly title: string; readonly body: string; readonly primary: ReactNode; readonly secondary?: ReactNode; readonly onBack?: (() => void) | undefined; readonly onCancel?: (() => void) | undefined; readonly busy?: boolean; readonly children?: ReactNode }) {
   const theme = useTheme();
   return (
-    <Page title={title} primary={primary} secondary={secondary} onBack={onBack} busy={busy}>
+    <Page title={title} primary={primary} secondary={secondary} onBack={onBack} onCancel={onCancel} busy={busy}>
       <View accessibilityLiveRegion="polite">
         <Headline step={step} icon={{ name: icon, color: toneColor(theme, tone) }} title={title} detail={body} />
       </View>

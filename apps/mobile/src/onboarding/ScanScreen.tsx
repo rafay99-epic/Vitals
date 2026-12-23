@@ -30,8 +30,8 @@ function Corners() {
   );
 }
 
-/** Camera permission was refused: allow it, or type the code. While a pairing runs the back arrow is greyed. */
-function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canAsk: boolean; readonly busy: boolean; readonly onAsk: () => void; readonly onEnter: () => void; readonly onBack: (() => void) | undefined }) {
+/** Camera permission was refused: allow it, or type the code. While a pairing runs, back stops it. `error` is why the last pairing failed. */
+function CameraBlocked({ canAsk, busy, error, onAsk, onEnter, onBack }: { readonly canAsk: boolean; readonly busy: boolean; readonly error: string | null; readonly onAsk: () => void; readonly onEnter: () => void; readonly onBack: (() => void) | undefined }) {
   return (
     <Outcome
       icon="camera"
@@ -40,10 +40,13 @@ function CameraBlocked({ canAsk, busy, onAsk, onEnter, onBack }: { readonly canA
       title="Camera access is off"
       body="Vitals uses the camera only to read the pairing code"
       onBack={onBack}
+      onCancel={cancelPairing}
       busy={busy}
       primary={<Button label={canAsk ? "Allow camera" : "Open Settings"} onPress={canAsk ? onAsk : () => void Linking.openSettings()} />}
       secondary={<Button type="tertiary" size="md" label="Type the code" disabled={busy} onPress={onEnter} />}
-    />
+    >
+      {error === null ? null : <Txt variant="footnote" tone="error">{error}</Txt>}
+    </Outcome>
   );
 }
 
@@ -58,8 +61,15 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
   const [permission, request, refresh] = useCameraPermissions();
   const [notOurs, setNotOurs] = useState(false);
   const last = useRef<{ readonly value: string; readonly at: number } | null>(null);
+  // The code whose pairing was cancelled: ignored until it leaves the camera's view, or cancelling would only start it again.
+  const cancelled = useRef<string | null>(null);
+  const cancel = () => {
+    cancelled.current = last.current?.value ?? null;
+    if (last.current !== null) last.current = { value: last.current.value, at: Date.now() };
+    cancelPairing();
+  };
   const undetermined = permission?.status === "undetermined";
-  useHardwareBack(busy ? cancelPairing : onBack);
+  useHardwareBack(busy ? cancel : onBack);
   const slow = useSlow(busy);
 
   useEffect(() => {
@@ -75,13 +85,16 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
   }, [refresh]);
 
   if (permission !== null && !permission.granted && !undetermined) {
-    return <CameraBlocked canAsk={permission.canAskAgain} busy={busy} onAsk={() => void request()} onEnter={onEnter} onBack={onBack} />;
+    return <CameraBlocked canAsk={permission.canAskAgain} busy={busy} error={busy ? null : error} onAsk={() => void request()} onEnter={onEnter} onBack={onBack} />;
   }
 
   const scanned = (value: string) => {
     const now = Date.now();
-    if (busy || (last.current?.value === value && now - last.current.at < SAME_SCAN_MS)) return;
-    last.current = { value, at: now };
+    if (busy) return;
+    const again = last.current?.value === value && now - last.current.at < SAME_SCAN_MS;
+    if (!again || cancelled.current === value) last.current = { value, at: now };
+    if (again) return;
+    cancelled.current = null;
     setNotOurs(!pairWith(linkFrom(value)));
   };
 
@@ -93,7 +106,7 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
       ) : null}
       <Corners />
       {onBack === undefined ? null : (
-        <Pressable onPress={busy ? cancelPairing : onBack} accessibilityRole="button" accessibilityLabel={busy ? "Cancel pairing" : "Back"} hitSlop={8} android_ripple={{ color: theme.selected, borderless: true, radius: 24 }} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
+        <Pressable onPress={busy ? cancel : onBack} accessibilityRole="button" accessibilityLabel={busy ? "Cancel pairing" : "Back"} hitSlop={8} android_ripple={{ color: theme.selected, borderless: true, radius: 24 }} style={[styles.close, { top: insets.top + 8, backgroundColor: theme.surface }]}>
           <Icon name="arrowLeft" size={20} color={theme.text} />
         </Pressable>
       )}
@@ -110,7 +123,7 @@ export function ScanScreen({ busy, error, onEnter, onBack }: { readonly busy: bo
         )}
         {status === null ? null : <Txt variant="footnote" tone="error">{status}</Txt>}
         <View style={styles.enter}>
-          {busy ? <Button type="tertiary" size="md" grow={false} label="Cancel" onPress={cancelPairing} /> : <Button type="tertiary" size="md" grow={false} label="Type the code instead" onPress={onEnter} />}
+          {busy ? <Button type="tertiary" size="md" grow={false} label="Cancel" onPress={cancel} /> : <Button type="tertiary" size="md" grow={false} label="Type the code instead" onPress={onEnter} />}
         </View>
       </View>
     </View>

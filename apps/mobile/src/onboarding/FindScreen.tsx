@@ -4,7 +4,7 @@ import { haptics } from "@vitals/app/lib/haptics.ts";
 import { channel } from "@vitals/app/lib/variant.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import type { FoundMac } from "@vitals/discovery";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -48,7 +48,10 @@ const useSearching = (): { readonly searching: boolean; readonly again: () => vo
 const pick = (mac: FoundMac) => {
   if (pairingBusy()) return;
   haptics.select();
-  void sessions.pairNearby(mac).then((paired) => (paired ? haptics.success() : haptics.error()));
+  void sessions.pairNearby(mac).then((paired) => {
+    if (paired) haptics.success();
+    else if (sessions.pairing.get().error !== null) haptics.error();
+  });
 };
 
 /**
@@ -67,8 +70,11 @@ export function FindScreen({ busy, error, onScan, onHelp, onWhy }: { readonly bu
   const stuck = !searching && macs.length === 0;
   const found = macs.length > 0;
   const only = macs.length === 1 ? macs[0] : undefined;
+  // Only a Mac that turns up while the page is open taps the phone, not one already there on the way back to it.
+  const had = useRef(found);
   useEffect(() => {
-    if (found) haptics.select();
+    if (found && !had.current) haptics.select();
+    had.current = found;
   }, [found]);
   return (
     <Page

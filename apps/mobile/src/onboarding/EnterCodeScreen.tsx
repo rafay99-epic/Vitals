@@ -21,7 +21,7 @@ const MIN_BUSY_MS = 400;
 
 /**
  * Busy as the form shows it: `busy`, or for `MIN_BUSY_MS` after `hold()` starts a pairing. Only the busy look is held;
- * a paired phone leaves this screen at once, and an error waits out the hold.
+ * a paired phone, or a code that gets its own page, leaves this screen at once; an error under the form waits out the hold.
  */
 const useShownBusy = (busy: boolean): { readonly shown: boolean; readonly hold: () => void } => {
   const [holding, setHolding] = useState(false);

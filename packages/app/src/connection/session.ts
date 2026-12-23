@@ -108,6 +108,7 @@ class SessionManager {
   private cancelNearby: (() => void) | null = null;
   /** Counts link pairings; a cancelled one is left behind by bumping it, and its answer is thrown away. */
   private pairRun = 0;
+  /** The code of the link pairing that can still be cancelled; null once the Mac took it and the phone is saving it. */
   private pairingCode: string | null = null;
 
   private deviceKey(): Promise<KeyPair | null> {
@@ -178,6 +179,7 @@ class SessionManager {
   }
 
   private failPairing(message: string, quiet: boolean): void {
+    this.pairingCode = null;
     this.pairing.set({ busy: false, error: quiet ? null : message });
     if (!quiet && this.session.get().status === "loading") this.session.set({ status: "unpaired" });
   }
@@ -186,6 +188,8 @@ class SessionManager {
     const run = ++this.pairRun;
     this.pairingCode = link.code;
     const device = await this.deviceKey();
+    // Cancelled before the Mac was asked: it never hears about it.
+    if (run !== this.pairRun) return false;
     const lanKey = device === null ? null : deviceKeyText(device);
     note("pair", `QR pairing with ${link.baseUrl}`);
     const outcome = await pair(link, deviceInfo(), undefined, lanKey);
@@ -199,6 +203,8 @@ class SessionManager {
       this.failPairing(outcome.message, quiet);
       return false;
     }
+    // Too late to cancel from here: saving takes a moment, and stopping halfway would leave half a pairing.
+    this.pairingCode = null;
     if (Platform.OS === "web") globalThis.history?.replaceState(null, "", "/");
     return this.adopt({
       baseUrl: link.baseUrl,
@@ -290,11 +296,12 @@ class SessionManager {
     this.cancelNearby?.();
   }
 
-  /** Stops a code or QR pairing. The code can be used again at once. */
+  /** Stops a code or QR pairing, until the Mac has taken it. The code can be tried again; one the Mac took meanwhile says it was used. */
   cancelPair(): void {
-    if (!this.pairing.get().busy || this.cancelNearby !== null) return;
+    if (!this.pairing.get().busy || this.pairingCode === null) return;
     this.pairRun += 1;
-    if (this.pairingCode !== null) this.usedCodes.delete(this.pairingCode);
+    this.usedCodes.delete(this.pairingCode);
+    this.pairingCode = null;
     note("pair", "QR pairing cancelled");
     this.pairing.set({ busy: false, error: null });
   }
@@ -325,11 +332,13 @@ class SessionManager {
     this.close();
     await tidy("Alert watch", stopAlertWatch, undefined);
     await tidy("Notification tap", forgetCalmAction, undefined);
-    const revoked = (await tidy("Saved pairing", () => clearCredentials(forgotten), false)) || forgotten;
-    note("pair", revoked ? "unpaired" : "unpaired here; the Mac could not be told");
+    const cleared = await tidy<boolean | null>("Saved pairing", () => clearCredentials(forgotten), null);
+    const revoked = cleared === true || forgotten;
+    note("pair", cleared === null ? "unpaired; the saved pairing could not be erased" : revoked ? "unpaired" : "unpaired here; the Mac could not be told");
     this.pairing.set({
       busy: false,
-      error: revoked ? null : "Unpaired here, but the Mac could not be reached. Revoke this device in Vitals on the Mac.",
+      // A pairing left in the keychain comes back on the next launch, so that is said first.
+      error: cleared === null ? "This phone couldn't erase its saved pairing. Close Vitals, open it and unpair again." : revoked ? null : "Unpaired here, but the Mac could not be reached. Revoke this device in Vitals on the Mac.",
     });
     this.session.set({ status: "unpaired" });
   }

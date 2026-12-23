@@ -6,6 +6,7 @@ import { AppState, Linking, Platform } from "react-native";
 
 import type { IconName } from "../kit/Icon.tsx";
 import { Button, List, Row } from "../kit/parts.tsx";
+import { Txt } from "../kit/Text.tsx";
 import { openCheck } from "../ConnectionCheck.tsx";
 import { macIcon } from "../lib/remote.ts";
 import { withScheme } from "./address.ts";
@@ -33,7 +34,7 @@ const NOTHING_ANSWERED = /^Could not reach the Mac\b/;
 /** The same miss for a typed Wi-Fi address (`http://`), said under Address in Wi-Fi terms instead. */
 const WIFI_UNANSWERED = "No Mac answered at that address. Check it, and that both are on the same Wi-Fi.";
 
-/** A scanned code the Mac turned down, said in the scanner's panel. */
+/** A scanned or opened code the Mac turned down, said in the scanner's panel and on Find. */
 const SCANNED_CODE_WRONG = "That code didn't work. On your Mac, choose Pair new device and scan the new code.";
 
 /**
@@ -131,9 +132,12 @@ export function PairFlow() {
     );
   }
 
-  switch (step) {
+  const linkError = message ?? (invalid ? SCANNED_CODE_WRONG : null);
+
+  // The checklist has no place for an error, so a link opened over it that fails says so on Find.
+  switch (step === "help" && linkError !== null ? "find" : step) {
     case "scan":
-      return <ScanScreen busy={pairing.busy} error={message ?? (invalid ? SCANNED_CODE_WRONG : null)} onEnter={() => go("enter")} onBack={toFind} />;
+      return <ScanScreen busy={pairing.busy} error={linkError} onEnter={() => go("enter")} onBack={toFind} />;
     case "enter":
       return <EnterCodeScreen busy={pairing.busy} error={message} addressError={wifiMiss} codeWrong={invalid} address={address} onAddress={setAddress} onScan={() => go("scan")} onBack={() => go(discoverySupported ? "find" : "scan")} />;
     case "help":
@@ -148,9 +152,11 @@ export function PairFlow() {
             body="iPhone blocks apps from seeing devices on your Wi-Fi until you allow it. Turn on Local Network for Vitals in Settings."
             primary={<Button label="Open Settings" onPress={() => void Linking.openSettings()} />}
             secondary={<Button type="tertiary" size="md" label="Scan the QR code" onPress={() => go("scan")} />}
-          />
+          >
+            {linkError === null ? null : <Txt variant="footnote" tone="error">{linkError}</Txt>}
+          </Outcome>
         );
       }
-      return <FindScreen busy={pairing.busy} error={message} onScan={() => go("scan")} onHelp={() => go("help")} onWhy={openCheck} />;
+      return <FindScreen busy={pairing.busy} error={linkError} onScan={() => go("scan")} onHelp={() => go("help")} onWhy={openCheck} />;
   }
 }

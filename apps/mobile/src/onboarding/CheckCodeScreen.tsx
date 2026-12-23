@@ -42,13 +42,13 @@ function Waiting({ wait }: { readonly wait: NearbyWait }) {
 }
 
 /**
- * Step 2 of Wi-Fi pairing, titled like every pairing that is under way: the Mac shows a notification with the same four
+ * Step 2 of Wi-Fi pairing: the Mac shows a notification with the same four
  * digits; the user allows it there. Cancel, the back arrow and Android back all stop the pairing.
  */
 export function CheckCodeScreen({ wait }: { readonly wait: NearbyWait }) {
   const cancel = () => sessions.cancelPairNearby();
   return (
-    <Page title={`Pairing with ${wait.name}`} onBack={cancel} secondary={<Button type="tertiary" size="md" label={wait.code === null ? "Cancel" : "The numbers don't match"} onPress={cancel} />}>
+    <Page title={`Pairing with ${wait.name}`} busy onBack={cancel} onCancel={cancel} secondary={<Button type="tertiary" size="md" label={wait.code === null ? "Cancel" : "The numbers don't match"} onPress={cancel} />}>
       <Headline step="Step 2 of 3" title={`Pairing with ${wait.name}`} detail={wait.code === null ? "Connecting. A code shows here in a moment." : "Your Mac shows a notification with this code. Click Allow there if the numbers match."} />
       {wait.code === null ? null : <Digits code={wait.code} />}
       <Waiting wait={wait} />
