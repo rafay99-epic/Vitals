@@ -82,6 +82,19 @@ const launchPairingLink = async (): Promise<PairingLink | null> => {
 const sameMac = (link: PairingLink, credentials: Credentials | null): boolean =>
   credentials !== null && ((link.macKey !== null && link.macKey === credentials.macKey) || link.baseUrl === credentials.baseUrl);
 
+/**
+ * One local cleanup step of an unpair. A failure (the keychain refusing a delete) is noted and the unpair goes on,
+ * so the phone never stays half unpaired with its connection already closed.
+ */
+const tidy = async <T>(what: string, step: () => Promise<T>, fallback: T): Promise<T> => {
+  try {
+    return await step();
+  } catch {
+    note("pair", `${what} could not be cleared on this phone`);
+    return fallback;
+  }
+};
+
 class SessionManager {
   readonly session = new Store<Session>({ status: "loading" });
   readonly pairing = new Store<PairingState>({ busy: false, error: null });
@@ -93,6 +106,10 @@ class SessionManager {
   private readonly usedCodes = new Set<string>();
   private keys: Promise<KeyPair | null> | null = null;
   private cancelNearby: (() => void) | null = null;
+  /** Counts link pairings; a cancelled one is left behind by bumping it, and its answer is thrown away. */
+  private pairRun = 0;
+  /** The code of the link pairing that can still be cancelled; null once the Mac took it and the phone is saving it. */
+  private pairingCode: string | null = null;
 
   private deviceKey(): Promise<KeyPair | null> {
     this.keys ??= loadDeviceKey().catch(() => null);
@@ -162,20 +179,32 @@ class SessionManager {
   }
 
   private failPairing(message: string, quiet: boolean): void {
+    this.pairingCode = null;
     this.pairing.set({ busy: false, error: quiet ? null : message });
     if (!quiet && this.session.get().status === "loading") this.session.set({ status: "unpaired" });
   }
 
   private async completePairing(link: PairingLink, quiet: boolean): Promise<boolean> {
+    const run = ++this.pairRun;
+    this.pairingCode = link.code;
     const device = await this.deviceKey();
+    // Cancelled before the Mac was asked: it never hears about it.
+    if (run !== this.pairRun) return false;
     const lanKey = device === null ? null : deviceKeyText(device);
     note("pair", `QR pairing with ${link.baseUrl}`);
     const outcome = await pair(link, deviceInfo(), undefined, lanKey);
+    if (run !== this.pairRun) {
+      // Cancelled while the Mac answered: a session it made anyway is revoked, so the phone never ends up paired.
+      if (outcome.ok) void unpair(link.baseUrl, outcome.response.token);
+      return false;
+    }
     if (!outcome.ok) {
       note("pair", `QR pairing failed: ${outcome.message}`);
       this.failPairing(outcome.message, quiet);
       return false;
     }
+    // Too late to cancel from here: saving takes a moment, and stopping halfway would leave half a pairing.
+    this.pairingCode = null;
     if (Platform.OS === "web") globalThis.history?.replaceState(null, "", "/");
     return this.adopt({
       baseUrl: link.baseUrl,
@@ -267,6 +296,16 @@ class SessionManager {
     this.cancelNearby?.();
   }
 
+  /** Stops a code or QR pairing, until the Mac has taken it. The code can be tried again; one the Mac took meanwhile says it was used. */
+  cancelPair(): void {
+    if (!this.pairing.get().busy || this.pairingCode === null) return;
+    this.pairRun += 1;
+    this.usedCodes.delete(this.pairingCode);
+    this.pairingCode = null;
+    note("pair", "QR pairing cancelled");
+    this.pairing.set({ busy: false, error: null });
+  }
+
   finishWelcome(): void {
     this.welcome.set(false);
   }
@@ -289,15 +328,17 @@ class SessionManager {
     if (current.status === "paired") current.remote.discardQueued();
     const forgotten = current.status === "paired" && (await current.remote.connection.call((client) => client["device.forget"]({}))).ok;
     // Built-in Tailscale signs out too, so pairing a Mac on another tailnet never reuses this login.
-    await signOutTunnel();
+    await tidy("Tailscale sign out", signOutTunnel, undefined);
     this.close();
-    await stopAlertWatch();
-    await forgetCalmAction();
-    const revoked = (await clearCredentials(forgotten)) || forgotten;
-    note("pair", revoked ? "unpaired" : "unpaired here; the Mac could not be told");
+    await tidy("Alert watch", stopAlertWatch, undefined);
+    await tidy("Notification tap", forgetCalmAction, undefined);
+    const cleared = await tidy<boolean | null>("Saved pairing", () => clearCredentials(forgotten), null);
+    const revoked = cleared === true || forgotten;
+    note("pair", cleared === null ? "unpaired; the saved pairing could not be erased" : revoked ? "unpaired" : "unpaired here; the Mac could not be told");
     this.pairing.set({
       busy: false,
-      error: revoked ? null : "Unpaired here, but the Mac could not be reached. Revoke this device in Vitals on the Mac.",
+      // A pairing left in the keychain comes back on the next launch, so that is said first.
+      error: cleared === null ? "This phone couldn't erase its saved pairing. Close Vitals, open it and unpair again." : revoked ? null : "Unpaired here, but the Mac could not be reached. Revoke this device in Vitals on the Mac.",
     });
     this.session.set({ status: "unpaired" });
   }

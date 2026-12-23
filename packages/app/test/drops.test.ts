@@ -4,7 +4,7 @@ import { CommandRejected, DeviceId, Drop, type DropFile, Hello, PROTOCOL_VERSION
 import type { DownloadJob, DropSummary, TransferEvent, UploadJob } from "@vitals/tailnet/drop";
 import * as Schema from "effect/Schema";
 
-import { type DropEngine, dropEndpoints, dropLabel, folderOf, MacDrops, nextJobs, REFRESH_EARLY_MS, refreshDelay, type Shelf, shouldAccept, ticketUsable } from "../src/state/drops.ts";
+import { type DropEngine, dropEndpoints, dropLabel, folderOf, MacDrops, nextJobs, putBack, REFRESH_EARLY_MS, refreshDelay, type Shelf, shouldAccept, ticketUsable } from "../src/state/drops.ts";
 
 const me = Schema.decodeUnknownSync(DeviceId)("phone-1");
 const decodeDrop = Schema.decodeUnknownSync(Drop);
@@ -142,6 +142,16 @@ describe("drop queue rules", () => {
     expect(dropLabel(drop("running", [file("trip", 1)]))).toBe("trip.mov");
     expect(dropLabel(drop("running", [file("a", 1, { path: "Trip/a.mov" }), file("b", 1, { path: "Trip/day 2/b.mov" })]))).toBe("Trip");
     expect(dropLabel(drop("running", [file("a", 1), file("b", 1), file("c", 1)]))).toBe("3 files");
+  });
+});
+
+describe("putBack", () => {
+  const list = (...ids: ReadonlyArray<string>) => ids.map((id) => ({ id }));
+
+  test("an undone item returns to its neighbours, whatever arrived or left since", () => {
+    expect(putBack(list("new", "a", "c"), { id: "b" }, list("c", "d"))).toEqual(list("new", "a", "b", "c"));
+    expect(putBack(list("new", "a", "d"), { id: "b" }, list("c", "d"))).toEqual(list("new", "a", "b", "d"));
+    expect(putBack(list("new", "a"), { id: "b" }, list("c"))).toEqual(list("new", "a", "b"));
   });
 });
 

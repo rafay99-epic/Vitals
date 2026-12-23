@@ -1,5 +1,6 @@
 import type { ConnectionState } from "@vitals/client-runtime";
 import { type Alert, type AlertRuleKind, type LiveSample, type OutdatedSide, outdatedSide } from "@vitals/contracts";
+import { byteParts, formatLatency, type Precision, routeWord } from "@vitals/shared";
 import type { LinkTone, Tone } from "@vitals/ui";
 
 export interface Word {
@@ -21,10 +22,10 @@ const WORDS = {
 
 const ALARM_WORD: Record<AlertRuleKind, string> = {
   memoryPressure: "Pressure high.",
-  swapGrowth: "Swap climbing.",
+  swapGrowth: "Memory on disk climbing.",
   cpuSaturated: "Racing.",
   agentOverload: "Agents crowding.",
-  emulatorStack: "Emulators fighting.",
+  emulatorStack: "Emulators short on memory.",
   thermal: "Fever.",
   overheat: "Running hot.",
 };
@@ -69,49 +70,55 @@ export interface Link {
   readonly tone: LinkTone;
 }
 
-const OUT_OF_STEP_LABEL: Record<OutdatedSide, string> = { phone: "update this app", mac: "update the Mac", unknown: "update both apps" };
+const OUT_OF_STEP_LABEL: Record<OutdatedSide, string> = { phone: "Update this app", mac: "Update the Mac", unknown: "Update both apps" };
 
-export const linkOf = (state: ConnectionState): Link => {
+/** A round trip above this reads as slow. */
+const SLOW_MS = 600;
+
+/** The connection as a short label. `baseUrl` is the saved route, so a typed Wi-Fi address reads as Wi-Fi. */
+export const linkOf = (state: ConnectionState, baseUrl: string | null = null): Link => {
   switch (state._tag) {
     case "Ready": {
-      if (state.hello.mac === null) return { label: "no signal", tone: "off" };
-      const route = state.route === "lan" ? "Wi-Fi" : "Tailscale";
-      const latency = state.latencyMs === null ? "" : ` · ${String(state.latencyMs)} ms`;
-      return { label: `${route}${latency}`, tone: state.route === "lan" ? "live" : "away" };
+      if (state.hello.mac === null) return { label: "No signal", tone: "off" };
+      const route = routeWord(state.route, baseUrl);
+      const latency = state.latencyMs === null ? "" : ` · ${formatLatency(state.latencyMs)}`;
+      // A slow round trip is a warning whatever the route; otherwise the route keeps its own quiet tone.
+      if (state.latencyMs !== null && state.latencyMs > SLOW_MS) return { label: `${route}${latency} · slow`, tone: "warn" };
+      return { label: `${route}${latency}`, tone: route === "Wi-Fi" ? "live" : "away" };
     }
     case "Connecting":
-      return { label: "connecting", tone: "quiet" };
+      return { label: "Connecting", tone: "quiet" };
+    // The words of the phone's reach notice, which also waits for a minute without a reading before it says away.
     case "Backoff":
-      return { label: "reconnecting", tone: "warn" };
+      return state.attempt >= 4 ? { label: "Away", tone: "quiet" } : { label: "Can't reach", tone: "warn" };
     case "Suspended":
-      return { label: "paused", tone: "quiet" };
+      return { label: "Paused", tone: "quiet" };
     case "Revoked":
-      return { label: "removed", tone: "off" };
+      return { label: "Removed", tone: "off" };
     case "Incompatible":
       return { label: OUT_OF_STEP_LABEL[outdatedSide(state.serverProtocol)], tone: "off" };
     case "Idle":
-      return { label: "starting", tone: "quiet" };
+      return { label: "Starting", tone: "quiet" };
   }
 };
 
 export const hasSignal = (state: ConnectionState): boolean => state._tag === "Ready" && state.hello.mac !== null;
-
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 
 export interface Reading {
   readonly value: string;
   readonly unit: string;
 }
 
-export const bytes = (value: number | null | undefined, digits = 1): Reading => {
+/** Bytes as value and unit, `--` when missing. A live reading passes `fixed` so it keeps its decimal as it changes. */
+export const bytes = (value: number | null | undefined, digits = 1, precision: Precision = "trim"): Reading => {
   if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return { value: "--", unit: "" };
   if (value === 0) return { value: "0", unit: "B" };
-  const exponent = Math.max(0, Math.min(Math.floor(Math.log(value) / Math.log(1024)), BYTE_UNITS.length - 1));
-  return { value: (value / 1024 ** exponent).toFixed(exponent === 0 ? 0 : digits), unit: BYTE_UNITS[exponent] ?? "B" };
+  return byteParts(value, digits, precision);
 };
 
+/** A number with `digits` decimals, `--` when missing. Negatives use a real minus sign, not a hyphen. */
 export const fixed = (value: number | null | undefined, digits = 0): string =>
-  value === null || value === undefined || !Number.isFinite(value) ? "--" : value.toFixed(digits);
+  value === null || value === undefined || !Number.isFinite(value) ? "--" : value.toFixed(digits).replace(/^-/, "\u2212");
 
 /** A live reading this quiet is shown as old. */
 const QUIET_MS = 10_000;

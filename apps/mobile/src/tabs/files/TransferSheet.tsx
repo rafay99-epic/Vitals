@@ -1,17 +1,17 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
+import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import { type FileStatus, type QueuedSend, dropLabel, isEnded, isIncoming } from "@vitals/app/state/drops.ts";
 import { useSelect, useStore } from "@vitals/app/state/useStore.ts";
 import type { Drop, DropId } from "@vitals/contracts";
 import { formatBytes, formatClock } from "@vitals/shared";
 import { type ComponentType, useCallback, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Txt, type Tone } from "../../kit/Text.tsx";
-import { Button, List } from "../../kit/parts.tsx";
+import { Button, List, TextAction } from "../../kit/parts.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { holdLine, isStopped, liveLine, queuedLabel, queuedLine, useDropLive, useOnline } from "../../lib/drops.ts";
-import { confirmCancel } from "./TransferBar.tsx";
+import { confirmCancel, confirmUnqueue, holdLine, isStopped, lineTone, liveLine, queuedLabel, queuedLine, useDropLive, useOnline, usePause, useTimeLeft } from "../../lib/drops.ts";
 
 interface FileRow {
   readonly key: string;
@@ -34,7 +34,10 @@ const sectionsOf = (rows: ReadonlyArray<FileRow>): Sections => ({
   landed: rows.filter((row) => row.status === "landed"),
 });
 
-const whereLanded = (incoming: boolean): string => (incoming ? "on this phone" : "on your Mac");
+/** Where a drop's files land, as a label ("On your Mac") and mid-sentence ("3 on your Mac"). */
+const LANDED = { label: { in: "On this phone", out: "On your Mac" }, inline: { in: "on this phone", out: "on your Mac" } } as const;
+
+const whereLanded = (incoming: boolean, form: keyof typeof LANDED = "inline"): string => LANDED[form][incoming ? "in" : "out"];
 
 const countsLine = (sections: Sections, incoming: boolean): string =>
   [
@@ -54,23 +57,23 @@ function Group({ title, tone = "text3", rows, render }: { readonly title: string
   return (
     <View style={styles.group}>
       <View style={styles.groupHead}>
-        <Txt variant="headline">{title}</Txt>
-        <Txt variant="callout" tone="text3" tabular>{String(rows.length)}</Txt>
+        <Txt variant="title">{title}</Txt>
+        <Txt variant="footnote" tone="text3" tabular>{String(rows.length)}</Txt>
       </View>
       <List inset={0}>
         {shown.map((row) => (
           <View key={row.key} style={styles.file}>
             <View style={styles.grow}>
-              <Txt variant="callout" lines={1} middle>{row.name}</Txt>
+              <Txt variant="footnote" lines={1} middle>{row.name}</Txt>
             </View>
             <Txt variant="footnote" tone={tone} tabular>{render(row)}</Txt>
           </View>
         ))}
       </List>
       {rows.length > shown.length ? (
-        <Pressable onPress={() => setAll(true)} accessibilityRole="button" hitSlop={8} style={styles.file}>
-          <Txt variant="label" tone="brandText">{`Show all ${String(rows.length)}`}</Txt>
-        </Pressable>
+        <View style={styles.file}>
+          <TextAction label={`Show all ${String(rows.length)}`} onPress={() => setAll(true)} />
+        </View>
       ) : null}
     </View>
   );
@@ -92,14 +95,20 @@ function Split({ sections }: { readonly sections: Sections }) {
   );
 }
 
-function Files({ sections, incoming, stopped }: { readonly sections: Sections; readonly incoming: boolean; readonly stopped: boolean }) {
+/** How far one file got: its share and size, "Paused" in front while paused, and no share while the Mac is away. */
+const fileLine = (row: FileRow, paused: boolean, online: boolean): string => {
+  if (!online) return formatAmount(row.done, row.size, false);
+  return `${paused ? "Paused " : ""}${percentOf(row)} · ${formatBytes(row.size)}`;
+};
+
+function Files({ sections, incoming, paused, online }: { readonly sections: Sections; readonly incoming: boolean; readonly paused: boolean; readonly online: boolean }) {
   return (
     <>
       <Split sections={sections} />
-      <Group title={incoming ? "Getting" : "Sending"} rows={sections.sending} render={(row) => `${stopped ? "Paused " : ""}${percentOf(row)} · ${formatBytes(row.size)}`} />
+      <Group title={incoming ? "Getting" : "Sending"} rows={sections.sending} render={(row) => fileLine(row, paused, online)} />
       <Group title="Failed" tone="error" rows={sections.failed} render={() => "Failed"} />
       <Group title="Waiting" rows={sections.waiting} render={(row) => formatBytes(row.size)} />
-      <Group title={incoming ? "On this phone" : "On your Mac"} tone="success" rows={sections.landed} render={(row) => formatBytes(row.size)} />
+      <Group title={whereLanded(incoming, "label")} tone="success" rows={sections.landed} render={(row) => formatBytes(row.size)} />
     </>
   );
 }
@@ -115,44 +124,58 @@ const useDrop = (id: DropId): Drop | null => {
   return useSelect(remote.drops.drops, pick);
 };
 
-/** Every file in one transfer, grouped by how far it got, with Pause or Resume, Try again and Stop. */
+/** Pause or Resume, flipping as soon as it's tapped. */
+function PauseButton({ drop }: { readonly drop: Drop }) {
+  const { paused, toggle } = usePause(drop);
+  return <Button type="secondary" label={paused ? "Resume" : "Pause"} icon={paused ? "playFill" : "pauseFill"} onPress={toggle} />;
+}
+
+/** Under a failed drop's status when the drop names no reason of its own. */
+const RETRY_NOTE = "The connection dropped. Try again picks up where it stopped.";
+
+/**
+ * Every file in one transfer, grouped by how far it got, with Pause or Resume, Try again and Cancel transfer. A failed
+ * one says why under its status: its own error, or that Try again carries on.
+ */
 export const dropSheet = (id: DropId): ComponentType =>
   function DropSheet() {
     const remote = useRemote();
     const drop = useDrop(id);
     const live = useDropLive(id);
+    const left = useTimeLeft(id, live);
     const online = useOnline();
     const checkedAt = useStore(remote.drops.checkedAt);
-    if (drop === null) return <><SheetTitle title="This transfer has ended" /><SheetActions><SheetCancel label="Close" /></SheetActions></>;
+    if (drop === null) return <><SheetTitle title="This transfer has ended" /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const incoming = isIncoming(drop, remote.credentials.deviceId);
-    const title = `${incoming ? "Getting" : "Sending"} ${dropLabel(drop)}`;
-    if (isEnded(drop)) return <><SheetTitle title={title} detail={endedLine(drop, incoming)} /><SheetActions><SheetCancel label="Close" /></SheetActions></>;
+    const title = dropLabel(drop);
+    if (isEnded(drop)) return <><SheetTitle title={title} detail={endedLine(drop, incoming)} /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const rows = (live?.files ?? []).map(({ file, status, done }): FileRow => ({ key: file.id, name: file.path ?? file.name, size: file.size, status, done }));
     const sections = sectionsOf(rows);
     const stopped = isStopped(drop, live, online);
     const hold = holdLine(drop, live, !incoming, online);
-    const lastChecked = !online && hold !== null && checkedAt !== null ? ` · Mac last checked ${formatClock(checkedAt)}` : "";
+    const lastChecked = !online && hold !== null && checkedAt !== null ? ` · Last heard from your Mac at ${formatClock(checkedAt)}` : "";
     const canPause = online && (drop.state === "running" || drop.state === "paused");
     return (
       <>
         <SheetTitle title={title} detail={countsLine(sections, incoming)} />
-        <Txt variant="footnote" tone={stopped ? "warning" : "text3"} tabular>{`${liveLine(live, hold)}${lastChecked}`}</Txt>
+        <Txt variant="footnote" tone={lineTone(live?.failed === true, stopped, online)} tabular>{`${liveLine(live, hold, online, left)}${lastChecked}`}</Txt>
+        {live?.failed === true ? <Txt variant="footnote" tone="text2">{drop.error ?? RETRY_NOTE}</Txt> : null}
         {!online && sections.landed.length > 0 ? <View style={styles.note}><Txt variant="footnote" tone="text2">{offlineNote(sections.landed.length, sections.failed.length, incoming)}</Txt></View> : null}
-        <Files sections={sections} incoming={incoming} stopped={stopped} />
+        <Files sections={sections} incoming={incoming} paused={drop.state === "paused"} online={online} />
         <SheetActions>
           {sections.failed.length > 0 ? <Button label="Try again" icon="arrowClockwise" onPress={() => remote.drops.retry(drop.id)} /> : null}
-          {canPause ? <Button type="secondary" label={drop.state === "paused" ? "Resume" : "Pause"} icon={drop.state === "paused" ? "play" : "pause"} onPress={() => void remote.drops.pause(drop.id, drop.state !== "paused")} /> : null}
+          {canPause ? <PauseButton drop={drop} /> : null}
           <Button
             type="error"
-            label="Stop"
+            label="Cancel transfer"
             onPress={() =>
-              confirmCancel(drop, () => {
+              confirmCancel(drop, live, !incoming, () => {
                 sheet.close();
                 void remote.drops.cancel(drop.id);
               })
             }
           />
-          <SheetCancel label="Close" />
+          <SheetCancel label="Done" />
         </SheetActions>
       </>
     );
@@ -161,7 +184,7 @@ export const dropSheet = (id: DropId): ComponentType =>
 const endedLine = (drop: Drop, incoming: boolean): string => {
   switch (drop.state) {
     case "done":
-      return drop.files.length === 1 ? `${whereLanded(incoming).replace(/^o/, "O")}` : `All ${String(drop.files.length)} ${whereLanded(incoming)}`;
+      return drop.files.length === 1 ? whereLanded(incoming, "label") : `All ${String(drop.files.length)} ${whereLanded(incoming)}`;
     case "declined":
       return "Declined";
     case "cancelled":
@@ -177,24 +200,26 @@ export const queuedSheet = (sent: QueuedSend): ComponentType =>
     const remote = useRemote();
     const pick = useCallback((outbox: ReadonlyArray<QueuedSend>) => outbox.find((item) => item.id === sent.id) ?? null, []);
     const current = useSelect(remote.drops.outbox, pick);
-    if (current === null) return <><SheetTitle title={`Sending ${queuedLabel(sent)}`} detail="It started. Follow it on the Transfers screen." /><SheetActions><SheetCancel label="Close" /></SheetActions></>;
+    if (current === null) return <><SheetTitle title={queuedLabel(sent)} detail="It started. Follow it on the Transfers screen." /><SheetActions><SheetCancel label="Done" /></SheetActions></>;
     const queued = current;
     const rows = queued.files.map((file, index): FileRow => ({ key: String(index), name: file.path ?? file.name, size: file.size, status: "waiting", done: 0 }));
     return (
       <>
-        <SheetTitle title={`Sending ${queuedLabel(queued)}`} detail={`${formatBytes(queued.files.reduce((sum, file) => sum + file.size, 0))} · saved ${formatClock(queued.at)}`} />
+        <SheetTitle title={queuedLabel(queued)} detail={`${formatBytes(queued.files.reduce((sum, file) => sum + file.size, 0))} · saved ${formatClock(queued.at)}`} />
         <Txt variant="footnote" tone="warning">{queuedLine(queued)}</Txt>
-        <Files sections={sectionsOf(rows)} incoming={false} stopped />
+        <Files sections={sectionsOf(rows)} incoming={false} paused={false} online />
         <SheetActions>
           <Button
             type="error"
             label="Remove from queue"
-            onPress={() => {
-              sheet.close();
-              remote.drops.unqueue(queued.id);
-            }}
+            onPress={() =>
+              confirmUnqueue(queued, () => {
+                sheet.close();
+                remote.drops.unqueue(queued.id);
+              })
+            }
           />
-          <SheetCancel label="Close" />
+          <SheetCancel label="Done" />
         </SheetActions>
       </>
     );

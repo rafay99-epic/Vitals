@@ -1,100 +1,118 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { dropLabel, isEnded, isIncoming, isOutgoing, senderOf } from "@vitals/app/state/drops.ts";
-import { useSelect } from "@vitals/app/state/useStore.ts";
-import type { DeviceId, Drop } from "@vitals/contracts";
+import { dropLabel } from "@vitals/app/state/drops.ts";
+import type { Drop } from "@vitals/contracts";
 import { formatBytes } from "@vitals/shared";
-import { useCallback } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Icon } from "../../kit/Icon.tsx";
-import { Txt } from "../../kit/Text.tsx";
-import { Progress } from "../../kit/parts.tsx";
-import { radius, useTheme } from "../../kit/theme.ts";
-import { holdLine, isStopped, liveLine, useDropLive, useOnline } from "../../lib/drops.ts";
-import { openTransfers } from "../../navigation.ts";
+import { FOOTNOTE_LINE, Txt } from "../../kit/Text.tsx";
+import { Button } from "../../kit/parts.tsx";
+import { useTheme } from "../../kit/theme.ts";
+import { Dock } from "../../kit/toast.tsx";
+import { isOffer, savedTo, useMyDrops, useOnline } from "../../lib/drops.ts";
+import { navigationRef, openTransfers } from "../../navigation.ts";
+import { Running } from "./TransferRows.tsx";
 
+const onRouteChange = (listener: () => void): (() => void) => navigationRef.addListener("state", listener);
+const focusedRoute = (): string | null => (navigationRef.isReady() ? (navigationRef.getCurrentRoute()?.name ?? null) : null);
 
-/** Asks before stopping, since a stopped send can't be picked up again. */
-export const confirmCancel = (drop: Drop, cancel: () => void) =>
-  Alert.alert(`Stop ${dropLabel(drop)}?`, "Files already sent stay where they landed.", [
-    { text: "Keep Going", style: "cancel" },
-    { text: "Stop", style: "destructive", onPress: cancel },
-  ]);
+/** The screen in front right now, or null before navigation is ready. Docked rows hide on screens that list them. */
+export const useFocusedRoute = (): string | null => useSyncExternalStore(onRouteChange, focusedRoute);
 
-/** The newest transfer above the tabs, on every screen: what, how far, pause or resume, stop. Tapping opens Transfers. */
+/** Screens that already list running transfers as rows, so the dock would show them twice. */
+const LISTS_TRANSFERS: ReadonlySet<string> = new Set(["Files", "Transfers"]);
+
+/** The newest transfer in the dock above the tabs, as the same row Files shows. An offer takes its place on every tab. */
 export function TransferBar() {
   const remote = useRemote();
   const me = remote.credentials.deviceId;
-  const mine = useCallback((all: ReadonlyArray<Drop>) => all.filter((drop) => !isEnded(drop) && (isIncoming(drop, me) || isOutgoing(drop, me))), [me]);
-  const drops = useSelect(remote.drops.drops, mine);
-  const offer = drops.find((drop) => drop.state === "asking" && isIncoming(drop, me));
-  if (offer !== undefined) return <Offer drop={offer} />;
-  const running = drops.filter((drop) => !(drop.state === "asking" && isIncoming(drop, me)));
+  const drops = useMyDrops();
+  const route = useFocusedRoute();
+  const offer = drops.find((drop) => isOffer(drop, me));
+  if (offer !== undefined) return <Offer key={offer.id} drop={offer} />;
+  if (route !== null && LISTS_TRANSFERS.has(route)) return null;
+  const running = drops.filter((drop) => !isOffer(drop, me));
   const drop = running[0];
   if (drop === undefined) return null;
-  return <Bar drop={drop} more={running.length - 1} me={me} />;
-}
-
-/** An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. */
-function Offer({ drop }: { readonly drop: Drop }) {
-  const remote = useRemote();
-  const theme = useTheme();
   return (
-    <View style={[styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityRole="alert" accessibilityLabel={`${senderOf(drop)} wants to send ${dropLabel(drop)}`}>
-      <View style={styles.top}>
-        <Icon name="arrowDown" size={18} color={theme.brand} />
-        <View style={styles.text}>
-          <Txt variant="label" lines={1} middle>{dropLabel(drop)}</Txt>
-          <Txt variant="caption" tone="text3" lines={1} tabular>{`${senderOf(drop)} · ${formatBytes(drop.bytes)}`}</Txt>
-        </View>
-        <Pressable onPress={() => void remote.drops.decline(drop.id)} accessibilityRole="button" hitSlop={8} style={[styles.pill, { backgroundColor: theme.surface2 }]}>
-          <Txt variant="label">Decline</Txt>
-        </Pressable>
-        <Pressable onPress={() => void remote.drops.accept(drop.id)} accessibilityRole="button" hitSlop={8} style={[styles.pill, { backgroundColor: theme.brand }]}>
-          <Txt variant="label" style={{ color: "#000000" }}>Accept</Txt>
-        </Pressable>
-      </View>
-    </View>
+    <Dock>
+      <Running drop={drop} me={me} more={running.length - 1} docked />
+    </Dock>
   );
 }
 
-function Bar({ drop, more, me }: { readonly drop: Drop; readonly more: number; readonly me: DeviceId }) {
+/**
+ * "From your Mac · 400 MB · saves to Downloads › Vitals": who offers it, how big, and where it will land. Offline it
+ * ends with when it can be answered instead.
+ */
+const offerLine = (drop: Drop, online: boolean): string => `From ${drop.from._tag === "Mac" ? "your Mac" : drop.from.name} · ${formatBytes(drop.bytes)} · ${online ? `saves to ${savedTo}` : "answer when your Mac is back"}`;
+
+type Answer = "accept" | "decline";
+
+/**
+ * An offer from the Mac or another phone waits here on every tab, so it never needs a trip to Files. Its text opens
+ * Transfers. Its name keeps one line, cut in the middle; the line under it takes at most two and always keeps room for
+ * two, so a shorter or longer line (going offline) never moves the buttons. One answer at a time: the pressed button
+ * spins and both wait until the Mac replies. Offline both wait for the Mac.
+ */
+function Offer({ drop }: { readonly drop: Drop }) {
   const remote = useRemote();
   const theme = useTheme();
-  const live = useDropLive(drop.id);
   const online = useOnline();
-  const outgoing = isOutgoing(drop, me);
-  const paused = drop.state === "paused";
-  const canPause = online && (drop.state === "running" || paused);
-  const stopped = isStopped(drop, live, online);
-  const title = `${outgoing ? "Sending" : "Getting"} ${dropLabel(drop)}${more > 0 ? ` and ${String(more)} more` : ""}`;
-  const value = live === null || live.total === 0 ? 0 : live.done / live.total;
+  const { fontScale } = useWindowDimensions();
+  // Two footnote lines at the phone's text size, as far as the kit lets footnotes grow (2x).
+  const room = { minHeight: 2 * FOOTNOTE_LINE * Math.min(fontScale, 2) };
+  const [answering, setAnswering] = useState<Answer | null>(null);
+  // Set in the same tap, before the re-render that disables the buttons, so a quick second tap sends nothing.
+  const sent = useRef(false);
+  const line = offerLine(drop, online);
+  const answer = (which: Answer) => {
+    if (sent.current) return;
+    sent.current = true;
+    setAnswering(which);
+    void (which === "accept" ? remote.drops.accept(drop.id) : remote.drops.decline(drop.id)).then((ok) => {
+      // A refused answer can be tried again; an accepted one ends the offer, and the bar moves on.
+      if (ok) return;
+      sent.current = false;
+      setAnswering(null);
+    });
+  };
+  const off = !online || answering !== null;
   return (
-    <Pressable onPress={openTransfers} accessibilityRole="button" accessibilityHint="Opens Transfers" style={[styles.bar, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-      <View style={styles.top}>
-        <Icon name={outgoing ? "arrowUp" : "arrowDown"} size={18} color={stopped ? theme.warning : theme.brand} />
-        <View style={styles.text}>
-          <Txt variant="label" lines={1} middle>{title}</Txt>
-          <Txt variant="caption" tone={stopped ? "warning" : "text3"} lines={1} tabular>{liveLine(live, holdLine(drop, live, outgoing, online))}</Txt>
-        </View>
-        {canPause ? (
-          <Pressable onPress={() => void remote.drops.pause(drop.id, !paused)} accessibilityRole="button" accessibilityLabel={paused ? "Resume" : "Pause"} hitSlop={8} style={[styles.button, { backgroundColor: theme.surface2 }]}>
-            <Icon name={paused ? "play" : "pause"} size={16} color={theme.text} />
-          </Pressable>
-        ) : null}
-        <Pressable onPress={() => confirmCancel(drop, () => void remote.drops.cancel(drop.id))} accessibilityRole="button" accessibilityLabel="Stop" hitSlop={8} style={[styles.button, { backgroundColor: theme.surface2 }]}>
-          <Icon name="x" size={16} color={theme.text} />
+    <Dock>
+      <View style={styles.offer} accessibilityRole="alert">
+        <Pressable
+          onPress={openTransfers}
+          accessibilityRole="button"
+          accessibilityLabel={`${dropLabel(drop)}. ${line}`}
+          accessibilityHint="Shows the offer in Transfers"
+          android_ripple={{ color: theme.selected }}
+          style={({ pressed }) => [styles.top, { backgroundColor: pressed && Platform.OS === "ios" ? theme.surface : "transparent" }]}
+        >
+          <Icon name="arrowDown" size={22} color={theme.brandText} />
+          <View style={styles.text}>
+            <Txt variant="bodyStrong" lines={1} middle>{dropLabel(drop)}</Txt>
+            <Txt variant="footnote" tone="text3" lines={2} tabular style={room}>{line}</Txt>
+          </View>
         </Pressable>
+        <View style={styles.buttons}>
+          <View style={styles.half}>
+            <Button type="secondary" size="md" label="Decline" busy={answering === "decline"} disabled={off} onPress={() => answer("decline")} />
+          </View>
+          <View style={styles.half}>
+            <Button size="md" label="Accept" busy={answering === "accept"} disabled={off} onPress={() => answer("accept")} />
+          </View>
+        </View>
       </View>
-      <Progress value={value} tone={stopped ? theme.warning : theme.brand} />
-    </Pressable>
+    </Dock>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { marginHorizontal: 12, padding: 12, gap: 10, borderRadius: radius.l, borderWidth: StyleSheet.hairlineWidth },
-  top: { flexDirection: "row", alignItems: "center", gap: 10 },
-  text: { flex: 1, gap: 1 },
-  pill: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  button: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  offer: { gap: 10, paddingVertical: 2 },
+  top: { flexDirection: "row", alignItems: "flex-start", gap: 14, marginHorizontal: -16, paddingHorizontal: 16 },
+  text: { flex: 1, gap: 2 },
+  buttons: { flexDirection: "row", gap: 12 },
+  half: { flex: 1 },
 });

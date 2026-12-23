@@ -39,7 +39,7 @@ export function PairOffer() {
     <Modal transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={decline}>
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]} onPress={decline} accessibilityRole="button" accessibilityLabel="Cancel" />
       <View accessibilityViewIsModal style={[styles.panel, { backgroundColor: theme.surface, paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
-        {session.status === "paired" ? <Replaces /> : <SheetTitle title="Pair with this Mac?" detail={`The link points to ${hostOf(offer.baseUrl)}.`} />}
+        {session.status === "paired" ? <Replaces /> : <SheetTitle title="Pair with this Mac?" detail={`The link points to ${hostOf(offer.baseUrl)}`} />}
         <SheetActions>
           <Button label="Pair" busy={busy} onPress={() => sessions.acceptOffer()} />
           <SheetCancel onPress={decline} />

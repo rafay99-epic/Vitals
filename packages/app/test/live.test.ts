@@ -34,6 +34,14 @@ describe("LiveData listeners", () => {
     live.dispose();
   });
 
+  test("the fan trace follows the fastest fan, as the number does", () => {
+    const live = new LiveData(connection);
+    live.ingest(sample({ fans: [{ id: 0, rpm: 1200, minRpm: 0, maxRpm: 5000 }, { id: 1, rpm: 2400, minRpm: 0, maxRpm: 5000 }] }));
+    live.ingest(sample(network));
+    expect(live.series("fan").values()).toEqual([2400]);
+    live.dispose();
+  });
+
   test("values are copied once per change and shared until the next one", () => {
     const live = new LiveData(connection);
     live.ingest(sample(cpu(40)));

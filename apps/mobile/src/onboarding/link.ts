@@ -16,9 +16,16 @@ export const pairWith = (link: PairingLink | null): boolean => {
     return false;
   }
   if (pairingBusy()) return true;
-  void sessions.handleLink(link).then((paired) => (paired ? haptics.success() : haptics.error()));
+  void sessions.handleLink(link).then((paired) => {
+    if (paired) haptics.success();
+    // A cancelled pairing leaves no error behind, and is nothing to buzz about.
+    else if (sessions.pairing.get().error !== null) haptics.error();
+  });
   return true;
 };
+
+/** Stops a code or QR pairing that is running. */
+export const cancelPairing = (): void => sessions.cancelPair();
 
 /** Pairs with the pairing link on the clipboard. Returns false when the clipboard holds none. */
 export const pastePairingLink = async (): Promise<boolean> => pairWith(linkFrom(await Clipboard.getStringAsync().catch(() => "")));

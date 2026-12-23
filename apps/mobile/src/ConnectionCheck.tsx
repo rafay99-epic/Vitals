@@ -5,12 +5,12 @@ import { CLIENT_VERSION } from "@vitals/app/state/remote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { Store } from "@vitals/client-runtime";
 import { useEffect } from "react";
-import { ActivityIndicator, Linking, Modal, Platform, Pressable, ScrollView, Share, View } from "react-native";
+import { ActivityIndicator, Linking, Modal, Platform, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { IconName } from "./kit/Icon.tsx";
 import { Txt } from "./kit/Text.tsx";
-import { Banner, Button, Note, Row, Section } from "./kit/parts.tsx";
+import { Banner, Button, Note, Row, Section, TextAction } from "./kit/parts.tsx";
 import { type Theme, useTheme } from "./kit/theme.ts";
 import { connectionCheck, runCheck } from "./lib/check.ts";
 import { type CheckRun, fixFor, LABELS, type Mark, reportOf } from "./lib/checkModel.ts";
@@ -82,9 +82,7 @@ export function ConnectionCheck() {
       <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: sheet ? 0 : insets.top }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 }}>
           <Txt variant="title" accessibilityRole="header">Connection check</Txt>
-          <Pressable onPress={close} accessibilityRole="button" hitSlop={12}>
-            <Txt variant="label" tone="brandText">Done</Txt>
-          </Pressable>
+          <TextAction label="Done" onPress={close} />
         </View>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24, gap: 8 }}>
           <Note>{run === null ? "Checking" : ranFor(run)}</Note>

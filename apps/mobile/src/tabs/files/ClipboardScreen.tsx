@@ -2,26 +2,32 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { clipMeta, clipTitle, isCommand, isSameDay } from "@vitals/app/features/clips/format.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow } from "@vitals/app/state/useVitals.ts";
-import type { Clip, ClipKind } from "@vitals/contracts";
+import type { Clip, ClipKind, DeviceId } from "@vitals/contracts";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
-import { type ReactNode, useState } from "react";
-import { Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
+import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useState } from "react";
+import { Canvas, LinearGradient, Rect, Skia, vec } from "@shopify/react-native-skia";
+import { ActivityIndicator, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, SectionList, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Empty, Hairline, Note, Row, Section, TextField } from "../../kit/parts.tsx";
+import { Away, Empty, Hairline, List, MORE_SIZE, Note, Row, Section, TextField, useScrollEdge, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { autoCopy, setAutoCopy } from "../../lib/autoCopy.ts";
 import { batchOf, imageUri, pastedImage, pickFiles, pickPhotos, sendBatch, textItem } from "../../lib/clips.ts";
 import { sendCopies, setSendCopies } from "../../lib/phoneCopies.ts";
+import { useOnline } from "../../lib/drops.ts";
 import { useAccess } from "../../lib/remote.ts";
-import { toast } from "../../kit/toast.tsx";
+import { pinnedHeight, toast } from "../../kit/toast.tsx";
 import { clipSheet, MONO, sendSheet } from "./ClipSheets.tsx";
+import { LEAD, LEAD_INSET } from "./FsRows.tsx";
 import { TransferCard } from "./Transfers.tsx";
+import { useReach } from "../../Reach.tsx";
 
-const KIND_ICON: Readonly<Record<ClipKind, IconName>> = { text: "fileText", link: "link", image: "image", file: "fileText", folder: "folderSimple" };
+const ios = Platform.OS === "ios";
+
+const KIND_ICON: Readonly<Record<ClipKind, IconName>> = { text: "clipboardText", link: "link", image: "image", file: "fileText", folder: "folderSimple" };
 
 type Filter = "all" | "pinned" | "text" | "link" | "image" | "file";
 
@@ -35,45 +41,102 @@ const FILTERS: ReadonlyArray<{ readonly key: Filter; readonly label: string; rea
   { key: "file", label: "Files", match: (clip) => clip.kind === "file" || clip.kind === "folder" },
 ];
 
-const THUMB = 36;
+/** What an empty filter says, named by what it holds. */
+const NONE: Readonly<Record<Filter, string>> = { all: "Nothing copied yet", pinned: "Nothing pinned yet", text: "No text yet", link: "No links yet", image: "No images yet", file: "No files yet" };
 
-/** The kind icon, or the image itself when there is a preview. */
+const thumbOf = (clip: Clip): string | null => (clip.kind === "image" ? imageUri(clip) : null);
+
+/** The leading slot file rows share: the image filling it when there is a preview, else the kind icon centered. */
 function ClipIcon({ clip }: { readonly clip: Clip }) {
   const theme = useTheme();
-  const uri = clip.kind === "image" ? imageUri(clip) : null;
-  if (uri !== null) return <Image source={uri} style={[styles.thumb, { backgroundColor: theme.surface }]} accessibilityIgnoresInvertColors />;
+  const uri = thumbOf(clip);
+  if (uri !== null) return <Image source={uri} style={[styles.lead, { backgroundColor: theme.surface }]} accessibilityIgnoresInvertColors />;
   return (
-    <View style={[styles.thumb, styles.center, { backgroundColor: theme.surface }]}>
-      <Icon name={KIND_ICON[clip.kind]} size={20} color={theme.text2} />
+    <View style={[styles.lead, styles.center]}>
+      <Icon name={KIND_ICON[clip.kind]} size={22} color={theme.text2} />
     </View>
   );
 }
 
-/** One clip: icon, title (commands in monospace), meta with "Sent" for phone-sent clips, and a pin mark. */
-function ClipRow({ clip, meta, onPress }: { readonly clip: Clip; readonly meta: string; readonly onPress: () => void }) {
+/** One clip: icon, title (commands in monospace), meta with "Sent" for phone-sent clips, a pin mark, and the more mark for its sheet. */
+function ClipRow({ clip, me, now, onPress }: { readonly clip: Clip; readonly me: DeviceId; readonly now: number; readonly onPress: () => void }) {
   const theme = useTheme();
   const title = clipTitle(clip);
-  const line = clip.deviceId === null ? meta : `Sent · ${meta}`;
+  const line = clipMeta(clip, me, now, undefined, clip.deviceId === null ? null : "Sent");
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${line}${clip.pinned ? ", pinned" : ""}`} style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surface : "transparent" }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${line}${clip.pinned ? ", pinned" : ""}`} android_ripple={{ color: theme.selected }} style={({ pressed }) => [styles.row, { backgroundColor: pressed && ios ? theme.surface : "transparent" }]}>
       <ClipIcon clip={clip} />
       <View style={styles.grow}>
-        <Txt lines={1} {...(isCommand(clip) ? { style: { fontFamily: MONO } } : {})}>{title}</Txt>
+        <Txt lines={1} middle={clip.kind === "file" || clip.kind === "folder"} {...(isCommand(clip) ? { style: { fontFamily: MONO } } : {})}>{title}</Txt>
         <Txt variant="footnote" tone="text3" lines={1}>{line}</Txt>
       </View>
-      {clip.pinned ? <Icon name="mapPin" size={16} color={theme.brandText} /> : null}
+      {clip.pinned ? <Icon name="pushPin" size={16} color={theme.brandText} /> : null}
+      <Icon name="dotsThree" size={MORE_SIZE} color={theme.text2} />
     </Pressable>
   );
 }
 
-/** A filter above the history. Selected reads inverted, like the selected segment. */
+/** Takes a 40 dp chip to a 48 dp target: 4 dp on every side. Chips sit 8 dp apart, so each side's slop meets the next chip's without overlapping it. */
+const CHIP_SLOP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
+
+/**
+ * A filter above the history: the picked one on the segment fill with a ring and full-strength text; the rest bare and
+ * grey. The count sits beside the label in the same tone, set apart by weight (600 against 400).
+ */
 function FilterChip({ label, count, on, onPress }: { readonly label: string; readonly count: number; readonly on: boolean; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${String(count)}`} style={[styles.chip, { backgroundColor: on ? theme.inverted : theme.surface2 }]}>
-      <Txt variant="label" style={{ color: on ? theme.textInverted : theme.text }}>{label}</Txt>
-      <Txt variant="label" tabular style={{ color: on ? theme.textInverted : theme.text3 }}>{String(count)}</Txt>
+    <Pressable onPress={onPress} hitSlop={CHIP_SLOP} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${String(count)}`} android_ripple={{ color: theme.selected }} style={[styles.chip, on ? { backgroundColor: theme.segment, borderColor: theme.ring } : styles.chipOff]}>
+      <Txt variant="label" tone={on ? "text" : "text2"}>{label}</Txt>
+      <Txt variant="label" tone={on ? "text" : "text3"} tabular style={styles.count}>{String(count)}</Txt>
     </Pressable>
+  );
+}
+
+/** How many clips each filter holds, counted in one pass. */
+const countsOf = (clips: ReadonlyArray<Clip>): Readonly<Record<Filter, number>> => {
+  const counts: Record<Filter, number> = { all: 0, pinned: 0, text: 0, link: 0, image: 0, file: 0 };
+  for (const clip of clips) for (const item of FILTERS) if (item.match(clip)) counts[item.key] += 1;
+  return counts;
+};
+
+const FADE = 24;
+
+/** A short, still fade from clear to the page on one side of the chips, so a cut-off chip reads as "more this way". */
+function Fade({ side, height }: { readonly side: "left" | "right"; readonly height: number }) {
+  const theme = useTheme();
+  const clear = Skia.Color(theme.bg);
+  clear[3] = 0;
+  const colors = side === "right" ? [clear, Skia.Color(theme.bg)] : [Skia.Color(theme.bg), clear];
+  return (
+    <Canvas style={[styles.fade, { height }, side === "right" ? styles.fadeRight : styles.fadeLeft]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Rect x={0} y={0} width={FADE} height={height}>
+        <LinearGradient start={vec(0, 0)} end={vec(FADE, 0)} colors={colors} />
+      </Rect>
+    </Canvas>
+  );
+}
+
+/** The filter chips in a sideways scroll, with a fade on each side that still has chips past the edge. */
+function ChipRow({ children }: { readonly children: ReactNode }) {
+  const [view, setView] = useState({ at: 0, width: 0, height: 0, content: 0 });
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const at = event.nativeEvent.contentOffset.x;
+    setView((current) => (current.at === at ? current : { ...current, at }));
+  };
+  const onLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setView((current) => (current.width === width && current.height === height ? current : { ...current, width, height }));
+  };
+  const onContentSizeChange = (content: number) => setView((current) => (current.content === content ? current : { ...current, content }));
+  return (
+    <View style={styles.chipsScroll}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" contentContainerStyle={styles.chipsContent} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange}>
+        <View style={styles.chips}>{children}</View>
+      </ScrollView>
+      {view.at > 1 ? <Fade side="left" height={view.height} /> : null}
+      {view.at + view.width < view.content - 1 ? <Fade side="right" height={view.height} /> : null}
+    </View>
   );
 }
 
@@ -84,8 +147,8 @@ function PasteRow({ disabled, onText, onImage }: { readonly disabled: boolean; r
     return (
       <Row
         icon="clipboardText"
-        title="Paste"
-        detail="What this phone copied"
+        title={PASTE}
+        wide
         trailing={{
           kind: "custom",
           node: (
@@ -113,8 +176,13 @@ function PasteRow({ disabled, onText, onImage }: { readonly disabled: boolean; r
     if (text.trim() === "") return toast.show("Nothing to paste. Copy something first.");
     onText(text);
   };
-  return <Row icon="clipboardText" title="Paste" detail="What this phone copied" disabled={disabled} onPress={() => void read()} />;
+  return <Row icon="clipboardText" title={PASTE} disabled={disabled} onPress={() => void read()} wide />;
 }
+
+const PASTE = "Paste what you copied";
+
+/** Pasted text joins whatever is already typed, after a space, so nothing typed is lost. */
+const withPasted = (draft: string, text: string): string => (draft.trim() === "" ? text : `${draft.trimEnd()} ${text}`);
 
 interface ClipSection {
   readonly key: string;
@@ -139,12 +207,12 @@ function OldMac() {
   const [text, setText] = useState<string | null>(null);
   const read = () =>
     void remote.connection.call((client) => client["clipboard.get"]({})).then((result) => {
-      if (result.ok) setText(result.value.text ?? "The Mac clipboard is empty.");
+      if (result.ok) setText(result.value.text ?? "Your Mac's clipboard is empty");
       else toast.show(result.error.message, { tone: "bad" });
     });
   return (
     <>
-      <Empty icon="clipboardText" title="History needs a newer Vitals on the Mac" detail="Update Vitals on the Mac to see what it copied and to send photos and files." action="Get the Mac's clipboard" onAction={read} />
+      <Empty icon="clipboardText" title="History needs a newer Vitals on your Mac" detail="Update Vitals on your Mac to see what it copied and to send photos and files" action="Get your Mac's clipboard" onAction={read} />
       {text === null ? null : (
         <View style={[styles.oldText, { backgroundColor: theme.surface }]}>
           <Txt variant="footnote" selectable style={{ fontFamily: MONO }}>{text}</Txt>
@@ -156,125 +224,177 @@ function OldMac() {
 
 const copyMacCopies = (on: boolean) => {
   setAutoCopy(on);
-  toast.show(on ? "New Mac copies will land on this phone" : "Mac copies stay on the Mac");
+  toast.show(on ? "New Mac copies land on this phone" : "Mac copies stay on your Mac");
 };
 
 const sendPhoneCopies = (on: boolean) => {
   setSendCopies(on);
   if (!on) return toast.show("Phone copies stay on the phone");
-  toast.show(Platform.OS === "ios" ? "Vitals will offer your copies with one tap" : "Your copies go to the Mac when you open Vitals");
+  toast.show(Platform.OS === "ios" ? "Vitals offers your copies with one tap" : "Your copies go to your Mac when you open Vitals");
 };
 
-/** "On this phone": copy Mac copies here, send phone copies there. */
-function PhoneSwitches({ readable, canSend, keepDays }: { readonly readable: boolean; readonly canSend: boolean; readonly keepDays: number | null }) {
+/** "Keep in sync": whether Mac copies come here, and whether phone copies go to the Mac. */
+function PhoneSwitches({ readable, canSend }: { readonly readable: boolean; readonly canSend: boolean }) {
   const copyHere = useStore(autoCopy);
   const copiesThere = useStore(sendCopies);
   if (!readable && !canSend) return null;
-  const kept = keepDays === null || !readable ? null : `Your Mac keeps ${String(keepDays)} ${keepDays === 1 ? "day" : "days"} of history, and pinned clips stay until you unpin them.`;
   return (
     <>
-      <Section title="On this phone">
-        {readable ? <Row icon="arrowDown" title="Copy Mac copies here" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} /> : null}
-        {canSend ? <Row icon="arrowUp" title="Send phone copies to Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} /> : null}
+      <Section title="Keep in sync">
+        {readable ? <Row icon="arrowDown" title="Mac copies come here" trailing={{ kind: "switch", on: copyHere, onChange: copyMacCopies }} wide /> : null}
+        {canSend ? <Row icon="arrowUp" title="Phone copies go to your Mac" trailing={{ kind: "switch", on: copiesThere, onChange: sendPhoneCopies }} wide /> : null}
       </Section>
-      <Note>{`Only while Vitals is open. ${kept ?? "Pinned clips stay on the Mac until you unpin them."}`}</Note>
+      <Note>Copies move only while Vitals is open</Note>
     </>
   );
 }
 
-/** Type a message for the Mac and send it with the round button. */
-function Compose({ disabled, onSend }: { readonly disabled: boolean; readonly onSend: (text: string) => void }) {
+/** How long the Mac keeps copies, for the History heading, or nothing when it hasn't said. */
+const keptFor = (days: number | null): string | null => (days === null ? null : `Kept ${String(days)} ${days === 1 ? "day" : "days"}`);
+
+/**
+ * Type a message for your Mac and send it with the round button, which keeps its fill and spins while it sends. The
+ * text stays in the field until your Mac has it, so a failed send loses nothing; one send at a time. The screen holds
+ * the draft, so Paste can fill it.
+ */
+function Compose({ draft, setDraft, disabled, onSend }: { readonly draft: string; readonly setDraft: Dispatch<SetStateAction<string>>; readonly disabled: boolean; readonly onSend: (text: string) => Promise<boolean> }) {
   const theme = useTheme();
-  const [draft, setDraft] = useState("");
-  const ready = !disabled && draft.trim() !== "";
+  const [sending, setSending] = useState(false);
+  const ready = !disabled && !sending && draft.trim() !== "";
   const send = () => {
     if (!ready) return;
-    onSend(draft);
-    setDraft("");
+    const text = draft;
+    setSending(true);
+    void onSend(text)
+      .then((sent) => {
+        // Clears only what was sent: anything typed after it meanwhile stays.
+        if (sent) setDraft((current) => (current.startsWith(text) ? current.slice(text.length).trimStart() : current));
+      })
+      .finally(() => setSending(false));
   };
   return (
     <View style={styles.compose}>
       <View style={styles.grow}>
-        <TextField value={draft} onChangeText={setDraft} placeholder="Type something for the Mac" onSubmit={send} />
+        <TextField value={draft} onChangeText={setDraft} placeholder="Type something for your Mac" onSubmit={send} />
       </View>
-      <Pressable onPress={send} disabled={!ready} accessibilityRole="button" accessibilityLabel="Send to Mac" accessibilityState={{ disabled: !ready }} style={[styles.send, { backgroundColor: ready ? theme.brand : theme.surface2 }]}>
-        <Icon name="arrowUp" size={20} color={ready ? "#000000" : theme.textDisabled} />
+      <Pressable onPress={send} disabled={!ready} hitSlop={4} accessibilityRole="button" accessibilityLabel="Send to your Mac" accessibilityState={sending ? { disabled: true, busy: true } : { disabled: !ready }} android_ripple={{ color: theme.selected }} style={[styles.send, { backgroundColor: ready || sending ? theme.brand : theme.surface2 }]}>
+        {sending ? <ActivityIndicator size="small" color={theme.onBrand} /> : <Icon name="arrowUp" size={20} color={ready ? theme.onBrand : theme.textDisabled} />}
       </Pressable>
     </View>
   );
 }
 
-/** Files > Clipboard: send to the Mac, browse what it copied, and auto-copy Mac copies here. */
+/** Files > Clipboard: send to your Mac, whether copies move between the two, then what the Mac copied. */
 export function ClipboardScreen() {
   const remote = useRemote();
   const access = useAccess();
   const theme = useTheme();
   const now = useNow(30_000);
+  const pinned = useStore(pinnedHeight);
   const clips = useStore(remote.clips.clips);
   const enabled = useStore(remote.clips.enabled);
   const keepDays = useStore(remote.clips.keepDays);
   const supported = useStore(remote.clips.supported);
+  const online = useOnline();
   const [filter, setFilter] = useState<Filter>("all");
+  const [draft, setDraft] = useState("");
   const me = remote.credentials.deviceId;
   const canSend = access.operate;
   const canFiles = canSend && supported !== false;
-  const showHistory = access.clipboard && supported !== false && enabled === true;
+  // Offline the history waits for the Mac: one quiet line, never a list it can't vouch for.
+  const showHistory = online && access.clipboard && supported !== false && enabled === true;
+  // Grants are only known while the Mac answers. Offline, Reach explains, and nothing claims a permission is off.
+  const clipboardOff = online && !access.clipboard;
+  const watchOnly = online && !canSend;
 
-  const sendText = (text: string) => void sendBatch(remote, batchOf([textItem(text)], "typed here"), "clipboard");
+  const sendText = (text: string) => sendBatch(remote, batchOf([textItem(text)], "typed here"), "clipboard");
   const pick = (picker: typeof pickPhotos) => void picker().then((batch) => batch !== null && sheet.open(sendSheet(batch)));
+  // iOS sends what Apple's paste button hands over. Android shows it first: text lands in the field for the send
+  // button, a picture opens the send sheet.
+  const pasteText = (text: string) => (ios ? void sendText(text) : setDraft((current) => withPasted(current, text)));
+  const pasteImage = (data: string) => {
+    const batch = batchOf([pastedImage(data)], "pasted");
+    if (ios) void sendBatch(remote, batch, "clipboard");
+    else sheet.open(sendSheet(batch));
+  };
 
   const match = FILTERS.find((item) => item.key === filter)?.match ?? (() => true);
   const sections = showHistory ? sectionsOf(clips.filter(match), now) : [];
+  const counts = useMemo(() => countsOf(clips), [clips]);
+  // A filter with nothing in it hides, unless it is the one picked, so the list never loses its way back.
+  const chips = FILTERS.filter((item) => counts[item.key] > 0 || item.key === filter);
+  const [round, setRound] = useState(0);
+  const { onScroll, edge } = useScrollEdge();
+  const reach = useReach();
+  const retry = () => {
+    setRound((current) => current + 1);
+    remote.connection.wake("manual");
+  };
 
   const history = (): ReactNode => {
-    if (!access.clipboard) return <Note>Reading the Mac clipboard is off for this phone.</Note>;
+    if (!online) return <Away what="History" one />;
+    if (clipboardOff) return <Note>Reading your Mac's clipboard is off for this phone</Note>;
+    if (!access.clipboard) return null;
     if (supported === false) return <OldMac />;
-    if (enabled === null) return <Row title="Reading the Mac" titleTone="text3" />;
-    if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on the Mac" detail="Turn it on in Vitals on the Mac, under Remote." />;
+    if (enabled === null) return <Waiting key={round} label="Loading history" onRetry={retry} />;
+    if (!enabled) return <Empty icon="clipboardText" title="Clipboard history is off on your Mac" detail="Turn it on in Vitals on your Mac, under Remote" />;
+    if (clips.length === 0) return null;
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={styles.chipsScroll} contentContainerStyle={styles.chips}>
-        {FILTERS.map((item) => (
-          <FilterChip key={item.key} label={item.label} count={clips.filter(item.match).length} on={filter === item.key} onPress={() => setFilter(item.key)} />
+      <ChipRow>
+        {chips.map((item) => (
+          <FilterChip key={item.key} label={item.label} count={counts[item.key]} on={filter === item.key} onPress={() => setFilter(item.key)} />
         ))}
-      </ScrollView>
+      </ChipRow>
     );
   };
 
+  const historyBody = history();
+  // Retention is the Mac's word on its history, so it shows only while that history shows.
+  const kept = showHistory ? keptFor(keepDays) : null;
   const header = (
     <View>
-      <Section title="Send to Mac">
-        <Compose disabled={!canSend} onSend={sendText} />
-        <PasteRow disabled={!canSend} onText={sendText} onImage={(data) => void sendBatch(remote, batchOf([pastedImage(data)], "pasted"), "clipboard")} />
-        <Row icon="image" title="Photos" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickPhotos)} />
-        <Row icon="fileText" title="Files" disabled={!canFiles} trailing={{ kind: "chevron" }} onPress={() => pick(pickFiles)} />
+      {reach === null ? null : <View style={styles.reach}>{reach}</View>}
+      <Section first title="Send to your Mac's clipboard">
+        <Compose draft={draft} setDraft={setDraft} disabled={!canSend} onSend={sendText} />
       </Section>
-      {canSend ? null : <Note>This phone can only watch. Turn on control for it in Vitals on the Mac.</Note>}
+      {online || !canSend ? null : <Note>Sends when your Mac is back</Note>}
+      <List>
+        <PasteRow disabled={!canSend} onText={pasteText} onImage={pasteImage} />
+        <Row icon="image" title="Photos" disabled={!canFiles} onPress={() => pick(pickPhotos)} wide />
+        <Row icon="fileText" title="Files" disabled={!canFiles} onPress={() => pick(pickFiles)} wide />
+      </List>
+      {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on your Mac.</Note> : null}
       <TransferCard />
-      <View style={styles.historyHead}>
-        <Txt variant="title">History</Txt>
-      </View>
-      {history()}
+      <PhoneSwitches readable={!clipboardOff && supported !== false} canSend={canSend} />
+      {historyBody === null && !showHistory ? null : (
+        <Section title="History" meta={kept ?? undefined}>
+          {historyBody}
+        </Section>
+      )}
     </View>
   );
 
   return (
+    <View style={[styles.page, { backgroundColor: theme.bg }]}>
     <SectionList
       style={{ flex: 1, backgroundColor: theme.bg }}
+      onScroll={onScroll}
+      scrollEventThrottle={64}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: 160 + pinned }]}
       sections={sections}
       keyExtractor={(clip) => clip.id}
-      renderItem={({ item }) => <ClipRow clip={item} meta={clipMeta(item, me, now)} onPress={() => sheet.open(clipSheet(item))} />}
+      renderItem={({ item }) => <ClipRow clip={item} me={me} now={now} onPress={() => sheet.open(clipSheet(item))} />}
       ItemSeparatorComponent={ClipLine}
-      renderSectionHeader={({ section }) => (
-        <View style={styles.sectionHead}>
-          <Txt variant="headline">{section.title}</Txt>
-          <Txt variant="callout" tone="text3" tabular>{String(section.data.length)}</Txt>
-        </View>
-      )}
+      renderSectionHeader={({ section }) => <Txt variant="label" tone="text2" accessibilityRole="header" style={styles.day}>{section.title}</Txt>}
       ListHeaderComponent={header}
-      ListEmptyComponent={showHistory ? <Empty icon="clipboardText" title={clips.length === 0 ? "Nothing copied yet" : "Nothing here"} /> : undefined}
-      ListFooterComponent={<PhoneSwitches readable={access.clipboard && supported !== false} canSend={canSend} keepDays={keepDays} />}
+      ListEmptyComponent={
+        !showHistory ? undefined : clips.length === 0 || filter === "all" ? (
+          <Empty icon="clipboardText" title={NONE.all} detail="Copy something on your Mac and it shows here" />
+        ) : (
+          <Empty icon={filter === "pinned" ? "pushPin" : KIND_ICON[filter]} title={NONE[filter]} action="Show all" onAction={() => setFilter("all")} />
+        )
+      }
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -282,26 +402,36 @@ export function ClipboardScreen() {
       maxToRenderPerBatch={12}
       windowSize={9}
     />
+    {edge}
+    </View>
   );
 }
 
+/** A hairline between clip rows, starting where their text does. */
 function ClipLine() {
-  return <Hairline inset={THUMB + 14} />;
+  return <Hairline inset={LEAD_INSET} />;
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingBottom: 160 },
+  page: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 8 },
+  day: { paddingTop: 8, paddingBottom: 4 },
+  reach: { paddingBottom: 16 },
   grow: { flex: 1, gap: 2 },
+  lead: { width: LEAD, height: LEAD, borderRadius: radius.s },
   center: { alignItems: "center", justifyContent: "center" },
-  thumb: { width: THUMB, height: THUMB, borderRadius: radius.s },
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   compose: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
-  send: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  paste: { width: 96, height: 32 },
-  historyHead: { paddingTop: 24, paddingBottom: 8 },
+  send: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  paste: { width: 96, height: 44 },
   chipsScroll: { marginHorizontal: -16 },
-  chips: { gap: 8, paddingHorizontal: 16, paddingBottom: 4 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: radius.full },
-  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 16, paddingBottom: 4 },
+  chipsContent: { paddingLeft: 16, paddingRight: 16 },
+  chips: { flexDirection: "row", gap: 8, paddingVertical: 6 },
+  fade: { position: "absolute", top: 0, width: FADE },
+  fadeLeft: { left: 0 },
+  fadeRight: { right: 0 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.full, borderWidth: 1, overflow: "hidden" },
+  count: { fontWeight: "400" },
+  chipOff: { backgroundColor: "transparent", borderColor: "transparent" },
   oldText: { borderRadius: radius.m, padding: 12 },
 });

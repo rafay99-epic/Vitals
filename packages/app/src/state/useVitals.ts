@@ -56,7 +56,12 @@ export const useFreshness = (now: number): Freshness => {
   return freshnessOf(live, at, now);
 };
 
-export const useLink = (): Link => useConnection(linkOf);
+/** The connection label, naming a saved Wi-Fi address as Wi-Fi rather than Tailscale. */
+export const useLink = (): Link => {
+  const baseUrl = useStore(useRemote().link).baseUrl;
+  const pick = useCallback((state: ConnectionState) => linkOf(state, baseUrl), [baseUrl]);
+  return useConnection(pick);
+};
 
 export const useSignal = (): boolean => useConnection(hasSignal);
 

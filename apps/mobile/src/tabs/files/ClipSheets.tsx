@@ -15,7 +15,7 @@ import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.ts
 import { radius, useTheme } from "../../kit/theme.ts";
 import { type Batch, copyToPhone, imageUri, isFile, saveToFolder, saveToPhotos, sendBatch, shareClip } from "../../lib/clips.ts";
 import { keepsGoing, macFolder, sendDrop, useFilesBlock } from "../../lib/drops.ts";
-import { send, useAccess } from "../../lib/remote.ts";
+import { macIcon, send, useAccess, useMac } from "../../lib/remote.ts";
 import { toast } from "../../kit/toast.tsx";
 
 /** Monospace for clipboard text, where spacing and code matter. */
@@ -62,8 +62,8 @@ interface ClipAction {
   readonly run: () => void;
 }
 
-/** Copy and open: text, links and images land on this phone; links open here or on the Mac. */
-const takeActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
+/** Copy and open: text, links and images land on this phone; links open here or on your Mac. */
+const takeActions = (remote: Remote, clip: Clip, mac: IconName): ReadonlyArray<ClipAction> => {
   const image = clip.kind === "image";
   const copy: ReadonlyArray<ClipAction> =
     clip.kind === "text" || clip.kind === "link" || image
@@ -74,7 +74,7 @@ const takeActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
   return [
     ...copy,
     { icon: "link", label: "Open on this phone", run: after(() => Linking.openURL(url)) },
-    { icon: "laptop", label: "Open on Mac", needsOperate: true, run: after(() => send(remote, { _tag: "OpenUrl", url }, "Opened on your Mac")) },
+    { icon: mac, label: "Open on your Mac", needsOperate: true, run: after(() => send(remote, { _tag: "OpenUrl", url }, "Opened on your Mac")) },
   ];
 };
 
@@ -95,12 +95,12 @@ const keepActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => {
 };
 
 /** History: put a phone-sent clip back on the Mac clipboard, pin, remove (with Undo). */
-const historyActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> => [
+const historyActions = (remote: Remote, clip: Clip, mac: IconName): ReadonlyArray<ClipAction> => [
   ...(clip.deviceId === null
     ? []
-    : [{ icon: "laptop", label: "Put on the Mac clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
+    : [{ icon: mac, label: "Put on your Mac's clipboard again", needsOperate: true, run: after(async () => (await remote.clips.put([clip.id], "clipboard")) !== null, "On your Mac's clipboard") } satisfies ClipAction]),
   {
-    icon: "mapPin",
+    icon: "pushPin",
     label: clip.pinned ? "Unpin" : "Pin",
     detail: clip.pinned ? "History cleanup can remove it again" : "Kept until you unpin it",
     run: after(() => remote.clips.pin(clip, !clip.pinned), clip.pinned ? "Unpinned" : "Pinned. History cleanup won't remove it."),
@@ -108,11 +108,13 @@ const historyActions = (remote: Remote, clip: Clip): ReadonlyArray<ClipAction> =
   {
     icon: "trash",
     label: "Remove from history",
-    detail: "Deletes it from the Mac's history too",
+    detail: "Deletes it from your Mac's history too",
     danger: true,
     run: () => {
       sheet.close();
-      toast.show("Removed from history", { action: "Undo", onAction: remote.clips.remove(clip) });
+      const removed = remote.clips.remove(clip);
+      // The Mac deletes it when the toast leaves, so Undo works for as long as it is on screen.
+      toast.show("Removed from history", { action: "Undo", onAction: removed.undo, onExpire: removed.commit });
     },
   },
 ];
@@ -126,8 +128,9 @@ export const clipSheet = (clip: Clip): ComponentType =>
     const remote = useRemote();
     const access = useAccess();
     const theme = useTheme();
+    const mac = macIcon(useMac());
     const me = remote.credentials.deviceId;
-    const actions = [...takeActions(remote, clip), ...keepActions(remote, clip), ...historyActions(remote, clip)];
+    const actions = [...takeActions(remote, clip, mac), ...keepActions(remote, clip), ...historyActions(remote, clip, mac)];
     return (
       <>
         <SheetTitle title={whoTitle(clip, me)} detail={clipMeta(clip, me, Date.now())} />
@@ -147,7 +150,7 @@ export const clipSheet = (clip: Clip): ComponentType =>
           ))}
         </List>
         <SheetActions>
-          <SheetCancel label="Close" />
+          <SheetCancel />
         </SheetActions>
       </>
     );
@@ -212,8 +215,8 @@ export const sendSheet = (batch: Batch, onDone?: () => void): ComponentType =>
       sheet.close();
       void (drop ? sendDrop(remote, batch) : sendBatch(remote, batch, to)).finally(() => onDone?.());
     };
-    const route = via === null ? "Waiting for your Mac." : via === "lan" ? "Over Wi-Fi now." : "Over Tailscale now.";
-    const foot = drop ? keepsGoing : `${route} If the connection drops, it picks up where it stopped.`;
+    const route = via === null ? "Goes when your Mac is back" : via === "lan" ? "Over Wi-Fi now" : "Over Tailscale now";
+    const foot = drop ? keepsGoing : `${route}. If the connection drops, it picks up where it stopped.`;
     return (
       <>
         <SheetTitle title="Send to your Mac" detail={[batch.label, batch.bytes > 0 ? formatBytes(batch.bytes) : null, batch.from].filter((part) => part !== null).join(" · ")} />
@@ -225,7 +228,7 @@ export const sendSheet = (batch: Batch, onDone?: () => void): ComponentType =>
           </View>
         ) : null}
         {fits ? null : <Note>{`Too big for the clipboard. It goes to ${macFolder} on your Mac.`}</Note>}
-        <Note>{access.operate ? foot : "This phone can only watch. Turn on control for it in Vitals on the Mac."}</Note>
+        <Note>{access.operate ? foot : "This phone can only watch. Turn on control for it in Vitals on your Mac."}</Note>
         <SheetActions>
           <Button label="Send to Mac" icon="paperPlaneTilt" disabled={!access.operate} onPress={go} />
           <SheetCancel />

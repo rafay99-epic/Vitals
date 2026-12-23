@@ -37,7 +37,7 @@ const PdfPage = memo(function PdfPage({ path, page, width, pixels }: { readonly 
     };
   }, [path, page.index, pixels]);
   return (
-    <View style={[styles.page, { width, height: width * page.aspect, backgroundColor: theme.surface }]} accessibilityLabel={`Page ${String(page.index + 1)}`}>
+    <View style={[styles.page, { width, height: width * page.aspect, backgroundColor: theme.surface }, theme.scheme === "light" ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.line2 } : null]} accessibilityLabel={`Page ${String(page.index + 1)}`}>
       {uri === null ? (
         <Txt variant="footnote" tone="text3" tabular>
           {failed ? `Page ${String(page.index + 1)} didn't draw` : String(page.index + 1)}
@@ -55,7 +55,8 @@ export function PdfViewer({ path, bottom }: { readonly path: string; readonly bo
   const [pages, setPages] = useState<Pages>(() =>
     nativeFiles === null ? { _tag: "failed", message: "This phone can't draw PDFs. Open with another app." } : { _tag: "loading" },
   );
-  const width = screen - 16;
+  // A 16 dp gutter each side, like every other screen.
+  const width = screen - 32;
   const pixels = Math.min(MAX_PIXELS, PixelRatio.getPixelSizeForLayoutSize(width));
 
   useEffect(() => {

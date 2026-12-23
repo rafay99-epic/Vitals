@@ -31,7 +31,7 @@ function Sound({ uri }: { readonly uri: string }) {
       <View style={styles.bar}>
         <Progress value={duration > 0 ? currentTime / duration : 0} />
       </View>
-      <Txt variant="callout" tone="text2" tabular>{duration > 0 ? `${clock(currentTime)} of ${clock(duration)}` : clock(currentTime)}</Txt>
+      <Txt variant="footnote" tone="text2" tabular>{duration > 0 ? `${clock(currentTime)} of ${clock(duration)}` : clock(currentTime)}</Txt>
       <View style={styles.button}>
         <Button
           label={isPlaying ? "Pause" : "Play"}
@@ -62,7 +62,7 @@ function Movie({ uri }: { readonly uri: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sound: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 24 },
+  sound: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16 },
   tile: { width: 84, height: 84, borderRadius: radius.xl, alignItems: "center", justifyContent: "center" },
   bar: { alignSelf: "stretch", marginTop: 6 },
   button: { alignSelf: "stretch", marginTop: 14 },

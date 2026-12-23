@@ -192,6 +192,13 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
  * Drops between this device and the Mac. Bytes move through the engine (native on phones, fetch on
  * the web); this keeps the queue, the tickets and the lists of received and sent files.
  */
+/** `list` with `gone` back in its place: before the first of `after`, the ones that followed it, still listed; last when none is. */
+export const putBack = <T extends { readonly id: string }>(list: ReadonlyArray<T>, gone: T, after: ReadonlyArray<T>): ReadonlyArray<T> => {
+  const next = after.find((item) => list.some((kept) => kept.id === item.id));
+  const at = next === undefined ? list.length : list.findIndex((item) => item.id === next.id);
+  return [...list.slice(0, at), gone, ...list.slice(at)];
+};
+
 export class MacDrops {
   readonly supported = new Store<boolean | null>(null);
   readonly drops = new Store<ReadonlyArray<Drop>>([]);
@@ -488,16 +495,32 @@ export class MacDrops {
     return true;
   }
 
+  /** Removes one received file from the history; Undo puts back only that one, keeping anything that arrived since. */
   forgetReceived(id: string): () => void {
     const before = this.received.get();
+    const at = before.findIndex((file) => file.id === id);
+    const gone = before[at];
     this.setReceived(before.filter((file) => file.id !== id));
-    return () => this.setReceived(before);
+    return () => {
+      if (gone === undefined) return;
+      const now = this.received.get();
+      if (now.some((file) => file.id === id)) return;
+      this.setReceived(putBack(now, gone, before.slice(at + 1)));
+    };
   }
 
+  /** Removes one sent drop from the history; Undo puts back only that one, keeping anything sent since. */
   forgetSent(id: string): () => void {
     const before = this.sent.get();
+    const at = before.findIndex((drop) => drop.id === id);
+    const gone = before[at];
     this.setSent(before.filter((drop) => drop.id !== id));
-    return () => this.setSent(before);
+    return () => {
+      if (gone === undefined) return;
+      const now = this.sent.get();
+      if (now.some((drop) => drop.id === id)) return;
+      this.setSent(putBack(now, gone, before.slice(at + 1)));
+    };
   }
 
   dispose(): void {

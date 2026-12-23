@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { TerminalSession, TerminalSink } from "@vitals/app/state/terminal.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
-import { helloOf, useConnection } from "@vitals/app/state/useVitals.ts";
+import { helloOf, useConnection, useSignal } from "@vitals/app/state/useVitals.ts";
 import { type Line, PALETTE, XtermScreen } from "@vitals/app/state/xtermScreen.ts";
 import { type TerminalId, type TerminalInfo, type TerminalSize, TERMINAL_LIMITS } from "@vitals/contracts";
 import * as Clipboard from "expo-clipboard";
@@ -16,11 +16,12 @@ import { callback } from "react-native-nitro-modules";
 import { type TerminalSurfaceHandle, TerminalSurface, type TerminalTheme } from "vitals-terminal";
 import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Button, Empty } from "../../kit/parts.tsx";
+import { Empty, HeaderIcon, Screen } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
 import { useAccess } from "../../lib/remote.ts";
 import type { MacStackParams } from "../../navigation.ts";
+import { Reach } from "../../Reach.tsx";
 
 type Props = NativeStackScreenProps<MacStackParams, "Terminal">;
 
@@ -98,16 +99,16 @@ function Keys({ onKey, ctrl, onCtrl, onKeyboard }: { readonly onKey: (data: stri
         {KEYS.map((key) => {
           const on = key.data === null && ctrl;
           return (
-            <Pressable key={key.label} onPress={() => (key.data === null ? onCtrl() : onKey(key.data))} accessibilityRole="button" accessibilityLabel={key.label} accessibilityState={key.data === null ? { selected: ctrl } : {}} style={[styles.key, on ? { backgroundColor: theme.brand } : keyStyle]}>
-              <Text style={[styles.keyText, { color: on ? "#000000" : key.label === "^C" ? theme.error : theme.text }]}>{key.label}</Text>
+            <Pressable key={key.label} onPress={() => (key.data === null ? onCtrl() : onKey(key.data))} accessibilityRole="button" accessibilityLabel={key.label} accessibilityState={key.data === null ? { selected: ctrl } : {}} hitSlop={2} style={[styles.key, on ? { backgroundColor: theme.brand } : keyStyle]}>
+              <Text style={[styles.keyText, { color: on ? theme.onBrand : key.label === "^C" ? theme.error : theme.text }]}>{key.label}</Text>
             </Pressable>
           );
         })}
-        <Pressable onPress={paste} accessibilityRole="button" accessibilityLabel="Paste" style={[styles.key, keyStyle]}>
+        <Pressable onPress={paste} accessibilityRole="button" accessibilityLabel="Paste" hitSlop={2} style={[styles.key, keyStyle]}>
           <Text style={[styles.keyText, { color: theme.text }]}>paste</Text>
         </Pressable>
       </ScrollView>
-      <Pressable onPress={onKeyboard} accessibilityRole="button" accessibilityLabel="Show or hide the keyboard" style={[styles.key, styles.keyboardKey, keyStyle]}>
+      <Pressable onPress={onKeyboard} accessibilityRole="button" accessibilityLabel="Show or hide the keyboard" hitSlop={2} style={[styles.key, styles.keyboardKey, keyStyle]}>
         <Icon name="keyboard" size={18} color={theme.text} />
       </Pressable>
     </View>
@@ -218,6 +219,7 @@ function Lines({ screen }: { readonly screen: XtermScreen }) {
 
 function TextSession({ info }: { readonly info: TerminalInfo }) {
   const [size, setSize] = useState<TerminalSize | null>(null);
+  const theme = useTheme();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const { session, first } = useSessionFor(info, size);
   const screen = useMemo(() => (session === null || first === null ? null : new XtermScreen(first, (data) => session.input(data))), [session, first]);
@@ -262,6 +264,7 @@ function TextSession({ info }: { readonly info: TerminalInfo }) {
         autoComplete="off"
         spellCheck={false}
         keyboardType="visible-password"
+        keyboardAppearance={theme.scheme}
         caretHidden
         style={styles.hiddenInput}
         accessibilityLabel="Type into the terminal"
@@ -274,11 +277,6 @@ function TextSession({ info }: { readonly info: TerminalInfo }) {
 
 const Session = TerminalSurface === null ? TextSession : NativeSession;
 
-/** A centered empty state with one primary action under it. */
-function Center({ children }: { readonly children: ReactNode }) {
-  return <View style={styles.center}>{children}</View>;
-}
-
 function Locked({ onUnlock }: { readonly onUnlock: () => void }) {
   const unlock = () =>
     void authenticate().then((ok) => {
@@ -288,10 +286,9 @@ function Locked({ onUnlock }: { readonly onUnlock: () => void }) {
     });
   useEffect(unlock, []);
   return (
-    <Center>
-      <Empty icon="lockSimple" title="Terminal is locked" detail="Unlock with Face ID or your passcode. Asked again after 5 minutes away." />
-      <Button label="Unlock" grow={false} onPress={unlock} />
-    </Center>
+    <Screen>
+      <Empty icon="lockSimple" title="Terminal is locked" detail="Unlock with your phone's screen lock. Asked again after 5 minutes away." action="Unlock" onAction={unlock} />
+    </Screen>
   );
 }
 
@@ -324,15 +321,29 @@ function Tabs({ sessions, current, onPick, onEnd }: { readonly sessions: Readonl
   );
 }
 
-/** Header options with a + that opens another terminal, shown only once Terminal is usable. */
-const newTerminalButton = (shown: boolean, onPress: () => void, color: string) => ({
-  headerRight: () =>
-    shown ? (
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="New terminal" hitSlop={12}>
-        <Icon name="plus" size={22} color={color} />
-      </Pressable>
-    ) : null,
+/**
+ * Header options with a + that opens another terminal, shown only while one is open: with none, the empty state's
+ * button does it. It greys while a terminal is opening.
+ */
+const newTerminalButton = (shown: boolean, starting: boolean, onPress: () => void) => ({
+  headerRight: () => (shown ? <HeaderIcon icon="plus" label="New terminal" dim={starting} onPress={onPress} /> : null),
 });
+
+/**
+ * Whether the Mac last said it has Terminal, kept for this app session like the scopes fall back to the pairing's:
+ * off the link the screen still knows, so it never asks to update the Mac only because the Mac is out of reach.
+ */
+let lastTerminal: boolean | null = null;
+
+/** Off the link with no terminal to keep on screen: why, and that Terminal returns with the Mac. */
+function Offline() {
+  return (
+    <Screen>
+      <Reach />
+      <Empty icon="terminalWindow" title="Terminal comes back with your Mac" />
+    </Screen>
+  );
+}
 
 export function TerminalScreen({ navigation }: Props) {
   const remote = useRemote();
@@ -341,12 +352,26 @@ export function TerminalScreen({ navigation }: Props) {
   const sessions = useStore(remote.terminals.sessions);
   const [unlocked, setUnlocked] = useState(() => Date.now() - unlockedAt < UNLOCK_MS);
   const [active, setActive] = useState<TerminalId | null>(null);
-  const supported = useConnection(helloOf)?.terminal === true;
-  const open = supported && unlocked && access.terminal;
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
+  const hello = useConnection(helloOf);
+  const live = useSignal();
+  // A Ready hello decides; between them the last one this session heard does.
+  const supported = hello === null ? lastTerminal : hello.terminal === true;
+  const open = live && supported === true && unlocked && access.terminal;
+
+  useEffect(() => {
+    if (hello !== null) lastTerminal = hello.terminal === true;
+  }, [hello]);
 
   useEffect(() => {
     if (open) void remote.terminals.refresh();
   }, [remote, open]);
+
+  // Typing into a greyed terminal goes nowhere, so the keyboard leaves with the link.
+  useEffect(() => {
+    if (!live) Keyboard.dismiss();
+  }, [live]);
 
   useEffect(() => () => {
     unlockedAt = Date.now();
@@ -354,11 +379,22 @@ export function TerminalScreen({ navigation }: Props) {
 
   const current = sessions.find((session) => session.id === active) ?? sessions[0] ?? null;
 
-  const start = () =>
-    void remote.terminals.start({ cols: 80, rows: 24 }).then((result) => {
-      if (typeof result === "string") toast.show(result, { tone: "bad" });
-      else setActive(result.id);
-    });
+  // One terminal at a time: a second tap while the Mac opens the first does nothing.
+  const start = () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    void remote.terminals
+      .start({ cols: 80, rows: 24 })
+      .then((result) => {
+        if (typeof result === "string") toast.show(result, { tone: "bad" });
+        else setActive(result.id);
+      })
+      .finally(() => {
+        startingRef.current = false;
+        setStarting(false);
+      });
+  };
 
   const end = (info: TerminalInfo, index: number) =>
     Alert.alert(`End ${info.title} ${String(index + 1)}?`, "Anything running in it stops.", [
@@ -366,43 +402,58 @@ export function TerminalScreen({ navigation }: Props) {
       { text: "End", style: "destructive", onPress: () => void remote.terminals.end(info.id) },
     ]);
 
+  // The header's + calls the latest `start` without setting the header again on every render.
+  const latestStart = useRef(start);
   useEffect(() => {
-    navigation.setOptions(newTerminalButton(open, start, theme.text));
-  }, [navigation, open, theme, start]);
+    latestStart.current = start;
+  });
+  useEffect(() => {
+    navigation.setOptions(newTerminalButton(open && sessions.length > 0, starting, () => latestStart.current()));
+  }, [navigation, open, sessions.length, starting]);
 
-  if (!supported) {
+  if (hello !== null && !supported) {
     return (
-      <Center>
-        <Empty icon="downloadSimple" title="Update Vitals on your Mac" detail="This Mac doesn't have Terminal yet." />
-      </Center>
+      <Screen>
+        <Empty icon="downloadSimple" title="Update Vitals on your Mac" detail="Your Mac doesn't have Terminal yet" />
+      </Screen>
     );
   }
   if (!access.terminal) {
     return (
-      <Center>
-        <Empty icon="terminalWindow" title="Terminal is off for this phone" detail="It runs commands on your Mac as you. Turn it on in Vitals on the Mac, under Remote, this phone, Terminal." />
-      </Center>
+      <Screen>
+        <Empty icon="terminalWindow" title="Terminal is off for this phone" detail="It runs commands on your Mac as you. Turn it on in Vitals on your Mac, under Remote, this phone, Terminal." />
+      </Screen>
     );
   }
+  if (!live && (supported !== true || current === null)) return <Offline />;
   if (!unlocked) return <Locked onUnlock={() => setUnlocked(true)} />;
   if (current === null) {
     return (
-      <Center>
-        <Empty icon="terminalWindow" title="No terminals open" />
-        <Button label="Open a terminal" grow={false} onPress={start} />
-      </Center>
+      <Screen>
+        <Empty icon="terminalWindow" title="No terminals open" action="New terminal" onAction={start} busy={starting} primary />
+      </Screen>
     );
   }
+  // Off the link an open terminal stays mounted, greyed and out of reach of touch, and picks up when the Mac is back.
   return (
     <View style={[styles.screen, { backgroundColor: theme.bg }]}>
-      <Tabs sessions={sessions} current={current.id} onPick={setActive} onEnd={end} />
-      <Session key={current.id} info={current} />
+      {live ? null : (
+        <View style={styles.reach}>
+          <Reach />
+        </View>
+      )}
+      <View style={[styles.screen, live ? null : styles.greyed]} pointerEvents={live ? "auto" : "none"} accessibilityElementsHidden={!live} importantForAccessibility={live ? "auto" : "no-hide-descendants"}>
+        <Tabs sessions={sessions} current={current.id} onPick={setActive} onEnd={end} />
+        <Session key={current.id} info={current} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  reach: { paddingHorizontal: 16 },
+  greyed: { opacity: 0.45 },
   tabs: { gap: 20, paddingHorizontal: 16 },
   tab: { paddingVertical: 10, borderBottomWidth: 2 },
   session: { flex: 1 },
@@ -414,8 +465,7 @@ const styles = StyleSheet.create({
   hiddenInput: { position: "absolute", width: 1, height: 1, opacity: 0 },
   keys: { flexDirection: "row", alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth },
   keysRow: { gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
-  key: { minWidth: 40, height: 36, borderRadius: 8, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
+  key: { minWidth: 48, height: 48, borderRadius: 8, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
   keyboardKey: { marginHorizontal: 8 },
   keyText: { fontFamily: MONO, fontSize: 13 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 80 },
 });

@@ -36,6 +36,12 @@ export type SeriesKey =
   | "diskRead"
   | "diskWrite";
 
+/** The fastest fan, the one a Mac with several is judged by: the Fans number and its trace both show it. */
+export const fastestRpm = (sample: LiveSample | null): number | null => {
+  const fans = sample?.fans ?? [];
+  return fans.length === 0 ? null : Math.max(...fans.map((fan) => fan.rpm));
+};
+
 type Extractor = (sample: LiveSample) => number | null | undefined;
 
 const EXTRACTORS: Record<SeriesKey, Extractor> = {
@@ -45,7 +51,7 @@ const EXTRACTORS: Record<SeriesKey, Extractor> = {
   gpu: (sample) => sample.gpu?.utilization,
   cpuTemp: (sample) => sample.thermal?.cpuC,
   gpuTemp: (sample) => sample.thermal?.gpuC,
-  fan: (sample) => sample.fans?.[0]?.rpm,
+  fan: (sample) => (sample.fans === undefined ? undefined : fastestRpm(sample)),
   memoryUsed: (sample) => sample.memory?.usedBytes,
   memApp: (sample) => sample.memory?.appBytes,
   memWired: (sample) => sample.memory?.wiredBytes,

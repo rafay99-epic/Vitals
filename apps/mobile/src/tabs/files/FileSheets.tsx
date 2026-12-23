@@ -1,5 +1,5 @@
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { clipAge } from "@vitals/app/features/clips/format.ts";
+import { metaLine } from "@vitals/app/features/clips/format.ts";
 import type { SavedFile, SentDrop } from "@vitals/app/state/drops.ts";
 import { formatBytes } from "@vitals/shared";
 import { Image } from "expo-image";
@@ -30,7 +30,7 @@ export const receivedSheet = (file: SavedFile): ComponentType =>
     };
     return (
       <>
-        <SheetTitle title={file.name} detail={[KIND_NAME[kind], formatBytes(file.size), "from your Mac", clipAge(file.at, Date.now())].join(" · ")} />
+        <SheetTitle title={file.name} detail={metaLine([KIND_NAME[kind], formatBytes(file.size), "From your Mac"], file.at, Date.now())} />
         {kind === "image" && file.uri !== null ? <Image source={file.uri} contentFit="contain" style={[styles.preview, { backgroundColor: theme.bg }]} accessibilityIgnoresInvertColors accessibilityLabel={file.name} /> : null}
         {kind === "apk" ? (
           <View style={styles.warn}>
@@ -45,7 +45,7 @@ export const receivedSheet = (file: SavedFile): ComponentType =>
           <Row icon="trash" iconTone={theme.error} title="Remove from this list" titleTone="error" detail="The file stays saved" onPress={remove} />
         </List>
         <SheetActions>
-          <SheetCancel label="Close" />
+          <SheetCancel />
         </SheetActions>
       </>
     );
@@ -64,12 +64,12 @@ export const sentSheet = (drop: SentDrop): ComponentType =>
     // Sends can land in a Mac folder or on another phone, and the list doesn't keep which, so it only says it was sent.
     return (
       <>
-        <SheetTitle title={drop.label} detail={[what, formatBytes(drop.bytes), "Sent", clipAge(drop.at, Date.now())].join(" · ")} />
+        <SheetTitle title={drop.label} detail={metaLine([what, formatBytes(drop.bytes), "Sent"], drop.at, Date.now())} />
         <List>
           <Row icon="trash" iconTone={theme.error} title="Remove from this list" titleTone="error" detail="It stays where it landed" onPress={remove} />
         </List>
         <SheetActions>
-          <SheetCancel label="Close" />
+          <SheetCancel />
         </SheetActions>
       </>
     );

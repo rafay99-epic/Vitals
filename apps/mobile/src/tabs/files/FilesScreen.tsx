@@ -5,18 +5,19 @@ import { type FsSource, type KindPage, mergeNewest, type Outcome, type RecentPag
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { helloOf, useConnection, useNow } from "@vitals/app/state/useVitals.ts";
 import type { DeviceId, FsDevice, FsEntry, FsRecentKind, FsPlace, FsRoot } from "@vitals/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
 
 import { TransferRows } from "./TransferRows.tsx";
-import { EntryRow, isFolder, KIND_TITLE, PhotoTile } from "./FsRows.tsx";
+import { EntryRow, isFolder, KIND_TITLE, LEAD_INSET, PhotoTile, whereOf } from "./FsRows.tsx";
 import type { IconName } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Button, Row, Screen, SearchField, Section, Segmented, Status } from "../../kit/parts.tsx";
+import { Away, Button, List, Row, Screen, SearchField, Section, Segmented, Status, TextAction, Waiting } from "../../kit/parts.tsx";
 import { RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
-import { BLOCK_NOTE, useFilesBlock } from "../../lib/drops.ts";
+import { BLOCK_NOTE, type DropCounts, isOffer, useDropCounts, useFilesBlock, useMyDrops, useOnline } from "../../lib/drops.ts";
+import { Reach } from "../../Reach.tsx";
 import { useAccess } from "../../lib/remote.ts";
-import { askFullStorage, shareFiles, shareThisPhone, useLimitedStorage } from "../../lib/share.ts";
+import { shareFiles, useLimitedStorage } from "../../lib/share.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { fileSheet, SendFromPhoneSheet } from "./FsSheets.tsx";
 import { sheet } from "../../kit/sheet.tsx";
@@ -37,121 +38,153 @@ const SEARCH_DELAY_MS = 250;
 
 const MAC: FsSource = { device: null, name: "Mac" };
 
-const KIND_ICON: Readonly<Record<FsRecentKind, IconName>> = { screenshots: "image", photos: "camera", downloads: "downloadSimple", documents: "fileText" };
-
 function Quiet({ children }: { readonly children: string }) {
   return <Row title={children} titleTone="text3" />;
 }
 
 const pageOf = (recents: Loaded<RecentPage>): RecentPage => (recents._tag === "loaded" ? recents.value : { entries: [], more: false });
 
-/** The Mac's shared folders, or what a search of the Mac finds. */
-function MacFolders({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<FsRoot>>; readonly onRoot: (root: FsRoot) => void }) {
+/** Where a search stands: asked and waiting, answered, or never reached the Mac (never "Nothing found" for that). */
+type Found = { readonly _tag: "searching" } | { readonly _tag: "failed" } | { readonly _tag: "found"; readonly entries: ReadonlyArray<FsEntry> };
+
+const SEARCHING: Found = { _tag: "searching" };
+
+/**
+ * "Search your Mac", with what it finds right under the field. `onSearching` tells Files to make room for the
+ * results while a search runs. Greyed while the Mac can't be reached.
+ */
+function MacSearch({ disabled, onSearching }: { readonly disabled: boolean; readonly onSearching: (searching: boolean) => void }) {
   const remote = useRemote();
   const navigation = useNavigation<Nav>();
   const now = useNow(60_000);
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<ReadonlyArray<FsEntry> | null>(null);
+  const [found, setFound] = useState<Found>(SEARCHING);
+  // The text typed last: an answer to anything older is dropped.
+  const latest = useRef("");
+
+  const ask = useCallback(
+    (text: string) =>
+      void remote.files.search(text).then((outcome) => {
+        if (latest.current !== text) return;
+        setFound(outcome.ok ? { _tag: "found", entries: outcome.value.entries } : { _tag: "failed" });
+        if (outcome.ok) remote.files.want(outcome.value.entries);
+      }),
+    [remote],
+  );
 
   useEffect(() => {
     const text = query.trim();
     if (text.length < 2) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void remote.files.search(text).then((outcome) => {
-        if (cancelled) return;
-        setFound(outcome.ok ? outcome.value.entries : []);
-        if (outcome.ok) remote.files.want(outcome.value.entries);
-      });
-    }, SEARCH_DELAY_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [remote, query]);
+    const timer = setTimeout(() => ask(text), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [ask, query]);
+
+  // Files makes room only while there is a search field to clear.
+  useEffect(() => () => onSearching(false), [onSearching]);
 
   const type = (text: string) => {
     setQuery(text);
-    if (text.trim().length < 2) setFound(null);
+    latest.current = text.trim();
+    const searching = text.trim().length >= 2;
+    if (!searching) setFound(SEARCHING);
+    onSearching(searching);
   };
-  const open = (entry: FsEntry) => (isFolder(entry) ? navigation.push("Folder", { path: entry.path, source: MAC, trail: [entry.name] }) : navigation.push("Preview", { entry, source: MAC, parent: "Files", siblings: found?.filter((item) => !isFolder(item)) }));
+  const retry = () => {
+    setFound(SEARCHING);
+    ask(query.trim());
+  };
+  const entries = found._tag === "found" ? found.entries : [];
+  const open = (entry: FsEntry) => (isFolder(entry) ? navigation.push("Folder", { path: entry.path, source: MAC, trail: [entry.name] }) : navigation.push("Preview", { entry, source: MAC, parent: "Files", siblings: entries.filter((item) => !isFolder(item)) }));
   const showSheet = (entry: FsEntry) => sheet.open(fileSheet(entry, MAC));
   const searching = query.trim().length >= 2;
 
   return (
-    <>
-      <SearchField placeholder="Search your Mac" value={query} onChangeText={type} />
-      {searching ? (
-        found === null ? (
-          <Quiet>Searching</Quiet>
-        ) : found.length === 0 ? (
-          <Quiet>Nothing found</Quiet>
-        ) : (
-          found.map((entry) => <EntryRow key={entry.path} entry={entry} device={null} now={now} onPress={open} onLongPress={showSheet} />)
-        )
+    <View>
+      <View style={{ paddingVertical: 12 }}>
+        <SearchField placeholder="Search your Mac" value={query} onChangeText={type} disabled={disabled} />
+      </View>
+      {!searching ? null : found._tag === "searching" ? (
+        <Quiet>Searching</Quiet>
+      ) : found._tag === "failed" ? (
+        <Row title="Search didn't load" titleTone="text3" trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={retry} /> }} />
+      ) : entries.length === 0 ? (
+        <Quiet>Nothing found</Quiet>
       ) : (
-        <Roots roots={roots} onRoot={onRoot} />
+        <List inset={LEAD_INSET}>{entries.map((entry) => <EntryRow key={entry.path} entry={entry} device={null} now={now} onPress={open} onMore={showSheet} />)}</List>
       )}
-    </>
+    </View>
   );
 }
 
-const PLACE_ICON: Readonly<Record<FsPlace, IconName>> = { home: "folderSimple", desktop: "desktopTower", documents: "fileText", downloads: "downloadSimple", movies: "monitorPlay", music: "speakerHigh", pictures: "image", disk: "hardDrives", volume: "hardDrives", photos: "camera", storage: "deviceMobile", folder: "folderSimple" };
+/** A shared root: a drive shows as one, everything else as a folder. */
+const rootIcon = (place: FsPlace): IconName => (place === "disk" || place === "volume" ? "hardDrives" : "folderSimple");
 
-function Roots({ roots, onRoot }: { readonly roots: Loaded<ReadonlyArray<FsRoot>>; readonly onRoot: (root: FsRoot) => void }) {
-  if (roots._tag === "loading") return <Quiet>Loading</Quiet>;
-  if (roots._tag === "failed") return <Quiet>{roots.message}</Quiet>;
+/** A device's shared folders, in their own list so each gets its hairline. A failed list says so with Try again, like search. */
+function Roots({ roots, onRoot, onRetry }: { readonly roots: Loaded<ReadonlyArray<FsRoot>>; readonly onRoot: (root: FsRoot) => void; readonly onRetry: () => void }) {
+  if (roots._tag === "loading") return <Waiting label="Loading folders" onRetry={onRetry} />;
+  if (roots._tag === "failed") return <Row title="Folders didn't load" titleTone="text3" trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={onRetry} /> }} />;
   if (roots.value.length === 0) return <Quiet>Nothing shared</Quiet>;
-  return roots.value.map((root) => <Row key={root.path} icon={PLACE_ICON[root.place]} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} />);
+  return <List>{roots.value.map((root) => <Row key={root.path} icon={rootIcon(root.place)} title={root.label} trailing={{ kind: "chevron" }} onPress={() => onRoot(root)} wide />)}</List>;
 }
 
 /**
- * One device's page: four kinds, the newest images, then its folders. Shows at once, then fills in one
- * section at a time. Reloads each time Files comes back into view. `limited` is a phone without All files
- * access, which can't show its recent files.
+ * One device's page: its folders, then four kinds and the latest images. Shows at once, then fills in one
+ * section at a time. Reloads each time Files comes back into view, and in place when `reload` changes (pull to
+ * refresh), calling `onLoaded` once its folders answer. `limited` is a phone without All files access, which can't
+ * show its recent files. `onRetry` starts the page over when the device hasn't answered.
  */
-function DeviceTab({ source, limited }: { readonly source: FsSource; readonly limited: boolean }) {
+function DeviceTab({ source, limited, reload, onLoaded, onRetry }: { readonly source: FsSource; readonly limited: boolean; readonly reload: number; readonly onLoaded: () => void; readonly onRetry: () => void }) {
   const remote = useRemote();
   const navigation = useNavigation<Nav>();
   const device = source.device ?? undefined;
   const [recents, setRecents] = useState<Readonly<Record<FsRecentKind, Loaded<RecentPage>>>>(() => rememberedRecents(device));
   const [roots, setRoots] = useState<Loaded<ReadonlyArray<FsRoot>>>(LOADING);
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      void remote.files.roots(device).then((listed) => {
-        if (!cancelled) setRoots(listed.ok ? { _tag: "loaded", value: listed.value.roots } : { _tag: "failed", message: listed.message });
-      });
-      void (async () => {
-        if (limited) return;
-        const pages: Array<KindPage> = [];
-        for (const kind of LOAD_ORDER) {
-          const outcome = await remote.files.recent(kind, 0, RECENT_PAGE, device);
-          if (cancelled) return;
-          setRecents((current) => ({ ...current, [kind]: refreshed(current[kind], outcome) }));
-          if (!outcome.ok) continue;
-          remote.files.want(outcome.value.entries.slice(0, kind === "screenshots" || kind === "photos" ? STRIP : 1), device);
-          const page = { kind, entries: outcome.value.entries, more: outcome.value.more };
-          seeRecent(recentKey(kind, device), [page]);
-          if (kind === "screenshots" || kind === "photos") pages.push(page);
-          if (pages.length === 2) seeRecent(recentKey("images", device), pages);
-        }
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }, [remote, device, limited]),
-  );
+  /** Asks the device for its folders and recent files; the returned cleanup drops answers that arrive after it. */
+  const load = useCallback(() => {
+    let cancelled = false;
+    void remote.files.roots(device).then((listed) => {
+      if (cancelled) return;
+      setRoots(listed.ok ? { _tag: "loaded", value: listed.value.roots } : { _tag: "failed", message: listed.message });
+      onLoaded();
+    });
+    void (async () => {
+      if (limited) return;
+      const pages: Array<KindPage> = [];
+      for (const kind of LOAD_ORDER) {
+        const outcome = await remote.files.recent(kind, 0, RECENT_PAGE, device);
+        if (cancelled) return;
+        setRecents((current) => ({ ...current, [kind]: refreshed(current[kind], outcome) }));
+        if (!outcome.ok) continue;
+        remote.files.want(outcome.value.entries.slice(0, kind === "screenshots" || kind === "photos" ? STRIP : 1), device);
+        const page = { kind, entries: outcome.value.entries, more: outcome.value.more };
+        seeRecent(recentKey(kind, device), [page]);
+        if (kind === "screenshots" || kind === "photos") pages.push(page);
+        if (pages.length === 2) seeRecent(recentKey("images", device), pages);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [remote, device, limited, onLoaded]);
+
+  useFocusEffect(load);
+  // A pull to refresh asks again in place. The focus effect already asked for the `reload` this tab mounted with.
+  const asked = useRef(reload);
+  useEffect(() => {
+    if (asked.current === reload) return;
+    asked.current = reload;
+    return load();
+  }, [reload, load]);
 
   const openRoot = (root: FsRoot) => navigation.push("Folder", { path: root.path, source, trail: [root.label] });
 
   return (
     <>
-      {limited ? <Status icon="lockSimple" tone="neutral" title={`${source.name} needs All files access`} detail="Until then it shares only Downloads › Vitals. Open Vitals on it and tap Turn it on." /> : <Recents source={source} recents={recents} />}
-      <Section title="Folders">
-        {source.device === null ? <MacFolders roots={roots} onRoot={openRoot} /> : <Roots roots={roots} onRoot={openRoot} />}
+      <Section title={`On ${whereOf(source)}`}>
+        <Roots roots={roots} onRoot={openRoot} onRetry={onRetry} />
       </Section>
+      {limited ? <Status icon="lockSimple" tone="neutral" title={`${source.name} needs All files access`} detail="Until then it shares only Downloads › Vitals. Open Vitals on it and tap Turn it on." /> : <Recents source={source} recents={recents} onRetry={onRetry} />}
     </>
   );
 }
@@ -171,15 +204,27 @@ const rememberedRecents = (device: DeviceId | undefined): Readonly<Record<FsRece
   return { screenshots: one("screenshots"), photos: one("photos"), downloads: one("downloads"), documents: one("documents") };
 };
 
-const lineOf = (recent: Loaded<RecentPage>): string | null => (recent._tag === "loading" ? "Loading" : recent._tag === "failed" ? "Can't see them" : null);
+/** Each kind's own icon, whatever its newest file is. */
+const KIND_ICON: Readonly<Record<FsRecentKind, IconName>> = { screenshots: "camera", photos: "image", downloads: "downloadSimple", documents: "fileText" };
 
-/** The four kind tiles and the newest images, or why the device's recent files can't be seen. */
-function Recents({ source, recents }: { readonly source: FsSource; readonly recents: Readonly<Record<FsRecentKind, Loaded<RecentPage>>> }) {
+const lineOf = (recent: Loaded<RecentPage>): string | null => (recent._tag === "loading" ? "Loading" : recent._tag === "failed" ? "Didn't load" : null);
+
+/**
+ * The four kind rows, each with its kind's icon and newest file, and the latest images, or, when every kind failed the
+ * same way, why the recent files didn't load and Try again (`onRetry`).
+ */
+function Recents({ source, recents, onRetry }: { readonly source: FsSource; readonly recents: Readonly<Record<FsRecentKind, Loaded<RecentPage>>>; readonly onRetry: () => void }) {
   const navigation = useNavigation<Nav>();
   const now = useNow(60_000);
   const failures = KINDS.map((kind) => recents[kind]).filter((item) => item._tag === "failed");
   const shared = failures.length === KINDS.length && failures.every((item) => item.message === failures[0]?.message) ? failures[0] : undefined;
-  if (shared !== undefined) return <Status icon="eye" tone="neutral" title={`Can't see ${source.device === null ? "your Mac" : source.name}'s recent files`} detail={shared.message} />;
+  if (shared !== undefined) {
+    return (
+      <Section title="Recent">
+        <Row title="Recent files didn't load" titleTone="text3" detail={shared.message} trailing={{ kind: "custom", node: <TextAction label="Try again" onPress={onRetry} /> }} />
+      </Section>
+    );
+  }
   const pictures = recents.screenshots._tag === "loading" && recents.photos._tag === "loading" ? null : mergeNewest([pageOf(recents.screenshots), pageOf(recents.photos)]).entries.slice(0, STRIP);
   const openFile = (entry: FsEntry) => navigation.push("Preview", { entry, source, parent: "Files", siblings: pictures ?? undefined });
   const showSheet = (entry: FsEntry) => sheet.open(fileSheet(entry, source));
@@ -189,18 +234,20 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
       <Section title="Recent">
         {KINDS.map((kind) => {
           const newest = pageOf(recents[kind]).entries[0];
-          return <Row key={kind} icon={KIND_ICON[kind]} title={KIND_TITLE[kind]} trailing={{ kind: "value", text: lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now)) }} onPress={() => navigation.push("Recent", { kind, source })} />;
+          const value = lineOf(recents[kind]) ?? (newest === undefined ? "Nothing yet" : clipAge(newest.modifiedAt, now));
+          return <Row key={kind} icon={KIND_ICON[kind]} title={KIND_TITLE[kind]} detail={newest?.name} detailFileName trailing={{ kind: "value", text: value, small: true }} onPress={() => navigation.push("Recent", { kind, source })} wide />;
         })}
       </Section>
-      <Section title="Newest images" {...(seeAll === undefined ? {} : { action: "See all", onAction: seeAll })}>
+      <Section title="Latest images"{...(seeAll === undefined ? {} : { action: "See all", onAction: seeAll })}>
         {pictures === null ? <Quiet>Loading</Quiet> : pictures.length === 0 ? <Quiet>Nothing yet</Quiet> : (
           <FlatList
             horizontal
             data={pictures}
             keyExtractor={(entry) => entry.path}
-            renderItem={({ item }) => <PhotoTile entry={item} device={source.device} size={THUMB} onPress={openFile} onLongPress={showSheet} />}
+            renderItem={({ item }) => <PhotoTile entry={item} device={source.device} size={THUMB} onPress={openFile} onMore={showSheet} />}
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
+            style={{ marginHorizontal: -16 }}
+            contentContainerStyle={{ gap: 8, paddingVertical: 8, paddingHorizontal: 16 }}
           />
         )}
       </Section>
@@ -208,44 +255,79 @@ function Recents({ source, recents }: { readonly source: FsSource; readonly rece
   );
 }
 
-/** Why a tab has nothing to show, or null when it can show its files. `macFs` is null until the Mac connects. */
-const blockedTab = (phone: FsDevice | null, browse: boolean, macFs: boolean | null): { readonly title: string; readonly detail?: string } | null => {
+/** What a device tab shows: its files, one grey line while the Mac can't be reached (the Reach notice says why), or why not. */
+type TabView = { readonly _tag: "Open" } | { readonly _tag: "Unreached" } | { readonly _tag: "Blocked"; readonly title: string; readonly detail?: string };
+
+const OPEN: TabView = { _tag: "Open" };
+
+/** `macFs` is null until the Mac connects. */
+const tabView = (phone: FsDevice | null, browse: boolean, macFs: boolean | null): TabView => {
   if (phone === null) {
-    if (!browse) return { title: "This phone can't browse your Mac", detail: "Allow it in Vitals on the Mac, under Remote." };
-    if (macFs === null) return { title: "Waiting for your Mac" };
-    return macFs ? null : { title: "Update Vitals on your Mac to browse its files" };
+    if (!browse) return { _tag: "Blocked", title: "This phone can't browse your Mac", detail: "Allow it in Vitals on your Mac, under Remote" };
+    if (macFs === null) return { _tag: "Unreached" };
+    return macFs ? OPEN : { _tag: "Blocked", title: "Update Vitals on your Mac to browse its files" };
   }
-  if (phone.online) return null;
-  if (phone.connected === true) return { title: `${phone.name} isn't sharing its files`, detail: "On it, open Files and turn on This phone is shared." };
-  return { title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it." : "Then turn on This phone is shared, in Files." };
+  if (phone.online) return OPEN;
+  if (phone.connected === true) return { _tag: "Blocked", title: `${phone.name} isn't sharing its files`, detail: "On it, open Settings, This phone and turn on Share this phone" };
+  return { _tag: "Blocked", title: `Open Vitals on ${phone.name}`, detail: phone.platform === "ios" ? "An iPhone shares only while Vitals is open on it" : "Then turn on Share this phone, in Settings, This phone" };
 };
 
-/** Sending from this phone, the one action Files leads with. */
+/** Parts of a count line that aren't zero, joined: "1 coming in · 2 paused", or null when every part is zero. */
+const countLine = (parts: ReadonlyArray<readonly [number, (count: string) => string]>): string | null => {
+  const shown = parts.filter(([count]) => count > 0).map(([count, say]) => say(String(count)));
+  return shown.length === 0 ? null : shown.join(" · ");
+};
+
+/**
+ * The Transfers row's value, number first: what's under way ("1 coming in · 1 paused · 2 queued"), else the history
+ * ("3 received · 2 sent"), else nothing. Drops held while the Mac can't be reached count as waiting, apart from the
+ * ones the user paused, and never as coming in.
+ */
+const transfersValue = (counts: DropCounts, queued: number, received: number, sent: number): string | null =>
+  countLine([
+    [counts.incoming, (count) => `${count} coming in`],
+    [counts.outgoing, (count) => `${count} going out`],
+    [counts.held, (count) => `${count} waiting`],
+    [counts.paused, (count) => `${count} paused`],
+    [queued, (count) => `${count} queued`],
+  ]) ??
+  countLine([
+    [received, (count) => `${count} received`],
+    [sent, (count) => `${count} sent`],
+  ]);
+
+/** Sending from this phone, the one action Files leads with. Offline it still sends: the send waits here for the Mac. */
 function SendButton() {
   const access = useAccess();
   const block = useFilesBlock();
-  const note = block !== null ? BLOCK_NOTE[block] : access.operate ? null : "This phone can only watch. Turn on control for it in Vitals on the Mac.";
+  const online = useOnline();
+  const blocked = block !== null ? BLOCK_NOTE[block] : access.operate ? null : "This phone can only watch. Turn on control for it in Vitals on your Mac.";
+  const note = blocked ?? (online ? null : "Sends when your Mac is back");
   return (
     <View style={{ gap: 8, paddingTop: 8 }}>
-      <Button icon="paperPlaneTilt" label="Send files" disabled={note !== null} onPress={() => sheet.open(SendFromPhoneSheet)} />
-      {note === null ? null : <Txt variant="footnote" tone="text3" align="center">{note}</Txt>}
+      <Button icon="paperPlaneTilt" label="Send files" disabled={blocked !== null} onPress={() => sheet.open(SendFromPhoneSheet)} />
+      {note === null ? null : <Txt variant="footnote" tone="text3">{note}</Txt>}
     </View>
   );
 }
 
-/** This phone's own sharing switch. */
+/** Whether this phone shares its files ("Downloads › Vitals" when Android allows only that folder), opening This phone inside Files. */
 function ThisPhone() {
+  const navigation = useNavigation<Nav>();
   const sharing = useStore(shareFiles);
   const limited = useLimitedStorage();
+  const value = !sharing ? "Not shared" : limited ? "Downloads › Vitals" : "Shared";
   return (
-    <Section title="This phone">
-      <Row icon="deviceMobile" title="Share this phone" detail={sharing ? "Your Mac and other phones can see its files" : "Off: nothing here is shared"} trailing={{ kind: "switch", on: sharing, onChange: shareThisPhone }} />
-      {sharing && limited ? <Row title="All files on this phone" detail="Only Downloads › Vitals is shared now" trailing={{ kind: "value", text: "Off" }} onPress={() => void askFullStorage()} /> : null}
+    <Section>
+      <Row icon="deviceMobile" title="This phone" detail="What your Mac can see here" trailing={{ kind: "value", text: value, small: true }} onPress={() => navigation.navigate("Phone")} wide />
     </Section>
   );
 }
 
-/** Files: send on top, offers waiting, then a tab per other device (the Mac, then each phone), Transfers and this phone's sharing. */
+/**
+ * Files: send and search the Mac on top, transfers under way, Transfers and Clipboard, then a tab per other device
+ * (the Mac, then each phone) and a row for whether this phone shares, which opens This phone. A search makes room for its results by hiding the tabs.
+ */
 export function FilesScreen() {
   const remote = useRemote();
   const access = useAccess();
@@ -254,9 +336,15 @@ export function FilesScreen() {
   const phones = useStore(remote.files.phones);
   const received = useStore(remote.drops.received);
   const sent = useStore(remote.drops.sent);
-  const [picked, setPicked] = useState<DeviceId | "mac">("mac");
-  const ready = hello !== null;
+  const queued = useStore(remote.drops.outbox);
   const me = remote.credentials.deviceId;
+  const mine = useMyDrops();
+  const running = useMemo(() => mine.filter((drop) => !isOffer(drop, me)), [mine, me]);
+  const counts = useDropCounts(running, me);
+  const [picked, setPicked] = useState<DeviceId | "mac">("mac");
+  const [searching, setSearching] = useState(false);
+  const [round, setRound] = useState(0);
+  const ready = hello !== null;
 
   useFocusEffect(
     useCallback(() => {
@@ -267,19 +355,42 @@ export function FilesScreen() {
   const others = phones.filter((device) => device.deviceId !== me);
   const phone = others.find((device) => device.deviceId === picked) ?? null;
   const tabs: ReadonlyArray<{ readonly value: DeviceId | "mac"; readonly label: string }> = [{ value: "mac", label: "Mac" }, ...others.map((device) => ({ value: device.deviceId, label: device.name }))];
-  const blocked = blockedTab(phone, access.browse, hello === null ? null : hello.fs === true);
+  const view = tabView(phone, access.browse, hello === null ? null : hello.fs === true);
+  const canSearch = access.browse && (hello === null || hello.fs === true);
+  const transfers = transfersValue(counts, queued.length, received.length, sent.length);
   const source: FsSource = phone === null ? MAC : { device: phone.deviceId, name: phone.name };
+  const open = !searching && view._tag === "Open";
+
+  // Pull to refresh asks for the device list again, and the open tab for its files in place; it ends once the tab's
+  // folders answer (or the list does, when no tab is open).
+  const [reload, setReload] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const settle = useCallback(() => setRefreshing(false), []);
+  const refresh = () => {
+    setRefreshing(true);
+    const listed = access.browse ? remote.files.devices() : Promise.resolve(null);
+    if (open) setReload((current) => current + 1);
+    else void listed.finally(settle);
+  };
 
   return (
-    <Screen>
+    <Screen refresh={{ refreshing, onRefresh: refresh, enabled: ready }}>
+      <Reach />
       <SendButton />
+      {canSearch ? <MacSearch disabled={!ready} onSearching={setSearching} /> : null}
       <TransferRows />
       <Section>
-        <Row icon="arrowUp" title="Transfers" trailing={{ kind: "value", text: `${String(received.length)} in · ${String(sent.length)} out` }} onPress={() => navigation.navigate("Transfers")} />
-        <Row icon="clipboardText" title="Clipboard" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Clipboard")} />
+        <Row icon="arrowsDownUp" title="Transfers" trailing={transfers === null ? { kind: "chevron" } : { kind: "value", text: transfers, small: true }} onPress={() => navigation.navigate("Transfers")} wide />
+        <Row icon="clipboardText" title="Clipboard" trailing={{ kind: "chevron" }} onPress={() => navigation.navigate("Clipboard")} wide />
       </Section>
-      {tabs.length > 1 ? <Segmented options={tabs} value={phone?.deviceId ?? "mac"} onChange={setPicked} /> : null}
-      {blocked === null ? <DeviceTab key={source.device ?? "mac"} source={source} limited={phone?.limited === true} /> : <Status icon="lockSimple" tone="neutral" title={blocked.title} {...(blocked.detail === undefined ? {} : { detail: blocked.detail })} />}
+      {searching ? null : (
+        <>
+          {tabs.length > 1 ? <Segmented options={tabs} value={phone?.deviceId ?? "mac"} onChange={setPicked} /> : null}
+          {view._tag === "Open" ? <DeviceTab key={`${source.device ?? "mac"}:${String(round)}`} source={source} limited={phone?.limited === true} reload={reload} onLoaded={settle} onRetry={() => setRound((current) => current + 1)} /> : null}
+          {view._tag === "Unreached" ? <Away what="Folders" /> : null}
+          {view._tag === "Blocked" ? <Status icon="lockSimple" tone="neutral" title={view.title} {...(view.detail === undefined ? {} : { detail: view.detail })} /> : null}
+        </>
+      )}
       <ThisPhone />
     </Screen>
   );

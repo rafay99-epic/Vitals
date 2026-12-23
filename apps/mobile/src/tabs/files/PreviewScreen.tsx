@@ -4,18 +4,18 @@ import type { FsSource } from "@vitals/app/state/files.ts";
 import { type DeviceId, type FsEntry, FS_LIMITS } from "@vitals/contracts";
 import { formatAmount } from "@vitals/app/features/clips/format.ts";
 import { formatBytes } from "@vitals/shared";
+import { useStore } from "@vitals/app/state/useStore.ts";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Icon, type IconName } from "../../kit/Icon.tsx";
+import { Icon } from "../../kit/Icon.tsx";
 import { Txt } from "../../kit/Text.tsx";
-import { Button, Empty, Progress } from "../../kit/parts.tsx";
-import { sheet } from "../../kit/sheet.tsx";
+import { Button, Empty, HeaderIcon, Progress } from "../../kit/parts.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
-import { cachedPreview, fetchPreview, openWith, previewKind, TOO_BIG } from "../../lib/preview.ts";
+import { cachedPreview, fetchPreview, openWith, previewKind, type PreviewKind, TOO_BIG } from "../../lib/preview.ts";
 import type { FilesStackParams } from "../../navigation.ts";
 import { ImageViewer } from "../../viewers/ImageViewer.tsx";
 import { MarkdownViewer } from "../../viewers/MarkdownViewer.tsx";
@@ -25,9 +25,13 @@ import { SheetViewer } from "../../viewers/SheetViewer.tsx";
 import { TextViewer } from "../../viewers/TextViewer.tsx";
 import { ZipViewer } from "../../viewers/ZipViewer.tsx";
 import { iconOf, useThumb, whereOf } from "./FsRows.tsx";
-import { transferSheet } from "./FsSheets.tsx";
+import { fileSheet, saveFiles } from "./FsSheets.tsx";
+import { Reach } from "../../Reach.tsx";
+import { sheet } from "../../kit/sheet.tsx";
+import { pinnedHeight, TAB_BAR } from "../../kit/toast.tsx";
 
 type Props = NativeStackScreenProps<FilesStackParams, "Preview">;
+
 
 /** Where the file is: not fetched (kinds only another app opens), coming over in chunks, here, or failed. */
 type Copy =
@@ -46,29 +50,14 @@ const copyOf = (entry: FsEntry, source: FsSource, local: string | undefined): Co
 /** `file:///a%20b` to `/a b`, for native code that wants a path. */
 const pathOf = (uri: string): string => decodeURIComponent(uri.replace(/^file:\/\//, ""));
 
-/** An icon button in the native header. */
-function HeaderIcon({ icon, label, onPress }: { readonly icon: IconName; readonly label: string; readonly onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, padding: 4 })}>
-      <Icon name={icon} size={22} color={theme.text} />
-    </Pressable>
-  );
-}
-
-/** The header: the file's name, then Open with and Transfer when they apply. */
-const previewHeader = (title: string, onOpenWith: (() => void) | null, onTransfer: (() => void) | null): NativeStackNavigationOptions => ({
+/** The header: the file's name, then one more button for the file sheet, or nothing when the sheet would be empty. */
+const previewHeader = (title: string, onMore: (() => void) | null): NativeStackNavigationOptions => ({
   title,
-  headerRight: () => (
-    <View style={styles.actions}>
-      {onOpenWith === null ? null : <HeaderIcon icon="arrowSquareOut" label="Open with" onPress={onOpenWith} />}
-      {onTransfer === null ? null : <HeaderIcon icon="paperPlaneTilt" label="Transfer" onPress={onTransfer} />}
-    </View>
-  ),
+  headerRight: () => (onMore === null ? null : <HeaderIcon icon="dotsThree" label="More" onPress={onMore} />),
 });
 
 /** What a viewer-less file shows: its icon, name and size, and the ways to open it elsewhere. */
-function FileCard({ entry, onOpenWith, onTransfer }: { readonly entry: FsEntry; readonly onOpenWith: () => void; readonly onTransfer: (() => void) | null }) {
+function FileCard({ entry, onOpenWith, onSave }: { readonly entry: FsEntry; readonly onOpenWith: () => void; readonly onSave: (() => void) | null }) {
   const theme = useTheme();
   return (
     <View style={styles.center}>
@@ -76,7 +65,7 @@ function FileCard({ entry, onOpenWith, onTransfer }: { readonly entry: FsEntry; 
       <Txt variant="title" align="center" lines={2}>{entry.name}</Txt>
       <Txt variant="footnote" tone="text3" tabular>{formatBytes(entry.size)}</Txt>
       <View style={styles.buttons}>
-        {onTransfer === null ? null : <Button label="Transfer" icon="paperPlaneTilt" onPress={onTransfer} />}
+        {onSave === null ? null : <Button label="Save to phone" icon="downloadSimple" onPress={onSave} />}
         <Button type="secondary" label="Open with" icon="arrowSquareOut" onPress={onOpenWith} />
       </View>
     </View>
@@ -116,16 +105,20 @@ function Peek({ entry, source }: { readonly entry: FsEntry; readonly source: FsS
 
 const pathKey = (entry: FsEntry): string => entry.path;
 
+/** Viewers that scroll carry their own bottom space, so their last line can scroll clear of the tab bar. */
+const SCROLLS: ReadonlySet<PreviewKind> = new Set(["pdf", "markdown", "sheet", "text", "zip"]);
+
 /**
  * One file from the Mac or another phone, viewed right here: pictures, PDFs, Markdown, spreadsheets, text,
  * video and sound, and what's inside a zip. Swipe sideways for the files next to it. Only the file showing
- * comes over into this phone's cache; swiping away or leaving stops it. The header carries its name, Open
- * with and Transfer.
+ * comes over into this phone's cache; swiping away or leaving stops it. The header carries its name and one more
+ * button for the file sheet (Open with, Open on your Mac, Save to phone); Mac files keep Save to phone pinned below.
  */
 export function PreviewScreen({ navigation, route }: Props) {
   const remote = useRemote();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const pinned = useStore(pinnedHeight);
   const { entry: opened, source, parent, local, siblings } = route.params;
   const files = useMemo(() => (siblings?.some((item) => item.path === opened.path) === true ? siblings : [opened]), [siblings, opened]);
   const [start] = useState(() => Math.max(0, files.findIndex((item) => item.path === opened.path)));
@@ -167,7 +160,10 @@ export function PreviewScreen({ navigation, route }: Props) {
     };
   }, [fetching, remote, entry, source]);
 
-  const transfer = local === undefined ? () => sheet.open(transferSheet([entry], source)) : null;
+  const save = local === undefined ? () => saveFiles(remote, [entry], source) : null;
+  // A Mac file keeps Save to phone pinned under it; anywhere else it sits in the file card and the sheet.
+  const pinnedSave = save !== null && source.device === null ? save : null;
+  const cardSave = pinnedSave === null ? save : null;
   // Reads only the ready file and whether it's fetching, so progress ticks don't rebuild the header.
   const readyFile = copy._tag === "ready" ? copy.file : null;
   const openElsewhere = () => {
@@ -178,23 +174,29 @@ export function PreviewScreen({ navigation, route }: Props) {
   const openUnpacked = (inner: FsEntry, unpacked: File) => navigation.push("Preview", { entry: inner, source, parent: entry.name, local: unpacked.uri });
 
   const canOpenWith = kind !== "other" && entry.size <= FS_LIMITS.previewBytes;
+  const inside = local !== undefined;
+  const more = inside && !canOpenWith ? null : () => sheet.open(fileSheet(entry, source, { openWith: canOpenWith ? openElsewhere : null, inside }));
   useLayoutEffect(() => {
-    navigation.setOptions(previewHeader(entry.name, canOpenWith ? openElsewhere : null, transfer));
-  }, [navigation, entry.name, canOpenWith, openElsewhere, transfer]);
+    navigation.setOptions(previewHeader(entry.name, more));
+  }, [navigation, entry.name, more]);
 
-  const bottom = insets.bottom + 16;
+  // The tab bar and any pinned strip sit over the bottom of the page on both platforms: everything ends above them.
+  const clear = insets.bottom + TAB_BAR + pinned;
+  const below = pinnedSave === null ? clear : 0;
+  const bottom = below + 16;
+  const scrolls = copy._tag === "ready" && SCROLLS.has(kind);
   const body = (() => {
     if (copy._tag === "failed") {
-      const canRetry = copy.message !== TOO_BIG && transfer !== null;
+      const canRetry = copy.message !== TOO_BIG && save !== null;
       return (
         <View style={styles.center}>
-          <Empty icon="warningCircle" title="Can't preview this" detail={copy.message} {...(canRetry ? { action: "Try again", onAction: () => setCopy({ _tag: "fetching", done: 0, total: entry.size }) } : {})} />
-          {copy.message === TOO_BIG && transfer !== null ? <View style={styles.buttons}><Button label="Transfer" icon="paperPlaneTilt" onPress={transfer} /></View> : null}
+          <Empty icon="warningCircle" title={copy.message === TOO_BIG ? "Can't preview this" : "This file didn't load"} detail={copy.message} {...(canRetry ? { action: "Try again", onAction: () => setCopy({ _tag: "fetching", done: 0, total: entry.size }) } : {})} />
+          {copy.message === TOO_BIG && cardSave !== null ? <View style={styles.buttons}><Button label="Save to phone" icon="downloadSimple" onPress={cardSave} /></View> : null}
         </View>
       );
     }
     if (copy._tag === "fetching") return <Fetching entry={entry} device={source.device} done={copy.done} total={copy.total} />;
-    if (copy._tag === "waiting" || kind === "other") return <FileCard entry={entry} onOpenWith={openElsewhere} onTransfer={transfer} />;
+    if (copy._tag === "waiting" || kind === "other") return <FileCard entry={entry} onOpenWith={openElsewhere} onSave={cardSave} />;
     switch (kind) {
       case "image":
         return <ImageViewer uri={copy.file.uri} onZoom={setZoomed} />;
@@ -214,45 +216,58 @@ export function PreviewScreen({ navigation, route }: Props) {
     }
   })();
 
-  const from = local === undefined ? `On ${whereOf(source)}` : `In ${parent}`;
+  const from = local === undefined ? `on ${whereOf(source)}` : `in ${parent}`;
   return (
-    <View style={[styles.body, { backgroundColor: theme.bg }]} onLayout={measure}>
-      {page.width === 0 ? null : (
-        <FlatList
-          data={files}
-          keyExtractor={pathKey}
-          horizontal
-          pagingEnabled
-          scrollEnabled={files.length > 1 && !zoomed}
-          showsHorizontalScrollIndicator={false}
-          initialScrollIndex={start}
-          getItemLayout={(_, index) => ({ length: page.width, offset: page.width * index, index })}
-          initialNumToRender={1}
-          maxToRenderPerBatch={2}
-          windowSize={3}
-          extraData={body}
-          onMomentumScrollEnd={settle}
-          renderItem={({ item, index }) => (
-            // The size line rides with its page, so it always swipes, even over a sheet that scrolls sideways.
-            <View style={page}>
-              <View style={styles.meta}>
-                <Txt variant="footnote" tone="text3" lines={1} tabular>{`${formatBytes(item.size)} · ${from}`}</Txt>
+    <View style={[styles.body, { backgroundColor: theme.bg }]}>
+      {local === undefined && copy._tag !== "ready" ? (
+        <View style={styles.reach}>
+          <Reach />
+        </View>
+      ) : null}
+      <View style={styles.body} onLayout={measure}>
+        {page.width === 0 ? null : (
+          <FlatList
+            data={files}
+            keyExtractor={pathKey}
+            horizontal
+            pagingEnabled
+            scrollEnabled={files.length > 1 && !zoomed}
+            showsHorizontalScrollIndicator={false}
+            initialScrollIndex={start}
+            getItemLayout={(_, index) => ({ length: page.width, offset: page.width * index, index })}
+            initialNumToRender={1}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            extraData={body}
+            onMomentumScrollEnd={settle}
+            renderItem={({ item, index }) => (
+              // The size line rides with its page, so it always swipes, even over a sheet that scrolls sideways.
+              <View style={page}>
+                <View style={styles.meta}>
+                  <Txt variant="footnote" tone="text3" lines={1} tabular>{`${formatBytes(item.size)} · ${from}`}</Txt>
+                </View>
+                <View style={[styles.body, { paddingBottom: index === at && scrolls ? 0 : below }]}>{index === at ? body : <Peek entry={item} source={source} />}</View>
               </View>
-              <View style={styles.body}>{index === at ? body : <Peek entry={item} source={source} />}</View>
-            </View>
-          )}
-        />
+            )}
+          />
+        )}
+      </View>
+      {pinnedSave === null ? null : (
+        <View style={[styles.saveBar, { paddingBottom: 12 + clear }]}>
+          <Button label="Save to phone" icon="downloadSimple" onPress={pinnedSave} />
+        </View>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: "row", alignItems: "center", gap: 16 },
   meta: { paddingHorizontal: 16, paddingBottom: 8 },
+  reach: { paddingHorizontal: 16 },
   body: { flex: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 24 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16 },
   buttons: { alignSelf: "stretch", gap: 8, marginTop: 16 },
   thumb: { width: 160, height: 160, borderRadius: radius.m },
   bar: { alignSelf: "stretch", marginTop: 8 },
+  saveBar: { paddingHorizontal: 16, paddingTop: 8 },
 });

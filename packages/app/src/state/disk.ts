@@ -1,7 +1,6 @@
 import { type DiskCategory, type DiskCategoryId, DiskReport } from "@vitals/contracts";
 import * as Schema from "effect/Schema";
 
-import { clipAge } from "../features/clips/format.ts";
 import { bytes } from "./vitals.ts";
 
 export const DISK_LABELS: Record<DiskCategoryId, string> = {
@@ -68,14 +67,6 @@ export const biggestOf = (values: ReadonlyArray<number | null>): number => Math.
 /** True when opening Disk should ask the Mac to size now: never sized, or the last sizing is over a day old. */
 export const needsSizing = (report: DiskReport | null, now: number): boolean =>
   report === null || (report.sizing === null && (report.sizedAt === null || now - report.sizedAt > RESIZE_AFTER_MS));
-
-/** "12 min ago", "just now", "yesterday", "Dec 3". */
-export const sizedAgo = (at: number, now: number): string => {
-  const age = clipAge(at, now);
-  if (age === "now") return "just now";
-  if (age === "Yesterday") return "yesterday";
-  return /^\d+ (min|h)$/.test(age) ? `${age} ago` : age;
-};
 
 /** The last report this phone saw for one pairing (`owner` is this phone's device id in it), and the Mac's name then. */
 export const SavedDisk = Schema.Struct({ owner: Schema.String, mac: Schema.NullOr(Schema.String), report: DiskReport });

@@ -19,7 +19,7 @@ const LABELS: ReadonlyMap<string, string> = new Map<CommandTag, string>([
   ["SetVolume", "Volume"],
   ["SetMuted", "Mute"],
   ["ClipboardSet", "Copy to Mac"],
-  ["OpenUrl", "Open on Mac"],
+  ["OpenUrl", "Open on your Mac"],
   ["Locate", "Locate"],
   ["CalmDown", "Calm down"],
   ["UndoCalm", "Undo calm"],

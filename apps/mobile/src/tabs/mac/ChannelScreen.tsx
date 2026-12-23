@@ -2,18 +2,20 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { CHANNELS } from "@vitals/app/features/chart/channels.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
-import { memoryOf, useConnection, useLatest, useSignal } from "@vitals/app/state/useVitals.ts";
+import { memoryOf, useConnection, useFreshness, useLastReading, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import type { Reading } from "@vitals/app/state/vitals.ts";
-import { type Channel, channels, Trace } from "@vitals/ui";
+import { type Channel, Trace } from "@vitals/ui";
 import { useEffect } from "react";
 import { View } from "react-native";
 
 import { Txt } from "../../kit/Text.tsx";
-import { Row, Screen, Section } from "../../kit/parts.tsx";
+import { Row, Screen, Section, ValueUnit } from "../../kit/parts.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import type { MacStackParams } from "../../navigation.ts";
-import { CHANNEL_DETAILS } from "./ChannelDetails.tsx";
+import { Reach } from "../../Reach.tsx";
+import { CHANNEL_DETAILS, KeptReading } from "./ChannelDetails.tsx";
 import { channelColor, pairColor } from "./Chart.tsx";
+import { keptLine, shows } from "./freshness.ts";
 import { History } from "./History.tsx";
 
 type Props = NativeStackScreenProps<MacStackParams, "Channel">;
@@ -22,48 +24,71 @@ const isChannel = (value: string): value is Channel => Object.keys(CHANNELS).inc
 
 const NO_PAIR = (): Reading => ({ value: "", unit: "" });
 
-/** Detail for one reading. The channel comes from a deep link too, so an unknown one says so. */
+/** The live trace's box: 64 dp, or 40 for readings that barely move (Power, GPU), so a flat line doesn't float in a tall gap. */
+const traceHeight = (channel: Channel): number => (channel === "drip" || channel === "eeg" ? 40 : 64);
+
+/** Detail for one reading, keyed by channel so a new reading never inherits scroll or range. A deep link can name an unknown one, which says so. */
 export function ChannelScreen({ route, navigation }: Props) {
   const channel: string = route.params.channel;
-  const title = isChannel(channel) ? channels[channel].label : "Nothing here";
+  const title = isChannel(channel) ? (CHANNELS[channel].screen ?? CHANNELS[channel].label) : "Nothing here";
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
-  return isChannel(channel) ? <ChannelDetail channel={channel} /> : <Screen><Section><Row title="That reading does not exist." titleTone="text3" /></Section></Screen>;
+  return isChannel(channel) ? <ChannelDetail key={channel} channel={channel} /> : <Screen><Section><Row title="That reading doesn't exist" titleTone="text3" /></Section></Screen>;
 }
 
-/** The live value, a larger trace, history, and the extra numbers. */
+/** The value (live, or the kept one in grey), its pair on one line under it in place of the caption, a trace, history, and the extra numbers. */
 function ChannelDetail({ channel }: { readonly channel: Channel }) {
   const def = CHANNELS[channel];
   useLiveTopics(def.topics);
   const remote = useRemote();
   const theme = useTheme();
-  const reading = useLatest(def.reading);
-  const pair = useLatest(def.pair?.reading ?? NO_PAIR);
+  const now = useNow(5000);
+  const freshness = useFreshness(now);
+  const kept = useLastReading(def.reading);
+  const keptPair = useLastReading(def.pair?.reading ?? NO_PAIR);
+  const context = useLastReading(def.context);
   const signal = useSignal();
   const memory = useConnection(memoryOf);
   const Details = CHANNEL_DETAILS[channel];
-  const shown = signal && reading.value !== "--";
-  const label = channels[channel].label;
-  const showPair = signal && def.pair !== undefined && pair.value !== "--";
-  const spoken = shown ? `${label}, ${reading.value} ${reading.unit}${showPair && def.pair !== undefined ? `, ${def.pair.label} ${pair.value} ${pair.unit}` : ""}` : `${label}, no signal`;
+  const hue = channelColor(theme, channel);
+  const live = freshness.kind === "live";
+  // Connected, but the Mac hasn't sent a reading since the kept one: the number stays in full color and the trace stays, flat.
+  const waiting = signal && freshness.kind === "saved";
+  const current = live || waiting;
+  const visible = shows(freshness);
+  const reading = visible ? kept : def.reading(null);
+  const pair = visible ? keptPair : NO_PAIR();
+  const shown = reading.value !== "--";
+  const label = def.label;
+  const showPair = shown && def.pair !== undefined && pair.value !== "--" && pair.value !== "";
+  // A paired reading names its half after the unit ("MB/s down"), so the line under it ("MB/s up") reads as its other half.
+  const unit = def.pair === undefined || reading.unit === "" ? reading.unit : `${reading.unit} ${def.pair.main}`;
+  const spoken = shown ? `${label}, ${reading.value} ${unit}${showPair && def.pair !== undefined ? `, ${def.pair.label} ${pair.value} ${pair.unit}` : ""}` : `${label}, no signal`;
+  const line = waiting ? "Waiting for a new reading" : keptLine(freshness, now);
+  const caption = line === null && showPair ? null : <Txt variant="footnote" tone="text3">{line ?? context}</Txt>;
   return (
     <Screen>
-      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }} accessible accessibilityLabel={spoken}>
-        <Txt variant="display" tabular style={{ color: signal ? channelColor(theme, channel) : theme.textDisabled }}>{signal ? reading.value : "--"}</Txt>
-        {signal && reading.unit !== "" ? <Txt variant="headline" tone="text3">{reading.unit}</Txt> : null}
-        {showPair && def.pair !== undefined ? (
-          <View style={{ marginLeft: 14 }}>
-            <Txt variant="bodyStrong" tabular style={{ color: pairColor(theme, channel) ?? theme.text2 }}>{`${pair.value} ${pair.unit}`}</Txt>
-            <Txt variant="caption" tone="text3">{def.pair.label}</Txt>
+      <Reach />
+      <View accessible accessibilityLabel={line === null ? spoken : `${spoken}. ${line}`}>
+        {/* The number is plain text, so amber or red on a number always means state; the vital's hue stays on the trace. */}
+        <ValueUnit variant="display" unitVariant="title" value={shown ? reading.value : "--"} unit={unit} tone={current ? "text" : "textStale"} />
+        {showPair && def.pair !== undefined ? <Txt variant="footnote" tone={current ? "text2" : "textStale"} tabular style={{ marginTop: 8 }}>{`${pair.value} ${pair.unit} ${def.pair.label}`}</Txt> : null}
+      </View>
+      {signal ? (
+        <>
+          {caption}
+          <View style={{ paddingVertical: 8 }}>
+            <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={traceHeight(channel)} flat={waiting} min={def.min} max={channel === "press" ? memory : def.max} beats={14} palette={{ line: hue, pair: pairColor(theme, channel), head: hue, mute: theme.textDisabled }} />
           </View>
-        ) : null}
-      </View>
-      <Txt variant="footnote" tone="text3">{def.context}</Txt>
-      <View style={{ paddingVertical: 8 }}>
-        <Trace channel={channel} source={remote.live.series(def.series)} pair={def.pair === undefined ? undefined : remote.live.series(def.pair.series)} height={110} min={def.min} max={channel === "press" ? memory : def.max} beats={14} flat={!signal} palette={{ line: channelColor(theme, channel), pair: pairColor(theme, channel), head: theme.text, mute: theme.textDisabled }} />
-      </View>
+        </>
+      ) : (
+        // Away: no trace; History says it comes back, in the space the range control and chart take.
+        caption
+      )}
       <History channel={channel} />
       <View style={{ paddingTop: 12 }}>
-        <Details />
+        <KeptReading value={{ shown: visible, live }}>
+          <Details />
+        </KeptReading>
       </View>
     </Screen>
   );

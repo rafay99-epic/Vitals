@@ -3,8 +3,11 @@ import { CLIP_LIMITS, type Clip, type ClipDestination, type ClipEvent, type Clip
 
 import { type ByteSink, type ClipLink, downloadClip, type Outgoing, outgoingBytes, Transfer, uploadAll } from "./transfer.ts";
 
-/** A removed clip stays undoable this long before the Mac deletes it. Outlasts the 4 s toast. */
-const UNDO_MS = 5_000;
+/**
+ * A removed clip is deleted on the Mac when its Undo toast leaves (`commit`). This is only the backstop for a caller
+ * that never commits, longer than any toast can stay up (2 min in Android's settings).
+ */
+const UNDO_MS = 150_000;
 
 /** A running download or upload, for the progress card and strip. */
 export interface Moving {
@@ -135,25 +138,32 @@ export class MacClips {
     return result.ok;
   }
 
-  /** Hides the clip now and deletes it on the Mac a few seconds later. Returns Undo. */
-  remove(clip: Clip): () => void {
+  /**
+   * Hides the clip now. `commit` deletes it on the Mac (call it when the Undo toast leaves); `undo` brings it back.
+   * Undo works until commit, so it never stops working while its toast is still on screen.
+   */
+  remove(clip: Clip): { readonly undo: () => void; readonly commit: () => void } {
     this.clips.update((clips) => clips.filter((item) => item.id !== clip.id));
-    const timer = setTimeout(() => {
+    const commit = () => {
+      const pending = this.removing.get(clip.id);
+      if (pending === undefined) return;
+      clearTimeout(pending);
       this.removing.delete(clip.id);
       void this.connection.call((client) => client["clips.remove"]({ id: clip.id })).then((result) => {
         if (result.ok) return;
         this.report(result.error.message);
         this.clips.update((clips) => upsert(clips, clip));
       });
-    }, UNDO_MS);
-    this.removing.set(clip.id, timer);
-    return () => {
+    };
+    this.removing.set(clip.id, setTimeout(commit, UNDO_MS));
+    const undo = () => {
       const pending = this.removing.get(clip.id);
       if (pending === undefined) return;
       clearTimeout(pending);
       this.removing.delete(clip.id);
       this.clips.update((clips) => upsert(clips, clip));
     };
+    return { undo, commit };
   }
 
   /**

@@ -23,11 +23,11 @@ export function LinkSheet() {
   };
   return (
     <>
-      <SheetTitle title="Open a link" detail="Opens in your Mac's default browser." />
+      <SheetTitle title="Open a link" detail="Opens in your Mac's default browser" />
       <TextField value={url} onChangeText={setUrl} placeholder="https://" keyboardType="url" autoFocus onSubmit={open} />
-      {url.length > 0 && !valid ? <Note>Use a full link that starts with http or https.</Note> : null}
+      {url.length > 0 && !valid ? <Note>Use a full link that starts with http or https</Note> : null}
       <SheetActions>
-        <Button label="Open on Mac" disabled={!valid} busy={busy} onPress={open} />
+        <Button label="Open on your Mac" disabled={!valid} busy={busy} onPress={open} />
         <SheetCancel />
       </SheetActions>
     </>

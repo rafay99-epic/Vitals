@@ -7,13 +7,14 @@ const CALMED_FOR_MS = 10_000;
 
 export interface AlarmEntry {
   readonly id: string;
+  readonly rule: Alert["rule"];
   readonly summary: string;
   readonly severity: Alert["severity"];
   readonly raisedAt: number;
   readonly clearedAt: number | null;
 }
 
-const entryOf = (alert: Alert): AlarmEntry => ({ id: alert.id, summary: alert.summary, severity: alert.severity, raisedAt: alert.raisedAt, clearedAt: alert.clearedAt });
+const entryOf = (alert: Alert): AlarmEntry => ({ id: alert.id, rule: alert.rule, summary: alert.summary, severity: alert.severity, raisedAt: alert.raisedAt, clearedAt: alert.clearedAt });
 
 export class MacEvents {
   readonly keepAwake = new Store<KeepAwakeState | null>(null);

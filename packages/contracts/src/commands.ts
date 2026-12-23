@@ -15,6 +15,9 @@ export const ProcessActionKind = Schema.Literals([
 ]);
 export type ProcessActionKind = typeof ProcessActionKind.Type;
 
+/** The most actions one `Processes` command may carry; a longer list goes as several commands. */
+export const MAX_PROCESS_ACTIONS = 64;
+
 export const ProcessAction = Schema.Struct({
   target: ProcessRef,
   action: ProcessActionKind,
@@ -51,7 +54,7 @@ export const Command = Schema.Union([
   Schema.TaggedStruct("ShutDown", { graceSeconds: Grace }),
   Schema.TaggedStruct("LogOut", { graceSeconds: Grace }),
   Schema.TaggedStruct("Processes", {
-    actions: Schema.Array(ProcessAction).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+    actions: Schema.Array(ProcessAction).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_PROCESS_ACTIONS)),
   }),
   Schema.TaggedStruct("QuitApp", { app: AppRef }),
   Schema.TaggedStruct("HideApp", { app: AppRef }),
