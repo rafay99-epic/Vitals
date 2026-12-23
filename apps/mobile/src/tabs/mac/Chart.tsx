@@ -238,10 +238,11 @@ export function HistoryChart({
             </Canvas>
           </Animated.View>
         )}
-        <View style={[styles.scale, { top: 0, backgroundColor: theme.bg }]}>
+        {/* Clear, and just inside the grid's edges: the newest values run under these, and a line at 0 must still show. */}
+        <View style={[styles.scale, { top: 3 }]}>
           {peak === null ? <Txt variant="caption" tone="text3" tabular>{format(top)}</Txt> : <Txt variant="caption" tone="text2" tabular lines={1}>{`Peak ${format(peak.max)}`}</Txt>}
         </View>
-        <View style={[styles.scale, { bottom: 0, backgroundColor: theme.bg }]}>
+        <View style={[styles.scale, { bottom: 3 }]}>
           <Txt variant="caption" tone="text3" tabular>{format(floor)}</Txt>
         </View>
       </View>
