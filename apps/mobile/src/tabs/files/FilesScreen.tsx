@@ -79,6 +79,9 @@ function MacSearch({ disabled, onSearching }: { readonly disabled: boolean; read
     return () => clearTimeout(timer);
   }, [ask, query]);
 
+  // Files makes room only while there is a search field to clear.
+  useEffect(() => () => onSearching(false), [onSearching]);
+
   const type = (text: string) => {
     setQuery(text);
     latest.current = text.trim();

@@ -5,9 +5,9 @@ import { type ByteSink, type ClipLink, downloadClip, type Outgoing, outgoingByte
 
 /**
  * A removed clip is deleted on the Mac when its Undo toast leaves (`commit`). This is only the backstop for a caller
- * that never commits, longer than any toast can stay up.
+ * that never commits, longer than any toast can stay up (2 min in Android's settings).
  */
-const UNDO_MS = 60_000;
+const UNDO_MS = 150_000;
 
 /** A running download or upload, for the progress card and strip. */
 export interface Moving {

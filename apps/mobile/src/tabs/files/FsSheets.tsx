@@ -9,7 +9,8 @@ import { Image } from "expo-image";
 import { type ComponentType, useEffect, useRef } from "react";
 import { StyleSheet } from "react-native";
 
-import { Button, List, Note, Row, TextAction } from "../../kit/parts.tsx";
+import { Button, List, Note, Row } from "../../kit/parts.tsx";
+import { Txt } from "../../kit/Text.tsx";
 import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { radius, useTheme } from "../../kit/theme.ts";
 import { type Batch, pickFiles, pickPhotos } from "../../lib/clips.ts";
@@ -103,7 +104,7 @@ function DestinationRow({ to, disabled = false, onPress }: { readonly to: Destin
       detail={detailOf(to)}
       disabled={disabled}
       onPress={onPress}
-      trailing={{ kind: "custom", node: <TextAction label={to._tag === "Here" ? "Save" : "Send"} onPress={onPress} disabled={disabled} /> }}
+      trailing={{ kind: "custom", node: <Txt variant="label" tone={disabled ? "text3" : "brandText"}>{to._tag === "Here" ? "Save" : "Send"}</Txt> }}
     />
   );
 }

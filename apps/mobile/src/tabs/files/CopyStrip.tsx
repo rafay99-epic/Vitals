@@ -62,5 +62,5 @@ const styles = StyleSheet.create({
   strip: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
   text: { flex: 1, gap: 2 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  paste: { width: 96, height: 40 },
+  paste: { width: 96, height: 48 },
 });

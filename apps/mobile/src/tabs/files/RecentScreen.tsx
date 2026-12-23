@@ -12,7 +12,7 @@ import Animated from "react-native-reanimated";
 import { Away, Empty, useScrollEdge, Waiting } from "../../kit/parts.tsx";
 import { sheet } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
-import { pinnedHeight } from "../../kit/toast.tsx";
+import { pinnedHeight, toast } from "../../kit/toast.tsx";
 import { FRESH_MS, RECENT_PAGE, recentKey, recentSeen, seeRecent } from "../../lib/browseCache.ts";
 import { useOnline } from "../../lib/drops.ts";
 import type { FilesStackParams } from "../../navigation.ts";
@@ -73,7 +73,12 @@ export function RecentScreen({ navigation, route }: Props) {
       const failure = results.find((result) => typeof result === "string");
       if (pages.length === 0) return setPaged(remembered(key, failure ?? "Nothing to show"));
       if (failure === undefined) seeRecent(key, pages);
-      setPaged({ _tag: "loaded", pages, busy: false, since: null });
+      // A kind that didn't answer keeps what it showed, and says so, instead of vanishing from the grid.
+      if (failure !== undefined) toast.show(`Some of these didn't load. ${failure}`, { tone: "bad" });
+      setPaged((current) => {
+        const kept = failure === undefined || current._tag !== "loaded" ? [] : current.pages.filter((page) => !pages.some((fresh) => fresh.kind === page.kind));
+        return { _tag: "loaded", pages: [...pages, ...kept], busy: false, since: null };
+      });
       remote.files.want(mergeNewest(pages).entries.slice(0, 30), device);
     });
   }, [remote, kind, device, key]);

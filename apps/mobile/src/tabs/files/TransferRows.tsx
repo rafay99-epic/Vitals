@@ -126,7 +126,8 @@ export function TransferRow({
           {docked ? (
             <FitLine line={line} after={after} tone={tone} />
           ) : (
-            <Txt variant="footnote" tone={tone} lines={2} tabular {...(room === undefined ? {} : { style: room })}>{after === null ? line : `${line}\n${leading(after)}`}</Txt>
+            // A third line only when a long amount wraps, so the time left is never cut.
+            <Txt variant="footnote" tone={tone} lines={after === null ? 2 : 3} tabular {...(room === undefined ? {} : { style: room })}>{after === null ? line : `${line}\n${leading(after)}`}</Txt>
           )}
         </View>
         {controls.length === 0 ? null : <View style={styles.controls}>{controls.map((control) => <Round key={control.label} control={control} />)}</View>}

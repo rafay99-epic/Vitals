@@ -267,8 +267,8 @@ function Compose({ draft, setDraft, disabled, onSend }: { readonly draft: string
     setSending(true);
     void onSend(text)
       .then((sent) => {
-        // Clears only what was sent: anything typed meanwhile stays.
-        if (sent) setDraft((current) => (current === text ? "" : current));
+        // Clears only what was sent: anything typed after it meanwhile stays.
+        if (sent) setDraft((current) => (current.startsWith(text) ? current.slice(text.length).trimStart() : current));
       })
       .finally(() => setSending(false));
   };
@@ -365,7 +365,7 @@ export function ClipboardScreen() {
       </List>
       {watchOnly ? <Note>This phone can only watch. Turn on control for it in Vitals on your Mac.</Note> : null}
       <TransferCard />
-      <PhoneSwitches readable={!clipboardOff && supported !== false} canSend={!watchOnly} />
+      <PhoneSwitches readable={!clipboardOff && supported !== false} canSend={canSend} />
       {historyBody === null && !showHistory ? null : (
         <Section title="History" meta={kept ?? undefined}>
           {historyBody}
@@ -423,7 +423,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56, paddingVertical: 10, marginHorizontal: -16, paddingHorizontal: 16 },
   compose: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
   send: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  paste: { width: 96, height: 40 },
+  paste: { width: 96, height: 44 },
   chipsScroll: { marginHorizontal: -16 },
   chipsContent: { paddingLeft: 16, paddingRight: 16 },
   chips: { flexDirection: "row", gap: 8, paddingVertical: 6 },

@@ -192,6 +192,13 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
  * Drops between this device and the Mac. Bytes move through the engine (native on phones, fetch on
  * the web); this keeps the queue, the tickets and the lists of received and sent files.
  */
+/** `list` with `gone` back in its place: before the first of `after`, the ones that followed it, still listed; last when none is. */
+export const putBack = <T extends { readonly id: string }>(list: ReadonlyArray<T>, gone: T, after: ReadonlyArray<T>): ReadonlyArray<T> => {
+  const next = after.find((item) => list.some((kept) => kept.id === item.id));
+  const at = next === undefined ? list.length : list.findIndex((item) => item.id === next.id);
+  return [...list.slice(0, at), gone, ...list.slice(at)];
+};
+
 export class MacDrops {
   readonly supported = new Store<boolean | null>(null);
   readonly drops = new Store<ReadonlyArray<Drop>>([]);
@@ -498,7 +505,7 @@ export class MacDrops {
       if (gone === undefined) return;
       const now = this.received.get();
       if (now.some((file) => file.id === id)) return;
-      this.setReceived([...now.slice(0, at), gone, ...now.slice(at)]);
+      this.setReceived(putBack(now, gone, before.slice(at + 1)));
     };
   }
 
@@ -512,7 +519,7 @@ export class MacDrops {
       if (gone === undefined) return;
       const now = this.sent.get();
       if (now.some((drop) => drop.id === id)) return;
-      this.setSent([...now.slice(0, at), gone, ...now.slice(at)]);
+      this.setSent(putBack(now, gone, before.slice(at + 1)));
     };
   }
 

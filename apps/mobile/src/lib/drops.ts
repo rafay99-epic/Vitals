@@ -258,7 +258,7 @@ export const usePause = (drop: Drop): { readonly paused: boolean; readonly toggl
     const next: PauseAsk = { paused: !paused, from: reported };
     pauseAsks.set(new Map(pauseAsks.get()).set(drop.id, next));
     setTimeout(() => forgetPause(drop.id, next), PAUSE_HOLD_MS);
-    void remote.drops.pause(drop.id, !paused);
+    void remote.drops.pause(drop.id, !paused).then((ok) => (ok ? undefined : forgetPause(drop.id, next)));
   };
   return { paused, toggle };
 };
@@ -327,7 +327,7 @@ export const confirmUnqueue = (queued: QueuedSend, remove: () => void): void =>
 const glued = (part: string): string => part.replace(/ /g, "\u00A0");
 
 /** A drop's amount with a word after it, or just the word while nothing is known yet: "109 of 400 MB · Paused". */
-const amountThen = (live: DropLive | null, word: string): string => (live !== null && live.total > 0 ? `${glued(formatAmount(live.done, live.total, false))} · ${word}` : word);
+const amountThen = (live: DropLive | null, word: string): string => (live !== null && live.total > 0 ? `${glued(formatAmount(live.done, live.total, false))} · ${glued(word)}` : word);
 
 /** A drop's progress line in two parts: how far it got, and about how long it has left, or null. */
 export interface LiveParts {

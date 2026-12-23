@@ -398,7 +398,7 @@ function ErrorReports() {
         <Row icon="shieldCheck" title="Send error reports" trailing={{ kind: "switch", on: reports, onChange: setErrorReports }} />
         <Row icon="trash" title="Clear error logs" detail="On this phone and your Mac" onPress={clear} />
       </Section>
-      <Note>Crashes and errors go to your Mac's Activity log for 30 days. With reports on, they also reach us so we can fix them. File names, folders and addresses are removed first.</Note>
+      <Note>Crashes and errors go to your Mac's Activity log for 30 days. With reports on, they also reach us through Sentry so we can fix them. File names, folders and addresses are removed first.</Note>
     </>
   );
 }

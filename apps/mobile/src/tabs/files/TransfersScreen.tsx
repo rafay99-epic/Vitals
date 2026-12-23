@@ -148,7 +148,7 @@ export function TransfersScreen() {
         <Empty
           icon="arrowsDownUp"
           title="No transfers yet"
-          detail="Send files from here, or on your Mac right-click a file and choose Send to Phone"
+          detail={canSend ? "Send files from here, or on your Mac right-click a file and choose Send to Phone" : "On your Mac, right-click a file and choose Send to Phone"}
           {...(canSend ? { action: "Send files", onAction: sendFiles } : {})}
         />
       }
