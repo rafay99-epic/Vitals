@@ -41,10 +41,12 @@ function Countdown({ receipt }: { readonly receipt: Pending }) {
   const cancel = () => {
     if (cancelling) return;
     setCancelling(true);
-    void remote.cancel(receipt).then((ok) => {
+    void remote.cancel(receipt).then((answer) => {
       // A cancel that lands ends the countdown and this strip with it; one that didn't can be tried again.
-      if (ok) toast.show(cancelledLine(receipt.kind, mac?.name ?? null));
-      else setCancelling(false);
+      if (answer?.status === "cancelled") return toast.show(cancelledLine(receipt.kind, mac?.name ?? null));
+      setCancelling(false);
+      // The Mac answered, but the countdown had already run out.
+      if (answer !== null) toast.show("Too late to cancel", { tone: "bad" });
     });
   };
   return access.operate ? (

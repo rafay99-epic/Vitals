@@ -1,6 +1,6 @@
 import { type RouteProp, useFocusEffect, useRoute } from "@react-navigation/native";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
-import { sizedAgo } from "@vitals/app/state/disk.ts";
+import { inlineAge } from "@vitals/app/features/clips/format.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import { freshnessOf } from "@vitals/app/state/vitals.ts";
@@ -14,9 +14,9 @@ import { sheet } from "../../kit/sheet.tsx";
 import { useCores } from "../../lib/remote.ts";
 import type { AppsParams } from "../../navigation.ts";
 import { Reach } from "../../Reach.tsx";
-import { GROUP, stateTags } from "../alerts/groups.ts";
+import { GROUP, stateTags, usage } from "../alerts/groups.ts";
 import { keptLine } from "./freshness.ts";
-import { appSheet, EMULATOR_KIND, emulatorSheet, inFlight, orderKey, processList, processSheet, usage } from "./ProcessSheets.tsx";
+import { appSheet, EMULATOR_KIND, emulatorSheet, inFlight, orderKey, processList, processSheet } from "./ProcessSheets.tsx";
 
 type GroupKey = "apps" | ProcessGroupId;
 type SortBy = "cpu" | "memory";
@@ -123,7 +123,7 @@ const startedLines = (list: ReadonlyArray<Item>, now: number): ReadonlyMap<strin
     timed.map((entry) => {
       const precision = (minutes.get(entry.minute) ?? 0) > 1 ? "second" : "minute";
       const pid = (seconds.get(entry.second) ?? 0) > 1 ? ` · ${String(entry.pid)}` : "";
-      return [entry.key, `started ${now - entry.at < DAY ? formatClock(entry.at, precision) : sizedAgo(entry.at, now)}${pid}`];
+      return [entry.key, `started ${now - entry.at < DAY ? formatClock(entry.at, precision) : inlineAge(entry.at, now)}${pid}`];
     }),
   );
 };
@@ -155,7 +155,7 @@ function ItemRow({ item, disabled, started, cores, sortBy }: { readonly item: It
       title={item.name}
       detail={line === "" ? undefined : `${line.charAt(0).toUpperCase()}${line.slice(1)}`}
       detailTone={disabled ? "text3" : state.tone}
-      trailing={spent === null ? { kind: "more" } : { kind: "value", lead: spent.other, text: spent.sorted, tone: disabled ? "textStale" : "text", more: true }}
+      trailing={spent === null ? { kind: "more" } : { kind: "value", ...spent, tone: disabled ? "textStale" : "text", more: true }}
       onPress={open}
       disabled={disabled}
       busy={key !== null && sending.has(key)}

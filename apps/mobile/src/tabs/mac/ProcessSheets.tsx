@@ -2,33 +2,21 @@ import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import type { Remote } from "@vitals/app/state/remote.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useLive } from "@vitals/app/state/useVitals.ts";
-import { bytes } from "@vitals/app/state/vitals.ts";
 import { Store } from "@vitals/client-runtime";
 import type { Command, Emulator, KeepAwakeState, ProcessActionKind, ProcessesSnapshot, ProcessRef, ProcessRow, RunningApp } from "@vitals/contracts";
-import { formatClock, formatCpuShare } from "@vitals/shared";
+import { formatClock } from "@vitals/shared";
 import { Alert } from "react-native";
 
 import { List, Note, Row } from "../../kit/parts.tsx";
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
-import { GROUP_NAME, QUIT_OFF, send, TURN_ON, useAccess } from "../../lib/remote.ts";
+import { GROUP_NAME, QUIT_OFF, send, TURN_ON, type Undo, useAccess } from "../../lib/remote.ts";
 
 const act = (row: ProcessRow, action: ProcessActionKind): Command => ({
   _tag: "Processes",
   actions: [{ target: { pid: row.pid, startTimeMs: row.startTimeMs }, action }],
 });
-
-/**
- * A process row's usage, its CPU as a share of the whole Mac's `cores`, split so the metric the list is sorted by
- * comes last and sits on the right edge: by CPU "1.2 GB" then "4% CPU", by memory "4% CPU" then "1.2 GB".
- */
-export const usage = (row: ProcessRow, cores: number, sortBy: "cpu" | "memory"): { readonly other: string; readonly sorted: string } => {
-  const memory = bytes(row.memoryBytes);
-  const cpu = `${formatCpuShare(row.cpuPercent, cores)} CPU`;
-  const size = `${memory.value} ${memory.unit}`;
-  return sortBy === "cpu" ? { other: size, sorted: cpu } : { other: cpu, sorted: size };
-};
 
 /**
  * The process this phone last kept the Mac awake for, with its name: the Mac's keep-awake state names a process
@@ -114,15 +102,14 @@ const WATCH_ONLY = "This phone can only watch. Turn on control for it in Vitals 
 /** Why an emulator's sheet has no Stop, when the phone can act but not end things. */
 const STOP_OFF = `Stopping emulators is off for this phone. ${TURN_ON}`;
 
-type Run = (command: Command, done: string, undo?: { readonly command: Command; readonly done: string }) => void;
+type Run = (command: Command, done: string, undo?: Undo) => void;
 
 /**
- * Sends a reversible order and confirms it only once the Mac reports it done, with Undo, which confirms the same way.
- * A refusal or failure is shown by `Remote.run`; an order still pending or running says nothing yet.
+ * Sends a reversible order and confirms it only once the Mac reports it done, with Undo, which confirms the same way
+ * and can itself be undone. A refusal or failure is already shown by `send`.
  */
-const reversible = async (remote: Remote, command: Command, done: string, undo: { readonly command: Command; readonly done: string }): Promise<boolean> => {
-  const receipt = await remote.run(command);
-  if (receipt?.status !== "done") return false;
+const reversible = async (remote: Remote, command: Command, done: string, undo: Undo): Promise<boolean> => {
+  if (!(await send(remote, command, null))) return false;
   toast.show(done, { action: "Undo", onAction: () => void reversible(remote, undo.command, undo.done, { command, done }) });
   return true;
 };
@@ -221,8 +208,9 @@ export function processSheet(row: ProcessRow, emulator: Emulator | null, started
                 const target = { pid: row.pid, startTimeMs: row.startTimeMs };
                 // Undo puts back whatever kept the Mac awake before this, not simply sleep.
                 const before = remote.events.keepAwake.get();
+                const beforeFor = awakeFor.get();
                 sheet.close();
-                void send(remote, { _tag: "KeepAwake", until: null, display: false, whileProcess: target }, `Keeping your Mac awake until ${row.name} quits`, restoreAwake(before)).then((ok) => {
+                void send(remote, { _tag: "KeepAwake", until: null, display: false, whileProcess: target }, `Keeping your Mac awake until ${row.name} quits`, { ...restoreAwake(before), landed: () => awakeFor.set(beforeFor) }).then((ok) => {
                   if (ok) awakeFor.set({ ...target, name: row.name });
                 });
               }}

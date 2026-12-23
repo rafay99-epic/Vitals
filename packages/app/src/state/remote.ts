@@ -253,12 +253,18 @@ export class Remote {
     return null;
   }
 
-  /** Cancels a pending order. Resolves true once the Mac confirms; a failure is shown and resolves false. */
-  async cancel(receipt: CommandReceipt): Promise<boolean> {
+  /**
+   * Cancels a pending order. Resolves the Mac's receipt, whose status says whether the cancel landed: an order that
+   * already ran answers with how it ended. A failure is shown and resolves null.
+   */
+  async cancel(receipt: CommandReceipt): Promise<CommandReceipt | null> {
     const result = await this.connection.call((client) => client["command.cancel"]({ commandId: receipt.id }));
-    if (result.ok) this.events.receipt(result.value);
-    else this.show(result.error.message, "bad");
-    return result.ok;
+    if (!result.ok) {
+      this.show(result.error.message, "bad");
+      return null;
+    }
+    this.events.receipt(result.value);
+    return result.value;
   }
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;

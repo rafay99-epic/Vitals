@@ -126,8 +126,8 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
   const orders = usePending();
   /**
    * Puts processes back and resolves how many didn't go: through the calm for its own (`wholeCalm`: one undo for
-   * everything Calm it down did, named or not), by plain order for the rest (only a `done` receipt counts). Failures
-   * the Mac reports are shown by `Remote.run`.
+   * everything Calm it down did, named or not), by plain order for the rest, each once its receipt settles. Failures
+   * the Mac reports are already shown.
    */
   const putBack = (entries: ReadonlyArray<Bunch>, wholeCalm: boolean): Promise<{ readonly failed: number; readonly of: number }> => {
     const calmed = entries.filter((entry) => entry.calmed).flatMap((entry) => entry.members);
@@ -135,9 +135,9 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
     const byHand = entries
       .filter((entry) => !entry.calmed)
       .flatMap((entry) => forAll(entry.members, BACK[entry.action].order))
-      .map((command) => remote.run(command).then((receipt) => (receipt?.status === "done" ? 0 : command.actions.length)));
+      .map((command) => send(remote, command, null).then((ok) => (ok ? 0 : command.actions.length)));
     const of = entries.reduce((sum, entry) => sum + entry.members.length, 0);
-    return Promise.all([...calm, ...byHand]).then((failed) => ({ failed: failed.reduce((sum, count) => sum + count, 0), of }));
+    return Promise.all([...calm, ...byHand]).then((failed) => ({ failed: Math.min(failed.reduce((sum, count) => sum + count, 0), of), of }));
   };
   // What didn't go back is said once, last, in the error tone, so it replaces the Mac's own errors, with Try again
   // (`again`). `name` names it when it is one program; a part of several says how many. The row stays as it was.

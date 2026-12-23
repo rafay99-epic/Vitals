@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 import { useRemote } from "../../connection/useRemote.ts";
 import type { ChartStackParams } from "../../navigation/types.ts";
-import { memoryOf, useConnection, useSignal } from "../../state/useVitals.ts";
+import { memoryOf, useConnection, useLatest, useSignal } from "../../state/useVitals.ts";
 import { CHANNEL_DETAILS } from "./ChannelDetails.tsx";
 import { CHANNELS, isChannel, titleOf } from "./channels.ts";
 import { History } from "./History.tsx";
@@ -19,6 +19,7 @@ function ChannelBody({ channel }: { readonly channel: Channel }) {
   const remote = useRemote();
   const spec = channels[channel];
   const def = CHANNELS[channel];
+  const context = useLatest(def.context);
   const signal = useSignal();
   const memoryMax = useConnection(memoryOf);
   const Details = CHANNEL_DETAILS[channel];
@@ -28,7 +29,7 @@ function ChannelBody({ channel }: { readonly channel: Channel }) {
         <Serif size="state" italic tone={channel} accessibilityRole="header">
           {titleOf(channel)}
         </Serif>
-        <Mono className="mt-1">{`${spec.label} · ${def.context(null)}`}</Mono>
+        <Mono className="mt-1">{`${spec.label} · ${context}`}</Mono>
       </View>
       <View className="flex-row items-baseline gap-4 px-[22px] pb-2">
         <Serif size="xl2" tone={signal ? channel : "mute"}>

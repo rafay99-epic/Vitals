@@ -67,7 +67,7 @@ export const toast = {
   },
 };
 
-/** A plain confirmation that arrived while an Undo or error was up. */
+/** A plain confirmation that arrived while an Undo or error was up. Another Undo or error drops it: by then it is old news. */
 let queued: Message | null = null;
 
 /** Replaces the toast on screen. One that leaves without its action pressed gets its `onExpire`. */
@@ -83,6 +83,7 @@ const leave = (next: Message | null, acted = false): void => {
 };
 
 const present = (message: Message): void => {
+  if (weighty(message)) queued = null;
   leave(message);
   const hold = weighty(message) ? LONG_HOLD_MS : HOLD_MS;
   const schedule = (ms: number) => {

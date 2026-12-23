@@ -2,7 +2,7 @@ import type { AlertRuleKind, HistorySeries, LiveSample, Topic } from "@vitals/co
 import { formatBytes, formatCelsius, formatPercent, formatRate, formatRpm, formatWatts, groupDigits } from "@vitals/shared";
 import { type Channel, type ChannelState, channels } from "@vitals/ui";
 
-import type { SeriesKey } from "../../state/live.ts";
+import { fastestRpm, type SeriesKey } from "../../state/live.ts";
 import { bytes, fanLoad, fixed, type Reading } from "../../state/vitals.ts";
 
 export const LIVE_TOPICS: ReadonlyArray<Topic> = ["cpu", "gpu", "thermal", "fans", "memory", "battery", "power", "network", "disk"];
@@ -70,12 +70,6 @@ export interface ChannelDef {
 const rate = (value: number | null | undefined): Reading => {
   const parts = bytes(value, 1, "fixed");
   return { value: parts.value, unit: parts.unit === "" ? "" : `${parts.unit}/s` };
-};
-
-/** The fastest fan: what the Fans reading shows when the Mac has several. */
-const fastestRpm = (sample: LiveSample | null): number | null => {
-  const fans = sample?.fans ?? [];
-  return fans.length === 0 ? null : Math.max(...fans.map((fan) => fan.rpm));
 };
 
 const percent = (value: number | null | undefined): Reading => ({ value: fixed(value), unit: value === null || value === undefined ? "" : "%" });

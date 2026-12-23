@@ -8,14 +8,16 @@ import { sheet, SheetActions, SheetCancel, SheetTitle } from "../../kit/sheet.ts
 import { Txt } from "../../kit/Text.tsx";
 import { toast } from "../../kit/toast.tsx";
 import { ALERT_TITLE, MEMORY_TIGHT, useAccess } from "../../lib/remote.ts";
+import { HEAT, PRESSURE } from "../../lib/words.ts";
 import { Reach } from "../../Reach.tsx";
 import { GROUP } from "../alerts/groups.ts";
-import { type Edit, useGuard } from "../alerts/guard.ts";
+import { type Edit, type Guard, useGuard } from "../alerts/guard.ts";
 
 /** A setting's preset values and how each reads. A value the Mac holds that isn't a preset is shown as it is, never rounded to one. */
 type Scale = { readonly values: ReadonlyArray<number>; readonly label: (value: number) => string };
 
-const named = (names: Readonly<Record<number, string>>) => (value: number): string => names[value] ?? `Level ${String(value)}`;
+/** A level's name. One set between two levels fires at the higher, so it reads as that one. */
+const named = (names: Readonly<Record<number, string>>) => (value: number): string => names[Math.ceil(value)] ?? `Level ${String(value)}`;
 const orMore = (value: number): string => `${String(value)} or more`;
 
 const plural = (count: number, unit: string): string => `${String(count)} ${unit}${count === 1 ? "" : "s"}`;
@@ -26,8 +28,8 @@ const duration = (seconds: number): string => {
   return plural(seconds, "second");
 };
 
-const memoryLevel = named({ 1: "Tight", 2: "Full" });
-const heatLevel = named({ 1: "Warm", 2: "Hot", 3: "Too hot" });
+const memoryLevel = named({ 1: PRESSURE.warning.word, 2: PRESSURE.critical.word });
+const heatLevel = named({ 1: HEAT.fair.word, 2: HEAT.serious.word, 3: HEAT.critical.word });
 
 /** Per rule: the sheet's question, its presets, and `watches`, what the rule watches for at a limit ("When 8 or more AI agents run"). */
 const LIMITS: Record<GuardRuleKind, { readonly question: string; readonly scale: Scale; readonly watches: (value: number) => string }> = {
@@ -62,14 +64,15 @@ const withRule = (kind: GuardRuleKind, change: Partial<GuardRule>): Edit => (set
 
 /**
  * Turns a rule on or off (its switch is labelled with its name, its summary under it) and picks its limit and how long
- * it has to last. Saves on each tap; the sheet stays so all can be set.
+ * it has to last. Saves on each tap; the sheet stays so all can be set, and
+ * goes back to what the Mac holds when a change didn't save.
  */
-const ruleSheet = (kind: GuardRuleKind, update: (edit: Edit) => void, initial: GuardRule) =>
+const ruleSheet = (kind: GuardRuleKind, update: Guard["update"], initial: GuardRule) =>
   function RuleSheet() {
     const [rule, setRule] = useState(initial);
     const pick = (change: Partial<GuardRule>) => {
       setRule((current) => ({ ...current, ...change }));
-      update(withRule(kind, change));
+      update(withRule(kind, change), (held) => setRule((current) => held.rules.find((entry) => entry.kind === kind) ?? current));
     };
     return (
       <>
@@ -93,7 +96,7 @@ const ruleSheet = (kind: GuardRuleKind, update: (edit: Edit) => void, initial: G
     );
   };
 
-const remindSheet = (update: (edit: Edit) => void, current: number) =>
+const remindSheet = (update: Guard["update"], current: number) =>
   function RemindSheet() {
     return (
       <>

@@ -12,7 +12,7 @@ import { Empty, List, Note, Row, Screen, Section, Waiting } from "../../kit/part
 import { sheet, SheetCancel, SheetTitle } from "../../kit/sheet.tsx";
 import { useTheme } from "../../kit/theme.ts";
 import { toast } from "../../kit/toast.tsx";
-import { QUIT_OFF, useAccess, useCores } from "../../lib/remote.ts";
+import { QUIT_OFF, send, useAccess, useCores } from "../../lib/remote.ts";
 import { Reach } from "../../Reach.tsx";
 import { QuitAnApp } from "./AlertsScreen.tsx";
 import { forAll, GROUP, isGroup, stateTags, usage, usageLine } from "./groups.ts";
@@ -62,8 +62,8 @@ type Ending = { readonly name: string; readonly label: string; readonly action: 
 /** How long a quit gets to close its processes before the list is read for what is left. */
 const SETTLE_MS = 3000;
 
-/** The Mac took the order and tried it, even if some processes refused. Rejected or cancelled orders touched nothing. */
-const tried = (receipt: CommandReceipt | null): receipt is CommandReceipt => receipt !== null && receipt.status !== "rejected" && receipt.status !== "cancelled";
+/** The Mac took the order. One it failed, rejected or cancelled was never "sent"; `Remote.run` shows why. */
+const tried = (receipt: CommandReceipt | null): receipt is CommandReceipt => receipt !== null && receipt.status !== "failed" && receipt.status !== "rejected" && receipt.status !== "cancelled";
 
 /** The reversible orders a program's sheet sends: pause and slow down, and the two that put them back. */
 type Calm = "pause" | "resume" | "throttle" | "unthrottle";
@@ -169,13 +169,13 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
     });
   };
   /**
-   * Sends one order to `targets` and resolves how many processes the Mac says it did: only commands whose receipt is
-   * `done` count. The program's row shows busy until it settles; failures the Mac reports are shown by `Remote.run`.
+   * Sends one order to `targets` and resolves how many processes the Mac did, once each command's receipt settles
+   * (`send`). The program's row shows busy until then; failures the Mac reports are already shown.
    */
   const order = (name: string, targets: ReadonlyArray<ProcessRef>, action: Calm): Promise<number> => {
     const id = ++nextOrder.current;
     setOrders((last) => [...last, { id, name }]);
-    return Promise.all(forAll(targets, action).map((command) => remote.run(command).then((receipt) => (receipt?.status === "done" ? command.actions.length : 0))))
+    return Promise.all(forAll(targets, action).map((command) => send(remote, command, null).then((ok) => (ok ? command.actions.length : 0))))
       .then((counts) => counts.reduce((sum, count) => sum + count, 0))
       .finally(() => setOrders((last) => last.filter((entry) => entry.id !== id)));
   };

@@ -50,6 +50,8 @@ const LANDED: ReadonlySet<string> = new Set(["done", "running", "pending"]);
 export interface Undo {
   readonly command: Command;
   readonly done: string;
+  /** Runs once the undo landed, for what the phone keeps beside the Mac's own state. */
+  readonly landed?: () => void;
 }
 
 /** Statuses that end an order without it happening. */
@@ -96,7 +98,7 @@ export const send = async (remote: Remote, command: Command, done: string | null
   if (receipt === null || !LANDED.has(receipt.status)) return false;
   if (!(await settled(remote, receipt))) return false;
   if (done !== null) {
-    toast.show(done, undo === undefined ? {} : { action: "Undo", onAction: () => void send(remote, undo.command, undo.done) });
+    toast.show(done, undo === undefined ? {} : { action: "Undo", onAction: () => void send(remote, undo.command, undo.done).then((ok) => (ok ? undo.landed?.() : undefined)) });
   }
   return true;
 };
@@ -104,12 +106,12 @@ export const send = async (remote: Remote, command: Command, done: string | null
 /** Plain-language names for alert rules, shared with the notification shade. `alertTitle` names one open alert. */
 export { ALERT_TITLE, alertTitle, MEMORY_TIGHT } from "@vitals/app/notifications/titles.ts";
 
-/** Plain-language names for one process of a group; the group names themselves live in tabs/alerts/groups.ts. */
 /** Where a phone turns on what its Mac has turned off for it; every "off for this phone" note ends with it. */
 export const TURN_ON = "Turn it on in Vitals on your Mac, under Remote.";
 /** Why a sheet has no Quit or Force quit: the phone lacks the destructive scope. One sentence everywhere. */
 export const QUIT_OFF = `Quitting is off for this phone. ${TURN_ON}`;
 
+/** Plain-language names for one process of a group; the group names themselves live in tabs/alerts/groups.ts. */
 export const GROUP_NAME: Record<ProcessGroupId, string> = {
   agents: "AI agent",
   emulators: "Emulator",

@@ -240,13 +240,13 @@ const alertBadge = (alerts: ReadonlyArray<Alert>): Pick<NativeBottomTabNavigatio
 const AWAY_AFTER = 4;
 const AWAY_MS = 60_000;
 
-/** Failed tries in a row while reconnecting; 0 while connected or on a first try. Removed or out of step never comes back by itself, so it counts as away at once. */
+/** Failed tries in a row while reconnecting; 0 while connected or on a first try. Removed or out of step never comes back by itself: no try will do. */
 const failedTries = (state: ConnectionState): number => {
   switch (state._tag) {
     case "Backoff": return state.attempt;
     case "Connecting": return state.attempt - 1;
     case "Revoked":
-    case "Incompatible": return AWAY_AFTER;
+    case "Incompatible": return Number.POSITIVE_INFINITY;
     default: return 0;
   }
 };
@@ -265,7 +265,8 @@ const useAway = (): boolean => {
     const timer = setTimeout(() => setStale(at), Math.max(0, at + AWAY_MS - Date.now()));
     return () => clearTimeout(timer);
   }, [trying, at]);
-  return trying && (at === null || stale === at);
+  // A link that is gone for good doesn't wait out the minute.
+  return trying && (failed === Number.POSITIVE_INFINITY || at === null || stale === at);
 };
 
 function ShellTabs() {
@@ -294,15 +295,8 @@ function BehindSheet({ children, fill = false }: { readonly children: ReactNode;
   );
 }
 
-/**
- * Settings, Connection over Settings, once the tabs are up: where the paired page's Set up away from home lands.
- * `done` runs once it opened; the returned function stops a wait that hasn't.
- */
-const openConnection = (done: () => void): (() => void) => {
-  const go = () => {
-    navigationRef.navigate("SettingsTab", { screen: "Connection", initial: false });
-    done();
-  };
+/** Runs `go` once the tabs are up, at once when they already are. The returned function stops a wait that hasn't ended. */
+const whenTabsReady = (go: () => void): (() => void) => {
   if (navigationRef.isReady()) {
     go();
     return () => {};
@@ -314,12 +308,31 @@ const openConnection = (done: () => void): (() => void) => {
   return stop;
 };
 
+/** Settings, Connection over Settings: where the paired page's Set up away from home lands. `done` runs once it opened. */
+const openConnection = (done: () => void): (() => void) =>
+  whenTabsReady(() => {
+    navigationRef.navigate("SettingsTab", { screen: "Connection", initial: false });
+    done();
+  });
+
+/** Alert taps open Alerts, including the tap that launched the app, which arrives before the tabs are up. */
+const followAlertTaps = (): (() => void) => {
+  let stopWait = () => {};
+  const stopTaps = onAlertOpen(() => {
+    stopWait = whenTabsReady(openAlerts);
+  });
+  return () => {
+    stopTaps();
+    stopWait();
+  };
+};
+
 /** The tabs and everything that lives over them. `opening` names a screen to show first, once; `onOpened` clears it. */
 function Shell({ opening, onOpened }: { readonly opening: "connection" | null; readonly onOpened: () => void }) {
   useRemoteToasts();
   useLiveSnapshot();
   useBrowseCache();
-  useEffect(() => onAlertOpen(openAlerts), []);
+  useEffect(followAlertTaps, []);
   useEffect(() => {
     if (opening === null) return;
     return openConnection(onOpened);

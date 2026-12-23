@@ -201,13 +201,15 @@ export function Row({
   const on = pending ? asked.value : reported;
   const revert = useEffectEvent(() => {
     setAsked(null);
-    if (trailing.kind === "switch") trailing.onRevert?.();
+    // Flipped there and back: the Mac already reports what was asked last, so nothing went missing.
+    if (trailing.kind === "switch" && asked?.value !== reported) trailing.onRevert?.();
   });
   useEffect(() => {
-    if (!pending) return;
+    // Each new ask starts the 5 s over.
+    if (asked === null || asked.from !== reported) return;
     const timer = setTimeout(revert, 5000);
     return () => clearTimeout(timer);
-  }, [pending]);
+  }, [asked, reported]);
   const ask = (next: boolean) => {
     if (trailing.kind !== "switch") return;
     haptics.light();
@@ -215,7 +217,8 @@ export function Row({
     setAsked(asking);
     const sent = trailing.onChange(next);
     // A refused order snaps back now, with no second message; only a landed one waits for the Mac's report.
-    if (sent instanceof Promise) void sent.then((ok) => (ok ? undefined : setAsked((now) => (now === asking ? null : now))));
+    const refused = () => setAsked((now) => (now === asking ? null : now));
+    if (sent instanceof Promise) void sent.then((ok) => (ok ? undefined : refused()), refused);
   };
   // A disabled row greys its icon, title and controls but keeps its detail readable: the detail says why.
   const main = (
@@ -229,9 +232,8 @@ export function Row({
         <Txt tone={disabled ? "text3" : titleTone} lines={fileName ? 1 : 2} middle={fileName}>{title}</Txt>
         {detail === undefined ? null : <Txt variant="footnote" tone={detailTone} lines={detailFileName ? 1 : 2} middle={detailFileName}>{detail}</Txt>}
       </View>
-      {busy ? <ActivityIndicator size="small" color={theme.text3} /> : null}
-      {busy ? null : trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
-      {trailing.kind === "more" ? <Icon name="dotsThree" size={MORE_SIZE} color={disabled ? theme.textDisabled : theme.text2} /> : null}
+      {!busy && trailing.kind === "chevron" ? <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} /> : null}
+      {!busy && trailing.kind === "more" ? <Icon name="dotsThree" size={MORE_SIZE} color={disabled ? theme.textDisabled : theme.text2} /> : null}
       {trailing.kind === "value" ? (
         trailing.lead === undefined ? (
           <Txt variant={trailing.small === true ? "footnote" : "body"} tone={trailing.tone ?? "text3"} tabular lines={1} style={styles.trailingValue}>{trailing.text}</Txt>
@@ -243,8 +245,10 @@ export function Row({
         )
       ) : null}
       {/* Kept while disabled, greyed, so a dimmed row's value stays in line with its neighbours. */}
-      {trailing.kind === "value" && onPress !== undefined ? (trailing.more === true ? <Icon name="dotsThree" size={MORE_SIZE} color={disabled ? theme.textDisabled : theme.text2} /> : <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} />) : null}
+      {!busy && trailing.kind === "value" && onPress !== undefined ? (trailing.more === true ? <Icon name="dotsThree" size={MORE_SIZE} color={disabled ? theme.textDisabled : theme.text2} /> : <Icon name="caretRight" size={16} color={disabled ? theme.textDisabled : theme.text3} />) : null}
       {trailing.kind === "custom" ? <View style={{ opacity: disabled ? 0.4 : 1 }}>{trailing.node}</View> : null}
+      {/* As wide as the dots it stands in for, so a value beside it stays put. */}
+      {busy ? <ActivityIndicator size="small" color={theme.text3} style={{ width: MORE_SIZE }} /> : null}
     </>
   );
   // The switch sits beside the press target, never inside it, so it stays its own control for touch and screen readers.
@@ -827,6 +831,7 @@ export function TextField({ value, onChangeText, placeholder, label, multiline =
       // A subtle wash keeps selected text readable (full brand under white text was 1.6:1); a turned-down value selects in red.
       selectionColor={invalid ? theme.errorSubtle : theme.brandSubtle}
       cursorColor={theme.brandText}
+      maxFontSizeMultiplier={2}
       onSubmitEditing={onSubmit}
       accessibilityHint={error ?? undefined}
       style={{ ...fieldEdge(theme, focused, invalid), color: theme.text, backgroundColor: theme.surface2, borderRadius: multiline ? radius.m : radius.full, paddingHorizontal: multiline ? 12 : 16, paddingVertical: 10, fontSize: BODY_SIZE, minHeight: multiline ? 96 : 48, maxHeight: 180, textAlignVertical: multiline ? "top" : "center" }}

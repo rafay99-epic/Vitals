@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { clipAge, formatAmount, metaLine, timeLeft } from "../src/features/clips/format.ts";
+import { clipAge, formatAmount, inlineAge, metaLine, timeLeft } from "../src/features/clips/format.ts";
 import { alertTitle } from "../src/notifications/titles.ts";
-import { sizedAgo } from "../src/state/disk.ts";
 
 const MINUTE = 60_000;
 const noon = new Date(2026, 11, 20, 12, 0).getTime();
@@ -34,6 +33,8 @@ describe("formatAmount", () => {
     expect(formatAmount(342.4 * MB, 400 * MB)).toBe("342 of 400 MB · 85%");
     expect(formatAmount(0, 400 * MB, false)).toBe("0 of 400 MB");
     expect(formatAmount(400 * MB, 400 * MB)).toBe("400 of 400 MB · 100%");
+    // A total that rounds to 100 reads whole on both sides.
+    expect(formatAmount(99.97 * MB, 99.97 * MB, false)).toBe("100 of 100 MB");
   });
   test("plain bytes have no decimals, and an unknown total shows just what's done", () => {
     expect(formatAmount(300, 800)).toBe("300 of 800 B · 37%");
@@ -41,11 +42,11 @@ describe("formatAmount", () => {
   });
 });
 
-describe("sizedAgo", () => {
+describe("inlineAge", () => {
   test("fits after Sized in a sentence", () => {
-    expect(`Sized ${sizedAgo(noon - 10_000, noon)}`).toBe("Sized just now");
-    expect(`Sized ${sizedAgo(noon - 5 * MINUTE, noon)}`).toBe("Sized 5 min ago");
-    expect(`Sized ${sizedAgo(noon - 24 * 60 * MINUTE, noon)}`).toBe("Sized yesterday");
+    expect(`Sized ${inlineAge(noon - 10_000, noon)}`).toBe("Sized just now");
+    expect(`Sized ${inlineAge(noon - 5 * MINUTE, noon)}`).toBe("Sized 5 min ago");
+    expect(`Sized ${inlineAge(noon - 24 * 60 * MINUTE, noon)}`).toBe("Sized yesterday");
   });
 });
 
@@ -61,6 +62,7 @@ describe("timeLeft", () => {
     expect(timeLeft(steady(1_000_000, 2), 125_000_000, noon + 2000)).toBeNull();
     expect(timeLeft(steady(1_000_000, 5), 125_000_000, end + 4000)).toBeNull();
     expect(timeLeft(steady(0, 5), 125_000_000, end)).toBeNull();
+    expect(timeLeft(steady(1_000_000, 5), 5_000_000, end)).toBeNull();
   });
 
   test("nothing while the rate swings", () => {

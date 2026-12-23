@@ -7,7 +7,7 @@ import { type Line, PALETTE, XtermScreen } from "@vitals/app/state/xtermScreen.t
 import { type TerminalId, type TerminalInfo, type TerminalSize, TERMINAL_LIMITS } from "@vitals/contracts";
 import * as Clipboard from "expo-clipboard";
 import * as SecureStore from "expo-secure-store";
-import { type ComponentRef, memo, type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type ComponentRef, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Keyboard, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -401,9 +401,12 @@ export function TerminalScreen({ navigation }: Props) {
     ]);
 
   // The header's + calls the latest `start` without setting the header again on every render.
-  const startFromHeader = useEffectEvent(start);
+  const latestStart = useRef(start);
   useEffect(() => {
-    navigation.setOptions(newTerminalButton(open && sessions.length > 0, starting, startFromHeader));
+    latestStart.current = start;
+  });
+  useEffect(() => {
+    navigation.setOptions(newTerminalButton(open && sessions.length > 0, starting, () => latestStart.current()));
   }, [navigation, open, sessions.length, starting]);
 
   if (hello !== null && !supported) {

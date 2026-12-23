@@ -1,5 +1,5 @@
 import type { HistoryBucket, HistorySeries } from "@vitals/contracts";
-import { type Channel, EmptyState, HistoryChart, Mono, type Option, Segmented } from "@vitals/ui";
+import { Button, type Channel, EmptyState, HistoryChart, Mono, type Option, Segmented } from "@vitals/ui";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
@@ -74,21 +74,21 @@ export const useHistory = (channel: Channel, range: Range): { readonly status: S
 
 export function History({ channel }: { readonly channel: Channel }) {
   const [range, setRange] = useState<Range>("1h");
-  const { status } = useHistory(channel, range);
+  const { status, retry } = useHistory(channel, range);
 
   return (
     <View className="pt-4">
       <Segmented options={RANGE_OPTIONS} value={range} onChange={setRange} />
-      <HistoryBody channel={channel} status={status} range={range} />
+      <HistoryBody channel={channel} status={status} range={range} onRetry={retry} />
     </View>
   );
 }
 
-function HistoryBody({ channel, status, range }: { readonly channel: Channel; readonly status: Status; readonly range: Range }) {
+function HistoryBody({ channel, status, range, onRetry }: { readonly channel: Channel; readonly status: Status; readonly range: Range; readonly onRetry: () => void }) {
   const def = CHANNELS[channel];
   if (status._tag === "loading") return <Mono className="px-[22px] py-10">Loading history</Mono>;
   if (status._tag === "offline") return <EmptyState title="No signal." detail="History comes back with the Mac." />;
-  if (status._tag === "failed") return <EmptyState title="History unavailable." detail={status.message} />;
+  if (status._tag === "failed") return <EmptyState title="History unavailable." detail={status.message}><Button label="Try again" variant="line" small onPress={onRetry} /></EmptyState>;
   if (status.data.buckets.length === 0) return <EmptyState title="Nothing logged yet." detail="Vitals on the Mac records history while it runs." />;
   return (
     <View className="px-[22px] pt-4">

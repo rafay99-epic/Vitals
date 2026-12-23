@@ -11,7 +11,8 @@ export type Edit = (settings: GuardSettings) => GuardSettings;
 export type Guard = {
   readonly state: GuardState | null;
   readonly fresh: boolean;
-  readonly update: (edit: Edit) => void;
+  /** Saves an edit. `onRefused` gets the settings the Mac still holds when it didn't save. */
+  readonly update: (edit: Edit, onRefused?: (held: GuardSettings) => void) => void;
   /** Watches again from scratch. Resolves on the next snapshot, or after a few seconds without one. */
   readonly retry: () => Promise<void>;
   /** Counts retries, so a waiting line can start over with each one. */
@@ -79,26 +80,31 @@ export const useGuard = (): Guard => {
       if (unwatch.current !== null) watch();
     });
 
-  const revert = () => setWatched((current) => (current === null || confirmed.current === null ? current : { ...current, settings: confirmed.current }));
-  const save = async (edit: Edit) => {
+  const revert = (onRefused?: (held: GuardSettings) => void) => {
+    const held = confirmed.current;
+    if (held === null) return;
+    setWatched((current) => (current === null ? current : { ...current, settings: held }));
+    onRefused?.(held);
+  };
+  const save = async (edit: Edit, onRefused?: (held: GuardSettings) => void) => {
     const base = confirmed.current;
     if (base === null) return;
     const result = await remote.connection.call((client) => client["guard.update"](edit(base)));
     if (!result.ok) {
       toast.show(result.error.message, { tone: "bad" });
-      revert();
+      revert(onRefused);
       return;
     }
     confirmed.current = result.value;
     setWatched((current) => (current === null ? current : { ...current, settings: result.value }));
   };
-  const update = (edit: Edit) => {
+  const update = (edit: Edit, onRefused?: (held: GuardSettings) => void) => {
     setWatched((current) => (current === null ? current : { ...current, settings: edit(current.settings) }));
     queue.current = (queue.current ?? Promise.resolve())
-      .then(() => save(edit))
+      .then(() => save(edit, onRefused))
       .catch(() => {
         toast.show("That change didn't save. Try again.", { tone: "bad" });
-        revert();
+        revert(onRefused);
       });
   };
 
@@ -119,8 +125,8 @@ export const usePending = (): Pending => {
     if (running.current.has(key)) return;
     running.current.add(key);
     setPending(new Set(running.current));
-    // A failed order is already reported by `Remote.run`; here it only ends the wait.
-    void work().catch(() => undefined).finally(() => {
+    // An order the Mac refused is already shown by `Remote.run`; this is one that never got an answer at all.
+    void work().catch(() => toast.show("That didn't work. Try again.", { tone: "bad" })).finally(() => {
       running.current.delete(key);
       setPending(new Set(running.current));
     });

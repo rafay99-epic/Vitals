@@ -86,7 +86,7 @@ export const formatAmount = (done: number, total: number, percent = true): strin
   const exponent = EXPONENT[whole.unit];
   const unit = 1024 ** exponent;
   const part = Math.max(0, Math.min(done, total));
-  const amount = `${(part / unit).toFixed(exponent === 0 || total / unit >= 100 ? 0 : 1)} of ${whole.value} ${whole.unit}`;
+  const amount = `${(part / unit).toFixed(exponent === 0 || Number((total / unit).toFixed(1)) >= 100 ? 0 : 1)} of ${whole.value} ${whole.unit}`;
   return percent ? `${amount} · ${String(Math.floor((part / total) * 100))}%` : amount;
 };
 
@@ -107,12 +107,12 @@ const rateBetween = (from: Sample, to: Sample): number | null => (to.at > from.a
 
 /**
  * "about 2 min left", from a transfer's own samples over about the last 5 s, oldest first. Null until that rate is
- * steady: fewer than 4 samples or under 4 s of them, the newest over 3 s old at `now`, nothing moved, or one half of
+ * steady: fewer than 4 samples or under 4 s of them, the newest over 3 s old at `now`, nothing moved or nothing left, or one half of
  * the span moving at under half the speed of the other.
  */
 export const timeLeft = (samples: ReadonlyArray<Sample>, total: number, now: number): string | null => {
   const last = samples.at(-1);
-  if (last === undefined || now - last.at > STALE_MS || total <= 0) return null;
+  if (last === undefined || now - last.at > STALE_MS || last.done >= total) return null;
   const recent = samples.filter((sample) => last.at - sample.at <= RATE_SPAN_MS);
   const first = recent[0];
   const middle = recent[Math.floor(recent.length / 2)];
@@ -120,7 +120,7 @@ export const timeLeft = (samples: ReadonlyArray<Sample>, total: number, now: num
   const early = rateBetween(first, middle);
   const late = rateBetween(middle, last);
   if (early === null || late === null || early <= 0 || late <= 0 || Math.min(early, late) / Math.max(early, late) < 0.5) return null;
-  const seconds = Math.max(0, total - last.done) / ((last.done - first.done) / (last.at - first.at)) / 1000;
+  const seconds = (total - last.done) / ((last.done - first.done) / (last.at - first.at)) / 1000;
   if (seconds < 60) return "under a minute left";
   const minutes = Math.round(seconds / 60);
   return minutes < 90 ? `about ${String(minutes)} min left` : `about ${String(Math.round(minutes / 60))} h left`;

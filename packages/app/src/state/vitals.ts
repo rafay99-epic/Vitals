@@ -88,7 +88,7 @@ export const linkOf = (state: ConnectionState, baseUrl: string | null = null): L
     }
     case "Connecting":
       return { label: "Connecting", tone: "quiet" };
-    // The same words as the phone's reach notice: still trying, then away after a few tries.
+    // The words of the phone's reach notice, which also waits for a minute without a reading before it says away.
     case "Backoff":
       return state.attempt >= 4 ? { label: "Away", tone: "quiet" } : { label: "Can't reach", tone: "warn" };
     case "Suspended":

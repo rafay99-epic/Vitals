@@ -11,7 +11,7 @@ export const PRESSURE: Record<MemoryPressure, Word> = {
   critical: { word: "Full", tone: "error" },
 };
 
-/** How hot the Mac runs, in the same words on the Temperature screen and in Alerts. */
+/** How hot the Mac runs, in the same words on the Temperature screen, in Alerts and in alert rules. */
 export const HEAT: Record<ThermalState, Word> = {
   nominal: { word: "Cool", tone: "text" },
   fair: { word: "Warm", tone: "text" },

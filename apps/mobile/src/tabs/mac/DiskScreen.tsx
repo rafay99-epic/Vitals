@@ -3,7 +3,8 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useRemote } from "@vitals/app/connection/useRemote.ts";
 import { CHANNELS } from "@vitals/app/features/chart/channels.ts";
 import { useLiveTopics } from "@vitals/app/features/chart/hooks.ts";
-import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, sizedAgo, sizeText } from "@vitals/app/state/disk.ts";
+import { inlineAge } from "@vitals/app/features/clips/format.ts";
+import { biggestOf, DISK_LABELS, diskDetail, diskRows, meterOf, needsSizing, opensBreakdown, PRIVACY_HELP, type SavedDisk, sizeText } from "@vitals/app/state/disk.ts";
 import { useStore } from "@vitals/app/state/useStore.ts";
 import { useFreshness, useLastReading, useNow, useSignal } from "@vitals/app/state/useVitals.ts";
 import { bytes, type Reading } from "@vitals/app/state/vitals.ts";
@@ -149,7 +150,7 @@ const sizedLine = (report: DiskReport | null, signal: boolean, reachable: boolea
   if (report === null) return "Loading folder sizes";
   if (report.sizing !== null) return "Sizing your folders";
   if (report.sizedAt === null) return "Folder sizes show here after the first sizing";
-  return `Sized ${sizedAgo(report.sizedAt, now)}`;
+  return `Sized ${inlineAge(report.sizedAt, now)}`;
 };
 
 type Props = NativeStackScreenProps<MacStackParams, "Disk">;
@@ -252,7 +253,7 @@ export function DiskCategoryScreen({ navigation, route }: CategoryProps) {
   const sizedAt = saved?.report.sizedAt ?? null;
   const tone = reachable ? "text" : "textStale";
   const biggest = biggestOf(category.items.map((item) => item.bytes));
-  const when = sizedAt === null ? "" : reachable ? ` · sized ${sizedAgo(sizedAt, now)}` : ` · from ${formatClock(sizedAt)}`;
+  const when = sizedAt === null ? "" : reachable ? ` · sized ${inlineAge(sizedAt, now)}` : ` · from ${formatClock(sizedAt)}`;
   const note = NOTES[category.id];
   const categoryParts = bytes(category.bytes, 0);
   return (
