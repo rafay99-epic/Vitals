@@ -125,26 +125,26 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
   // Each Resume, Normal priority and the button for all shows busy while its order is on the way and can't be sent twice.
   const orders = usePending();
   /**
-   * Puts processes back and resolves how many didn't go: through the calm for its own (`wholeCalm`: one undo for
+   * Puts processes back and resolves whether every one went: through the calm for its own (`wholeCalm`: one undo for
    * everything Calm it down did, named or not), by plain order for the rest, each once its receipt settles. Failures
    * the Mac reports are already shown.
    */
-  const putBack = (entries: ReadonlyArray<Bunch>, wholeCalm: boolean): Promise<{ readonly failed: number; readonly of: number }> => {
+  const putBack = (entries: ReadonlyArray<Bunch>, wholeCalm: boolean): Promise<boolean> => {
     const calmed = entries.filter((entry) => entry.calmed).flatMap((entry) => entry.members);
-    const calm = wholeCalm ? [send(remote, { _tag: "UndoCalm" }, null).then((ok) => (ok ? 0 : Math.max(calmed.length, 1)))] : calmed.map((process) => send(remote, { _tag: "UndoCalm", target: { _tag: "Process", process } }, null).then((ok) => (ok ? 0 : 1)));
+    const calm = wholeCalm ? [send(remote, { _tag: "UndoCalm" }, null)] : calmed.map((process) => send(remote, { _tag: "UndoCalm", target: { _tag: "Process", process } }, null));
     const byHand = entries
       .filter((entry) => !entry.calmed)
       .flatMap((entry) => forAll(entry.members, BACK[entry.action].order))
-      .map((command) => send(remote, command, null).then((ok) => (ok ? 0 : command.actions.length)));
-    const of = entries.reduce((sum, entry) => sum + entry.members.length, 0);
-    return Promise.all([...calm, ...byHand]).then((failed) => ({ failed: Math.min(failed.reduce((sum, count) => sum + count, 0), of), of }));
+      .map((command) => send(remote, command, null));
+    return Promise.all([...calm, ...byHand]).then((landed) => landed.every((ok) => ok));
   };
   // What didn't go back is said once, last, in the error tone, so it replaces the Mac's own errors, with Try again
-  // (`again`). `name` names it when it is one program; a part of several says how many. The row stays as it was.
-  const report = ({ failed, of }: { readonly failed: number; readonly of: number }, done: string, name: string | null, again: () => void) => {
-    if (failed === 0) return void toast.show(done);
-    const text = name !== null && (failed === of || of === 1) ? `${name} didn't go back. Try again.` : `${String(failed)} of ${String(of)}${name === null ? "" : ` ${name} processes`} didn't go back. Try again.`;
-    toast.show(text, { tone: "bad", action: "Try again", onAction: again });
+  // (`again`). The Mac answers a whole batch at once, so how many failed is never known and never said; `only` is the
+  // one program these belong to, if it is one. The row stays as it was.
+  const report = (went: boolean, done: string, only: Bunch | undefined, again: () => void) => {
+    if (went) return void toast.show(done);
+    const who = only === undefined ? "Some processes" : only.members.length === 1 ? only.name : `Some ${only.name} processes`;
+    toast.show(`${who} didn't go back`, { tone: "bad", action: "Try again", onAction: again });
   };
   if (!online) {
     return (
@@ -170,8 +170,8 @@ function CalmedList({ onRetry }: { readonly onRetry: () => void }) {
   const total = count(entries);
   const calmedCount = count(entries.filter((entry) => entry.calmed));
   const refusedCount = calm?.groups.reduce((sum, group) => sum + group.refused, 0) ?? 0;
-  const one = (entry: Bunch): void => orders.run(entry.key, () => putBack([entry], false).then((result) => report(result, `${entry.name}: ${BACK[entry.action].done}`, entry.name, () => one(entry))));
-  const all = (): void => orders.run(RESUME_ALL, () => (entries.length === 0 ? send(remote, { _tag: "UndoCalm" }, "Back to normal priority") : putBack(entries, unnamed || calmedCount > 0).then((result) => report(result, "All back to normal", entries.length === 1 ? (entries[0]?.name ?? null) : null, all))));
+  const one = (entry: Bunch): void => orders.run(entry.key, () => putBack([entry], false).then((result) => report(result, `${entry.name}: ${BACK[entry.action].done}`, entry, () => one(entry))));
+  const all = (): void => orders.run(RESUME_ALL, () => (entries.length === 0 ? send(remote, { _tag: "UndoCalm" }, "Back to normal priority") : putBack(entries, unnamed || calmedCount > 0).then((result) => report(result, "All back to normal", entries.length === 1 ? entries[0] : undefined, all))));
   const mixed = pausedCount > 0 && slowedCount > 0;
   // Says what it does: resume when all are paused, normal priority when all are slowed, back when it's both.
   const allLabel = total === 0 ? "Put all back" : mixed ? `Put all ${String(total)} back` : pausedCount > 0 ? `Resume all ${String(total)}` : `Normal priority for all ${String(total)}`;

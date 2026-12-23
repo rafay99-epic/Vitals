@@ -69,14 +69,14 @@ const tried = (receipt: CommandReceipt | null): receipt is CommandReceipt => rec
 type Calm = "pause" | "resume" | "throttle" | "unthrottle";
 
 /**
- * Per order: the one that puts it back, and what its toasts say. `done` when every process did it, `some` when only
- * part did ("Paused 9 of 11 claude processes"), `didnt` when an Undo or a Try again did nothing.
+ * Per order: the one that puts it back, and what its toasts say. `done` when every process did it, `didnt` when some
+ * didn't: the Mac answers a whole batch at once, so how many is never known and never said.
  */
-const CALM: Record<Calm, { readonly undo: Calm; readonly done: (label: string) => string; readonly some: (done: number, all: number, name: string) => string; readonly didnt: (label: string) => string }> = {
-  pause: { undo: "resume", done: (label) => `${label} paused`, some: (done, all, name) => `Paused ${String(done)} of ${String(all)} ${name} processes`, didnt: (label) => `${label} didn't pause. Try again.` },
-  resume: { undo: "pause", done: (label) => `${label} resumed`, some: (done, all, name) => `Resumed ${String(done)} of ${String(all)} ${name} processes`, didnt: (label) => `${label} didn't resume. Try again.` },
-  throttle: { undo: "unthrottle", done: (label) => `${label} slowed down`, some: (done, all, name) => `Slowed ${String(done)} of ${String(all)} ${name} processes`, didnt: (label) => `${label} didn't slow down. Try again.` },
-  unthrottle: { undo: "throttle", done: (label) => `${label} back to normal`, some: (done, all, name) => `${String(done)} of ${String(all)} ${name} processes back to normal`, didnt: (label) => `${label} didn't go back to normal. Try again.` },
+const CALM: Record<Calm, { readonly undo: Calm; readonly done: (label: string) => string; readonly didnt: (who: string) => string }> = {
+  pause: { undo: "resume", done: (label) => `${label} paused`, didnt: (who) => `${who} didn't pause` },
+  resume: { undo: "pause", done: (label) => `${label} resumed`, didnt: (who) => `${who} didn't resume` },
+  throttle: { undo: "unthrottle", done: (label) => `${label} slowed down`, didnt: (who) => `${who} didn't slow down` },
+  unthrottle: { undo: "throttle", done: (label) => `${label} back to normal`, didnt: (who) => `${who} didn't go back to normal` },
 };
 
 /** Which of a program's processes an order acts on: Resume only the paused ones, Normal priority only the slowed ones, the rest all of them. */
@@ -169,29 +169,27 @@ function GroupList({ group, sortBy, navigation, onRetry }: { readonly group: Pro
     });
   };
   /**
-   * Sends one order to `targets` and resolves how many processes the Mac did, once each command's receipt settles
+   * Sends one order to `targets` and resolves how each command (one per batch) went once its receipt settles
    * (`send`). The program's row shows busy until then; failures the Mac reports are already shown.
    */
-  const order = (name: string, targets: ReadonlyArray<ProcessRef>, action: Calm): Promise<number> => {
+  const order = (name: string, targets: ReadonlyArray<ProcessRef>, action: Calm): Promise<ReadonlyArray<boolean>> => {
     const id = ++nextOrder.current;
     setOrders((last) => [...last, { id, name }]);
-    return Promise.all(forAll(targets, action).map((command) => send(remote, command, null).then((ok) => (ok ? command.actions.length : 0))))
-      .then((counts) => counts.reduce((sum, count) => sum + count, 0))
-      .finally(() => setOrders((last) => last.filter((entry) => entry.id !== id)));
+    return Promise.all(forAll(targets, action).map((command) => send(remote, command, null))).finally(() => setOrders((last) => last.filter((entry) => entry.id !== id)));
   };
   /**
    * Pauses, slows or puts back the processes of one program. A first order's toast offers Undo; `again` marks an Undo
-   * or a Try again, whose failure says so and offers Try again. Part done is said in the error tone with its count.
+   * or a Try again, whose failure says so and offers Try again. When only some batches went, that is said in the error tone.
    */
   const calm = (name: string, targets: ReadonlyArray<ProcessRef>, action: Calm, again = false) => {
     const words = CALM[action];
-    const label = named(name, targets.length);
     const undo = { action: "Undo", onAction: () => calm(name, targets, words.undo, true) };
     const retry = { action: "Try again", onAction: () => calm(name, targets, action, true) };
-    void order(name, targets, action).then((done) => {
-      if (done === targets.length) toast.show(words.done(label), again ? {} : undo);
-      else if (done > 0) toast.show(words.some(done, targets.length, name), { tone: "bad", ...(again ? retry : undo) });
-      else if (again) toast.show(words.didnt(label), { tone: "bad", ...retry });
+    void order(name, targets, action).then((went) => {
+      if (went.every((ok) => ok)) return toast.show(words.done(named(name, targets.length)), again ? {} : undo);
+      // Nothing went on a first order: the Mac's own reason is already up.
+      if (!again && !went.some((ok) => ok)) return;
+      toast.show(words.didnt(targets.length === 1 ? name : `Some ${name} processes`), { tone: "bad", ...(again ? retry : undo) });
     });
   };
   if (!online) {
